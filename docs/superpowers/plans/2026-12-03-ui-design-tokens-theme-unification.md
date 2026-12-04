@@ -492,7 +492,7 @@ describe('token fixture equality (zero visual diff)', () => {
   });
   it('tokens.css .dark equals fixture.dark', () => {
     const css = readRepo('src', 'styles', 'tokens.css');
-    expect(cssBlock(css, '\\.dark')).toEqual(fixture.dark);
+    expect(cssBlock(css, '.dark')).toEqual(fixture.dark);
   });
   for (const [id, constName] of Object.entries(TS_CONST)) {
     it(`generated ${id} equals fixture.themes.${id}`, () => {
