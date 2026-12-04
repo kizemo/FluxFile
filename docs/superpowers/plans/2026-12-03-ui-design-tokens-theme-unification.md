@@ -376,9 +376,16 @@ function parseDecls(body) {
   return out;
 }
 
-const css = readFileSync(REPO + '/src/styles/vars.css', 'utf8');
+const cssRaw = readFileSync(REPO + '/src/styles/vars.css', 'utf8');
+// Strip CSS comments first: the comment at vars.css:76 literally contains
+// `html { font-size }`, and blockBody's first-`}` scan would otherwise
+// truncate the :root block there (silently yielding root=3).
+const css = cssRaw.replace(/\/\*[\s\S]*?\*\//g, '');
 const rootAll = parseDecls(blockBody(css, ':root'));
-const darkAll = parseDecls(blockBody(css, '\\.dark'));
+// blockBody locates the selector by literal string match, so pass '.dark';
+// '\\.dark' searches for a backslash-prefixed string and always misses
+// ("block not found: \.dark").
+const darkAll = parseDecls(blockBody(css, '.dark'));
 const root = {}, dark = {};
 for (const [n, v] of Object.entries(rootAll)) if (isMigrated(n, v)) root[n] = v;
 for (const [n, v] of Object.entries(darkAll)) if (isMigrated(n, v)) dark[n] = v;
@@ -401,7 +408,7 @@ console.log('FIXTURE_OK root=' + Object.keys(root).length + ' dark=' + Object.ke
 - [ ] **Step 2: 跑提取脚本**
 
 Run: `node F:\soft\00selfmade\filemanager\.superpowers\sdd\afm-tokens\extract-fixture.mjs`
-Expected: 打印 `FIXTURE_OK root=≈80 dark=53 themes=afm-warm-light:≈90,…`（四套主题各约 90）。root/dark 计数若与预期偏差大，读 vars.css 核对分类规则，不静默继续。
+Expected: 打印 `FIXTURE_OK root=80 dark=53 themes=afm-warm-light:84,…`（四套主题各 84；2026-12-04 Task 1 实测核定，原估「约 90」偏高）。root/dark 计数若与预期偏差大，读 vars.css 核对分类规则，不静默继续。
 
 - [ ] **Step 3: 盘上回读夹具结构**
 
