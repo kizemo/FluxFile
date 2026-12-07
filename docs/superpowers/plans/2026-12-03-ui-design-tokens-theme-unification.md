@@ -1569,27 +1569,34 @@ import fs from 'node:fs';
 const REPO = 'F:/soft/00selfmade/filemanager/sigma-file-manager';
 const file = REPO + '/src/modules/themes/__tests__/afm-token-fixture.test.ts';
 const src = fs.readFileSync(file, 'utf8');
+const constAnchor = 'const TS_CONST: Record<string, string> = {';
+const constIdx = src.indexOf(constAnchor);
+if (constIdx < 0) { console.error('CONST_ANCHOR_NOT_FOUND'); process.exit(1); }
+const extra = [
+  'const VIVID_EXTRA: Record<string, Record<string, string>> = {',
+  "  'afm-vivid-light': {",
+  "    '--vivid-cycle-1': '172 100% 38%',",
+  "    '--vivid-cycle-2': '349 100% 68%',",
+  "    '--vivid-cycle-3': '42 100% 62%',",
+  '  },',
+  '};',
+  '',
+].join('\n');
+let out = src.slice(0, constIdx) + extra + src.slice(constIdx);
 const needle = 'expect(tsRecord(ts, constName)).toEqual(fixture.themes[id]);';
-const idx = src.indexOf(needle);
+const idx = out.indexOf(needle);
 if (idx < 0) { console.error('NEEDLE_NOT_FOUND'); process.exit(1); }
-if (src.indexOf(needle, idx + 1) >= 0) { console.error('NEEDLE_NOT_UNIQUE'); process.exit(1); }
-const lineStart = src.lastIndexOf('\n', idx) + 1;
-const lineEnd = src.indexOf('\n', idx);
-const indent = src.slice(lineStart, idx);
+if (out.indexOf(needle, idx + 1) >= 0) { console.error('NEEDLE_NOT_UNIQUE'); process.exit(1); }
+const lineStart = out.lastIndexOf('\n', idx) + 1;
+const lineEnd = out.indexOf('\n', idx);
+const indent = out.slice(lineStart, idx);
 const block = [
   'const record = tsRecord(ts, constName);',
-  "if (id === 'afm-vivid-light') {",
-  "  const { '--vivid-cycle-1': c1, '--vivid-cycle-2': c2, '--vivid-cycle-3': c3, ...rest } = record;",
-  "  expect(c1).toBe('172 100% 38%');",
-  "  expect(c2).toBe('349 100% 68%');",
-  "  expect(c3).toBe('42 100% 62%');",
-  '  expect(rest).toEqual(fixture.themes[id]);',
-  '}',
-  'else {',
-  '  expect(record).toEqual(fixture.themes[id]);',
-  '}',
+  'const expected = { ...fixture.themes[id] };',
+  'Object.assign(expected, VIVID_EXTRA[id]);',
+  'expect(record).toEqual(expected);',
 ];
-const out = src.slice(0, lineStart) + block.map(l => indent + l).join('\n') + src.slice(lineEnd);
+out = out.slice(0, lineStart) + block.map(l => indent + l).join('\n') + out.slice(lineEnd);
 fs.writeFileSync(file, out);
 console.log('FIXTURE_TEST_PATCHED');
 ```
@@ -1597,7 +1604,7 @@ Run:
 ```powershell
 node F:\soft\00selfmade\filemanager\.superpowers\sdd\afm-tokens\patch-fixture-test.mjs
 ```
-Expected: FIXTURE_TEST_PATCHED。目标是 **afm-token-fixture.test.ts**（Task 2 创建的相等测试），不是 afm-themes.test.ts。夹具冻结 4.0.6 值、无 3 个新 key，rest 深相等成立。brace-style 按 repo eslint stroustrup（else 独占一行）；NEEDLE_NOT_FOUND/NOT_UNIQUE → 读盘上实际行订正 needle。
+Expected: FIXTURE_TEST_PATCHED。目标是 **afm-token-fixture.test.ts**（Task 2 创建的相等测试），不是 afm-themes.test.ts。夹具冻结 4.0.6 值、无 3 个新 key，rest 深相等成立。断言形态说明：模块级 `VIVID_EXTRA` 常量钉住 vivid 的 3 个新 key 精确值，期望对象 = 夹具 + VIVID_EXTRA[id]（非 vivid 主题 VIVID_EXTRA[id] 为 undefined，展开等价空对象），`expect` 不在条件分支内——仓库 eslint 的 `vitest/no-conditional-expect` 禁止条件里调 expect，`@stylistic/object-property-newline` 要求对象属性逐行，故期望对象用 `{ ...fixture.themes[id] }` + `Object.assign(expected, VIVID_EXTRA[id])` 两步而非一行多属性字面量。CONST_ANCHOR_NOT_FOUND / NEEDLE_NOT_FOUND / NEEDLE_NOT_UNIQUE → 读盘上实际行订正锚点后重跑。
 
 - [ ] **Step 5: 验证 GREEN**
 
