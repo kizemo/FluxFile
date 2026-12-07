@@ -70,7 +70,7 @@
 - `src/modules/themes/__tests__/afm-token-fixture.test.ts` — vivid 分支钉死 3 新 key（Task 10）。
 - `package.json` — devDeps + scripts（tokens/verify:tokens/verify:icons/test:visual）+ check 链挂 verify:tokens/verify:icons（Task 4/6/15/16/18）。
 - `e2e-webdriver/package.json` — devDeps pixelmatch/pngjs/axe-core（Task 17）。
-- `src/localization/locales/*.json`（17 个）— 图标按钮命名 key（Task 13）。
+- `src/localization/messages/*.json`（17 个）— 图标按钮命名 key（Task 13）。
 - 含 `size="icon"` 的 `.vue` 站点（Task 12 审计枚举）— 补 :aria-label（Task 14；既有 Tooltip 已覆盖 hover，不另插 title）。
 - `docs/open-items-2026-11-24.md` — 登记 axe 非命名类违规/缺陷清单请裁决（Task 17/18/19）。
 - `docs/superpowers/specs/2026-12-03-ui-design-tokens-theme-unification-design.md` — 豁免名单与计算值不符时收口订正 §4.1（Task 19）。
@@ -1750,7 +1750,7 @@ Run:
 ```powershell
 node F:\soft\00selfmade\filemanager\.superpowers\sdd\afm-tokens\alias-pass.mjs
 ```
-Expected: ALIAS_PASS_OK changed=N（N≤6，base-light 通常无变更）。FONT_MISMATCH → 读盘上字体栈核实（衬线栈含本机真实安装的 "Noto Serif SC"），不得为过脚本改值。
+Expected: ALIAS_PASS_OK changed=N（N≤6；brand 遍对全部 6 个 id 生效，base-light 的 4 个钢蓝色键 brand/family-info/family-extension/family-search 必然被改为 `{core.brand}`，故实际为 35 处 / 6 文件，base-light 不是「无变更」）。FONT_MISMATCH → 读盘上字体栈核实（衬线栈含本机真实安装的 "Noto Serif SC"），不得为过脚本改值。
 
 - [ ] **Step 3: 重新生成并验证逐字节不变**
 
@@ -1802,7 +1802,7 @@ Expected: 提交成功；别名化后两生成物逐字节不变，夹具测试�
 
 **Interfaces:**
 - Consumes: `src/` 下全部 `.vue`；`vue/compiler-sfc` 的 `parse`（repo 既有 devDep）。图标按钮判别：静态 `size="icon"`（AST type 6）或字面量绑定 `:size="'icon'"`（type 7，exp 为字符串字面量），不限 tag。
-- Produces: `docs/brand/icon-button-audit.json` = `{total:number, named:number, unnamed:[{file:string, line:number, tag:string, insertOffset:number}]}`；file 为 repo 相对正斜杠路径，line 1 基，insertOffset 为 UTF-8 源码 0 基偏移（开标签最后一个属性之后的插入点；无属性标签为 `<tag` 之后）。CLI：`node scripts/audit-icon-button-names.mjs [--strict]`；stdout `ICON_AUDIT total= named= unnamed=`；`--strict` 且 unnamed>0 ⇒ exit 1。**三元组 `file:line:insertOffset` 是唯一站点键**，Task 13/14/15 消费。
+- Produces: `docs/brand/icon-button-audit.json` = `{total:number, named:number, unnamed:[{file:string, line:number, tag:string, insertOffset:number}]}`；file 为 repo 相对正斜杠路径，line 1 基，insertOffset 为 JS 字符串 0 基偏移（UTF-16 code unit；消费方按 `fs.readFileSync(file,'utf8')` + `String.slice` 使用，与 Task 14 一致；带 BOM 的 .vue 同样以 utf8 读取才对齐；开标签最后一个属性之后的插入点；无属性标签为 `<tag` 之后）。CLI：`node scripts/audit-icon-button-names.mjs [--strict]`；stdout `ICON_AUDIT total= named= unnamed=`；`--strict` 且 unnamed>0 ⇒ exit 1。**三元组 `file:line:insertOffset` 是唯一站点键**，Task 13/14/15 消费。
 
 - [ ] **Step 1: 写审计脚本（AST 版）**
 
@@ -1907,7 +1907,7 @@ Expected: 提交成功；清单入库成为 B3 基线。
 **Files:**
 - Create: `F:\soft\00selfmade\filemanager\.superpowers\sdd\afm-tokens\icon-labels.json`（UTF-8 载荷，含中文，不入库）
 - Create: `F:\soft\00selfmade\filemanager\.superpowers\sdd\afm-tokens\apply-icon-labels.mjs`（scratch，纯 ASCII，不入库）
-- Modify: `src/localization/locales/` 下 17 个 json（ch/de/en/es/fa/fr/he/hi/hy/it/ja/pt/ru/sl/tr/ur/vi）
+- Modify: `src/localization/messages/` 下 17 个 json（ch/de/en/es/fa/fr/he/hi/hy/it/ja/pt/ru/sl/tr/ur/vi）
 - Test: localization alignment 单测 + `git diff --stat`
 
 **Interfaces:**
@@ -1918,7 +1918,7 @@ Expected: 提交成功；清单入库成为 B3 基线。
 
 Run:
 ```powershell
-node -e "const fs=require('fs');const LOCS=['ch','de','en','es','fa','fr','he','hi','hy','it','ja','pt','ru','sl','tr','ur','vi'];for(const l of LOCS){const j=JSON.parse(fs.readFileSync('F:/soft/00selfmade/filemanager/sigma-file-manager/src/localization/locales/'+l+'.json','utf8'));if('iconButton' in j)throw new Error('ICONBUTTON_EXISTS '+l);}console.log('NO_ICONBUTTON_OK');"
+node -e "const fs=require('fs');const LOCS=['ch','de','en','es','fa','fr','he','hi','hy','it','ja','pt','ru','sl','tr','ur','vi'];for(const l of LOCS){const j=JSON.parse(fs.readFileSync('F:/soft/00selfmade/filemanager/sigma-file-manager/src/localization/messages/'+l+'.json','utf8'));if('iconButton' in j)throw new Error('ICONBUTTON_EXISTS '+l);}console.log('NO_ICONBUTTON_OK');"
 ```
 Expected: NO_ICONBUTTON_OK。若报 ICONBUTTON_EXISTS ⇒ read 该 locale 核实来源，停诊，不得静默覆盖。
 
@@ -1988,7 +1988,7 @@ const chTree = buildTree(labels, (e) => e.ch);
 const enTree = buildTree(labels, (e) => e.en);
 
 for (const loc of LOCALES) {
-  const file = path.join(REPO, 'src/localization/locales', loc + '.json');
+  const file = path.join(REPO, 'src/localization/messages', loc + '.json');
   const raw = fs.readFileSync(file, 'utf8');
   const parsed = JSON.parse(raw);
   if ('iconButton' in parsed) throw new Error('ICONBUTTON_EXISTS ' + loc);
@@ -2026,7 +2026,7 @@ Expected: LABELS_APPLIED locales=17 keys=N。COUNT_MISMATCH/SITE_NOT_IN_AUDIT/DU
 Run:
 ```powershell
 $repo = 'F:\soft\00selfmade\filemanager\sigma-file-manager'
-git -C $repo diff --stat -- src/localization/locales/
+git -C $repo diff --stat -- src/localization/messages/
 npm --prefix $repo run test:unit:run -- localization
 ```
 Expected: diff --stat 恰 17 个 json；alignment 测试 GREEN（叶子 key 全集一致、无空值）。
@@ -2036,8 +2036,8 @@ Expected: diff --stat 恰 17 个 json；alignment 测试 GREEN（叶子 key 全�
 Run:
 ```powershell
 $repo = 'F:\soft\00selfmade\filemanager\sigma-file-manager'
-git -C $repo status --porcelain -uall -- src/localization/locales/
-git -C $repo add src/localization/locales/
+git -C $repo status --porcelain -uall -- src/localization/messages/
+git -C $repo add src/localization/messages/
 git -C $repo commit -m "feat(i18n): add iconButton labels across 17 locales"
 ```
 Expected: status 恰 17 条 M（目录内恰为 17 个目标 json，目录 add 例外成立）；提交成功。
@@ -2709,7 +2709,7 @@ Expected: 提交成功；surface harness 入库，主题矩阵基线可生成（
 - scratch: `F:\soft\00selfmade\filemanager\.superpowers\sdd\afm-tokens\locale-probe.txt`、`F:\soft\00selfmade\filemanager\.superpowers\sdd\afm-tokens\probe-settings.png`、`F:\soft\00selfmade\filemanager\.superpowers\sdd\afm-tokens\probe-page-source.html`、`F:\soft\00selfmade\filemanager\.superpowers\sdd\afm-tokens\settings-selectors.txt`
 
 **Interfaces:**
-- Consumes: Task 16 的环境变量 `AFM_VISUAL_UPDATE=1`（同名同义：重生成基线）；`e2e-webdriver/test/helpers/main-window.js` 的 `focusWindowThatContainsMainSidebar()`、`dismissChangelogDialogIfShown()`；`src/localization/locales/en.json`、`ch.json`（主题显示名键路径 `settings.homeBannerEffects.theme.afmThemes.{warmLight,warmDark,vividLight,coolLight}` 与 dark 键双路径）；Task 0 scratch `capture-frame.ps1` 的 Default 桌面校验 + PrintWindow(hwnd,hdc,2) 取帧方案（本任务 print-window.ps1 逐字重复其全文）。
+- Consumes: Task 16 的环境变量 `AFM_VISUAL_UPDATE=1`（同名同义：重生成基线）；`e2e-webdriver/test/helpers/main-window.js` 的 `focusWindowThatContainsMainSidebar()`、`dismissChangelogDialogIfShown()`；`src/localization/messages/en.json`、`ch.json`（主题显示名键路径 `settings.homeBannerEffects.theme.afmThemes.{warmLight,warmDark,vividLight,coolLight}` 与 dark 键双路径）；Task 0 scratch `capture-frame.ps1` 的 Default 桌面校验 + PrintWindow(hwnd,hdc,2) 取帧方案（本任务 print-window.ps1 逐字重复其全文）。
 - Produces: `captureFrame(outPath) -> string`（成功返回 ps1 stdout trim；失败 throw `PRINT_WINDOW_FAIL: <stdout+stderr>`）；真机基线 `e2e-webdriver/test/baselines/{afm-warm-light,afm-warm-dark,afm-vivid-light,afm-cool-light,dark}.png` ×5（Task 18 提交）；`docs/brand/axe-report.json`（axe 全量 violations，JSON 2 空格缩进 + 尾换行）。
 
 **Global Constraints 适用:** 取帧先确认 Default 桌面（影刀虚拟桌面拒绝，throw NOT_DEFAULT_DESKTOP）；PrintWindow(hwnd,hdc,2) 优先于 CopyFromScreen；新增依赖仅 devDependencies，pixelmatch 钉 5.3.0（6+/7+ ESM-only，CJS require 载不了）；零视觉差异为主线（基线记录现状，不静默改观感）；`*.current.png` 永不入库；`registry.ts`/`use-theme.ts` 零改动；版本号保持 4.0.6。
@@ -2805,7 +2805,7 @@ $bmp.Dispose()
 Run:
 ```powershell
 $repo = 'F:\soft\00selfmade\filemanager\sigma-file-manager'
-node -e "const en=require(process.argv[1]+'/src/localization/locales/en.json');const dig=(o,p)=>p.split('.').reduce((a,k)=>(a==null?a:a[k]),o);console.log('A='+dig(en,'settings.homeBannerEffects.themeTypeRadio.dark'));console.log('B='+dig(en,'settings.homeBannerEffects.theme.themeTypeRadio.dark'));console.log('AFM='+JSON.stringify(Object.keys(dig(en,'settings.homeBannerEffects.theme.afmThemes')||{})));" $repo
+node -e "const en=require(process.argv[1]+'/src/localization/messages/en.json');const dig=(o,p)=>p.split('.').reduce((a,k)=>(a==null?a:a[k]),o);console.log('A='+dig(en,'settings.homeBannerEffects.themeTypeRadio.dark'));console.log('B='+dig(en,'settings.homeBannerEffects.theme.themeTypeRadio.dark'));console.log('AFM='+JSON.stringify(Object.keys(dig(en,'settings.homeBannerEffects.theme.afmThemes')||{})));" $repo
 ```
 Expected: A 与 B 恰一个非 undefined（该路径即定稿 dark 显示名键）；AFM 含 warmLight/warmDark/vividLight/coolLight。把三行输出原样写入 scratch `F:\soft\00selfmade\filemanager\.superpowers\sdd\afm-tokens\locale-probe.txt` 并追加一行 `LOCALE_PROBE_OK`。（node -e 时 process.argv[1]=首个附加参数 $repo；JS 内无 `$` 字符，PowerShell 双引号安全。）Step 8 的 themeLabel 保留双路径 `??` 回退，不因探针定稿而删。
 
@@ -2955,8 +2955,8 @@ const pixelmatch = require('pixelmatch');
 const { PNG } = require('pngjs');
 const { focusWindowThatContainsMainSidebar, dismissChangelogDialogIfShown } = require('../helpers/main-window');
 const { captureFrame } = require('../helpers/print-window');
-const en = require('../../../src/localization/locales/en.json');
-const ch = require('../../../src/localization/locales/ch.json');
+const en = require('../../../src/localization/messages/en.json');
+const ch = require('../../../src/localization/messages/ch.json');
 
 const REPO = path.resolve(__dirname, '..', '..', '..');
 const BASELINES = path.join(__dirname, '..', 'baselines');
