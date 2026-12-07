@@ -541,4 +541,7 @@ describe('AFM brand redesign themes', () => {
 
     expect(imports[imports.length - 1]).toBe('@import "./afm-themes.css";');
   });
+  it('shape layer contains no hsl literals', () => {
+    expect(AFM_THEMES_CSS.match(/hsl\(\s*\d/g) ?? []).toEqual([]);
+  });
 });
