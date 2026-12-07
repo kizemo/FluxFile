@@ -63,7 +63,11 @@ const TS_MAP = {
   'afm-vivid-light': 'AFM_VIVID_LIGHT_VARIABLES',
   'afm-cool-light': 'AFM_COOL_LIGHT_VARIABLES',
 };
-const tsHeader = '// Generated from docs/brand/tokens by scripts/build-tokens.mjs. DO NOT EDIT.\n';
+const licenseHeader = '// SPDX-License-Identifier: GPL-3.0-or-later\n'
+  + '// License: GNU GPLv3 or later. See the license file in the project root for more information.\n'
+  + '// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.\n'
+  + '\n';
+const tsHeader = licenseHeader + '// Generated from docs/brand/tokens by scripts/build-tokens.mjs. DO NOT EDIT.\n';
 let ts = tsHeader;
 for (const [id, constName] of Object.entries(TS_MAP)) {
   const entries = leaves(['themes', id]).map(t => `  '--${t.name}': '${serialize(t)}',`);
