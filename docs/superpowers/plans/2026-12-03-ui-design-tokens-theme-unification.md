@@ -751,7 +751,11 @@ const TS_MAP = {
   'afm-vivid-light': 'AFM_VIVID_LIGHT_VARIABLES',
   'afm-cool-light': 'AFM_COOL_LIGHT_VARIABLES',
 };
-const tsHeader = '// Generated from docs/brand/tokens by scripts/build-tokens.mjs. DO NOT EDIT.\n';
+const licenseHeader = '// SPDX-License-Identifier: GPL-3.0-or-later\n'
+  + '// License: GNU GPLv3 or later. See the license file in the project root for more information.\n'
+  + '// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.\n'
+  + '\n';
+const tsHeader = licenseHeader + '// Generated from docs/brand/tokens by scripts/build-tokens.mjs. DO NOT EDIT.\n';
 let ts = tsHeader;
 for (const [id, constName] of Object.entries(TS_MAP)) {
   const entries = leaves(['themes', id]).map(t => `  '--${t.name}': '${serialize(t)}',`);
@@ -934,7 +938,7 @@ Expected: 提交成功；运行时双通道（registry.ts/use-theme.ts）零改�
 - Test（运行）: `scripts\verify-tokens.mjs` 自身正/负探针
 
 **Interfaces:**
-- Consumes: `docs/brand/token-contract.json`（Task 3 产物：requiredColorTokens[47]、alphaAllowedAfm=['--popover','--input']、alphaAllowedBaseDark=['--popover','--input','--card']、alphaAllowedBaseLight=[]、baseDarkInheritExempt、contrastPairs[9]、minTextContrast:4.5、minIconContrast:3、lockedSizes{12}）；tokens.css、afm-themes.generated.ts、vars.css、DTCG base-light/base-dark。
+- Consumes: `docs/brand/token-contract.json`（Task 3 产物：requiredColorTokens[47]、alphaAllowedAfm=['--popover','--input']、alphaAllowedBaseDark=['--popover','--input','--card']、alphaAllowedBaseLight=[]（base-light 例外：--brand-ink 为 AFM 专属 token，迁移前 vars.css 基础主题无此 token，gate2 对 base-light 排除该项）、baseDarkInheritExempt、contrastPairs[9]、minTextContrast:4.5、minIconContrast:3、lockedSizes{12}）；tokens.css、afm-themes.generated.ts、vars.css、DTCG base-light/base-dark。
 - Produces: `npm run verify:tokens`（exit 0 = `TOKENS_VERIFY_OK root= dark= exempt=`；exit 1 = `TOKENS_VERIFY_FAIL: <gate>`）；check 链尾新增 verify:tokens。
 
 - [ ] **Step 1: 写 verify-tokens.mjs（五门禁，自带 WCAG 副本）**
@@ -947,7 +951,10 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
-const fail = msg => { console.error('TOKENS_VERIFY_FAIL: ' + msg); process.exit(1); };
+const fail = (msg) => {
+  console.error('TOKENS_VERIFY_FAIL: ' + msg);
+  process.exit(1);
+};
 const contract = JSON.parse(readFileSync(ROOT + '/docs/brand/token-contract.json', 'utf8'));
 const css = readFileSync(ROOT + '/src/styles/tokens.css', 'utf8');
 const ts = readFileSync(ROOT + '/src/modules/themes/afm-themes.generated.ts', 'utf8');
@@ -956,14 +963,18 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function cssBlock(sel) {
   const m = css.match(new RegExp('(^|\\n)' + esc(sel) + '\\s*\\{([\\s\\S]*?)\\n\\}'));
   if (!m) fail('cssBlock missing ' + sel);
-  const out = {}; const entry = /(--[a-z0-9-]+):\s*([^;]+);/g; let e;
+  const out = {};
+  const entry = /(--[a-z0-9-]+):\s*([^;]+);/g;
+  let e;
   while ((e = entry.exec(m[2])) !== null) out[e[1]] = e[2].replace(/\s+/g, ' ').trim();
   return out;
 }
 function tsRecord(constName) {
   const m = ts.match(new RegExp('export const ' + constName + '[^=]*=\\s*\\{([\\s\\S]*?)\\n\\};'));
   if (!m) fail('tsRecord missing ' + constName);
-  const out = {}; const entry = /'(--[a-z0-9-]+)':\s*'([^']*)'/g; let e;
+  const out = {};
+  const entry = /'(--[a-z0-9-]+)':\s*'([^']*)'/g;
+  let e;
   while ((e = entry.exec(m[1])) !== null) out[e[1]] = e[2];
   return out;
 }
@@ -974,7 +985,10 @@ try {
   for (const rel of ['src/styles/tokens.css', 'src/modules/themes/afm-themes.generated.ts']) {
     if (!readFileSync(path.join(tmp, rel)).equals(readFileSync(path.join(ROOT, rel)))) fail('gate1 regen mismatch ' + rel);
   }
-} finally { rmSync(tmp, { recursive: true, force: true }); }
+}
+finally {
+  rmSync(tmp, { recursive: true, force: true });
+}
 // gate 2: per-segment bare HSL + alpha whitelist + required colors
 const BARE = /^\d+(\.\d+)? \d+(\.\d+)?% \d+(\.\d+)?%$/;
 function checkSeg(label, seg, required, alphaAllowed) {
@@ -984,12 +998,17 @@ function checkSeg(label, seg, required, alphaAllowed) {
     if (value.includes(' / ')) {
       if (!alphaAllowed.includes(name)) fail('gate2 ' + label + ' alpha not allowed ' + name);
       if (!BARE.test(value.split(' / ')[0])) fail('gate2 ' + label + ' bad alpha base ' + name + '=' + value);
-    } else if (!BARE.test(value)) fail('gate2 ' + label + ' not bare HSL ' + name + '=' + value);
+    }
+    else if (!BARE.test(value)) fail('gate2 ' + label + ' not bare HSL ' + name + '=' + value);
   }
 }
 const rootSeg = cssBlock(':root');
 const darkSeg = cssBlock('.dark');
-checkSeg('base-light', rootSeg, contract.requiredColorTokens, contract.alphaAllowedBaseLight);
+// --brand-ink is AFM-only: it is absent from the pre-migration base themes in vars.css,
+// so base-light/base-dark legitimately do not declare it. Contract list = AFM union.
+const AFM_ONLY_COLOR_TOKENS = ['--brand-ink'];
+const baseLightRequired = contract.requiredColorTokens.filter(name => !AFM_ONLY_COLOR_TOKENS.includes(name));
+checkSeg('base-light', rootSeg, baseLightRequired, contract.alphaAllowedBaseLight);
 checkSeg('base-dark', darkSeg, Object.keys(darkSeg), contract.alphaAllowedBaseDark);
 const TS_MAP = { 'afm-warm-light': 'AFM_WARM_LIGHT_VARIABLES', 'afm-warm-dark': 'AFM_WARM_DARK_VARIABLES', 'afm-vivid-light': 'AFM_VIVID_LIGHT_VARIABLES', 'afm-cool-light': 'AFM_COOL_LIGHT_VARIABLES' };
 for (const [id, constName] of Object.entries(TS_MAP)) checkSeg(id, tsRecord(constName), contract.requiredColorTokens, contract.alphaAllowedAfm);
@@ -1009,24 +1028,55 @@ function parseHsl(v) {
 function hslToRgb({ h, s, l }) {
   const c = (1 - Math.abs(2 * l - 1)) * s, hp = h / 60, x = c * (1 - Math.abs(hp % 2 - 1));
   let r = 0, g = 0, b = 0;
-  if (hp < 1) [r, g, b] = [c, x, 0]; else if (hp < 2) [r, g, b] = [x, c, 0];
-  else if (hp < 3) [r, g, b] = [0, c, x]; else if (hp < 4) [r, g, b] = [0, x, c];
-  else if (hp < 5) [r, g, b] = [x, 0, c]; else [r, g, b] = [c, 0, x];
-  const m = l - c / 2; return [r + m, g + m, b + m];
+  if (hp < 1) {
+    [r, g, b] = [c, x, 0];
+  }
+  else if (hp < 2) {
+    [r, g, b] = [x, c, 0];
+  }
+  else if (hp < 3) {
+    [r, g, b] = [0, c, x];
+  }
+  else if (hp < 4) {
+    [r, g, b] = [0, x, c];
+  }
+  else if (hp < 5) {
+    [r, g, b] = [x, 0, c];
+  }
+  else {
+    [r, g, b] = [c, 0, x];
+  }
+  const m = l - c / 2;
+  return [r + m, g + m, b + m];
 }
 function tokenRgb(value, backdrop) {
   const p = parseHsl(value), rgb = hslToRgb(p);
-  if (p.a < 1) { const bg = backdrop || [1, 1, 1]; return [0, 1, 2].map(i => p.a * rgb[i] + (1 - p.a) * bg[i]); }
+  if (p.a < 1) {
+    const bg = backdrop || [1, 1, 1];
+    return [0, 1, 2].map(i => p.a * rgb[i] + (1 - p.a) * bg[i]);
+  }
   return rgb;
 }
 const lin = c => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-const lum = rgb => { const [r, g, b] = rgb.map(lin); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-const ratio = (f, b) => { const l1 = lum(f), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+const lum = (rgb) => {
+  const [r, g, b] = rgb.map(lin);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const ratio = (f, b) => {
+  const l1 = lum(f), l2 = lum(b);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+};
 function segContrast(seg, pair, min, label, hard) {
   const fv = seg[pair[0]], bv = seg[pair[1]];
-  if (fv === undefined || bv === undefined) { if (hard) fail('gate4 ' + label + ' missing pair ' + pair.join('/')); return; }
+  if (fv === undefined || bv === undefined) {
+    if (hard) fail('gate4 ' + label + ' missing pair ' + pair.join('/'));
+    return;
+  }
   const bg = tokenRgb(bv, [1, 1, 1]), fg = tokenRgb(fv, bg), r = ratio(fg, bg);
-  if (r < min) { if (hard) fail('gate4 ' + label + ' ' + pair.join('/') + ' ratio=' + r.toFixed(3) + ' < ' + min); else console.log('REPORT ' + label + ' ' + pair.join('/') + ' ratio=' + r.toFixed(3) + ' < ' + min); }
+  if (r < min) {
+    if (hard) fail('gate4 ' + label + ' ' + pair.join('/') + ' ratio=' + r.toFixed(3) + ' < ' + min);
+    else console.log('REPORT ' + label + ' ' + pair.join('/') + ' ratio=' + r.toFixed(3) + ' < ' + min);
+  }
 }
 const TOOLBAR = [['--toolbar-action-foreground', '--window-toolbar'], ['--toolbar-action-foreground', '--background']];
 for (const [id, constName] of Object.entries(TS_MAP)) {
