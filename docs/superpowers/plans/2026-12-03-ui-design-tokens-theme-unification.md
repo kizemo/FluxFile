@@ -825,7 +825,7 @@ const manifest = JSON.parse(readFileSync(SCRATCH + '/migration-manifest.json', '
 const varsPath = REPO + '/src/styles/vars.css';
 let css = readFileSync(varsPath, 'utf8');
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const names = [...manifest.root, ...manifest.dark];
+const names = [...new Set([...manifest.root, ...manifest.dark])];
 let total = 0;
 for (const name of names) {
   const re = new RegExp('(^|\\n)[ \\t]*' + esc(name) + '\\s*:[^;]*;', 'g');
@@ -857,6 +857,7 @@ for (let i = lines.length - 1; i >= 0; i--) {
   if (j >= lines.length || next === '}' || next === '') keep[i] = false;
 }
 css = lines.filter((_, i) => keep[i]).join('\n').replace(/\n{3,}/g, '\n\n');
+css = css.replace(/(\n[ \t]*--[a-z0-9-]+:[^;]*;)\n\n(?=[ \t]*--[a-z0-9-]+:)/g, '$1\n');
 writeFileSync(varsPath, css, 'utf8');
 console.log('VARS_MIGRATED removed=' + total + ' bytes=' + css.length);
 ```
@@ -864,7 +865,7 @@ console.log('VARS_MIGRATED removed=' + total + ' bytes=' + css.length);
 - [ ] **Step 2: 跑迁移**
 
 Run: `node F:\soft\00selfmade\filemanager\.superpowers\sdd\afm-tokens\migrate-vars.mjs`
-Expected: `VARS_MIGRATED removed=<n> bytes=<m>`；vars.css 只剩保留段（尺寸 12 项、hover 计时、drop-target calc+hsl 整函数、drive-progress bg/glow hsl() 整函数、派生 radius 阶梯、--font-size-offset、--tab-min/max-width、color-scheme）。计数/残留断言全过。
+Expected: `VARS_MIGRATED removed=<n> bytes=<m>`；vars.css 只剩保留段（尺寸 12 项、hover 计时、drop-target calc+hsl 整函数、drive-progress bg/glow hsl() 整函数、派生 radius 阶梯、--font-size-offset、--tab-min/max-width、color-scheme）。计数/残留断言全过。脚本两处必要修正：① 名字表取唯一集合 `new Set([...root, ...dark])` —— migration-manifest 的 53 个 dark 名字全部也在 root 里，原写法第二遍必然 COUNT_MISMATCH（实测 `COUNT_MISMATCH --light got=0 want=2`），去重后每个名字核对一次「root 命中 + dark 命中」条数，断言强度不变；② 写盘前删掉相邻自定义属性之间的空行 —— 删声明后留下的空行会让 stylelint `custom-property-empty-line-before` 变红，属纯空白修复。
 
 - [ ] **Step 3: 写 thin-shell.mjs（head 保留 + import 四常量 + tail 保留，守卫字体栈）**
 
@@ -880,12 +881,14 @@ if (hi < 0 || ti < 0 || ti <= hi) { console.error('ANCHOR_MISSING hi=' + hi + ' 
 let head = src.slice(0, hi);
 const tail = src.slice(ti);
 if (/SERIF_FONT_STACK|SANS_FONT_STACK/.test(tail)) { console.error('TAIL_USES_STACK'); process.exit(1); }
+const orphanRe = /\n\/\*\*[\s\S]*?\*\/\s*$/;
+if (!orphanRe.test(head)) { console.error('ORPHAN_JSDOC_NOT_FOUND'); process.exit(1); }
+head = head.replace(orphanRe, '\n');
 const importLine = "import { AFM_WARM_LIGHT_VARIABLES, AFM_WARM_DARK_VARIABLES, AFM_VIVID_LIGHT_VARIABLES, AFM_COOL_LIGHT_VARIABLES } from './afm-themes.generated';";
-const importRe = /^import .*;$/gm;
-let last = null, m;
-while ((m = importRe.exec(head)) !== null) last = m;
-if (last) { const at = last.index + last[0].length; head = head.slice(0, at) + '\n' + importLine + head.slice(at); }
-else { head = importLine + '\n' + head; }
+const lead = head.match(/^(?:\/\/[^\n]*\n)+/);
+if (!lead) { console.error('NO_LEAD_COMMENT'); process.exit(1); }
+const at = lead[0].length;
+head = head.slice(0, at) + importLine + '\n' + head.slice(at);
 const out = head.replace(/\s+$/, '') + '\n\n' + tail;
 writeFileSync(p, out, 'utf8');
 console.log('THIN_SHELL_OK bytes=' + out.length);
@@ -894,7 +897,9 @@ console.log('THIN_SHELL_OK bytes=' + out.length);
 - [ ] **Step 4: 跑薄壳**
 
 Run: `node F:\soft\00selfmade\filemanager\.superpowers\sdd\afm-tokens\thin-shell.mjs`
-Expected: `THIN_SHELL_OK bytes=<n>`；afm-themes.ts 只剩 head（AfmThemeId/AfmThemeDefinition/AFM_THEME_IDS/isAfmThemeId）+ import 四常量 + tail（AFM_THEMES/getAfmTheme）。字体栈与四私有常量已删（全 src 无外部消费方，已核实）。
+Expected: `THIN_SHELL_OK bytes=<n>`；afm-themes.ts 只剩 head（AfmThemeId/AfmThemeDefinition/AFM_THEME_IDS/isAfmThemeId）+ import 四常量 + tail（AFM_THEMES/getAfmTheme）。字体栈与四私有常量已删（全 src 无外部消费方，已核实）。两处必要修正：① import 必须插在文件开头的许可头注释块**之后**（`/^//[^
+]*
+/` 匹配到的 lead 之后），不能顶到第 1 行 —— 否则 `scripts/sync-license.js` 的首行判重看不到 SPDX，会再插一份许可头，形成两份 SPDX；② 删掉描述已删 `SERIF_FONT_STACK` 的那段孤儿 JSDoc（它会挂到后面的 `AFM_THEMES` 上，给导出常量带上错误文档）。
 
 - [ ] **Step 5: index.css 首条插 tokens.css**
 
