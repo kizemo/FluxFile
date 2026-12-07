@@ -698,20 +698,30 @@ const OUT = oi >= 0 ? path.resolve(args[oi + 1]) : ROOT;
 
 const sd = new StyleDictionary({
   source: [ROOT + '/docs/brand/tokens/core.json', ROOT + '/docs/brand/tokens/themes/*.json'],
-  platforms: { css: {} }
+  platforms: { css: {} },
 });
 const tree = await sd.exportPlatform('css');
 
 function collect(node, acc) {
   if (node && typeof node === 'object') {
-    if (node.$value !== undefined && Array.isArray(node.path)) { acc.push(node); return; }
-    for (const k of Object.keys(node)) collect(node[k], acc);
+    if (node.$value !== undefined && Array.isArray(node.path)) {
+      acc.push(node);
+      return;
+    }
+    for (const k of Object.keys(node)) {
+      collect(node[k], acc);
+    }
   }
 }
 function leaves(groupPath) {
   let n = tree;
-  for (const seg of groupPath) { n = n[seg]; if (!n) throw new Error('group missing: ' + groupPath.join('.')); }
-  const acc = []; collect(n, acc); return acc;
+  for (const seg of groupPath) {
+    n = n[seg];
+    if (!n) throw new Error('group missing: ' + groupPath.join('.'));
+  }
+  const acc = [];
+  collect(n, acc);
+  return acc;
 }
 const pct = a => Number((a * 100).toFixed(4));
 function serialize(t) {
@@ -739,13 +749,14 @@ const TS_MAP = {
   'afm-warm-light': 'AFM_WARM_LIGHT_VARIABLES',
   'afm-warm-dark': 'AFM_WARM_DARK_VARIABLES',
   'afm-vivid-light': 'AFM_VIVID_LIGHT_VARIABLES',
-  'afm-cool-light': 'AFM_COOL_LIGHT_VARIABLES'
+  'afm-cool-light': 'AFM_COOL_LIGHT_VARIABLES',
 };
 const tsHeader = '// Generated from docs/brand/tokens by scripts/build-tokens.mjs. DO NOT EDIT.\n';
 let ts = tsHeader;
 for (const [id, constName] of Object.entries(TS_MAP)) {
   const entries = leaves(['themes', id]).map(t => `  '--${t.name}': '${serialize(t)}',`);
-  ts += `export const ${constName}: Record<\`--\${string}\`, string> = {\n${entries.join('\n')}\n};\n\n`;
+  ts += `export const ${constName}: Record<\`--\${string}\`, string> = {\n${entries.join('\n')}\n};\n`;
+  if (id !== 'afm-cool-light') ts += '\n';
 }
 mkdirSync(OUT + '/src/modules/themes', { recursive: true });
 writeFileSync(OUT + '/src/modules/themes/afm-themes.generated.ts', ts);
