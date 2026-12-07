@@ -1,0 +1,137 @@
+{
+  "requiredColorTokens": [
+    "--background",
+    "--background-2",
+    "--background-3",
+    "--window-toolbar",
+    "--icon",
+    "--foreground",
+    "--muted",
+    "--muted-foreground",
+    "--popover",
+    "--popover-foreground",
+    "--card",
+    "--card-foreground",
+    "--border",
+    "--input",
+    "--primary",
+    "--primary-foreground",
+    "--secondary",
+    "--secondary-foreground",
+    "--destructive",
+    "--destructive-foreground",
+    "--ring",
+    "--success",
+    "--dangerous",
+    "--warning",
+    "--brand",
+    "--brand-foreground",
+    "--accent",
+    "--accent-foreground",
+    "--accent-ink",
+    "--accent-muted",
+    "--nav-rail-background",
+    "--nav-rail-foreground",
+    "--nav-rail-muted-foreground",
+    "--brand-ink",
+    "--surface-sidebar",
+    "--surface-panel",
+    "--surface-stripe",
+    "--state-hover",
+    "--state-selected",
+    "--state-active",
+    "--border-subtle",
+    "--tab-surface-active",
+    "--tab-indicator",
+    "--scrollbar-track",
+    "--scrollbar-thumb",
+    "--scrollbar-thumb-hover",
+    "--toolbar-action-foreground"
+  ],
+  "alphaAllowedAfm": [
+    "--popover",
+    "--input"
+  ],
+  "alphaAllowedBaseDark": [
+    "--popover",
+    "--input",
+    "--card"
+  ],
+  "alphaAllowedBaseLight": [],
+  "baseDarkInheritExempt": [
+    "--drive-progress-color-green",
+    "--drive-progress-color-red",
+    "--family-create",
+    "--family-extension",
+    "--family-filter",
+    "--family-info",
+    "--family-more",
+    "--family-search",
+    "--family-split",
+    "--family-tree",
+    "--icon-stroke",
+    "--list-header-bg",
+    "--list-header-border",
+    "--list-header-foreground",
+    "--moss",
+    "--moss-soft",
+    "--tab-idle-bg",
+    "--tab-idle-border",
+    "--terra",
+    "--terra-soft"
+  ],
+  "contrastPairs": [
+    [
+      "--foreground",
+      "--background"
+    ],
+    [
+      "--muted-foreground",
+      "--background"
+    ],
+    [
+      "--muted-foreground",
+      "--background-2"
+    ],
+    [
+      "--primary-foreground",
+      "--primary"
+    ],
+    [
+      "--accent-foreground",
+      "--accent"
+    ],
+    [
+      "--brand-foreground",
+      "--brand"
+    ],
+    [
+      "--accent-ink",
+      "--background-2"
+    ],
+    [
+      "--nav-rail-foreground",
+      "--nav-rail-background"
+    ],
+    [
+      "--nav-rail-muted-foreground",
+      "--nav-rail-background"
+    ]
+  ],
+  "minTextContrast": 4.5,
+  "minIconContrast": 3,
+  "lockedSizes": {
+    "--nav-sidebar-width": "42px",
+    "--quick-access-panel-width": "300px",
+    "--window-toolbar-height": "48px",
+    "--action-toolbar-height": "42px",
+    "--workspace-toolbar-height": "48px",
+    "--navigator-list-view-entry-height": "42px",
+    "--navigator-grid-view-dir-entry-height": "52px",
+    "--navigator-grid-view-entry-height": "120px",
+    "--navigator-grid-view-file-entry-height": "86px",
+    "--control-button-width": "46px",
+    "--tab-min-width": "100px",
+    "--tab-max-width": "280px"
+  }
+}

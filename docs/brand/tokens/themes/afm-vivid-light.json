@@ -1,0 +1,901 @@
+{
+  "themes": {
+    "afm-vivid-light": {
+      "background": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            220,
+            21.4,
+            94.5
+          ]
+        }
+      },
+      "background-2": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            220,
+            27.3,
+            93.2
+          ]
+        }
+      },
+      "background-3": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            218,
+            28.6,
+            96.3
+          ]
+        }
+      },
+      "window-toolbar": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            218,
+            28.6,
+            94.5
+          ]
+        }
+      },
+      "icon": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            220,
+            10.3,
+            39.8
+          ]
+        }
+      },
+      "foreground": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            225,
+            13.3,
+            11.8
+          ]
+        }
+      },
+      "muted": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            218,
+            28.6,
+            94.5
+          ]
+        }
+      },
+      "muted-foreground": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            220,
+            10.3,
+            39.8
+          ]
+        }
+      },
+      "popover": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            0,
+            0,
+            100
+          ]
+        }
+      },
+      "popover-foreground": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            225,
+            13.3,
+            11.8
+          ]
+        }
+      },
+      "card": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            0,
+            0,
+            100
+          ]
+        }
+      },
+      "card-foreground": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            225,
+            13.3,
+            11.8
+          ]
+        }
+      },
+      "border": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            220,
+            27.3,
+            91.4
+          ]
+        }
+      },
+      "input": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            218,
+            28.6,
+            94.5
+          ]
+        }
+      },
+      "primary": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            251,
+            100,
+            63.9
+          ]
+        }
+      },
+      "primary-foreground": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            0,
+            0,
+            100
+          ]
+        }
+      },
+      "secondary": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            218,
+            28.6,
+            94.5
+          ]
+        }
+      },
+      "secondary-foreground": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            225,
+            13.3,
+            11.8
+          ]
+        }
+      },
+      "destructive": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            349,
+            55.6,
+            45
+          ]
+        }
+      },
+      "destructive-foreground": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            0,
+            0,
+            100
+          ]
+        }
+      },
+      "ring": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            251,
+            100,
+            63.9
+          ]
+        }
+      },
+      "success": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            172,
+            100,
+            25.1
+          ]
+        }
+      },
+      "dangerous": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            349,
+            55.6,
+            45
+          ]
+        }
+      },
+      "warning": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            42,
+            61.5,
+            35.7
+          ]
+        }
+      },
+      "radius": {
+        "$type": "dimension",
+        "$value": {
+          "value": 0.75,
+          "unit": "rem"
+        }
+      },
+      "shadow-md": {
+        "$type": "cssRaw",
+        "$value": "0 1px 2px rgb(26 28 34 / 5%), 0 6px 18px rgb(26 28 34 / 8%)"
+      },
+      "shadow-lg": {
+        "$type": "cssRaw",
+        "$value": "0 16px 40px rgb(26 28 34 / 16%)"
+      },
+      "backdrop-filter-blur": {
+        "$type": "dimension",
+        "$value": {
+          "value": 32,
+          "unit": "px"
+        }
+      },
+      "brand": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            200,
+            16.9,
+            45.3
+          ]
+        }
+      },
+      "brand-ink": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            200,
+            16.9,
+            41
+          ]
+        }
+      },
+      "brand-foreground": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            0,
+            0,
+            100
+          ]
+        }
+      },
+      "accent": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            251,
+            100,
+            63.9
+          ]
+        }
+      },
+      "accent-foreground": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            0,
+            0,
+            100
+          ]
+        }
+      },
+      "accent-ink": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            252,
+            79.3,
+            56.5
+          ]
+        }
+      },
+      "accent-muted": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            251,
+            100,
+            95
+          ]
+        }
+      },
+      "nav-rail-background": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            201,
+            21.5,
+            25.5
+          ]
+        }
+      },
+      "nav-rail-foreground": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            210,
+            20,
+            92
+          ]
+        }
+      },
+      "nav-rail-muted-foreground": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            210,
+            14,
+            70
+          ]
+        }
+      },
+      "surface-sidebar": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            201,
+            21.5,
+            25.5
+          ]
+        }
+      },
+      "surface-panel": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            250,
+            30,
+            97.5
+          ]
+        }
+      },
+      "surface-settings-card": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            250,
+            30,
+            97
+          ]
+        }
+      },
+      "surface-settings-nested": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            250,
+            25,
+            93
+          ]
+        }
+      },
+      "surface-stripe": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            220,
+            27.3,
+            91.4
+          ]
+        }
+      },
+      "state-hover": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            220,
+            27.3,
+            91.4
+          ]
+        }
+      },
+      "state-selected": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            251,
+            100,
+            95
+          ]
+        }
+      },
+      "state-active": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            218,
+            28.6,
+            87
+          ]
+        }
+      },
+      "border-subtle": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            220,
+            27.3,
+            88
+          ]
+        }
+      },
+      "tab-surface-active": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            250,
+            40,
+            97.5
+          ]
+        }
+      },
+      "tab-indicator": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            251,
+            100,
+            63.9
+          ]
+        }
+      },
+      "tab-active-border": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            222,
+            24,
+            50
+          ]
+        }
+      },
+      "scrollbar-track": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            218,
+            28.6,
+            88
+          ]
+        }
+      },
+      "scrollbar-thumb": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            220,
+            20,
+            46
+          ]
+        }
+      },
+      "scrollbar-thumb-hover": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            220,
+            24,
+            36
+          ]
+        }
+      },
+      "font-display": {
+        "$type": "fontFamily",
+        "$value": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif"
+      },
+      "icon-stroke": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            220,
+            10.3,
+            39.8
+          ]
+        }
+      },
+      "moss": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            150,
+            30,
+            32
+          ]
+        }
+      },
+      "moss-soft": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            150,
+            35,
+            92
+          ]
+        }
+      },
+      "terra": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            349,
+            55.6,
+            45
+          ]
+        }
+      },
+      "terra-soft": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            349,
+            60,
+            94
+          ]
+        }
+      },
+      "row-dir-bg": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            220,
+            22,
+            94
+          ]
+        }
+      },
+      "toolbar-action-foreground": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            251,
+            55,
+            42
+          ]
+        }
+      },
+      "switch-checked-background": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            251,
+            100,
+            63.9
+          ]
+        }
+      },
+      "row-file-bg": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            220,
+            22,
+            94
+          ]
+        }
+      },
+      "tab-idle-bg": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            220,
+            20,
+            86
+          ]
+        }
+      },
+      "tab-idle-border": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            220,
+            20,
+            80
+          ]
+        }
+      },
+      "tab-idle-foreground": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            220,
+            10.3,
+            37.5
+          ]
+        }
+      },
+      "list-header-bg": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            220,
+            26,
+            89
+          ]
+        }
+      },
+      "list-header-border": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            220,
+            24,
+            78
+          ]
+        }
+      },
+      "list-header-foreground": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            220,
+            10.3,
+            39.8
+          ]
+        }
+      },
+      "family-nav": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            200,
+            28,
+            34
+          ]
+        }
+      },
+      "family-location": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            173,
+            38,
+            30
+          ]
+        }
+      },
+      "family-refresh": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            113,
+            32,
+            31
+          ]
+        }
+      },
+      "family-view": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            200,
+            34,
+            32
+          ]
+        }
+      },
+      "family-thumbnail": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            251,
+            55,
+            52
+          ]
+        }
+      },
+      "family-split": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            173,
+            45,
+            29.5
+          ]
+        }
+      },
+      "family-tree": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            113,
+            18,
+            35.5
+          ]
+        }
+      },
+      "family-info": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            200,
+            17,
+            38
+          ]
+        }
+      },
+      "family-more": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            31,
+            9,
+            45
+          ]
+        }
+      },
+      "family-extension": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            251,
+            60,
+            60
+          ]
+        }
+      },
+      "family-search": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            42,
+            85,
+            29.5
+          ]
+        }
+      },
+      "family-create": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            173,
+            45,
+            29.5
+          ]
+        }
+      },
+      "family-filter": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            349,
+            55,
+            49
+          ]
+        }
+      },
+      "family-share": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            173,
+            42,
+            31
+          ]
+        }
+      },
+      "family-status": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            42,
+            70,
+            31
+          ]
+        }
+      }
+    }
+  }
+}

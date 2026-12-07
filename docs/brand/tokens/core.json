@@ -1,0 +1,30 @@
+{
+  "core": {
+    "brand": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "hsl",
+        "components": [
+          200,
+          16.9,
+          45.3
+        ]
+      }
+    },
+    "radius": {
+      "$type": "dimension",
+      "$value": {
+        "value": 0.5,
+        "unit": "rem"
+      }
+    },
+    "serif": {
+      "$type": "fontFamily",
+      "$value": "\"Iowan Old Style\", \"Palatino Linotype\", Palatino, Georgia, \"Songti SC\", \"Source Han Serif SC\", \"Noto Serif SC\", \"Noto Serif CJK SC\", serif"
+    },
+    "sans": {
+      "$type": "fontFamily",
+      "$value": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif"
+    }
+  }
+}
