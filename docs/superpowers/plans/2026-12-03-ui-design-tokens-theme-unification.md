@@ -1173,8 +1173,11 @@ Create `sigma-file-manager\docs\brand\DESIGN.md`:
 本文件是 Alpha File Manager 外观的唯一权威合同。改任何颜色/形状/字体/阴影前，先读这里，再走文末标准流程。单一 token 源在 `docs/brand/tokens/`（DTCG 格式），经 `npm run tokens`（style-dictionary）产出 `src/styles/tokens.css` 与 `src/modules/themes/afm-themes.generated.ts`。运行时双通道（`registry.ts` / `use-theme.ts`）不在本合同改动范围。
 
 ## 1. 品牌色（R2）
-- 品牌钢蓝 `#607A87` = HSL `200 16.9% 45.3%`，token `--brand`。
-- 每套主题至少一处显式使用品牌色（R2 硬约束）；`--brand` 在 core.json 定义，各主题别名引用 `{core.brand}`。
+- 品牌钢蓝唯一权威值：`#607A87` = HSL `200 16.9% 45.3%`，定义在 `core.json` 的 `core.brand`。
+- base-light / afm-warm-light / afm-vivid-light / afm-cool-light 的 `--brand` 直接等于该值。
+- base-dark / afm-warm-dark 的 `--brand` 是同族提亮变体（`200 27.2% 70.4%` / `201 20.4% 63.5%`，保深底对比度），**不等于**精确钢蓝。
+- 每套主题至少一处渲染精确钢蓝（R2 硬约束）：AFM 四主题落位 `.file-browser-status-bar` 的 inset 2px 左边线（形状层 `afm-themes.css`）；base 两主题落位待 B4 基线判据①收口时冻结。
+- 暗色主题承载精确钢蓝的 token 尚未冻结（新增专属 token / 同族豁免 / 统一改 `--brand` 三选一，待裁决）；冻结前禁止改任何现有 `--brand` 值（零视觉差异主线），冻结后本节同步订正。
 
 ## 2. 颜色 token 格式
 - 颜色值一律裸 HSL 三元组 `H S% L%`（不带 `hsl()` 包裹），消费方用 `hsl(var(--x))`。
