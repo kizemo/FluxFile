@@ -1809,30 +1809,30 @@ const audit = { total: 0, named: 0, unnamed: [] };
 
 function visit(node, file, source) {
   if (node.type === 1) {
-    const isIcon = node.props.some((p) =>
-      (p.type === 6 && p.name === 'size' && p.value && p.value.content === 'icon') ||
-      (p.type === 7 && p.arg && p.arg.type === 4 && p.arg.content === 'size' &&
-        p.exp && p.exp.type === 4 && /^['"]icon['"]$/.test(p.exp.content.trim()))
+    const isIcon = node.props.some(p =>
+      (p.type === 6 && p.name === 'size' && p.value && p.value.content === 'icon')
+      || (p.type === 7 && p.arg && p.arg.type === 4 && p.arg.content === 'size'
+        && p.exp && p.exp.type === 4 && /^['"]icon['"]$/.test(p.exp.content.trim())),
     );
     if (isIcon) {
       audit.total += 1;
-      const hasName = node.props.some((p) =>
-        (p.type === 6 && NAME_PROPS.has(p.name) && p.value && p.value.content.trim() !== '') ||
-        (p.type === 7 && p.arg && p.arg.type === 4 && NAME_PROPS.has(p.arg.content))
+      const hasName = node.props.some(p =>
+        (p.type === 6 && NAME_PROPS.has(p.name) && p.value && p.value.content.trim() !== '')
+        || (p.type === 7 && p.arg && p.arg.type === 4 && NAME_PROPS.has(p.arg.content)),
       );
       if (hasName) {
         audit.named += 1;
       }
       else {
         const insertOffset = node.props.length
-          ? Math.max(...node.props.map((p) => p.loc.end.offset))
+          ? Math.max(...node.props.map(p => p.loc.end.offset))
           : node.loc.start.offset + 1 + node.tag.length;
         const line = source.slice(0, node.loc.start.offset).split('\n').length;
         audit.unnamed.push({
           file: path.relative(ROOT, file).split(path.sep).join('/'),
           line,
           tag: node.tag,
-          insertOffset
+          insertOffset,
         });
       }
     }
@@ -2318,7 +2318,8 @@ const root = document.documentElement;
 if (id === 'light' || id === 'dark') {
   root.classList.toggle('dark', id === 'dark');
   delete root.dataset.afmTheme;
-} else {
+}
+else {
   const theme = getAfmTheme(id);
   if (!theme) throw new Error('UNKNOWN_THEME: ' + id);
   const allKeys = new Set();
@@ -2469,20 +2470,29 @@ const require = createRequire(path.join(ROOT, 'package.json'));
 const esbuild = require('esbuild');
 
 const outFile = path.join(ROOT, 'e2e-visual', 'surface', 'dist', 'bundle.js');
+
 try {
   esbuild.buildSync({
     entryPoints: [path.join(ROOT, 'e2e-visual', 'surface', 'main.js')],
     bundle: true,
     format: 'iife',
     outfile: outFile,
-    loader: { '.png': 'file', '.svg': 'file', '.woff': 'file', '.woff2': 'file', '.ttf': 'file' },
+    loader: {
+      '.png': 'file',
+      '.svg': 'file',
+      '.woff': 'file',
+      '.woff2': 'file',
+      '.ttf': 'file',
+    },
     assetNames: 'assets/[name]',
     logLevel: 'silent',
   });
-} catch (err) {
+}
+catch (err) {
   console.error('SURFACE_BUILD_FAIL', err && err.message ? err.message : err);
   process.exit(1);
 }
+
 console.log('SURFACE_BUILD_OK bytes=' + fs.statSync(outFile).size);
 ```
 （`write: true` 默认时 `outputFiles` 为 undefined，bytes 一律用 `fs.statSync`；CSS import 自动分离出 `dist/bundle.css`。）
