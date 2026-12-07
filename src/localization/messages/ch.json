@@ -2144,5 +2144,143 @@
     "detected": "检测到界面渲染进程异常，正在尝试自动恢复",
     "recovered": "界面已恢复正常",
     "recoveryFailed": "界面无法自动恢复，请重启应用"
+  },
+  "iconButton": {
+    "backgroundManager": {
+      "backgroundManagerDialog": {
+        "deleteCustomMedia": "删除自定义媒体"
+      }
+    },
+    "tags": {
+      "tagSelector": {
+        "openTagSelector": "打开标签选择器"
+      }
+    },
+    "changelog": {
+      "changelogDialog": {
+        "closeSidebar": "关闭版本侧栏"
+      }
+    },
+    "dashboard": {
+      "dashboardActionBar": {
+        "openActionsMenu": "打开操作菜单"
+      },
+      "dashboardEntryActionsMenu": {
+        "openEntryActions": "打开条目操作"
+      },
+      "dashboard": {
+        "removeHistoryItem": "移除历史记录项"
+      }
+    },
+    "extensions": {
+      "commandPaletteToolbarButton": {
+        "openCommandPalette": "打开命令面板"
+      },
+      "dependenciesTab": {
+        "removeDependency": "移除依赖"
+      },
+      "extensionDetail": {
+        "goBack": "返回"
+      },
+      "extensionSearch": {
+        "clearSearch": "清除搜索"
+      },
+      "extensionsInstalled": {
+        "update": "更新扩展",
+        "uninstall": "卸载扩展"
+      },
+      "extensionsToolbarActions": {
+        "openOptions": "打开扩展选项"
+      }
+    },
+    "globalSearch": {
+      "globalSearchToolbarButton": {
+        "toggleSearch": "切换全局搜索"
+      },
+      "globalSearchView": {
+        "clearQuery": "清除搜索关键词",
+        "toggleOptions": "切换搜索选项",
+        "close": "关闭全局搜索"
+      }
+    },
+    "home": {
+      "homeBanner": {
+        "setNextBackground": "设置下一个背景",
+        "openBackgroundMenu": "打开背景菜单",
+        "resetBackgroundPosition": "重置背景位置"
+      },
+      "userDirectoryEditorDialog": {
+        "browse": "浏览目录"
+      }
+    },
+    "navSidebar": {
+      "navSidebar": {
+        "openQuickAccess": "打开快捷访问",
+        "navigateToPage": "导航到页面",
+        "openRemoteLocations": "打开远程位置",
+        "openExtensionPage": "打开扩展页面",
+        "openSettings": "打开设置"
+      }
+    },
+    "navigator": {
+      "addressBar": {
+        "openMenu": "打开地址栏菜单",
+        "editAddress": "编辑地址"
+      },
+      "fileBrowserListHeader": {
+        "chooseColumns": "选择列"
+      },
+      "fileBrowserToolbarCreateButton": {
+        "createNew": "新建文件或文件夹"
+      },
+      "fileBrowserToolbarFilter": {
+        "quickSearch": "快速搜索",
+        "clearFilter": "清除筛选"
+      },
+      "fileBrowserToolbarNavButtons": {
+        "goBack": "返回",
+        "goForward": "前进",
+        "goUp": "向上",
+        "goToLocations": "转到位置",
+        "refresh": "刷新"
+      },
+      "navigatorToolbarActions": {
+        "openOptions": "打开导航器选项",
+        "toggleSplitView": "切换分屏视图",
+        "toggleInfoPanel": "切换信息面板"
+      }
+    },
+    "settings": {
+      "actions": {
+        "openChangelog": "打开更新日志",
+        "openDirectoriesMenu": "打开应用程序目录菜单",
+        "openExternalLinksMenu": "打开外部链接菜单"
+      },
+      "fonts": {
+        "refreshSystemFonts": "重新获取系统字体",
+        "resetFont": "将字体重置为默认值"
+      },
+      "visualEffects": {
+        "resetToDefaults": "将视觉效果重置为默认值"
+      },
+      "visualFilters": {
+        "resetToDefaults": "将视觉滤镜重置为默认值"
+      },
+      "windowScaling": {
+        "zoomOut": "降低缩放级别",
+        "zoomIn": "增加缩放级别",
+        "toggleFullscreen": "切换全屏"
+      },
+      "globalSearch": {
+        "resetIgnoredPaths": "重置忽略的路径",
+        "showIgnoredPathExamples": "显示忽略路径示例"
+      },
+      "defaultDirectory": {
+        "browse": "浏览文件夹"
+      },
+      "settingsSearch": {
+        "search": "搜索设置"
+      }
+    }
   }
 }

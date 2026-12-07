@@ -2144,5 +2144,143 @@
   },
   "networkScanLabel": "Scan LAN shares",
   "networkScanEmpty": "No addable shares found",
-  "networkScanHostOnly": "Host only"
+  "networkScanHostOnly": "Host only",
+  "iconButton": {
+    "backgroundManager": {
+      "backgroundManagerDialog": {
+        "deleteCustomMedia": "Delete custom media"
+      }
+    },
+    "tags": {
+      "tagSelector": {
+        "openTagSelector": "Open tag selector"
+      }
+    },
+    "changelog": {
+      "changelogDialog": {
+        "closeSidebar": "Close version sidebar"
+      }
+    },
+    "dashboard": {
+      "dashboardActionBar": {
+        "openActionsMenu": "Open actions menu"
+      },
+      "dashboardEntryActionsMenu": {
+        "openEntryActions": "Open entry actions"
+      },
+      "dashboard": {
+        "removeHistoryItem": "Remove history item"
+      }
+    },
+    "extensions": {
+      "commandPaletteToolbarButton": {
+        "openCommandPalette": "Open command palette"
+      },
+      "dependenciesTab": {
+        "removeDependency": "Remove dependency"
+      },
+      "extensionDetail": {
+        "goBack": "Go back"
+      },
+      "extensionSearch": {
+        "clearSearch": "Clear search"
+      },
+      "extensionsInstalled": {
+        "update": "Update extension",
+        "uninstall": "Uninstall extension"
+      },
+      "extensionsToolbarActions": {
+        "openOptions": "Open extensions options"
+      }
+    },
+    "globalSearch": {
+      "globalSearchToolbarButton": {
+        "toggleSearch": "Toggle global search"
+      },
+      "globalSearchView": {
+        "clearQuery": "Clear search query",
+        "toggleOptions": "Toggle search options",
+        "close": "Close global search"
+      }
+    },
+    "home": {
+      "homeBanner": {
+        "setNextBackground": "Set next background",
+        "openBackgroundMenu": "Open background menu",
+        "resetBackgroundPosition": "Reset background position"
+      },
+      "userDirectoryEditorDialog": {
+        "browse": "Browse for directory"
+      }
+    },
+    "navSidebar": {
+      "navSidebar": {
+        "openQuickAccess": "Open quick access",
+        "navigateToPage": "Navigate to page",
+        "openRemoteLocations": "Open remote locations",
+        "openExtensionPage": "Open extension page",
+        "openSettings": "Open settings"
+      }
+    },
+    "navigator": {
+      "addressBar": {
+        "openMenu": "Open address bar menu",
+        "editAddress": "Edit address"
+      },
+      "fileBrowserListHeader": {
+        "chooseColumns": "Choose columns"
+      },
+      "fileBrowserToolbarCreateButton": {
+        "createNew": "Create new file or folder"
+      },
+      "fileBrowserToolbarFilter": {
+        "quickSearch": "Quick search",
+        "clearFilter": "Clear filter"
+      },
+      "fileBrowserToolbarNavButtons": {
+        "goBack": "Go back",
+        "goForward": "Go forward",
+        "goUp": "Go up",
+        "goToLocations": "Go to locations",
+        "refresh": "Refresh"
+      },
+      "navigatorToolbarActions": {
+        "openOptions": "Open navigator options",
+        "toggleSplitView": "Toggle split view",
+        "toggleInfoPanel": "Toggle info panel"
+      }
+    },
+    "settings": {
+      "actions": {
+        "openChangelog": "Open changelog",
+        "openDirectoriesMenu": "Open app directories menu",
+        "openExternalLinksMenu": "Open external links menu"
+      },
+      "fonts": {
+        "refreshSystemFonts": "Refresh system fonts",
+        "resetFont": "Reset font to default"
+      },
+      "visualEffects": {
+        "resetToDefaults": "Reset visual effects to defaults"
+      },
+      "visualFilters": {
+        "resetToDefaults": "Reset visual filters to defaults"
+      },
+      "windowScaling": {
+        "zoomOut": "Zoom out",
+        "zoomIn": "Zoom in",
+        "toggleFullscreen": "Toggle fullscreen"
+      },
+      "globalSearch": {
+        "resetIgnoredPaths": "Reset ignored paths",
+        "showIgnoredPathExamples": "Show ignored path examples"
+      },
+      "defaultDirectory": {
+        "browse": "Browse for folder"
+      },
+      "settingsSearch": {
+        "search": "Search settings"
+      }
+    }
+  }
 }
