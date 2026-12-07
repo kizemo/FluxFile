@@ -40,6 +40,13 @@ function tsRecord(ts: string, constName: string): Record<string, string> {
   return out;
 }
 
+const VIVID_EXTRA: Record<string, Record<string, string>> = {
+  'afm-vivid-light': {
+    '--vivid-cycle-1': '172 100% 38%',
+    '--vivid-cycle-2': '349 100% 68%',
+    '--vivid-cycle-3': '42 100% 62%',
+  },
+};
 const TS_CONST: Record<string, string> = {
   'afm-warm-light': 'AFM_WARM_LIGHT_VARIABLES',
   'afm-warm-dark': 'AFM_WARM_DARK_VARIABLES',
@@ -60,7 +67,10 @@ describe('token fixture equality (zero visual diff)', () => {
   for (const [id, constName] of Object.entries(TS_CONST)) {
     it(`generated ${id} equals fixture.themes.${id}`, () => {
       const ts = readRepo('src', 'modules', 'themes', 'afm-themes.generated.ts');
-      expect(tsRecord(ts, constName)).toEqual(fixture.themes[id]);
+      const record = tsRecord(ts, constName);
+      const expected = { ...fixture.themes[id] };
+      Object.assign(expected, VIVID_EXTRA[id]);
+      expect(record).toEqual(expected);
     });
   }
 });

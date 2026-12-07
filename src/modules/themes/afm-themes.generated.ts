@@ -262,6 +262,9 @@ export const AFM_VIVID_LIGHT_VARIABLES: Record<`--${string}`, string> = {
   '--family-filter': '349 55% 49%',
   '--family-share': '173 42% 31%',
   '--family-status': '42 70% 31%',
+  '--vivid-cycle-1': '172 100% 38%',
+  '--vivid-cycle-2': '349 100% 68%',
+  '--vivid-cycle-3': '42 100% 62%',
 };
 
 export const AFM_COOL_LIGHT_VARIABLES: Record<`--${string}`, string> = {

@@ -104,15 +104,15 @@ html[data-afm-theme='afm-vivid-light'] .file-browser-list-view__entry {
 }
 
 html[data-afm-theme='afm-vivid-light'] .file-browser-grid-card:nth-child(4n + 2) {
-  box-shadow: inset 4px 0 0 hsl(172deg 100% 38%), var(--shadow-md);
+  box-shadow: inset 4px 0 0 hsl(var(--vivid-cycle-1)), var(--shadow-md);
 }
 
 html[data-afm-theme='afm-vivid-light'] .file-browser-grid-card:nth-child(4n + 3) {
-  box-shadow: inset 4px 0 0 hsl(349deg 100% 68%), var(--shadow-md);
+  box-shadow: inset 4px 0 0 hsl(var(--vivid-cycle-2)), var(--shadow-md);
 }
 
 html[data-afm-theme='afm-vivid-light'] .file-browser-grid-card:nth-child(4n) {
-  box-shadow: inset 4px 0 0 hsl(42deg 100% 62%), var(--shadow-md);
+  box-shadow: inset 4px 0 0 hsl(var(--vivid-cycle-3)), var(--shadow-md);
 }
 
 /* 彩色图标块：只加底色与圆角，不加 padding（避免挤动标题）。 */
@@ -122,15 +122,15 @@ html[data-afm-theme='afm-vivid-light'] .file-browser-grid-card__icon {
 }
 
 html[data-afm-theme='afm-vivid-light'] .file-browser-grid-card:nth-child(4n + 2) .file-browser-grid-card__icon {
-  background-color: hsl(172deg 100% 38% / 14%);
+  background-color: hsl(var(--vivid-cycle-1) / 14%);
 }
 
 html[data-afm-theme='afm-vivid-light'] .file-browser-grid-card:nth-child(4n + 3) .file-browser-grid-card__icon {
-  background-color: hsl(349deg 100% 68% / 14%);
+  background-color: hsl(var(--vivid-cycle-2) / 14%);
 }
 
 html[data-afm-theme='afm-vivid-light'] .file-browser-grid-card:nth-child(4n) .file-browser-grid-card__icon {
-  background-color: hsl(42deg 100% 62% / 18%);
+  background-color: hsl(var(--vivid-cycle-3) / 18%);
 }
 
 /* 深色图标轨上的悬浮与选中态：原来的 `hsl(var(--foreground) / 5%)` 在深底上是黑的，看不见。 */
@@ -157,15 +157,15 @@ html[data-afm-theme='afm-vivid-light'] .info-panel-header__name {
 }
 
 html[data-afm-theme='afm-vivid-light'] .file-browser-list-view__entry:nth-child(4n + 2) {
-  --entry-accent: 172 100% 38%;
+  --entry-accent: var(--vivid-cycle-1);
 }
 
 html[data-afm-theme='afm-vivid-light'] .file-browser-list-view__entry:nth-child(4n + 3) {
-  --entry-accent: 349 100% 68%;
+  --entry-accent: var(--vivid-cycle-2);
 }
 
 html[data-afm-theme='afm-vivid-light'] .file-browser-list-view__entry:nth-child(4n) {
-  --entry-accent: 42 100% 62%;
+  --entry-accent: var(--vivid-cycle-3);
 }
 
 /*

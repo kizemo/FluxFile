@@ -895,6 +895,39 @@
             31
           ]
         }
+      },
+      "vivid-cycle-1": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            172,
+            100,
+            38
+          ]
+        }
+      },
+      "vivid-cycle-2": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            349,
+            100,
+            68
+          ]
+        }
+      },
+      "vivid-cycle-3": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            42,
+            100,
+            62
+          ]
+        }
       }
     }
   }
