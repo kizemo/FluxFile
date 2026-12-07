@@ -887,8 +887,9 @@ head = head.replace(orphanRe, '\n');
 const importLine = "import { AFM_WARM_LIGHT_VARIABLES, AFM_WARM_DARK_VARIABLES, AFM_VIVID_LIGHT_VARIABLES, AFM_COOL_LIGHT_VARIABLES } from './afm-themes.generated';";
 const lead = head.match(/^(?:\/\/[^\n]*\n)+/);
 if (!lead) { console.error('NO_LEAD_COMMENT'); process.exit(1); }
+if (!lead[0].includes('SPDX-License-Identifier')) { console.error('LEAD_NOT_LICENSE_HEADER'); process.exit(1); }
 const at = lead[0].length;
-head = head.slice(0, at) + importLine + '\n' + head.slice(at);
+head = head.slice(0, at) + '\n' + importLine + '\n' + head.slice(at);
 const out = head.replace(/\s+$/, '') + '\n\n' + tail;
 writeFileSync(p, out, 'utf8');
 console.log('THIN_SHELL_OK bytes=' + out.length);
@@ -897,9 +898,7 @@ console.log('THIN_SHELL_OK bytes=' + out.length);
 - [ ] **Step 4: 跑薄壳**
 
 Run: `node F:\soft\00selfmade\filemanager\.superpowers\sdd\afm-tokens\thin-shell.mjs`
-Expected: `THIN_SHELL_OK bytes=<n>`；afm-themes.ts 只剩 head（AfmThemeId/AfmThemeDefinition/AFM_THEME_IDS/isAfmThemeId）+ import 四常量 + tail（AFM_THEMES/getAfmTheme）。字体栈与四私有常量已删（全 src 无外部消费方，已核实）。两处必要修正：① import 必须插在文件开头的许可头注释块**之后**（`/^//[^
-]*
-/` 匹配到的 lead 之后），不能顶到第 1 行 —— 否则 `scripts/sync-license.js` 的首行判重看不到 SPDX，会再插一份许可头，形成两份 SPDX；② 删掉描述已删 `SERIF_FONT_STACK` 的那段孤儿 JSDoc（它会挂到后面的 `AFM_THEMES` 上，给导出常量带上错误文档）。
+Expected: `THIN_SHELL_OK bytes=<n>`；afm-themes.ts 只剩 head（AfmThemeId/AfmThemeDefinition/AFM_THEME_IDS/isAfmThemeId）+ import 四常量 + tail（AFM_THEMES/getAfmTheme）。字体栈与四私有常量已删（全 src 无外部消费方，已核实）。两处必要修正：① import 必须插在文件开头的许可头注释块**之后**（用正则匹配文件开头连续的 `//` 注释行，取其结束位置 `at`，再在该位置后插入一个空行与 import 行；并断言 lead 块里含 `SPDX-License-Identifier`，否则 `LEAD_NOT_LICENSE_HEADER` 退出），不能顶到第 1 行 —— 否则 `scripts/sync-license.js` 的首行判重看不到 SPDX，会再插一份许可头，形成两份 SPDX；② 删掉描述已删 `SERIF_FONT_STACK` 的那段孤儿 JSDoc（它会挂到后面的 `AFM_THEMES` 上，给导出常量带上错误文档）。本 fence 的输出与已提交的 `src/modules/themes/afm-themes.ts` 逐字节一致（许可头 3 行 + 空行 + import 行 + 空行 + 其余）。
 
 - [ ] **Step 5: index.css 首条插 tokens.css**
 
