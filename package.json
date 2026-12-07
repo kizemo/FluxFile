@@ -31,7 +31,7 @@
     "test:unit": "node ./scripts/vitest-run.mjs",
     "test:unit:run": "node ./scripts/vitest-run.mjs run",
     "build-only": "vite build",
-    "check": "run-s ts lint:check test:unit:run verify-changelog verify:readme verify:changelog-language verify:commit-subject-language verify:sandbox",
+    "check": "run-s ts lint:check test:unit:run verify-changelog verify:readme verify:changelog-language verify:commit-subject-language verify:sandbox verify:tokens",
     "check:win": "run-s ts lint:check test:unit:run test:e2e:webdriver verify:sandbox",
     "ts": "vue-tsc --build",
     "lint:eslint": "eslint . --fix",
@@ -66,7 +66,8 @@
     "patch-tauri-windows-bundle": "node ./scripts/patch-tauri-windows-bundle.js",
     "tauri:windows:build": "npm run sync-version && npm run verify:sandbox && npm run patch-tauri-windows-bundle && tauri-windows-bundle build && node ./scripts/publish-bundle-to-release.mjs",
     "verify:sandbox": "node ./scripts/verify-extension-sandbox-gate.mjs",
-    "tokens": "node ./scripts/build-tokens.mjs"
+    "tokens": "node ./scripts/build-tokens.mjs",
+    "verify:tokens": "node ./scripts/verify-tokens.mjs"
   },
   "dependencies": {
     "@crabnebula/tauri-plugin-drag": "^2.1.0",
