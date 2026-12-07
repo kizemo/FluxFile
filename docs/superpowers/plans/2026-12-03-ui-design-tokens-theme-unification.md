@@ -995,10 +995,18 @@ finally {
 }
 // gate 2: per-segment bare HSL + alpha whitelist + required colors
 const BARE = /^\d+(\.\d+)? \d+(\.\d+)?% \d+(\.\d+)?%$/;
-function checkSeg(label, seg, required, alphaAllowed) {
+// The contract pins 47 required color names, but every segment emits more colors
+// (base-light 73, base-dark 53, each AFM theme 79). The DTCG source is the
+// authority on WHICH names are colors, so the checked set of a segment is every
+// $type==='color' token of that segment's DTCG theme. Checking only the contract
+// names would let any other color token gain alpha without turning a gate red.
+const dtcgTheme = id => JSON.parse(readFileSync(ROOT + '/docs/brand/tokens/themes/' + id + '.json', 'utf8')).themes[id];
+const colorNames = theme => Object.keys(theme).filter(k => theme[k].$type === 'color').map(k => '--' + k);
+function checkSeg(label, seg, required, alphaAllowed, colorSet) {
   for (const name of required) if (!(name in seg)) fail('gate2 ' + label + ' missing ' + name);
-  for (const [name, value] of Object.entries(seg)) {
-    if (!required.includes(name)) continue;
+  for (const name of colorSet) {
+    if (!(name in seg)) continue;
+    const value = seg[name];
     if (value.includes(' / ')) {
       if (!alphaAllowed.includes(name)) fail('gate2 ' + label + ' alpha not allowed ' + name);
       if (!BARE.test(value.split(' / ')[0])) fail('gate2 ' + label + ' bad alpha base ' + name + '=' + value);
@@ -1012,15 +1020,15 @@ const darkSeg = cssBlock('.dark');
 // so base-light/base-dark legitimately do not declare it. Contract list = AFM union.
 const AFM_ONLY_COLOR_TOKENS = ['--brand-ink'];
 const baseLightRequired = contract.requiredColorTokens.filter(name => !AFM_ONLY_COLOR_TOKENS.includes(name));
-checkSeg('base-light', rootSeg, baseLightRequired, contract.alphaAllowedBaseLight);
-checkSeg('base-dark', darkSeg, Object.keys(darkSeg), contract.alphaAllowedBaseDark);
+const baseLightTheme = dtcgTheme('base-light');
+const baseDarkTheme = dtcgTheme('base-dark');
+checkSeg('base-light', rootSeg, baseLightRequired, contract.alphaAllowedBaseLight, colorNames(baseLightTheme));
+checkSeg('base-dark', darkSeg, Object.keys(darkSeg), contract.alphaAllowedBaseDark, colorNames(baseDarkTheme));
 const TS_MAP = { 'afm-warm-light': 'AFM_WARM_LIGHT_VARIABLES', 'afm-warm-dark': 'AFM_WARM_DARK_VARIABLES', 'afm-vivid-light': 'AFM_VIVID_LIGHT_VARIABLES', 'afm-cool-light': 'AFM_COOL_LIGHT_VARIABLES' };
-for (const [id, constName] of Object.entries(TS_MAP)) checkSeg(id, tsRecord(constName), contract.requiredColorTokens, contract.alphaAllowedAfm);
+for (const [id, constName] of Object.entries(TS_MAP)) checkSeg(id, tsRecord(constName), contract.requiredColorTokens, contract.alphaAllowedAfm, colorNames(dtcgTheme(id)));
 // gate 3: base-dark inherit exempt recomputed from DTCG
-const bl = JSON.parse(readFileSync(ROOT + '/docs/brand/tokens/themes/base-light.json', 'utf8')).themes['base-light'];
-const bd = JSON.parse(readFileSync(ROOT + '/docs/brand/tokens/themes/base-dark.json', 'utf8')).themes['base-dark'];
-const lightColors = Object.keys(bl).filter(k => bl[k].$type === 'color').map(k => '--' + k);
-const darkNames = new Set(Object.keys(bd).filter(k => bd[k].$type === 'color').map(k => '--' + k));
+const lightColors = colorNames(baseLightTheme);
+const darkNames = new Set(colorNames(baseDarkTheme));
 const exempt = lightColors.filter(n => !darkNames.has(n)).sort();
 if (JSON.stringify(exempt) !== JSON.stringify(contract.baseDarkInheritExempt)) fail('gate3 exempt mismatch computed=' + JSON.stringify(exempt) + ' contract=' + JSON.stringify(contract.baseDarkInheritExempt));
 // gate 4: contrast (AFM hard fail, base report only)
@@ -1103,7 +1111,7 @@ console.log('TOKENS_VERIFY_OK root=' + Object.keys(rootSeg).length + ' dark=' + 
 - [ ] **Step 2: 正探针**
 
 Run: `node F:\soft\00selfmade\filemanager\sigma-file-manager\scripts\verify-tokens.mjs`
-Expected: `TOKENS_VERIFY_OK root=<n> dark=<m> exempt=<k>`，exit 0。exempt 应等于 spec §4.1 预期 20 项；若不符，读 vars.css `.dark` 核实、记 scratch `exempt-reconcile.txt`、收口（Task 19）订正 spec，契约以计算值为准。
+Expected: `TOKENS_VERIFY_OK root=<n> dark=<m> exempt=<k>`，exit 0。exempt 应等于 spec §4.1 预期 20 项；若不符，读 vars.css `.dark` 核实、记 scratch `exempt-reconcile.txt`、收口（Task 19）订正 spec，契约以计算值为准。gate2 的受检集合 = 各段 DTCG 源中 `$type==='color'` 的全部 token（base-light 73 / base-dark 53 / 每套 AFM 79），契约 47 项只负责「必填存在」断言；因此契约外的颜色 token（`--row-dir-bg` / `--family-*` / `--moss` / `--terra` / `--icon-stroke` 等）带上 alpha 也会判红。
 
 - [ ] **Step 3: 负探针（改坏 → FAIL → 还原 → OK）**
 
