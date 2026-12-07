@@ -11,8 +11,7 @@
   --drop-target-outline-offset: -2px;
 
   /* Drive progress indicator colors */
-  --drive-progress-color-green: 174 100% 27%;
-  --drive-progress-color-red: 4 82% 58%;
+
   --drive-progress-bg-green: hsl(174deg 100% 27% / 25%);
   --drive-progress-bg-red: hsl(4deg 82% 58% / 18%);
   --drive-progress-glow-green: 0 0 20px 6px hsl(174deg 100% 27% / 15%);
@@ -64,7 +63,6 @@
   /* SIGMA-UI */
 
   /* General */
-  --backdrop-filter-blur: 32px;
 
   /*
    * FORK-MODIFICATION: 字体大小三档（需求 3，2026-10-31）。
@@ -78,120 +76,37 @@
    * `font-size: calc(13px + var(--font-size-offset, 0px))` 逐处显式放大。
    */
   --font-size-offset: 0px;
-  --radius: 0.5rem;
-  --radius-full: 9999px;
   --radius-xl: calc(var(--radius) + 4px);
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-xs: min(calc(var(--radius) / 2.5), 6px);
-  --font-mono:
-    ui-monospace, sfmono-regular, menlo, monaco, consolas, "Liberation Mono", "Courier New",
-    monospace;
-  --shadow-md:
-    0 4px 6px -1px rgb(0 0 0 / 2%), 0 2px 4px -1px rgb(0 0 0 / 2%), 0 12px 24px rgb(0 0 0 / 5%);
-  --shadow-lg:
-    0 10px 15px -3px rgb(0 0 0 / 10%), 0 4px 6px -4px rgb(0 0 0 / 7%), 0 20px 40px rgb(0 0 0 / 30%);
 
   /* Light theme */
-  --light: 0 0% 100%;
-  --dark: 0 0% 0%;
-  --background-2: 220 13% 94.5%;
-  --background-3: 220 14% 99.5%;
-  --window-toolbar: 220 14% 96%;
-  --icon: 220 9% 38%;
 
   /* SIGMA-UI */
-  --background: 0 0% 100%;
-  --foreground: 224 71.4% 4.1%;
-  --muted: 220 14.3% 95.9%;
-  --muted-foreground: 220 8.9% 46.1%;
-  --popover: 0 0% 100%;
-  --popover-foreground: 224 71.4% 4.1%;
-  --card: 0 0% 100%;
-  --card-foreground: 224 71.4% 4.1%;
-  --border: 220 13% 91%;
-  --input: 220 14% 96%;
-  --primary: 220.9 39.3% 11%;
-  --primary-foreground: 210 20% 98%;
-  --secondary: 220 14.3% 95.9%;
-  --secondary-foreground: 220.9 39.3% 11%;
-  --destructive: 0 84.2% 60.2%;
-  --destructive-foreground: 210 20% 98%;
-  --ring: 220 13% 45%;
-  --success: 174 100% 27%;
-  --dangerous: 4 82% 58%;
-  --warning: 38 70% 50%;
 
   /* FORK-MODIFICATION 2026-10-29（AFM UI 重设计）：品牌与主题扩展 token。
      三套重设计主题（暖纸浅色 / 暖纸暗色 / 跃动活力）覆盖这批变量换肤，
      扩展主题也可以复用同一批变量名。
      注意：全部是裸 HSL 三元组，不带 alpha —— 全仓有 `hsl(var(--token) / N%)`
      的二次加 alpha 写法，token 自带 alpha 会让那些声明整体失效。 */
-  --brand: 200 16.9% 45.3%;
-  --brand-foreground: 0 0% 100%;
-  --accent: 220 13% 40%;
-  --accent-foreground: 0 0% 100%;
-  --accent-ink: 220 16% 28%;
-  --accent-muted: 220 13% 93%;
 
   /* 左侧图标轨底色（宽度由 --nav-sidebar-width 控制，这里只给颜色） */
-  --nav-rail-background: 220 13% 93%;
-  --nav-rail-foreground: 220 9% 38%;
-  --nav-rail-muted-foreground: 220 8.9% 46.1%;
 
   /* 标题字族：主题可以换成衬线等风格 */
-  --font-display:
-    system-ui, -apple-system, "Segoe UI", roboto, "Helvetica Neue", "PingFang SC", "Microsoft YaHei",
-    sans-serif;
 
   /* FORK-MODIFICATION 2026-10-30（AFM 主题视觉细节优化）：层次 / 状态 / 描边 / 滚动条 token。
      全部是裸 HSL 三元组，不带 alpha —— 全仓有 `hsl(var(--token) / N%)` 的二次加 alpha 写法，
      token 自带 alpha 会让那些声明整体失效。 */
-  --surface-sidebar: 220 13% 93%;
-  --surface-panel: 0 0% 100%;
 
   /* FORK-MODIFICATION 2026-10-30（意见 6）：设置页区块用非常浅的米色，不用纯白。 */
-  --surface-settings-card: 42 40% 96%;
-  --surface-settings-nested: 40 32% 92%;
-  --surface-stripe: 220 14% 97%;
-  --state-hover: 220 14% 98%;
-  --state-selected: 220 13% 93%;
-  --state-active: 220 13% 91%;
-  --border-subtle: 220 13% 91%;
-  --tab-surface-active: 220 13% 93%;
-  --tab-indicator: 220.9 39.3% 11%;
-  --scrollbar-track: 220 14% 97%;
-  --scrollbar-thumb: 220 16% 50%;
-  --scrollbar-thumb-hover: 220 18% 40%;
 
   /* FORK-MODIFICATION 2026-10-30（E1 档案纸档 · 第二轮细化）：
      下面这批是「所有主题」共用的扩展 token 默认值。
      AFM 主题会通过 afm-themes.ts 用内联变量覆盖它们；
      经典主题（暗色 / 跟随系统）走这里的默认值。
      全部是裸 HSL 三元组，不带 alpha。 */
-  --icon-stroke: 220 9% 38%;
-  --moss: 150 25% 34%;
-  --moss-soft: 150 30% 92%;
-  --terra: 6 52% 45%;
-  --terra-soft: 6 55% 94%;
-  --row-dir-bg: 220 12% 96.5%;
-  --toolbar-action-foreground: 12 42% 46%;
-  --switch-checked-background: 30 24% 34%;
-  --row-file-bg: 220 12% 96.5%;
-  --tab-idle-bg: 220 14% 97%;
-  --tab-idle-border: 220 13% 91%;
-  --list-header-bg: 220 14% 98%;
-  --list-header-border: 220 13% 91%;
-  --list-header-foreground: 220 9% 38%;
-  --family-split: 174 40% 30%;
-  --family-tree: 150 25% 34%;
-  --family-info: 200 16.9% 45.3%;
-  --family-more: 220 13% 40%;
-  --family-extension: 200 16.9% 45.3%;
-  --family-search: 200 16.9% 45.3%;
-  --family-create: 174 40% 30%;
-  --family-filter: 220 13% 38%;
 
   /* FORK-MODIFICATION 2026-10-30（任务 3）：标签宽度自适应 + 最大宽度。
      --tab-min-width 是「一个标签页」的下限；双标签组时组件会把下限翻倍。
@@ -203,66 +118,13 @@
 .dark {
   color-scheme: dark;
 
-  --light: 0 0% 100%;
-  --dark: 0 0% 0%;
-  --background-2: 225 10% 17.5%;
-  --background-3: 225 12% 14.5%;
-  --window-toolbar: 220 11% 19%;
-  --icon: 0 0% 62%;
-
   /* SIGMA-UI */
-  --background: 225 10% 16%;
-  --foreground: 0 0% 75%;
-  --muted: 225 10% 20%;
-  --muted-foreground: 0 0% 62%;
-  --popover: 225 10% 16% / 60%;
-  --popover-foreground: 0 0% 75%;
-  --card: 225 10% 16% / 80%;
-  --card-foreground: 210 20% 98%;
-  --border: 225 10% 20%;
-  --input: 225 10% 16% / 50%;
-  --primary: 198 19% 38%;
-  --primary-foreground: 220.9 39.3% 11%;
-  --secondary: 222 10% 18%;
-  --secondary-foreground: 0 0% 60%;
-  --destructive: 0 62.8% 50%;
-  --destructive-foreground: 210 20% 98%;
-  --ring: 216 12.2% 83.9%;
-  --success: 174 100% 27%;
-  --dangerous: 4 82% 58%;
-  --warning: 43 70% 56%;
 
   /* FORK-MODIFICATION 2026-10-29（AFM UI 重设计）：暗色底下的品牌与点缀 token。 */
-  --brand: 200 27.2% 70.4%;
-  --brand-foreground: 220 14% 8%;
-  --accent: 198 19% 58%;
-  --accent-foreground: 220 14% 8%;
-  --accent-ink: 198 24% 76%;
-  --accent-muted: 225 10% 20%;
-  --nav-rail-background: 225 12% 13%;
-  --nav-rail-foreground: 0 0% 62%;
-  --nav-rail-muted-foreground: 0 0% 62%;
 
   /* FORK-MODIFICATION 2026-10-30（AFM 主题视觉细节优化）：暗色底座的层次 token。 */
-  --surface-sidebar: 225 12% 13%;
-  --surface-panel: 225 11% 19%;
-  --surface-settings-card: 225 10% 17%;
-  --surface-settings-nested: 225 11% 14%;
-  --surface-stripe: 225 10% 18%;
-  --state-hover: 225 10% 20%;
-  --state-selected: 225 10% 22%;
-  --state-active: 225 10% 24%;
-  --border-subtle: 225 10% 20%;
-  --tab-surface-active: 225 11% 22%;
-  --tab-indicator: 198 19% 58%;
-  --scrollbar-track: 225 12% 13%;
-  --scrollbar-thumb: 225 10% 44%;
-  --scrollbar-thumb-hover: 225 12% 52%;
 
   /* FORK-MODIFICATION 2026-10-30（任务 4）：目录行 / 文件行底色区隔。
      经典暗色主题必须自己给值，否则会继承 :root 的浅色值（白底行）。 */
-  --row-dir-bg: 225 10% 16%;
-  --toolbar-action-foreground: 12 40% 62%;
-  --switch-checked-background: 32 28% 62%;
-  --row-file-bg: 225 10% 16%;
+
 }
