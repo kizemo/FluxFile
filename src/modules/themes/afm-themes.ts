@@ -3,9 +3,6 @@
 // Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 
 import { AFM_WARM_LIGHT_VARIABLES, AFM_WARM_DARK_VARIABLES, AFM_VIVID_LIGHT_VARIABLES, AFM_COOL_LIGHT_VARIABLES } from './afm-themes.generated';
-// SPDX-License-Identifier: GPL-3.0-or-later
-// License: GNU GPLv3 or later. See the license file in the project root for more information.
-// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 
 // FORK-MODIFICATION 2026-10-29（AFM UI 重设计）：三套品牌重设计主题。
 //
@@ -66,19 +63,6 @@ const AFM_THEME_ID_SET = new Set<string>(AFM_THEME_IDS);
 export function isAfmThemeId(theme: string): theme is AfmThemeId {
   return AFM_THEME_ID_SET.has(theme);
 }
-
-/**
- * 衬线字族：暖纸两套用它做小标题，让「编辑式」气质落到字上而不只是落到颜色上。
- * 放在 token 里而不是写死在样式表里，是为了让「换字体」也走同一条变量通道。
- *
- * FORK-MODIFICATION 2026-10-31（暖纸加粗回退非衬线）：
- * 栈里必须出现**本机真正装了的 CJK 衬线家族名**。Windows 上装的是
- * "Noto Serif SC"（可变字重 200-900，自带粗体轴），而 "Noto Serif CJK SC"
- * 这个家族名在本机**不存在**；两者取不到时浏览器会退回通用衬线，
- * 再取不到中文粗体字形就退到无衬线兜底（微软雅黑）——表现就是
- * 「普通字是衬线、加粗变雅黑」。把 "Noto Serif SC" 写进栈里，粗细两档
- * 都由同一家族出，不会再跨到无衬线。
- */
 
 export const AFM_THEMES: AfmThemeDefinition[] = [
   {
