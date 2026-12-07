@@ -1,0 +1,330 @@
+{
+  "total": 82,
+  "named": 28,
+  "unnamed": [
+    {
+      "file": "src/components/ui/background-manager/background-manager-dialog.vue",
+      "line": 287,
+      "tag": "Button",
+      "insertOffset": 8600
+    },
+    {
+      "file": "src/components/ui/tag-selector/tag-selector.vue",
+      "line": 185,
+      "tag": "Button",
+      "insertOffset": 4958
+    },
+    {
+      "file": "src/modules/changelog/components/changelog-dialog.vue",
+      "line": 285,
+      "tag": "Button",
+      "insertOffset": 8899
+    },
+    {
+      "file": "src/modules/dashboard/components/dashboard-action-bar.vue",
+      "line": 42,
+      "tag": "Button",
+      "insertOffset": 1111
+    },
+    {
+      "file": "src/modules/dashboard/components/dashboard-entry-actions-menu.vue",
+      "line": 83,
+      "tag": "Button",
+      "insertOffset": 2412
+    },
+    {
+      "file": "src/modules/dashboard/pages/dashboard.vue",
+      "line": 1194,
+      "tag": "Button",
+      "insertOffset": 42441
+    },
+    {
+      "file": "src/modules/extensions/components/command-palette-toolbar-button.vue",
+      "line": 26,
+      "tag": "Button",
+      "insertOffset": 1027
+    },
+    {
+      "file": "src/modules/extensions/components/dependencies-tab.vue",
+      "line": 308,
+      "tag": "Button",
+      "insertOffset": 11131
+    },
+    {
+      "file": "src/modules/extensions/components/extension-detail.vue",
+      "line": 694,
+      "tag": "Button",
+      "insertOffset": 20300
+    },
+    {
+      "file": "src/modules/extensions/components/extension-search.vue",
+      "line": 43,
+      "tag": "Button",
+      "insertOffset": 1270
+    },
+    {
+      "file": "src/modules/extensions/components/extensions-installed.vue",
+      "line": 314,
+      "tag": "Button",
+      "insertOffset": 11889
+    },
+    {
+      "file": "src/modules/extensions/components/extensions-installed.vue",
+      "line": 388,
+      "tag": "Button",
+      "insertOffset": 14909
+    },
+    {
+      "file": "src/modules/extensions/components/extensions-toolbar-actions.vue",
+      "line": 59,
+      "tag": "Button",
+      "insertOffset": 1794
+    },
+    {
+      "file": "src/modules/global-search/global-search-toolbar-button.vue",
+      "line": 36,
+      "tag": "Button",
+      "insertOffset": 1390
+    },
+    {
+      "file": "src/modules/global-search/global-search-view.vue",
+      "line": 580,
+      "tag": "Button",
+      "insertOffset": 16417
+    },
+    {
+      "file": "src/modules/global-search/global-search-view.vue",
+      "line": 591,
+      "tag": "Button",
+      "insertOffset": 16744
+    },
+    {
+      "file": "src/modules/global-search/global-search-view.vue",
+      "line": 600,
+      "tag": "Button",
+      "insertOffset": 16960
+    },
+    {
+      "file": "src/modules/home/components/home-banner.vue",
+      "line": 328,
+      "tag": "Button",
+      "insertOffset": 8982
+    },
+    {
+      "file": "src/modules/home/components/home-banner.vue",
+      "line": 356,
+      "tag": "Button",
+      "insertOffset": 9842
+    },
+    {
+      "file": "src/modules/home/components/home-banner.vue",
+      "line": 406,
+      "tag": "Button",
+      "insertOffset": 11755
+    },
+    {
+      "file": "src/modules/home/components/user-directory-editor-dialog.vue",
+      "line": 195,
+      "tag": "Button",
+      "insertOffset": 5434
+    },
+    {
+      "file": "src/modules/nav-sidebar/nav-sidebar.vue",
+      "line": 593,
+      "tag": "Button",
+      "insertOffset": 17085
+    },
+    {
+      "file": "src/modules/nav-sidebar/nav-sidebar.vue",
+      "line": 631,
+      "tag": "Button",
+      "insertOffset": 18364
+    },
+    {
+      "file": "src/modules/nav-sidebar/nav-sidebar.vue",
+      "line": 708,
+      "tag": "Button",
+      "insertOffset": 20697
+    },
+    {
+      "file": "src/modules/nav-sidebar/nav-sidebar.vue",
+      "line": 783,
+      "tag": "Button",
+      "insertOffset": 22868
+    },
+    {
+      "file": "src/modules/nav-sidebar/nav-sidebar.vue",
+      "line": 820,
+      "tag": "Button",
+      "insertOffset": 24115
+    },
+    {
+      "file": "src/modules/navigator/components/file-browser/address-bar.vue",
+      "line": 246,
+      "tag": "Button",
+      "insertOffset": 7101
+    },
+    {
+      "file": "src/modules/navigator/components/file-browser/address-bar.vue",
+      "line": 369,
+      "tag": "Button",
+      "insertOffset": 11644
+    },
+    {
+      "file": "src/modules/navigator/components/file-browser/file-browser-list-header.vue",
+      "line": 218,
+      "tag": "Button",
+      "insertOffset": 8243
+    },
+    {
+      "file": "src/modules/navigator/components/file-browser/file-browser-toolbar-create-button.vue",
+      "line": 53,
+      "tag": "Button",
+      "insertOffset": 1511
+    },
+    {
+      "file": "src/modules/navigator/components/file-browser/file-browser-toolbar-filter.vue",
+      "line": 155,
+      "tag": "Button",
+      "insertOffset": 5090
+    },
+    {
+      "file": "src/modules/navigator/components/file-browser/file-browser-toolbar-filter.vue",
+      "line": 215,
+      "tag": "Button",
+      "insertOffset": 7428
+    },
+    {
+      "file": "src/modules/navigator/components/file-browser/file-browser-toolbar-nav-buttons.vue",
+      "line": 97,
+      "tag": "Button",
+      "insertOffset": 3202
+    },
+    {
+      "file": "src/modules/navigator/components/file-browser/file-browser-toolbar-nav-buttons.vue",
+      "line": 119,
+      "tag": "Button",
+      "insertOffset": 4011
+    },
+    {
+      "file": "src/modules/navigator/components/file-browser/file-browser-toolbar-nav-buttons.vue",
+      "line": 141,
+      "tag": "Button",
+      "insertOffset": 4822
+    },
+    {
+      "file": "src/modules/navigator/components/file-browser/file-browser-toolbar-nav-buttons.vue",
+      "line": 160,
+      "tag": "Button",
+      "insertOffset": 5570
+    },
+    {
+      "file": "src/modules/navigator/components/file-browser/file-browser-toolbar-nav-buttons.vue",
+      "line": 174,
+      "tag": "Button",
+      "insertOffset": 6052
+    },
+    {
+      "file": "src/modules/navigator/components/navigator-toolbar-actions/navigator-toolbar-actions.vue",
+      "line": 152,
+      "tag": "Button",
+      "insertOffset": 4670
+    },
+    {
+      "file": "src/modules/navigator/components/navigator-toolbar-actions/navigator-toolbar-actions.vue",
+      "line": 390,
+      "tag": "Button",
+      "insertOffset": 16036
+    },
+    {
+      "file": "src/modules/navigator/components/navigator-toolbar-actions/navigator-toolbar-actions.vue",
+      "line": 441,
+      "tag": "Button",
+      "insertOffset": 17752
+    },
+    {
+      "file": "src/modules/settings/ui/actions.vue",
+      "line": 98,
+      "tag": "Button",
+      "insertOffset": 2937
+    },
+    {
+      "file": "src/modules/settings/ui/actions.vue",
+      "line": 115,
+      "tag": "Button",
+      "insertOffset": 3340
+    },
+    {
+      "file": "src/modules/settings/ui/actions.vue",
+      "line": 161,
+      "tag": "Button",
+      "insertOffset": 4977
+    },
+    {
+      "file": "src/modules/settings/ui/categories/appearance/fonts.vue",
+      "line": 203,
+      "tag": "Button",
+      "insertOffset": 5730
+    },
+    {
+      "file": "src/modules/settings/ui/categories/appearance/fonts.vue",
+      "line": 218,
+      "tag": "Button",
+      "insertOffset": 6122
+    },
+    {
+      "file": "src/modules/settings/ui/categories/appearance/visual-effects.vue",
+      "line": 364,
+      "tag": "Button",
+      "insertOffset": 13662
+    },
+    {
+      "file": "src/modules/settings/ui/categories/appearance/visual-filters.vue",
+      "line": 77,
+      "tag": "Button",
+      "insertOffset": 2758
+    },
+    {
+      "file": "src/modules/settings/ui/categories/general/window-scaling.vue",
+      "line": 69,
+      "tag": "Button",
+      "insertOffset": 2435
+    },
+    {
+      "file": "src/modules/settings/ui/categories/general/window-scaling.vue",
+      "line": 88,
+      "tag": "Button",
+      "insertOffset": 3129
+    },
+    {
+      "file": "src/modules/settings/ui/categories/general/window-scaling.vue",
+      "line": 121,
+      "tag": "Button",
+      "insertOffset": 4163
+    },
+    {
+      "file": "src/modules/settings/ui/categories/search/global-search.vue",
+      "line": 794,
+      "tag": "Button",
+      "insertOffset": 28337
+    },
+    {
+      "file": "src/modules/settings/ui/categories/search/global-search.vue",
+      "line": 822,
+      "tag": "Button",
+      "insertOffset": 29390
+    },
+    {
+      "file": "src/modules/settings/ui/categories/tabs/default-directory.vue",
+      "line": 211,
+      "tag": "Button",
+      "insertOffset": 6456
+    },
+    {
+      "file": "src/modules/settings/ui/search.vue",
+      "line": 54,
+      "tag": "Button",
+      "insertOffset": 1976
+    }
+  ]
+}
