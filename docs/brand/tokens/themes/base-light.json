@@ -344,14 +344,7 @@
       },
       "brand": {
         "$type": "color",
-        "$value": {
-          "colorSpace": "hsl",
-          "components": [
-            200,
-            16.9,
-            45.3
-          ]
-        }
+        "$value": "{core.brand}"
       },
       "brand-foreground": {
         "$type": "color",
@@ -777,14 +770,7 @@
       },
       "family-info": {
         "$type": "color",
-        "$value": {
-          "colorSpace": "hsl",
-          "components": [
-            200,
-            16.9,
-            45.3
-          ]
-        }
+        "$value": "{core.brand}"
       },
       "family-more": {
         "$type": "color",
@@ -799,25 +785,11 @@
       },
       "family-extension": {
         "$type": "color",
-        "$value": {
-          "colorSpace": "hsl",
-          "components": [
-            200,
-            16.9,
-            45.3
-          ]
-        }
+        "$value": "{core.brand}"
       },
       "family-search": {
         "$type": "color",
-        "$value": {
-          "colorSpace": "hsl",
-          "components": [
-            200,
-            16.9,
-            45.3
-          ]
-        }
+        "$value": "{core.brand}"
       },
       "family-create": {
         "$type": "color",

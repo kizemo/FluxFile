@@ -564,7 +564,7 @@
       },
       "font-display": {
         "$type": "fontFamily",
-        "$value": "\"Iowan Old Style\", \"Palatino Linotype\", Palatino, Georgia, \"Songti SC\", \"Source Han Serif SC\", \"Noto Serif SC\", \"Noto Serif CJK SC\", serif"
+        "$value": "{core.serif}"
       },
       "icon-stroke": {
         "$type": "color",
@@ -634,25 +634,11 @@
       },
       "toolbar-action-foreground": {
         "$type": "color",
-        "$value": {
-          "colorSpace": "hsl",
-          "components": [
-            12,
-            40,
-            62
-          ]
-        }
+        "$value": "{themes.base-dark.toolbar-action-foreground}"
       },
       "switch-checked-background": {
         "$type": "color",
-        "$value": {
-          "colorSpace": "hsl",
-          "components": [
-            32,
-            28,
-            62
-          ]
-        }
+        "$value": "{themes.base-dark.switch-checked-background}"
       },
       "row-file-bg": {
         "$type": "color",

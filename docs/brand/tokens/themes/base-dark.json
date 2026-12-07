@@ -3,25 +3,11 @@
     "base-dark": {
       "light": {
         "$type": "color",
-        "$value": {
-          "colorSpace": "hsl",
-          "components": [
-            0,
-            0,
-            100
-          ]
-        }
+        "$value": "{themes.base-light.light}"
       },
       "dark": {
         "$type": "color",
-        "$value": {
-          "colorSpace": "hsl",
-          "components": [
-            0,
-            0,
-            0
-          ]
-        }
+        "$value": "{themes.base-light.dark}"
       },
       "background-2": {
         "$type": "color",
@@ -237,14 +223,7 @@
       },
       "destructive-foreground": {
         "$type": "color",
-        "$value": {
-          "colorSpace": "hsl",
-          "components": [
-            210,
-            20,
-            98
-          ]
-        }
+        "$value": "{themes.base-light.destructive-foreground}"
       },
       "ring": {
         "$type": "color",
@@ -259,25 +238,11 @@
       },
       "success": {
         "$type": "color",
-        "$value": {
-          "colorSpace": "hsl",
-          "components": [
-            174,
-            100,
-            27
-          ]
-        }
+        "$value": "{themes.base-light.success}"
       },
       "dangerous": {
         "$type": "color",
-        "$value": {
-          "colorSpace": "hsl",
-          "components": [
-            4,
-            82,
-            58
-          ]
-        }
+        "$value": "{themes.base-light.dangerous}"
       },
       "warning": {
         "$type": "color",

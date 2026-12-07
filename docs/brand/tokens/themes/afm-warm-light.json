@@ -157,14 +157,7 @@
       },
       "primary": {
         "$type": "color",
-        "$value": {
-          "colorSpace": "hsl",
-          "components": [
-            200,
-            16.9,
-            45.3
-          ]
-        }
+        "$value": "{core.brand}"
       },
       "primary-foreground": {
         "$type": "color",
@@ -282,21 +275,11 @@
       },
       "backdrop-filter-blur": {
         "$type": "dimension",
-        "$value": {
-          "value": 32,
-          "unit": "px"
-        }
+        "$value": "{themes.base-light.backdrop-filter-blur}"
       },
       "brand": {
         "$type": "color",
-        "$value": {
-          "colorSpace": "hsl",
-          "components": [
-            200,
-            16.9,
-            45.3
-          ]
-        }
+        "$value": "{core.brand}"
       },
       "brand-ink": {
         "$type": "color",
@@ -311,14 +294,7 @@
       },
       "brand-foreground": {
         "$type": "color",
-        "$value": {
-          "colorSpace": "hsl",
-          "components": [
-            0,
-            0,
-            100
-          ]
-        }
+        "$value": "{themes.base-light.brand-foreground}"
       },
       "accent": {
         "$type": "color",
@@ -333,14 +309,7 @@
       },
       "accent-foreground": {
         "$type": "color",
-        "$value": {
-          "colorSpace": "hsl",
-          "components": [
-            0,
-            0,
-            100
-          ]
-        }
+        "$value": "{themes.base-light.accent-foreground}"
       },
       "accent-ink": {
         "$type": "color",
@@ -564,7 +533,7 @@
       },
       "font-display": {
         "$type": "fontFamily",
-        "$value": "\"Iowan Old Style\", \"Palatino Linotype\", Palatino, Georgia, \"Songti SC\", \"Source Han Serif SC\", \"Noto Serif SC\", \"Noto Serif CJK SC\", serif"
+        "$value": "{core.serif}"
       },
       "icon-stroke": {
         "$type": "color",
@@ -634,25 +603,11 @@
       },
       "toolbar-action-foreground": {
         "$type": "color",
-        "$value": {
-          "colorSpace": "hsl",
-          "components": [
-            12,
-            42,
-            46
-          ]
-        }
+        "$value": "{themes.base-light.toolbar-action-foreground}"
       },
       "switch-checked-background": {
         "$type": "color",
-        "$value": {
-          "colorSpace": "hsl",
-          "components": [
-            30,
-            24,
-            34
-          ]
-        }
+        "$value": "{themes.base-light.switch-checked-background}"
       },
       "row-file-bg": {
         "$type": "color",
