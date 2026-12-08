@@ -451,7 +451,10 @@ async function resetVisualEffectsSection(): Promise<void> {
 
           <div class="visual-effects-settings__panel-content">
             <div class="visual-effects-settings__row">
-              <span class="visual-effects-settings__label">
+              <span
+                :id="'afm-slider-label-overlay-blur'"
+                class="visual-effects-settings__label"
+              >
                 {{ t('settings.visualEffects.overlayBlur', { n: blurValue[0] }) }}
               </span>
               <Slider
@@ -460,11 +463,15 @@ async function resetVisualEffectsSection(): Promise<void> {
                 :max="128"
                 :step="1"
                 class="visual-effects-settings__slider"
+                :thumb-labelledby="'afm-slider-label-overlay-blur'"
               />
             </div>
 
             <div class="visual-effects-settings__row">
-              <span class="visual-effects-settings__label">
+              <span
+                :id="'afm-slider-label-overlay-opacity'"
+                class="visual-effects-settings__label"
+              >
                 {{ t('settings.visualEffects.overlayOpacity', { n: opacityValue[0] }) }}
               </span>
               <Slider
@@ -473,11 +480,15 @@ async function resetVisualEffectsSection(): Promise<void> {
                 :max="50"
                 :step="1"
                 class="visual-effects-settings__slider"
+                :thumb-labelledby="'afm-slider-label-overlay-opacity'"
               />
             </div>
 
             <div class="visual-effects-settings__row">
-              <span class="visual-effects-settings__label">
+              <span
+                :id="'afm-slider-label-overlay-media-contrast'"
+                class="visual-effects-settings__label"
+              >
                 {{ t('settings.visualEffects.overlayMediaContrast', { n: mediaContrastValue[0] }) }}
               </span>
               <Slider
@@ -486,11 +497,15 @@ async function resetVisualEffectsSection(): Promise<void> {
                 :max="200"
                 :step="1"
                 class="visual-effects-settings__slider"
+                :thumb-labelledby="'afm-slider-label-overlay-media-contrast'"
               />
             </div>
 
             <div class="visual-effects-settings__row">
-              <span class="visual-effects-settings__label">
+              <span
+                :id="'afm-slider-label-overlay-media-brightness'"
+                class="visual-effects-settings__label"
+              >
                 {{ t('settings.visualEffects.overlayMediaBrightness', { n: mediaBrightnessValue[0] }) }}
               </span>
               <Slider
@@ -499,11 +514,15 @@ async function resetVisualEffectsSection(): Promise<void> {
                 :max="200"
                 :step="1"
                 class="visual-effects-settings__slider"
+                :thumb-labelledby="'afm-slider-label-overlay-media-brightness'"
               />
             </div>
 
             <div class="visual-effects-settings__row">
-              <span class="visual-effects-settings__label">
+              <span
+                :id="'afm-slider-label-overlay-noise'"
+                class="visual-effects-settings__label"
+              >
                 {{ t('settings.visualEffects.overlayNoise', { n: noiseValue[0] }) }}
               </span>
               <Slider
@@ -512,11 +531,15 @@ async function resetVisualEffectsSection(): Promise<void> {
                 :max="20"
                 :step="1"
                 class="visual-effects-settings__slider"
+                :thumb-labelledby="'afm-slider-label-overlay-noise'"
               />
             </div>
 
             <div class="visual-effects-settings__row">
-              <span class="visual-effects-settings__label">
+              <span
+                :id="'afm-slider-label-overlay-noise-scale'"
+                class="visual-effects-settings__label"
+              >
                 {{ t('settings.visualEffects.overlayNoiseScale', { n: noiseScaleValue[0] }) }}
               </span>
               <Slider
@@ -525,6 +548,7 @@ async function resetVisualEffectsSection(): Promise<void> {
                 :max="1"
                 :step="0.1"
                 class="visual-effects-settings__slider"
+                :thumb-labelledby="'afm-slider-label-overlay-noise-scale'"
               />
             </div>
 

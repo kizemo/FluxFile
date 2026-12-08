@@ -4,15 +4,27 @@ Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 -->
 
 <script setup lang="ts">
+import { reactiveOmit } from '@vueuse/core';
 import type { SliderRootEmits, SliderRootProps } from 'reka-ui';
 import {
   SliderRange, SliderRoot, SliderThumb, SliderTrack, useForwardPropsEmits,
 } from 'reka-ui';
 
-const props = defineProps<SliderRootProps>();
+type SliderProps = SliderRootProps & {
+  /**
+   * Id of the element that names the thumb for assistive technology. It is
+   * applied to every thumb and deliberately not forwarded to SliderRoot, which
+   * would otherwise render it as a stray DOM attribute on the root element.
+   */
+  thumbLabelledby?: string;
+};
+
+const props = defineProps<SliderProps>();
 const emits = defineEmits<SliderRootEmits>();
 
-const forwarded = useForwardPropsEmits(props, emits);
+const delegatedProps = reactiveOmit(props, 'thumbLabelledby');
+
+const forwarded = useForwardPropsEmits(delegatedProps, emits);
 </script>
 
 <template>
@@ -27,6 +39,7 @@ const forwarded = useForwardPropsEmits(props, emits);
       v-for="(_, key) in modelValue"
       :key="key"
       class="sigma-ui-slider__thumb"
+      :aria-labelledby="props.thumbLabelledby"
     />
   </SliderRoot>
 </template>

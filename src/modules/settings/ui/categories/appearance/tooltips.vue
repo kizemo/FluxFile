@@ -36,7 +36,10 @@ const tooltipDelaySlider = computed({
     <template #nested>
       <div class="tooltips-settings">
         <div class="tooltips-settings__row">
-          <span class="tooltips-settings__label">
+          <span
+            :id="'afm-slider-label-tooltip-delay'"
+            class="tooltips-settings__label"
+          >
             {{ t('settings.tooltips.delay', { n: tooltipDelaySlider[0] }) }}
           </span>
           <Slider
@@ -45,6 +48,7 @@ const tooltipDelaySlider = computed({
             :max="1000"
             :step="10"
             class="tooltips-settings__slider"
+            :thumb-labelledby="'afm-slider-label-tooltip-delay'"
           />
         </div>
       </div>

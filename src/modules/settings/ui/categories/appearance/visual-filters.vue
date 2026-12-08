@@ -93,7 +93,10 @@ async function resetVisualFiltersSection() {
     <template #nested>
       <div class="visual-filters-settings">
         <div class="visual-filters-settings__row">
-          <span class="visual-filters-settings__label">
+          <span
+            :id="'afm-slider-label-visual-filter-brightness'"
+            class="visual-filters-settings__label"
+          >
             {{ t('settings.visualFilters.brightness', { n: brightnessValue[0] }) }}
           </span>
           <Slider
@@ -102,11 +105,15 @@ async function resetVisualFiltersSection() {
             :max="200"
             :step="1"
             class="visual-filters-settings__slider"
+            :thumb-labelledby="'afm-slider-label-visual-filter-brightness'"
           />
         </div>
 
         <div class="visual-filters-settings__row">
-          <span class="visual-filters-settings__label">
+          <span
+            :id="'afm-slider-label-visual-filter-contrast'"
+            class="visual-filters-settings__label"
+          >
             {{ t('settings.visualFilters.contrast', { n: contrastValue[0] }) }}
           </span>
           <Slider
@@ -115,11 +122,15 @@ async function resetVisualFiltersSection() {
             :max="200"
             :step="1"
             class="visual-filters-settings__slider"
+            :thumb-labelledby="'afm-slider-label-visual-filter-contrast'"
           />
         </div>
 
         <div class="visual-filters-settings__row">
-          <span class="visual-filters-settings__label">
+          <span
+            :id="'afm-slider-label-visual-filter-dialog-overlay-blur'"
+            class="visual-filters-settings__label"
+          >
             {{ t('settings.visualFilters.dialogOverlayBlur', { n: dialogOverlayBlurValue[0] }) }}
           </span>
           <Slider
@@ -128,6 +139,7 @@ async function resetVisualFiltersSection() {
             :max="32"
             :step="1"
             class="visual-filters-settings__slider"
+            :thumb-labelledby="'afm-slider-label-visual-filter-dialog-overlay-blur'"
           />
         </div>
       </div>
