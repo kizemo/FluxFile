@@ -1,11 +1,11 @@
 {
   "app": {
-    "name": "Alpha File Manager",
+    "name": "FluxFile",
     "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
     "copyright": "Credits to the original author Aleksey Hoffman.",
     "developerLabel": "Developed by ",
     "developer": "kizemo",
-    "repository": "https://github.com/kizemo/alpha-file-manager"
+    "repository": "https://github.com/kizemo/fluxfile"
   },
   "units": {
     "px": "px"
@@ -578,7 +578,7 @@
     },
     "experimental": {
       "defaultFileManager": {
-        "title": "Đặt Alpha File Manager làm trình quản lý tệp mặc định",
+        "title": "Đặt FluxFile làm trình quản lý tệp mặc định",
         "description": "Tùy chọn này sửa đổi sổ đăng ký hệ thống và có thể gây ra tác dụng phụ ngoài ý muốn trên thiết bị của bạn. Hãy tiếp tục với rủi ro của riêng bạn.",
         "unavailableInMicrosoftStore": "Không khả dụng trong phiên bản Microsoft Store"
       },
@@ -672,7 +672,7 @@
         "importFailed": "Failed to import settings",
         "confirmTitle": "Import settings?",
         "confirmDescription": "Importing overwrites the current settings, favorites, tags and remote connections. Browsing history and frequently used items are not affected.",
-        "invalidFile": "This file is not a valid Alpha File Manager settings export.",
+        "invalidFile": "This file is not a valid FluxFile settings export.",
         "restartHint": "Some settings (such as theme and language) only take effect after restarting the app.",
         "credentialsHint": "{count} connection(s) need you to sign in again."
       }
@@ -1017,7 +1017,7 @@
     "globalShortcutRegisterFailed": "Không thể đăng ký phím tắt toàn cục này. Có thể Windows hoặc ứng dụng khác đang dùng. Hãy thử tổ hợp khác (ví dụ Win+Shift+… hoặc Ctrl+Alt+…).",
     "shortcutRecorderGlobalCaptureHint": "Nếu nhấn phím mà không thấy gì, hệ thống của bạn hoặc chương trình khác có thể đã chặn phím trước khi cửa sổ này nhận được. Hãy thử tổ hợp khác.",
     "shortcutTakenBySystem": "Used by the system",
-    "shortcutSystemConflictHint": "Another application has registered this combination as a system-wide hotkey, so Alpha File Manager never receives it. Pick a different combination."
+    "shortcutSystemConflictHint": "Another application has registered this combination as a system-wide hotkey, so FluxFile never receives it. Pick a different combination."
   },
   "shortcuts": {
     "focusAppWindow": "Hiển thị cửa sổ ứng dụng",
@@ -1124,7 +1124,7 @@
     },
     "remoteHostKeyUnknown": {
       "title": "This server’s identity has not been verified yet",
-      "description": "Alpha File Manager has connected to this host for the first time. Compare the fingerprint below with the one your server administrator gave you, then decide whether to trust it.",
+      "description": "FluxFile has connected to this host for the first time. Compare the fingerprint below with the one your server administrator gave you, then decide whether to trust it.",
       "trust": "Trust and continue"
     },
     "remoteHostKeyChanged": {
@@ -1660,7 +1660,7 @@
     },
     "badges": {
       "official": "Chính thức",
-      "officialTooltip": "Tiện ích mở rộng này được tạo và duy trì bởi đội ngũ Alpha File Manager",
+      "officialTooltip": "Tiện ích mở rộng này được tạo và duy trì bởi đội ngũ FluxFile",
       "community": "Cộng đồng",
       "communityTooltip": "Đây là tiện ích mở rộng cộng đồng. Xem xét mã nguồn trước khi cài đặt.",
       "local": "Cục bộ",
@@ -1758,10 +1758,10 @@
       "reloadFailed": "Không thể tải lại tiện ích sau khi cập nhật cài đặt tệp nhị phân"
     },
     "engineIncompatibleShort": "Cần cập nhật",
-    "engineAppWarning": "Yêu cầu Alpha File Manager {range} (bạn đang dùng {current})",
+    "engineAppWarning": "Yêu cầu FluxFile {range} (bạn đang dùng {current})",
     "engineApiWarning": "Yêu cầu API extension {range} (bạn đang dùng {current})",
     "engineRequirements": "Yêu cầu",
-    "requiresSigmaFileManager": "Alpha File Manager",
+    "requiresSigmaFileManager": "FluxFile",
     "requiresExtensionApi": "API extension",
     "marketplaceUnavailable": "Marketplace unavailable",
     "marketplaceUnavailableDescription": "Could not connect to the extension registry. Check your internet connection and try again.",

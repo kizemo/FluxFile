@@ -43,7 +43,7 @@ pub const ONEDRIVE_GRAPH_DRIVE_URL: &str = "https://graph.microsoft.com/v1.0/me/
 
 /// Graph 不校验 UA，但发一个像样的总比发 Rust 的默认 UA 好。
 pub const ONEDRIVE_USER_AGENT: &str =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AlphaFileManager/1.0";
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) FluxFile/1.0";
 
 /// 单次列目录最多翻多少页。
 ///

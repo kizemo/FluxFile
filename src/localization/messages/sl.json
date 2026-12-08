@@ -1,11 +1,11 @@
 {
   "app": {
-    "name": "Alpha File Manager",
+    "name": "FluxFile",
     "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
     "copyright": "Credits to the original author Aleksey Hoffman.",
     "developerLabel": "Developed by ",
     "developer": "kizemo",
-    "repository": "https://github.com/kizemo/alpha-file-manager"
+    "repository": "https://github.com/kizemo/fluxfile"
   },
   "units": {
     "px": "px"
@@ -615,7 +615,7 @@
     },
     "experimental": {
       "defaultFileManager": {
-        "title": "Nastavi Alpha File Manager kot privzeti upravljalnik datotek",
+        "title": "Nastavi FluxFile kot privzeti upravljalnik datotek",
         "description": "Ta možnost spremeni sistemski register in lahko povzroči nepričakovane stranske učinke na vaši napravi. Nadaljujte na lastno odgovornost.",
         "unavailableInMicrosoftStore": "Ni na voljo v različici iz trgovine Microsoft Store"
       },
@@ -709,7 +709,7 @@
         "importFailed": "Failed to import settings",
         "confirmTitle": "Import settings?",
         "confirmDescription": "Importing overwrites the current settings, favorites, tags and remote connections. Browsing history and frequently used items are not affected.",
-        "invalidFile": "This file is not a valid Alpha File Manager settings export.",
+        "invalidFile": "This file is not a valid FluxFile settings export.",
         "restartHint": "Some settings (such as theme and language) only take effect after restarting the app.",
         "credentialsHint": "{count} connection(s) need you to sign in again."
       }
@@ -1054,7 +1054,7 @@
     "globalShortcutRegisterFailed": "Tega globalnega bližnjice ni bilo mogoče registrirati. Morda ga že uporabljata Windows ali druga aplikacija. Poskusite drugo kombinacijo (npr. Win+Shift+… ali Ctrl+Alt+…).",
     "shortcutRecorderGlobalCaptureHint": "Če se ob pritisku tipk nič ne prikaže, jih morda vaš sistem ali drug program prestreže, preden jih to okno prejme. Poskusite drugo kombinacijo.",
     "shortcutTakenBySystem": "Used by the system",
-    "shortcutSystemConflictHint": "Another application has registered this combination as a system-wide hotkey, so Alpha File Manager never receives it. Pick a different combination."
+    "shortcutSystemConflictHint": "Another application has registered this combination as a system-wide hotkey, so FluxFile never receives it. Pick a different combination."
   },
   "shortcuts": {
     "focusAppWindow": "Prikaži okno aplikacije",
@@ -1161,7 +1161,7 @@
     },
     "remoteHostKeyUnknown": {
       "title": "This server’s identity has not been verified yet",
-      "description": "Alpha File Manager has connected to this host for the first time. Compare the fingerprint below with the one your server administrator gave you, then decide whether to trust it.",
+      "description": "FluxFile has connected to this host for the first time. Compare the fingerprint below with the one your server administrator gave you, then decide whether to trust it.",
       "trust": "Trust and continue"
     },
     "remoteHostKeyChanged": {
@@ -1759,7 +1759,7 @@
     },
     "badges": {
       "official": "Uradna",
-      "officialTooltip": "To razširitev je ustvarila in vzdržuje ekipa Alpha File Manager",
+      "officialTooltip": "To razširitev je ustvarila in vzdržuje ekipa FluxFile",
       "community": "Skupnost",
       "communityTooltip": "To je razširitev skupnosti. Pred namestitvijo pregledajte izvorno kodo.",
       "local": "Lokalna",
@@ -1796,10 +1796,10 @@
       "stop": "Ustavi"
     },
     "engineIncompatibleShort": "Potrebna posodobitev",
-    "engineAppWarning": "Zahteva Alpha File Manager {range} (imate {current})",
+    "engineAppWarning": "Zahteva FluxFile {range} (imate {current})",
     "engineApiWarning": "Zahteva API razširitev {range} (imate {current})",
     "engineRequirements": "Zahteve",
-    "requiresSigmaFileManager": "Alpha File Manager",
+    "requiresSigmaFileManager": "FluxFile",
     "requiresExtensionApi": "API razširitev",
     "marketplaceUnavailable": "Marketplace unavailable",
     "marketplaceUnavailableDescription": "Could not connect to the extension registry. Check your internet connection and try again.",

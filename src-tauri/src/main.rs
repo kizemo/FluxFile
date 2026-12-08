@@ -7,7 +7,7 @@
 
 // 启动期心跳模块住在 lib crate 里（与 lib.rs 的其余部分同源），
 // 在这个独立编译单元里按路径引入。
-use sigma_file_manager_lib::startup_probe;
+use fluxfile_lib::startup_probe;
 
 fn main() {
     // 必须放在第一行：这是「Rust 代码开始执行」的最早可观测点。
@@ -16,5 +16,5 @@ fn main() {
     // 心跳自身永不 panic —— 它是诊断通道，不能自己变成新的崩溃源。
     startup_probe::mark("pre_tauri: main entered");
 
-    sigma_file_manager_lib::run();
+    fluxfile_lib::run();
 }

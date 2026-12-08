@@ -16,7 +16,7 @@
 
 use std::path::PathBuf;
 
-use sigma_file_manager_lib::mcp::permission::AgentMode;
+use fluxfile_lib::mcp::permission::AgentMode;
 
 #[tokio::main]
 async fn main() {
@@ -33,7 +33,7 @@ async fn main() {
         .parse()
         .unwrap_or(AgentMode::ReadOnly);
 
-    sigma_file_manager_lib::mcp::spike::run(data_dir, mode)
+    fluxfile_lib::mcp::spike::run(data_dir, mode)
         .await
         .expect("MCP spike server should start");
 }

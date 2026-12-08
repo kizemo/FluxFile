@@ -77,7 +77,7 @@ function openIssuesPage() {
 }
 
 // FORK-MODIFICATION 2026-10-14：原 openDiscussionsPage 指向 /discussions/，
-// 但 kizemo/alpha-file-manager 从未开启 Discussions，该链接必然 404 —— 随菜单项一并删除。
+// 但 kizemo/fluxfile 从未开启 Discussions，该链接必然 404 —— 随菜单项一并删除。
 // 原 openChangelogPage 指向 GitHub 的 CHANGELOG.md，现「更新日志」改指 aiec 下载页，
 // 与 openReleasesPage 完全同义，留着会变成没人调用的函数并触发 no-unused-vars。
 function openReleasesPage() {

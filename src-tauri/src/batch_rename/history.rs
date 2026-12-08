@@ -70,12 +70,24 @@ impl HistoryEntry {
 /// 历史文件路径。
 ///
 /// 与 startup_probe 同一个 `logs` 目录，用户报障时只需要看一个地方。
-/// 注意 `com.sigma-file-manager.app` 是**受保护常量**，与 Tauri `identifier`
-/// 保持一致，不要因为产品改名而改它。
+/// 注意 目录名来自 `crate::app_identity::IDENTIFIER`，与 Tauri `identifier`
+/// 逐字保持一致 —— 改名开发时两处要一起改。
 fn history_file() -> Option<PathBuf> {
     dirs::data_local_dir().map(|dir| {
-        dir.join("com.sigma-file-manager.app")
+        dir.join(crate::app_identity::IDENTIFIER)
             .join("logs")
+            .join(HISTORY_FILE_NAME)
+    })
+}
+
+/// 旧品牌留下的历史文件路径（**只读**）。
+///
+/// 改名后新历史写在当前 identifier 目录下；老用户升级后
+/// 仍能看到旧品牌的批量改名记录。旧文件不删、不迁移。
+fn legacy_history_file() -> Option<PathBuf> {
+    dirs::data_local_dir().map(|dir| {
+        dir.join(crate::legacy_paths::LEGACY_IDENTIFIER)
+            .join(crate::legacy_paths::LEGACY_LOG_DIR_NAME)
             .join(HISTORY_FILE_NAME)
     })
 }
@@ -88,8 +100,18 @@ pub fn load() -> Vec<HistoryEntry> {
     let Some(path) = history_file() else {
         return Vec::new();
     };
-    let Ok(raw) = std::fs::read_to_string(&path) else {
-        return Vec::new();
+    let raw = match std::fs::read_to_string(&path) {
+        Ok(raw) => raw,
+        Err(_) => {
+            // 当前品牌目录里没有历史文件时，回退去读旧品牌目录（只读）。
+            let Some(legacy_path) = legacy_history_file() else {
+                return Vec::new();
+            };
+            match std::fs::read_to_string(&legacy_path) {
+                Ok(raw) => raw,
+                Err(_) => return Vec::new(),
+            }
+        }
     };
     match serde_json::from_str::<Vec<HistoryEntry>>(&raw) {
         Ok(entries) => entries,

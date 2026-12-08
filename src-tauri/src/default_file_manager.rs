@@ -38,7 +38,7 @@ struct EnableRegistryKeys {
 
 #[cfg(windows)]
 const MICROSOFT_STORE_UNAVAILABLE_ERROR: &str =
-    "Setting Sigma File Manager as the default file manager is not available in the Microsoft Store version.";
+    "Setting FluxFile as the default file manager is not available in the Microsoft Store version.";
 
 #[cfg(windows)]
 fn default_file_manager_is_supported_for_installation(is_windows_store_installation: bool) -> bool {

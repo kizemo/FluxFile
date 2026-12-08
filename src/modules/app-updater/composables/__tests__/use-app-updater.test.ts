@@ -200,9 +200,9 @@ describe('useAppUpdater site manifest fields', () => {
     invokeMock.mockResolvedValue({
       updateAvailable: true,
       latestVersion: '2.2.0',
-      releaseUrl: 'https://www.aiec.fun/alpha-file-manager/',
+      releaseUrl: 'https://www.aiec.fun/fluxfile/',
       installerDownloadUrl:
-        'https://www.aiec.fun/alpha-file-manager/Alpha_File_Manager_2.2.0_x64-setup.exe',
+        'https://www.aiec.fun/fluxfile/Alpha_File_Manager_2.2.0_x64-setup.exe',
       installerFileName: 'Alpha_File_Manager_2.2.0_x64-setup.exe',
       notes: 'v2.2.0 —— 目录树刷新修复',
       pubDate: '2026-10-10T01:16:52Z',
@@ -221,7 +221,7 @@ describe('useAppUpdater site manifest fields', () => {
       '1b6a64f7a8d29fb0ab102e402294b674cb4cc30656ab21243aa759c0ef9c8635',
     );
     expect(result?.source).toBe('aiec.fun');
-    expect(result?.releaseUrl).toBe('https://www.aiec.fun/alpha-file-manager/');
+    expect(result?.releaseUrl).toBe('https://www.aiec.fun/fluxfile/');
   });
 
   it('passes expectedSha256 to the download command', async () => {
@@ -230,8 +230,8 @@ describe('useAppUpdater site manifest fields', () => {
         return {
           updateAvailable: true,
           latestVersion: '2.2.0',
-          releaseUrl: 'https://www.aiec.fun/alpha-file-manager/',
-          installerDownloadUrl: 'https://www.aiec.fun/alpha-file-manager/app.exe',
+          releaseUrl: 'https://www.aiec.fun/fluxfile/',
+          installerDownloadUrl: 'https://www.aiec.fun/fluxfile/app.exe',
           installerFileName: 'app.exe',
           notes: 'x',
           sha256: 'abc123',
@@ -250,7 +250,7 @@ describe('useAppUpdater site manifest fields', () => {
     await downloadReleaseInstaller(info!);
 
     expect(invokeMock).toHaveBeenCalledWith('download_release_installer', expect.objectContaining({
-      downloadUrl: 'https://www.aiec.fun/alpha-file-manager/app.exe',
+      downloadUrl: 'https://www.aiec.fun/fluxfile/app.exe',
       fileName: 'app.exe',
       expectedSha256: 'abc123',
     }));
@@ -262,8 +262,8 @@ describe('useAppUpdater site manifest fields', () => {
         return {
           updateAvailable: true,
           latestVersion: '2.3.0',
-          releaseUrl: 'https://www.aiec.fun/alpha-file-manager/',
-          installerDownloadUrl: 'https://www.aiec.fun/alpha-file-manager/app.exe',
+          releaseUrl: 'https://www.aiec.fun/fluxfile/',
+          installerDownloadUrl: 'https://www.aiec.fun/fluxfile/app.exe',
           installerFileName: 'app.exe',
           notes: null,
           sha256: null,

@@ -599,7 +599,7 @@ mod tests {
         #[cfg(not(windows))]
         assert!(custom_terminal_program_is_available("sh"));
         assert!(!custom_terminal_program_is_available(
-            "sigma-file-manager-missing-terminal"
+            "fluxfile-missing-terminal"
         ));
     }
 

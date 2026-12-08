@@ -6,6 +6,7 @@
 // e2e 隔离数据目录的唯一解析点（见 `app_dirs.rs` 顶部的说明）。
 mod aliyun_login;
 mod app_dirs;
+mod app_identity;
 mod app_updater;
 mod archive;
 mod background_sources;
@@ -35,6 +36,8 @@ mod image_edit_commands;
 mod image_thumbnails;
 mod input_simulation;
 mod lan_share;
+#[allow(dead_code)]
+mod legacy_paths;
 mod link_operations;
 mod main_window_state;
 mod orphan_webview;

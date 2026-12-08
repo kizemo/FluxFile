@@ -7,8 +7,8 @@
 //
 // 为什么要有这条测试:
 //   1. 2026-10-13 之前这段模板里存在过一处长期 bug —— `app.description` 自带
-//      `"Alpha File Manager"` 前缀,模板又输出一次 `app.name`,界面渲染成
-//      `"Alpha File Manager" "Alpha File Manager" 在 ...`。当时的修法是在模板里
+//      `"FluxFile"` 前缀,模板又输出一次 `app.name`,界面渲染成
+//      `"FluxFile" "FluxFile" 在 ...`。当时的修法是在模板里
 //      加正则剥掉前缀,属于「绕过症状」而非消除重复来源。
 //   2. 2026-10-13 用户重新指定了整段简介文案(含新增的「开发:段燚」一行),
 //      品牌名结构变成「加粗品牌名 + 空格 + 正文」,那个正则已随之删除。
@@ -110,7 +110,7 @@ const NBSP2 = '\u00a0\u00a0';
 describe('settings header 简介文案', () => {
   it('品牌名在整个简介里只出现一次(历史上出现过两次)', () => {
     const text = normalizedText(mountSettingsHeader());
-    const occurrences = text.split('Alpha File Manager').length - 1;
+    const occurrences = text.split('FluxFile').length - 1;
 
     expect(occurrences).toBe(1);
   });
@@ -120,7 +120,7 @@ describe('settings header 简介文案', () => {
     const strong = wrapper.find('strong');
 
     expect(strong.exists()).toBe(true);
-    expect(strong.text()).toBe('Alpha File Manager');
+    expect(strong.text()).toBe('FluxFile');
   });
 
   it('渲染出用户指定的完整中文简介', () => {
@@ -128,7 +128,7 @@ describe('settings header 简介文案', () => {
 
     // 第一行:加粗品牌名 + 正文(长句比对,空白归一后再比)
     expect(normalizedText(wrapper)).toContain(
-      'Alpha File Manager 基于 Sigma File Manager 二次开发，'
+      'FluxFile 基于 Sigma File Manager 二次开发，'
       + '新增目录树、快速切换（文件对话框路径焦点同步）、批量重命名等实用能力，'
       + '对很多细节进行了优化，打造体验更完善的文件管理器。',
     );
@@ -139,7 +139,7 @@ describe('settings header 简介文案', () => {
     const raw = rawText(wrapper);
 
     expect(raw).toContain(
-      `鸣谢原作者 Aleksey Hoffman。${NBSP2}开发：段燚${NBSP2}https://github.com/kizemo/alpha-file-manager`,
+      `鸣谢原作者 Aleksey Hoffman。${NBSP2}开发：段燚${NBSP2}https://github.com/kizemo/fluxfile`,
     );
   });
 
@@ -159,7 +159,7 @@ describe('settings header 简介文案', () => {
   it('不再残留旧的去重正则产物:正文不会以引号包住品牌名开头', () => {
     const text = normalizedText(mountSettingsHeader());
 
-    expect(text).not.toContain('"Alpha File Manager"');
+    expect(text).not.toContain('"FluxFile"');
   });
 
   it('分隔符是两个不换行空格,而不是会被 HTML 折叠成一个的半角空格', () => {
@@ -168,7 +168,7 @@ describe('settings header 简介文案', () => {
     // 「鸣谢… 。 开发」之间两个空格
     expect(text).toContain(`Aleksey Hoffman。${NBSP2}开发：`);
     // 「段燚」与仓库地址之间两个空格
-    expect(text).toContain(`段燚${NBSP2}https://github.com/kizemo/alpha-file-manager`);
+    expect(text).toContain(`段燚${NBSP2}https://github.com/kizemo/fluxfile`);
 
     // 反向断言:确认模板里没有退回到半角空格方案(两个半角空格会被折叠成一个)。
     expect(text).not.toContain('开发：段燚 https');
@@ -186,8 +186,8 @@ describe('settings header 简介文案', () => {
     expect(links[0].text()).toBe('段燚');
 
     // 第二个:仓库链接,地址既做 href 也做可见文本
-    expect(links[1].attributes('href')).toBe('https://github.com/kizemo/alpha-file-manager');
-    expect(links[1].text()).toBe('https://github.com/kizemo/alpha-file-manager');
+    expect(links[1].attributes('href')).toBe('https://github.com/kizemo/fluxfile');
+    expect(links[1].text()).toBe('https://github.com/kizemo/fluxfile');
 
     for (const link of links) {
       expect(link.attributes('target')).toBe('_blank');
@@ -209,13 +209,13 @@ describe('settings header 简介文案', () => {
     const text = rawText(mountSettingsHeader(EN));
 
     expect(text).toContain(`Credits to the original author Aleksey Hoffman.${NBSP2}Developed by kizemo${NBSP2}`);
-    expect(text).toContain(`kizemo${NBSP2}https://github.com/kizemo/alpha-file-manager`);
+    expect(text).toContain(`kizemo${NBSP2}https://github.com/kizemo/fluxfile`);
   });
 
   it('英文界面同样只有一个品牌名', () => {
     const text = normalizedText(mountSettingsHeader(EN));
 
-    expect(text.split('Alpha File Manager').length - 1).toBe(1);
+    expect(text.split('FluxFile').length - 1).toBe(1);
   });
 });
 

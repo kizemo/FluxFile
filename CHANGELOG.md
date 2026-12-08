@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.0.0] - December 2026
+
+**Summary:** The file manager is now called FluxFile. The name in the window title, the task bar, the Start menu and the installer has changed, together with the internal application identifier, the installed program file names, the update channel and the links in the interface. Everything you have configured - settings, favourites, open workspaces, the search index and the extension settings - is carried over from the previous installation automatically, and the previous version can still be removed with the same installer.
+
+### What changed
+
+**Changed** **The application is now FluxFile** - The product name shown by the operating system and by the installer is FluxFile. The internal application identifier changed from `com.sigma-file-manager.app` to `com.fluxfile.app`, and the installed program files are named `fluxfile.exe` and `fluxfile-launcher.exe`.
+
+**Changed** **Your personal data moves across on its own** - On the first start, FluxFile reads the settings, the favourites, the open workspaces, the search index and the extension settings from the folder of the previous installation and keeps them in its own folder from then on. The old folder is left untouched, so nothing is lost if you go back.
+
+**Changed** **The update channel follows the new name** - The update check reads the version manifest from the new site path and falls back to the releases of the renamed repository on GitHub.
+
 ## [4.0.6] - December 2026
 
 **Summary:** A maintenance release. The application itself behaves exactly as it did in 4.0.5 - no new feature, no fix and no behaviour change is included. What landed after 4.0.5 is repository tooling: commit subjects are now required to be written in English, and the Windows Package Manager (winget) manifests for the shipped version are tracked in this repository and checked against the published installer. The upstream winget submission is still waiting for review.

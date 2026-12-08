@@ -634,9 +634,9 @@ fn prompt_user(app: &AppHandle, label: &str) {
     // 自己拼 UTF-16 缓冲：MessageBoxW 要的是以 NUL 结尾的宽字符串，
     // 直接拼比绕 HSTRING 的所有权更直白。
     let text = wide_string(&format!(
-        "Alpha File Manager 的界面渲染进程已崩溃（窗口 {label}），无法自动恢复。\n\n是否重启应用？"
+        "FluxFile 的界面渲染进程已崩溃（窗口 {label}），无法自动恢复。\n\n是否重启应用？"
     ));
-    let caption = wide_string("Alpha File Manager");
+    let caption = wide_string("FluxFile");
 
     let answer = unsafe {
         MessageBoxW(

@@ -1,10 +1,10 @@
 [package]
-name = "alpha-file-manager"
-description = "Alpha File Manager"
-version = "4.0.6"
+name = "fluxfile"
+description = "FluxFile"
+version = "5.0.0"
 license = "GPL-3.0-or-later"
 authors = ["kizemo"]
-repository = "https://github.com/kizemo/alpha-file-manager"
+repository = "https://github.com/kizemo/FluxFile"
 edition = "2021"
 rust-version = "1.90.0"
 
@@ -15,7 +15,7 @@ resolver = "2"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [lib]
-name = "sigma_file_manager_lib"
+name = "fluxfile_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]

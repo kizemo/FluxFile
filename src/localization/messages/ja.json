@@ -1,11 +1,11 @@
 {
   "app": {
-    "name": "Alpha File Manager",
+    "name": "FluxFile",
     "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
     "copyright": "Credits to the original author Aleksey Hoffman.",
     "developerLabel": "Developed by ",
     "developer": "kizemo",
-    "repository": "https://github.com/kizemo/alpha-file-manager"
+    "repository": "https://github.com/kizemo/fluxfile"
   },
   "units": {
     "px": "px"
@@ -578,7 +578,7 @@
     },
     "experimental": {
       "defaultFileManager": {
-        "title": "Alpha File Manager を既定のファイルマネージャーとして設定",
+        "title": "FluxFile を既定のファイルマネージャーとして設定",
         "description": "このオプションはシステム レジストリを変更するため、デバイスで予期しない副作用が発生する可能性があります。自己責任で続行してください。",
         "unavailableInMicrosoftStore": "Microsoft Store 版では利用できません"
       },
@@ -672,7 +672,7 @@
         "importFailed": "Failed to import settings",
         "confirmTitle": "Import settings?",
         "confirmDescription": "Importing overwrites the current settings, favorites, tags and remote connections. Browsing history and frequently used items are not affected.",
-        "invalidFile": "This file is not a valid Alpha File Manager settings export.",
+        "invalidFile": "This file is not a valid FluxFile settings export.",
         "restartHint": "Some settings (such as theme and language) only take effect after restarting the app.",
         "credentialsHint": "{count} connection(s) need you to sign in again."
       }
@@ -1017,7 +1017,7 @@
     "globalShortcutRegisterFailed": "このグローバルショートカットを登録できませんでした。Windows や他のアプリが使用中の可能性があります。別の組み合わせ（例: Win+Shift+… や Ctrl+Alt+…）をお試しください。",
     "shortcutRecorderGlobalCaptureHint": "キーを押しても何も表示されない場合、お使いのシステムや他のプログラムがこのウィンドウより先にキーを取っている可能性があります。別の組み合わせをお試しください。",
     "shortcutTakenBySystem": "Used by the system",
-    "shortcutSystemConflictHint": "Another application has registered this combination as a system-wide hotkey, so Alpha File Manager never receives it. Pick a different combination."
+    "shortcutSystemConflictHint": "Another application has registered this combination as a system-wide hotkey, so FluxFile never receives it. Pick a different combination."
   },
   "shortcuts": {
     "focusAppWindow": "アプリ ウィンドウをフォーカスする",
@@ -1124,7 +1124,7 @@
     },
     "remoteHostKeyUnknown": {
       "title": "This server’s identity has not been verified yet",
-      "description": "Alpha File Manager has connected to this host for the first time. Compare the fingerprint below with the one your server administrator gave you, then decide whether to trust it.",
+      "description": "FluxFile has connected to this host for the first time. Compare the fingerprint below with the one your server administrator gave you, then decide whether to trust it.",
       "trust": "Trust and continue"
     },
     "remoteHostKeyChanged": {
@@ -1660,7 +1660,7 @@
     },
     "badges": {
       "official": "公式",
-      "officialTooltip": "この拡張機能はAlpha File Managerチームによって作成・管理されています",
+      "officialTooltip": "この拡張機能はFluxFileチームによって作成・管理されています",
       "community": "コミュニティ",
       "communityTooltip": "これはコミュニティ拡張機能です。インストール前にソースコードを確認してください。",
       "local": "ローカル",
@@ -1758,10 +1758,10 @@
       "reloadFailed": "バイナリ設定の更新後に拡張機能を再読み込みできませんでした"
     },
     "engineIncompatibleShort": "更新が必要",
-    "engineAppWarning": "Alpha File Manager {range} が必要です（現在: {current}）",
+    "engineAppWarning": "FluxFile {range} が必要です（現在: {current}）",
     "engineApiWarning": "拡張機能 API {range} が必要です（現在: {current}）",
     "engineRequirements": "要件",
-    "requiresSigmaFileManager": "Alpha File Manager",
+    "requiresSigmaFileManager": "FluxFile",
     "requiresExtensionApi": "拡張機能 API",
     "marketplaceUnavailable": "Marketplace unavailable",
     "marketplaceUnavailableDescription": "Could not connect to the extension registry. Check your internet connection and try again.",

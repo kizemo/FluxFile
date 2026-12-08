@@ -21,7 +21,7 @@ import {
 
 function createLaunchContext(args: string[]): LaunchContext {
   return {
-    args: ['C:/Apps/Alpha File Manager.exe', ...args],
+    args: ['C:/Apps/FluxFile.exe', ...args],
     cwd: null,
     executableDir: 'C:/Apps',
     hadAbsorbedShellPaths: false,

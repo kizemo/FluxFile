@@ -5,7 +5,7 @@
 //! Focus Sync 侧车进程的生命周期管理。
 //!
 //! 背景（2026-11-09）：Focus Sync 早期靠 Windows 计划任务
-//! `KizemoFocusSync`（AtLogOn + `--service`）常驻，与 Alpha File Manager
+//! `KizemoFocusSync`（AtLogOn + `--service`）常驻，与 FluxFile
 //! 的开关状态完全脱钩 —— 用户装了扩展就有一个脱离应用的生命周期。
 //!
 //! 现改为：**应用启动时拉起，应用退出时杀掉**。

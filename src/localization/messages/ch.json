@@ -1,11 +1,11 @@
 {
   "app": {
-    "name": "Alpha File Manager",
+    "name": "FluxFile",
     "description": "基于 Sigma File Manager 二次开发，新增目录树、快速切换（文件对话框路径焦点同步）、批量重命名等实用能力，对很多细节进行了优化，打造体验更完善的文件管理器。",
     "copyright": "鸣谢原作者 Aleksey Hoffman。",
     "developerLabel": "开发：",
     "developer": "段燚",
-    "repository": "https://github.com/kizemo/alpha-file-manager"
+    "repository": "https://github.com/kizemo/fluxfile"
   },
   "units": {
     "px": "px"
@@ -578,7 +578,7 @@
     },
     "experimental": {
       "defaultFileManager": {
-        "title": "将 Alpha File Manager 设为默认文件管理器",
+        "title": "将 FluxFile 设为默认文件管理器",
         "description": "此选项会修改系统注册表，并且可能会对您的设备产生意外的副作用。请自行承担风险后继续。",
         "unavailableInMicrosoftStore": "Microsoft Store 版本不可用"
       },
@@ -672,7 +672,7 @@
         "importFailed": "导入设置失败",
         "confirmTitle": "确认导入设置？",
         "confirmDescription": "导入会覆盖当前的设置、收藏夹、标签与远程连接。浏览历史与常用文件不受影响。",
-        "invalidFile": "该文件不是有效的 Alpha File Manager 设置导出文件。",
+        "invalidFile": "该文件不是有效的 FluxFile 设置导出文件。",
         "restartHint": "部分设置（如主题、语言）需要重启应用后才会生效。",
         "credentialsHint": "有 {count} 条连接需要重新登录。"
       }
@@ -1017,7 +1017,7 @@
     "globalShortcutRegisterFailed": "无法注册此全局快捷键。可能已被 Windows 或其他应用占用。请尝试其他组合（例如 Win+Shift+… 或 Ctrl+Alt+…）。",
     "shortcutRecorderGlobalCaptureHint": "如果按键后没有任何显示，可能是您的系统或其他程序在本窗口收到按键之前就拦截了。请尝试其他组合。",
     "shortcutTakenBySystem": "已被系统占用",
-    "shortcutSystemConflictHint": "该组合键已被其他程序注册为系统级热键，Alpha File Manager 收不到它，请换用其他组合键。"
+    "shortcutSystemConflictHint": "该组合键已被其他程序注册为系统级热键，FluxFile 收不到它，请换用其他组合键。"
   },
   "shortcuts": {
     "focusAppWindow": "聚焦应用程序窗口",
@@ -1668,7 +1668,7 @@
     },
     "badges": {
       "official": "官方",
-      "officialTooltip": "此扩展程序由 Alpha File Manager 团队创建和维护",
+      "officialTooltip": "此扩展程序由 FluxFile 团队创建和维护",
       "community": "社区",
       "communityTooltip": "这是社区扩展程序。安装前请查看源代码。",
       "local": "本地",
@@ -1766,10 +1766,10 @@
       "reloadFailed": "更新二进制设置后重新加载扩展失败"
     },
     "engineIncompatibleShort": "需要更新",
-    "engineAppWarning": "需要 Alpha File Manager {range}（当前为 {current}）",
+    "engineAppWarning": "需要 FluxFile {range}（当前为 {current}）",
     "engineApiWarning": "需要扩展 API {range}（当前为 {current}）",
     "engineRequirements": "要求",
-    "requiresSigmaFileManager": "Alpha File Manager",
+    "requiresSigmaFileManager": "FluxFile",
     "requiresExtensionApi": "扩展 API",
     "marketplaceUnavailable": "Marketplace unavailable",
     "marketplaceUnavailableDescription": "Could not connect to the extension registry. Check your internet connection and try again.",

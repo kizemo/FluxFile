@@ -1,11 +1,11 @@
 {
   "app": {
-    "name": "Alpha File Manager",
+    "name": "FluxFile",
     "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
     "copyright": "Credits to the original author Aleksey Hoffman.",
     "developerLabel": "Developed by ",
     "developer": "kizemo",
-    "repository": "https://github.com/kizemo/alpha-file-manager"
+    "repository": "https://github.com/kizemo/fluxfile"
   },
   "units": {
     "px": "px"
@@ -615,7 +615,7 @@
     },
     "experimental": {
       "defaultFileManager": {
-        "title": "Set Alpha File Manager as the default file manager",
+        "title": "Set FluxFile as the default file manager",
         "description": "This option modifies the system registry and can have unexpected side effects on your device. Continue at your own risk.",
         "unavailableInMicrosoftStore": "Not available in the Microsoft Store version"
       },
@@ -709,7 +709,7 @@
         "importFailed": "Failed to import settings",
         "confirmTitle": "Import settings?",
         "confirmDescription": "Importing overwrites the current settings, favorites, tags and remote connections. Browsing history and frequently used items are not affected.",
-        "invalidFile": "This file is not a valid Alpha File Manager settings export.",
+        "invalidFile": "This file is not a valid FluxFile settings export.",
         "restartHint": "Some settings (such as theme and language) only take effect after restarting the app.",
         "credentialsHint": "{count} connection(s) need you to sign in again."
       }
@@ -1054,7 +1054,7 @@
     "globalShortcutRegisterFailed": "This global shortcut could not be registered. It may already be used by Windows or another app. Try a different combination (for example Win+Shift+… or Ctrl+Alt+…).",
     "shortcutRecorderGlobalCaptureHint": "If keys do not appear when you press them, your system or another program may be handling them before this window receives them. Try another combination.",
     "shortcutTakenBySystem": "Used by the system",
-    "shortcutSystemConflictHint": "Another application has registered this combination as a system-wide hotkey, so Alpha File Manager never receives it. Pick a different combination."
+    "shortcutSystemConflictHint": "Another application has registered this combination as a system-wide hotkey, so FluxFile never receives it. Pick a different combination."
   },
   "shortcuts": {
     "focusAppWindow": "Focus the app window",
@@ -1161,7 +1161,7 @@
     },
     "remoteHostKeyUnknown": {
       "title": "This server’s identity has not been verified yet",
-      "description": "Alpha File Manager has connected to this host for the first time. Compare the fingerprint below with the one your server administrator gave you, then decide whether to trust it.",
+      "description": "FluxFile has connected to this host for the first time. Compare the fingerprint below with the one your server administrator gave you, then decide whether to trust it.",
       "trust": "Trust and continue"
     },
     "remoteHostKeyChanged": {
@@ -1774,7 +1774,7 @@
     },
     "badges": {
       "official": "Official",
-      "officialTooltip": "This extension is created and maintained by the Alpha File Manager team",
+      "officialTooltip": "This extension is created and maintained by the FluxFile team",
       "community": "Community",
       "communityTooltip": "This is a community extension. Review the source code before installing.",
       "local": "Local",
@@ -1811,10 +1811,10 @@
       "stop": "Stop"
     },
     "engineIncompatibleShort": "Update required",
-    "engineAppWarning": "Requires Alpha File Manager {range} (you have {current})",
+    "engineAppWarning": "Requires FluxFile {range} (you have {current})",
     "engineApiWarning": "Requires extension API {range} (you have {current})",
     "engineRequirements": "Requirements",
-    "requiresSigmaFileManager": "Alpha File Manager",
+    "requiresSigmaFileManager": "FluxFile",
     "requiresExtensionApi": "Extension API",
     "marketSources": "Market sources",
     "marketSourceAdd": "Add market source",

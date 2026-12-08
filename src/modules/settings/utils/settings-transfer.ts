@@ -7,7 +7,7 @@
 // 导出文件是一份 JSON，形状固定：
 //
 // {
-//   format: 'alpha-file-manager-settings',
+//   format: 'fluxfile-settings',
 //   version: 1,
 //   exportedAt: '2026-11-25T…',
 //   settings: { 'navigator.enableBoxSelection': true, … },   ← 与盘上 user-settings.json 同形
@@ -36,7 +36,7 @@ import type {
 } from '@/types/user-stats';
 import type { RemoteConnection } from '@/types/remote';
 
-export const SETTINGS_TRANSFER_FORMAT = 'alpha-file-manager-settings';
+export const SETTINGS_TRANSFER_FORMAT = 'fluxfile-settings';
 export const SETTINGS_TRANSFER_VERSION = 1;
 
 /** settings 里的 schema 版本键：它是存储格式的版本，不是用户设置。 */

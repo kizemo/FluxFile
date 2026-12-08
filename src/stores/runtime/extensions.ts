@@ -427,7 +427,7 @@ export const useExtensionsStore = defineStore('extensions', () => {
 
     if (!compatibility.isAppCompatible) {
       requirements.push(
-        `Alpha File Manager ${compatibility.appRequirement} (current: ${appVersion})`,
+        `FluxFile ${compatibility.appRequirement} (current: ${appVersion})`,
       );
     }
 

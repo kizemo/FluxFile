@@ -17,7 +17,7 @@
 //! the window looks dead and the built in webview guard
 //! (`webview_guard_runtime.rs`) can mistake the renderer for a crashed one and
 //! restart the application - which is exactly what a user perceives as
-//! "Alpha File Manager crashed".
+//! "FluxFile crashed".
 //!
 //! Running the very same work on a blocking worker thread keeps the main
 //! thread (and therefore the webview) responsive, no matter how big the image

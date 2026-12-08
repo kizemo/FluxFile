@@ -1,11 +1,11 @@
 {
   "app": {
-    "name": "Alpha File Manager",
+    "name": "FluxFile",
     "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
     "copyright": "Credits to the original author Aleksey Hoffman.",
     "developerLabel": "Developed by ",
     "developer": "kizemo",
-    "repository": "https://github.com/kizemo/alpha-file-manager"
+    "repository": "https://github.com/kizemo/fluxfile"
   },
   "units": {
     "px": "px"
@@ -578,7 +578,7 @@
     },
     "experimental": {
       "defaultFileManager": {
-        "title": "Définir Alpha File Manager comme gestionnaire de fichiers par défaut",
+        "title": "Définir FluxFile comme gestionnaire de fichiers par défaut",
         "description": "Cette option modifie le registre système et peut avoir des effets secondaires inattendus sur votre appareil. Continuez à vos propres risques.",
         "unavailableInMicrosoftStore": "Indisponible dans la version Microsoft Store"
       },
@@ -672,7 +672,7 @@
         "importFailed": "Failed to import settings",
         "confirmTitle": "Import settings?",
         "confirmDescription": "Importing overwrites the current settings, favorites, tags and remote connections. Browsing history and frequently used items are not affected.",
-        "invalidFile": "This file is not a valid Alpha File Manager settings export.",
+        "invalidFile": "This file is not a valid FluxFile settings export.",
         "restartHint": "Some settings (such as theme and language) only take effect after restarting the app.",
         "credentialsHint": "{count} connection(s) need you to sign in again."
       }
@@ -1017,7 +1017,7 @@
     "globalShortcutRegisterFailed": "Impossible d’enregistrer ce raccourci global. Il est peut-être déjà utilisé par Windows ou une autre application. Essayez une autre combinaison (par ex. Win+Maj+… ou Ctrl+Alt+…).",
     "shortcutRecorderGlobalCaptureHint": "Si rien n’apparaît quand vous appuyez, votre système ou un autre programme intercepte peut-être les touches avant cette fenêtre. Essayez une autre combinaison.",
     "shortcutTakenBySystem": "Used by the system",
-    "shortcutSystemConflictHint": "Another application has registered this combination as a system-wide hotkey, so Alpha File Manager never receives it. Pick a different combination."
+    "shortcutSystemConflictHint": "Another application has registered this combination as a system-wide hotkey, so FluxFile never receives it. Pick a different combination."
   },
   "shortcuts": {
     "focusAppWindow": "Afficher la fenêtre de l'application",
@@ -1124,7 +1124,7 @@
     },
     "remoteHostKeyUnknown": {
       "title": "This server’s identity has not been verified yet",
-      "description": "Alpha File Manager has connected to this host for the first time. Compare the fingerprint below with the one your server administrator gave you, then decide whether to trust it.",
+      "description": "FluxFile has connected to this host for the first time. Compare the fingerprint below with the one your server administrator gave you, then decide whether to trust it.",
       "trust": "Trust and continue"
     },
     "remoteHostKeyChanged": {
@@ -1660,7 +1660,7 @@
     },
     "badges": {
       "official": "Officiel",
-      "officialTooltip": "Cette extension est créée et maintenue par l'équipe Alpha File Manager",
+      "officialTooltip": "Cette extension est créée et maintenue par l'équipe FluxFile",
       "community": "Communauté",
       "communityTooltip": "Ceci est une extension communautaire. Vérifiez le code source avant l'installation.",
       "local": "Local",
@@ -1758,10 +1758,10 @@
       "reloadFailed": "Échec du rechargement de l'extension après la mise à jour des paramètres binaires"
     },
     "engineIncompatibleShort": "Mise à jour requise",
-    "engineAppWarning": "Nécessite Alpha File Manager {range} (vous avez {current})",
+    "engineAppWarning": "Nécessite FluxFile {range} (vous avez {current})",
     "engineApiWarning": "Nécessite l'API d'extensions {range} (vous avez {current})",
     "engineRequirements": "Prérequis",
-    "requiresSigmaFileManager": "Alpha File Manager",
+    "requiresSigmaFileManager": "FluxFile",
     "requiresExtensionApi": "API d'extensions",
     "marketplaceUnavailable": "Marketplace unavailable",
     "marketplaceUnavailableDescription": "Could not connect to the extension registry. Check your internet connection and try again.",

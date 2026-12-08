@@ -2,7 +2,7 @@
 // GNU GPLv3 or later. See the license file in the project root for more information.
 // Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 
-// FORK-MODIFICATION 2026-11-25：本文件为 Alpha File Manager 分支新增（上游不存在本文件），非上游原始代码。
+// FORK-MODIFICATION 2026-11-25：本文件为 FluxFile 分支新增（上游不存在本文件），非上游原始代码。
 // 详见 docs/ALPHA_FORK_MODIFICATION.md 与 docs/ALPHA_FORK_NOTICES/ 下的逐文件说明。
 
 /**

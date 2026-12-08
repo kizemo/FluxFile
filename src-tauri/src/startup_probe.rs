@@ -39,14 +39,14 @@ const MAX_MARKER_LEN: usize = 512;
 
 /// 心跳文件所在目录。
 ///
-/// 与应用日志同目录（`%LOCALAPPDATA%\com.sigma-file-manager.app\logs`），
+/// 与应用日志同目录（`%LOCALAPPDATA%\com.fluxfile.app\logs`），
 /// 这样用户报障时只需要看一个目录。
 ///
-/// 注意：这里用的是 `<identifier>` 形态的目录名，它是**受保护常量**，
-/// 与 Tauri `identifier`（`com.sigma-file-manager.app`）保持一致，不要因为
-/// 产品改名而改它。
+/// 注意：这里用的是 `<identifier>` 形态的目录名，它来自
+/// `crate::app_identity::IDENTIFIER`，而那个常量与 Tauri `identifier`
+/// （`com.fluxfile.app`）逐字保持一致 —— 改名开发时两处要一起改。
 fn probe_dir() -> Option<PathBuf> {
-    dirs::data_local_dir().map(|dir| dir.join("com.sigma-file-manager.app").join("logs"))
+    dirs::data_local_dir().map(|dir| dir.join(crate::app_identity::IDENTIFIER).join("logs"))
 }
 
 /// 追加一条启动标记。**永不 panic、永不返回 Err。**
@@ -197,7 +197,7 @@ mod tests {
         let dir = probe_dir().expect("LOCALAPPDATA 不可用");
         let text = dir.to_string_lossy().to_string();
         assert!(
-            text.contains("com.sigma-file-manager.app"),
+            text.contains(crate::app_identity::IDENTIFIER),
             "受保护目录名不能被改动: {text}"
         );
         assert!(dir.ends_with("logs"), "{text}");

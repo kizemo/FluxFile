@@ -4,7 +4,7 @@
 
 //! 主更新源的版本清单格式。
 //!
-//! 对应站点上的 `https://www.aiec.fun/alpha-file-manager/version.json`。
+//! 对应站点上的 `https://www.aiec.fun/fluxfile/version.json`。
 //! 与参考项目 WeavePage 的结构一致，额外增加了 `sha256`、`release_url` 与 `history[]`。
 
 use std::collections::HashMap;

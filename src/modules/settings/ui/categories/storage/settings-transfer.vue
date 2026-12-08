@@ -97,7 +97,7 @@ async function handleExport() {
 
   try {
     const targetPath = await saveDialog({
-      defaultPath: 'alpha-file-manager-settings.json',
+      defaultPath: 'fluxfile-settings.json',
       filters: [{
         name: 'JSON',
         extensions: ['json'],

@@ -126,7 +126,7 @@ pub fn install(app: &tauri::AppHandle) {
             tauri::Url::parse(START_URL).expect("START_URL must be a valid absolute URL"),
         ),
     )
-    .title("Alpha File Manager - Baidu cookie probe (T1/U1)")
+    .title("FluxFile - Baidu cookie probe (T1/U1)")
     .inner_size(1100.0, 820.0)
     .build()
     {

@@ -19,20 +19,20 @@ use tauri::Emitter;
 ///
 /// 站点在 Cloudflare 之后，且服务器是 nginx（`.htaccess` 不生效），因此服务端没有下发
 /// `Cache-Control`。**缓存绕行完全依赖客户端追加 cache-busting 参数**，见 `fetch_version_manifest`。
-const UPDATE_MANIFEST_URL: &str = "https://www.aiec.fun/alpha-file-manager/version.json";
+const UPDATE_MANIFEST_URL: &str = "https://www.aiec.fun/fluxfile/version.json";
 
 /// 兜底源：站点不可用时使用。注意这必须指向**我们自己的仓**，不是 sigma 上游。
 const GITHUB_RELEASES_API_URL: &str =
-    "https://api.github.com/repos/kizemo/alpha-file-manager/releases?per_page=100";
+    "https://api.github.com/repos/kizemo/FluxFile/releases?per_page=100";
 
 /// 兜底源缺 `html_url` 时的兜底发布页。
 const GITHUB_RELEASES_PAGE_URL: &str =
-    "https://github.com/kizemo/alpha-file-manager/releases";
+    "https://github.com/kizemo/FluxFile/releases";
 
 const SOURCE_SITE: &str = "aiec.fun";
 const SOURCE_GITHUB: &str = "GitHub";
 
-const USER_AGENT: &str = "alpha-file-manager";
+const USER_AGENT: &str = "fluxfile";
 
 const MAX_INSTALLER_DOWNLOAD_BYTES: u64 = 512 * 1024 * 1024;
 const CONNECT_TIMEOUT_SECS: u64 = 5;
@@ -326,7 +326,7 @@ const MAX_RELEASE_REDIRECTS: usize = 10;
 ///
 /// FORK-MODIFICATION 2026-12-01（批次 95，上游 #656）：
 /// 上游的白名单是「只放行 GitHub release 域」，但 **AFM 的主源是自建站**
-/// （`UPDATE_MANIFEST_URL` = `https://www.aiec.fun/alpha-file-manager/version.json`，
+/// （`UPDATE_MANIFEST_URL` = `https://www.aiec.fun/fluxfile/version.json`，
 /// 安装包直链也在 `www.aiec.fun`），照搬 GitHub-only 白名单会直接把在线更新弄坏。
 ///
 /// 所以这里复用 AFM 自己的 `validate_download_url` —— 它已经覆盖了
@@ -977,7 +977,7 @@ mod tests {
             1
         ));
         assert!(should_follow_release_redirect(
-            "https://aiec.fun/alpha-file-manager/version.json",
+            "https://aiec.fun/fluxfile/version.json",
             1
         ));
         assert!(should_follow_release_redirect(UPDATE_MANIFEST_URL, 1));
@@ -1009,14 +1009,14 @@ mod tests {
     fn validate_download_url_accepts_site_and_github_hosts() {
         // 主源站点
         assert!(validate_download_url(
-            "https://www.aiec.fun/alpha-file-manager/Alpha_File_Manager_2.2.0_x64-setup.exe"
+            "https://www.aiec.fun/fluxfile/FluxFile_2.2.0_x64-setup.exe"
         )
         .is_ok());
-        assert!(validate_download_url("https://aiec.fun/alpha-file-manager/version.json").is_ok());
+        assert!(validate_download_url("https://aiec.fun/fluxfile/version.json").is_ok());
 
         // 兜底源 GitHub 及其资产 CDN
         let github_release =
-            "https://github.com/kizemo/alpha-file-manager/releases/download/v2.2.0/setup.exe";
+            "https://github.com/kizemo/FluxFile/releases/download/v2.2.0/setup.exe";
         assert!(validate_download_url(github_release).is_ok());
 
         let usercontent =
@@ -1026,7 +1026,7 @@ mod tests {
 
     #[test]
     fn validate_download_url_rejects_non_https() {
-        let http_url = "http://www.aiec.fun/alpha-file-manager/setup.exe";
+        let http_url = "http://www.aiec.fun/fluxfile/setup.exe";
         assert!(validate_download_url(http_url).is_err());
         assert!(validate_download_url("http://github.com/owner/repo/releases/download/v1/a.exe").is_err());
     }
@@ -1180,11 +1180,11 @@ mod tests {
         let body = serde_json::json!([{
             "tag_name": "v2.3.0",
             "draft": false,
-            "html_url": "https://github.com/kizemo/alpha-file-manager/releases/tag/v2.3.0",
+            "html_url": "https://github.com/kizemo/FluxFile/releases/tag/v2.3.0",
             "body": "GitHub 版更新说明",
             "assets": [{
                 "name": "Alpha_File_Manager_2.3.0_x64-setup.exe",
-                "browser_download_url": "https://github.com/kizemo/alpha-file-manager/releases/download/v2.3.0/Alpha_File_Manager_2.3.0_x64-setup.exe",
+                "browser_download_url": "https://github.com/kizemo/FluxFile/releases/download/v2.3.0/Alpha_File_Manager_2.3.0_x64-setup.exe",
                 "digest": "sha256:1b6a64f7a8d29fb0ab102e402294b674cb4cc30656ab21243aa759c0ef9c8635"
             }]
         }]);
@@ -1201,7 +1201,7 @@ mod tests {
         );
         assert_eq!(
             result.release_url,
-            "https://github.com/kizemo/alpha-file-manager/releases/tag/v2.3.0"
+            "https://github.com/kizemo/FluxFile/releases/tag/v2.3.0"
         );
     }
 
@@ -1227,10 +1227,10 @@ mod tests {
         let fallback_body = serde_json::json!([{
             "tag_name": "v2.4.0",
             "draft": false,
-            "html_url": "https://github.com/kizemo/alpha-file-manager/releases/tag/v2.4.0",
+            "html_url": "https://github.com/kizemo/FluxFile/releases/tag/v2.4.0",
             "assets": [{
                 "name": "Alpha_File_Manager_2.4.0_x64-setup.exe",
-                "browser_download_url": "https://github.com/kizemo/alpha-file-manager/releases/download/v2.4.0/Alpha_File_Manager_2.4.0_x64-setup.exe",
+                "browser_download_url": "https://github.com/kizemo/FluxFile/releases/download/v2.4.0/Alpha_File_Manager_2.4.0_x64-setup.exe",
                 "digest": "sha256:aaaa"
             }]
         }])
@@ -1276,7 +1276,7 @@ mod tests {
             "html_url": "https://example.com",
             "assets": [{
                 "name": "x-setup.exe",
-                "browser_download_url": "https://github.com/kizemo/alpha-file-manager/releases/download/v9.9.9/x-setup.exe"
+                "browser_download_url": "https://github.com/kizemo/FluxFile/releases/download/v9.9.9/x-setup.exe"
             }]
         }])
         .to_string();
@@ -1334,7 +1334,7 @@ mod tests {
         let second = with_cache_busting(UPDATE_MANIFEST_URL).expect("应当可解析");
 
         assert_eq!(first.host_str(), Some("www.aiec.fun"));
-        assert_eq!(first.path(), "/alpha-file-manager/version.json");
+        assert_eq!(first.path(), "/fluxfile/version.json");
 
         let first_buster = first
             .query_pairs()
@@ -1353,10 +1353,10 @@ mod tests {
     fn installer_file_name_from_url_extracts_last_segment() {
         assert_eq!(
             installer_file_name_from_url(
-                "https://www.aiec.fun/alpha-file-manager/Alpha_File_Manager_2.2.0_x64-setup.exe"
+                "https://www.aiec.fun/fluxfile/FluxFile_2.2.0_x64-setup.exe"
             )
             .as_deref(),
-            Some("Alpha_File_Manager_2.2.0_x64-setup.exe")
+            Some("FluxFile_2.2.0_x64-setup.exe")
         );
         assert_eq!(
             installer_file_name_from_url("https://github.com/o/r/releases/download/v1/app.exe")

@@ -38,12 +38,12 @@ const { t } = useI18n();
         <!--
           FORK-MODIFICATION: 2026-10-13 换用用户给定的简介文案。
 
-          原文案在 17 个语言包里都以 `"Alpha File Manager" ...` 开头,模板又在前面
-          输出一次 app.name,于是渲染出两个连续的 `"Alpha File Manager"`,
+          原文案在 17 个语言包里都以 `"FluxFile" ...` 开头,模板又在前面
+          输出一次 app.name,于是渲染出两个连续的 `"FluxFile"`,
           当初用 `.replace(/^"[^"]*"\s*/, '')` 把开头引语剥掉绕过。
 
           新文案本身已经是「加粗的品牌名 + 空格 + 正文」的结构:
-            **Alpha File Manager** 基于 Sigma File Manager 二次开发,……
+            **FluxFile** 基于 Sigma File Manager 二次开发,……
           所以 app.description 不再重复品牌名,引语也不需要了——
           正则与它对应的 FORK-MODIFICATION 注释一并删除,避免留下永不生效的兼容代码。
         -->

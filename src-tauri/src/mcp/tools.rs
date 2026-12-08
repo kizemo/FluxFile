@@ -141,7 +141,7 @@ impl AlphaMcpServer {
     fn require_index_base_dir(&self) -> Result<std::path::PathBuf, ErrorData> {
         self.runtime.index_base_dir().ok_or_else(|| {
             ErrorData::internal_error(
-                "Alpha File Manager 正在启动，MCP 工具暂不可用，请稍后重试".to_string(),
+                "FluxFile 正在启动，MCP 工具暂不可用，请稍后重试".to_string(),
                 None,
             )
         })
@@ -410,7 +410,7 @@ impl AlphaMcpServer {
 impl ServerHandler for AlphaMcpServer {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build()).with_instructions(
-            "Alpha File Manager 的本地只读工具集。列目录、盘符、可挂载设备、\
+            "FluxFile 的本地只读工具集。列目录、盘符、可挂载设备、\
              已建索引的全局搜索（带拼写容错与排除规则）、目录大小、收藏分类。\
              所有工具均为只读，不会修改任何文件。",
         )

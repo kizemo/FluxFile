@@ -35,9 +35,9 @@ const DNS_RESOLVE_TIMEOUT_SECS: u64 = 10;
 const MAX_REMOTE_REDIRECTS: usize = 10;
 
 pub const HTTP_USER_AGENT: &str = concat!(
-    "alpha-file-manager/",
+    "fluxfile/",
     env!("CARGO_PKG_VERSION"),
-    " (+https://github.com/kizemo/alpha-file-manager)"
+    " (+https://github.com/kizemo/FluxFile)"
 );
 
 fn base_http_client_builder() -> reqwest::ClientBuilder {

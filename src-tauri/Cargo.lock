@@ -87,85 +87,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "683d7910e743518b0e34f1186f92494becacb047c7b6bf616c96772180fef923"
 
 [[package]]
-name = "alpha-file-manager"
-version = "4.0.6"
-dependencies = [
- "arboard",
- "async-trait",
- "axum",
- "axum-server",
- "base64 0.22.1",
- "bzip2",
- "dirs 6.0.0",
- "dunce",
- "encoding_rs",
- "fast-socks5",
- "file_icon_provider",
- "flate2",
- "futures-util",
- "globset",
- "httpdate",
- "image",
- "jpeg-encoder",
- "libc",
- "local-ip-address",
- "log",
- "lru 0.18.5",
- "mdns-sd",
- "mime_guess",
- "notify",
- "once_cell",
- "png 0.18.1",
- "rayon",
- "rcgen",
- "reqwest",
- "rmcp",
- "roxmltree 0.21.1",
- "russh",
- "russh-sftp",
- "rustls",
- "serde",
- "serde_json",
- "sevenz-rust2",
- "sfm-default-file-manager-common",
- "sha2 0.11.0",
- "sysinfo",
- "tantivy",
- "tar",
- "tauri",
- "tauri-build",
- "tauri-plugin-autostart",
- "tauri-plugin-clipboard-manager",
- "tauri-plugin-dialog",
- "tauri-plugin-drag",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-log",
- "tauri-plugin-opener",
- "tauri-plugin-os",
- "tauri-plugin-single-instance",
- "tauri-plugin-store",
- "tauri-plugin-system-fonts",
- "tauri-plugin-window-state",
- "tempfile",
- "tokio",
- "tokio-rustls",
- "tokio-util",
- "trash",
- "unrar-rs",
- "urlencoding",
- "uuid",
- "walkdir",
- "webview2-com",
- "windows 0.58.0",
- "windows-core 0.58.0",
- "windows-core 0.62.2",
- "windows-sys 0.59.0",
- "winreg 0.56.0",
- "xz2",
- "zip",
-]
-
-[[package]]
 name = "android_log-sys"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2290,6 +2211,85 @@ dependencies = [
  "futures-core",
  "futures-sink",
  "spin",
+]
+
+[[package]]
+name = "fluxfile"
+version = "5.0.0"
+dependencies = [
+ "arboard",
+ "async-trait",
+ "axum",
+ "axum-server",
+ "base64 0.22.1",
+ "bzip2",
+ "dirs 6.0.0",
+ "dunce",
+ "encoding_rs",
+ "fast-socks5",
+ "file_icon_provider",
+ "flate2",
+ "futures-util",
+ "globset",
+ "httpdate",
+ "image",
+ "jpeg-encoder",
+ "libc",
+ "local-ip-address",
+ "log",
+ "lru 0.18.5",
+ "mdns-sd",
+ "mime_guess",
+ "notify",
+ "once_cell",
+ "png 0.18.1",
+ "rayon",
+ "rcgen",
+ "reqwest",
+ "rmcp",
+ "roxmltree 0.21.1",
+ "russh",
+ "russh-sftp",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sevenz-rust2",
+ "sfm-default-file-manager-common",
+ "sha2 0.11.0",
+ "sysinfo",
+ "tantivy",
+ "tar",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-autostart",
+ "tauri-plugin-clipboard-manager",
+ "tauri-plugin-dialog",
+ "tauri-plugin-drag",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-log",
+ "tauri-plugin-opener",
+ "tauri-plugin-os",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-store",
+ "tauri-plugin-system-fonts",
+ "tauri-plugin-window-state",
+ "tempfile",
+ "tokio",
+ "tokio-rustls",
+ "tokio-util",
+ "trash",
+ "unrar-rs",
+ "urlencoding",
+ "uuid",
+ "walkdir",
+ "webview2-com",
+ "windows 0.58.0",
+ "windows-core 0.58.0",
+ "windows-core 0.62.2",
+ "windows-sys 0.59.0",
+ "winreg 0.56.0",
+ "xz2",
+ "zip",
 ]
 
 [[package]]
@@ -6460,7 +6460,7 @@ dependencies = [
 
 [[package]]
 name = "sfm-default-file-manager-common"
-version = "4.0.6"
+version = "5.0.0"
 dependencies = [
  "serde",
 ]
@@ -6528,7 +6528,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "sigma-file-manager-launcher"
-version = "4.0.6"
+version = "5.0.0"
 dependencies = [
  "serde_json",
  "sfm-default-file-manager-common",

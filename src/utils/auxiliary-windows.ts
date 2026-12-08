@@ -22,7 +22,7 @@ const AUXILIARY_WINDOW_READY_EVENTS: Record<AuxiliaryWindowLabel, string> = {
 
 const AUXILIARY_WINDOW_OPTIONS: Record<AuxiliaryWindowLabel, ConstructorParameters<typeof WebviewWindow>[1]> = {
   'quick-view': {
-    title: 'Alpha File Manager | Quick View',
+    title: 'FluxFile | Quick View',
     url: '/quick-view',
     width: 1280,
     height: 720,
@@ -35,7 +35,7 @@ const AUXILIARY_WINDOW_OPTIONS: Record<AuxiliaryWindowLabel, ConstructorParamete
     visible: false,
   },
   'print-view': {
-    title: 'Alpha File Manager | Print',
+    title: 'FluxFile | Print',
     url: '/print-view',
     width: 1280,
     height: 720,

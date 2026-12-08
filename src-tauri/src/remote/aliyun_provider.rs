@@ -92,7 +92,7 @@ pub use super::aliyun_api::ALIYUN_MAX_LIST_ENTRIES;
 
 /// 阿里云盘开放平台不校验 UA，但发一个像样的总比发 Rust 的默认 UA 好。
 pub const ALIYUN_USER_AGENT: &str =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AlphaFileManager/1.0";
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) FluxFile/1.0";
 
 /// 阿里云盘侧的 HTTP 访问。**抽成 trait 是为了零网络单测。**
 #[async_trait]

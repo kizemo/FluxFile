@@ -156,7 +156,7 @@ mod tests {
     /// 坏样本：不存在的程序名必须查不到（判据有鉴别力）。
     #[test]
     fn rejects_an_unknown_program_name() {
-        assert!(find_first("sigma-file-manager-missing-terminal").is_none());
+        assert!(find_first("fluxfile-missing-terminal").is_none());
     }
 
     /// 好样本：绝对路径直接判定，不进 PATH 搜索。

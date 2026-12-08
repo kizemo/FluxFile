@@ -1,11 +1,11 @@
 {
   "app": {
-    "name": "Alpha File Manager",
+    "name": "FluxFile",
     "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
     "copyright": "Credits to the original author Aleksey Hoffman.",
     "developerLabel": "Developed by ",
     "developer": "kizemo",
-    "repository": "https://github.com/kizemo/alpha-file-manager"
+    "repository": "https://github.com/kizemo/fluxfile"
   },
   "units": {
     "px": "पिक्सल"
@@ -709,7 +709,7 @@
         "importFailed": "Failed to import settings",
         "confirmTitle": "Import settings?",
         "confirmDescription": "Importing overwrites the current settings, favorites, tags and remote connections. Browsing history and frequently used items are not affected.",
-        "invalidFile": "This file is not a valid Alpha File Manager settings export.",
+        "invalidFile": "This file is not a valid FluxFile settings export.",
         "restartHint": "Some settings (such as theme and language) only take effect after restarting the app.",
         "credentialsHint": "{count} connection(s) need you to sign in again."
       }
@@ -1054,7 +1054,7 @@
     "globalShortcutRegisterFailed": "यह वैश्विक शॉर्टकट पंजीकृत नहीं किया जा सका. इसका उपयोग पहले से ही विंडोज़ या किसी अन्य ऐप द्वारा किया जा सकता है। एक भिन्न संयोजन आज़माएँ (उदाहरण के लिए Win+Shift+… या Ctrl+Alt+…)।",
     "shortcutRecorderGlobalCaptureHint": "यदि कुंजी दबाने पर वे दिखाई नहीं देती हैं, तो हो सकता है कि आपका सिस्टम या कोई अन्य प्रोग्राम इस विंडो द्वारा उन्हें प्राप्त करने से पहले ही उन्हें संभाल रहा हो। किसी अन्य संयोजन का प्रयास करें.",
     "shortcutTakenBySystem": "Used by the system",
-    "shortcutSystemConflictHint": "Another application has registered this combination as a system-wide hotkey, so Alpha File Manager never receives it. Pick a different combination."
+    "shortcutSystemConflictHint": "Another application has registered this combination as a system-wide hotkey, so FluxFile never receives it. Pick a different combination."
   },
   "shortcuts": {
     "focusAppWindow": "ऐप विंडो पर फोकस करें",
@@ -1161,7 +1161,7 @@
     },
     "remoteHostKeyUnknown": {
       "title": "This server’s identity has not been verified yet",
-      "description": "Alpha File Manager has connected to this host for the first time. Compare the fingerprint below with the one your server administrator gave you, then decide whether to trust it.",
+      "description": "FluxFile has connected to this host for the first time. Compare the fingerprint below with the one your server administrator gave you, then decide whether to trust it.",
       "trust": "Trust and continue"
     },
     "remoteHostKeyChanged": {
@@ -1759,7 +1759,7 @@
     },
     "badges": {
       "official": "अधिकारी",
-      "officialTooltip": "यह एक्सटेंशन Alpha File Manager टीम द्वारा बनाया और प्रबंधित किया जाता है",
+      "officialTooltip": "यह एक्सटेंशन FluxFile टीम द्वारा बनाया और प्रबंधित किया जाता है",
       "community": "समुदाय",
       "communityTooltip": "यह एक सामुदायिक विस्तार है. इंस्टॉल करने से पहले स्रोत कोड की समीक्षा करें.",
       "local": "स्थानीय",
@@ -1796,10 +1796,10 @@
       "stop": "रुकना"
     },
     "engineIncompatibleShort": "अपडेट आवश्यक",
-    "engineAppWarning": "Alpha File Manager {range} आवश्यक है (आपके पास {current})",
+    "engineAppWarning": "FluxFile {range} आवश्यक है (आपके पास {current})",
     "engineApiWarning": "एक्सटेंशन API {range} आवश्यक है (आपके पास {current})",
     "engineRequirements": "आवश्यकताएँ",
-    "requiresSigmaFileManager": "Alpha File Manager",
+    "requiresSigmaFileManager": "FluxFile",
     "requiresExtensionApi": "एक्सटेंशन API",
     "marketplaceUnavailable": "Marketplace unavailable",
     "marketplaceUnavailableDescription": "Could not connect to the extension registry. Check your internet connection and try again.",

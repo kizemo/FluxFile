@@ -36,7 +36,7 @@ use std::time::Duration;
 
 /// Tauri identifier，受保护常量，与 tauri.conf.json 保持一致。
 /// 下面的单测会对着 tauri.conf.json 逐字校验，防止两边漂移。
-pub const APP_IDENTIFIER: &str = "com.sigma-file-manager.app";
+pub const APP_IDENTIFIER: &str = crate::app_identity::IDENTIFIER;
 
 /// WebView2 子进程的文件名。
 const WEBVIEW_PROCESS_NAME: &str = "msedgewebview2.exe";

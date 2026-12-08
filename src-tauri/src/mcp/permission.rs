@@ -78,7 +78,7 @@ pub fn denial_payload(tool_name: &str, required: &str, current: AgentMode) -> se
         "error": format!("MCP 权限不足：工具 {tool_name} 需要 {required} 档"),
         "currentMode": current.as_str(),
         "requiredMode": required,
-        "hint": "请在 Alpha File Manager 的设置里把 MCP 权限档位调高后重试",
+        "hint": "请在 FluxFile 的设置里把 MCP 权限档位调高后重试",
     })
 }
 

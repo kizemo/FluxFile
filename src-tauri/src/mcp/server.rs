@@ -138,7 +138,7 @@ async fn require_token(State(state): State<ServerState>, request: Request, next:
             axum::http::StatusCode::UNAUTHORIZED,
             axum::Json(serde_json::json!({
                 "error": "MCP 鉴权失败",
-                "hint": "请把 Alpha File Manager 设置页显示的 token 填进客户端配置的 Authorization: Bearer 头",
+                "hint": "请把 FluxFile 设置页显示的 token 填进客户端配置的 Authorization: Bearer 头",
             })),
         )
             .into_response();
@@ -186,7 +186,7 @@ fn build_router(runtime: Arc<super::McpRuntime>, token: String) -> axum::Router 
         .fallback(|| async {
             (
                 axum::http::StatusCode::NOT_FOUND,
-                "Alpha File Manager 的 MCP 端点位于 /mcp",
+                "FluxFile 的 MCP 端点位于 /mcp",
             )
         })
         .layer(axum::middleware::from_fn_with_state(state, require_token))

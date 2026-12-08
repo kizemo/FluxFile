@@ -7,7 +7,7 @@
 // extensionsRegistryUrl / extensionsDevelopmentWikiUrl / updateChannelSiteUrl。
 const githubMainBranch = 'main';
 const githubUser = 'kizemo';
-const githubRepo = 'alpha-file-manager';
+const githubRepo = 'fluxfile';
 const githubFullRepoName = `${githubUser}/${githubRepo}`;
 const githubBaseUrl = 'https://github.com';
 const githubBaseApiUrl = 'https://api.github.com/repos';
@@ -53,7 +53,7 @@ const extensionsManifestSchemaUrl = `${extensionsApiBaseUrl}/manifest.schema.jso
 // 这里只放 UI 要跳转的页面 URL，不要再复制一份 version.json / releases API 的地址：
 // 那些由 Rust 侧 app_updater.rs 的常量唯一定义，复制过来必然漂移。
 // 站点页会读取 version.json 并渲染 history[]，所以「查看所有版本」指向它。
-const updateChannelSiteUrl = 'https://www.aiec.fun/alpha-file-manager';
+const updateChannelSiteUrl = 'https://www.aiec.fun/fluxfile';
 
 // 「段燚的学习笔记」入口。人名 + 自定义标题，属专有名词，17 个语言包统一写同一字符串、不做英译。
 const learningNotesUrl = 'https://www.aiec.fun';

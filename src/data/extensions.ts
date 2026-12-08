@@ -214,7 +214,7 @@ export function getExtensionDownloadUrl(repository: string, version: string): st
 }
 
 /**
- * GitHub owners whose repositories are published by the Alpha File Manager team.
+ * GitHub owners whose repositories are published by the FluxFile team.
  *
  * An extension counts as **official** when its `repository` is hosted under one of
  * these owners — that is what makes it "our own plugin", and both the badge next to
