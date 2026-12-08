@@ -288,3 +288,12 @@ ICON_AUDIT total=134 named=113 unnamed=21 known=21 new=0
 - 日志：`...\reports\check-close3.log`、`...\reports\build-close.log`、`...\reports\task17-wdio-run8b.log`
 
 **台账（用户侧 OPEN 项）**：`...\docs\open-items-2026-11-24.md`（本链收口条目在文末；B-2 / B-5 / B-6 / W-14 / W-17 / W-18 / W-4 / W-20 / W-23 均未改动语义；W-24 已由 review-fix 补登为 3 条，逐条状态见该文件）
+## W-24 ③ 滑块可访问名（2026-12-08 收尾，已真机复验）
+
+- 修法：`aria-labelledby` 指向既有 i18n 标签 span，**不新增 i18n key、不动 17 个语言包**。
+- 提交：`ce920300`（父 `9bf1217f`），7 文件 +357/−13。`slider.vue` 增 `thumbLabelledby` prop（`reactiveOmit` + `useForwardProps` 透传到 reka-ui `SliderThumb`），三个设置页模板补 `thumb-labelledby`（6/3/1 = 10），新增 `scripts/audit-slider-names.mjs` 守门与 3 条组件单测，`package.json` 加 `verify:sliders` 并挂进 `check`。
+- 门禁：`npm run check` EXIT=0（382 文件 / 4109 用例）；`SLIDER_NAMES_OK sliders=10 named=10`。
+- 评审：verifier `bg_49b6dbdc` R1–R8 全 PASS（阻断 0，Minor 3 转后续改进项）。
+- 真机：4.0.6 包 46,985,975 B / SHA256 `51E170C0…EC6AFC`，静默安装 EXIT=0，执行体 mtime 22:20:40；UIA 复验 `SLIDERS total=10 unnamed=0`（主界面 326 节点、设置首页 102 节点两处均为 0，探针具备判别力）。
+- 仍未修（待用户裁决）：`color-contrast` 3 节点、`image-alt` 2 节点；评审 M-1 的 `home-banner.vue:428/440/452` 三处同类滑块是否纳入守门。
+- 证据：`.superpowers\sdd\afm-tokens\w24-uia-probe.ps1` / `w24-uia-probe.log` / `w24-uia-inv-*.txt` / `w24-check-controller.log`；`.superpowers\sdd\2026-12-03-ui-design-tokens-theme-unification\w24-slider-name-{brief,report,review-brief,review}.md`
