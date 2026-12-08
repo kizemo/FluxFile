@@ -3184,6 +3184,13 @@ describe('WebView visual baseline', () => {
       if (ratio > 0.001) {
         throw new Error('VISUAL_DIFF: ' + t.id + ' ratio=' + ratio);
       }
+      // fix 轮增补（2026-12-08，评审 I1）：threshold 0.1 ⇒ maxDelta≈352，
+      // 结构性放过 ≈20/255 级面状配色偏移（vivid↔cool 交叉替换实测 ratio=0.000879 判绿）。
+      // 追加逐通道硬差判据：两条判据任一触发即红（helper 见 test/helpers/color-shift.js）。
+      const shift = countColorShiftPixels(baseline, current);
+      if (shift.shiftPixels >= shift.minShiftPixels) {
+        throw new Error('COLOR_SHIFT_DETECTED: ' + t.id + ' shift=' + shift.shiftPixels + ' ratio=' + shift.ratio);
+      }
     });
   }
 
@@ -3242,6 +3249,18 @@ git -C $repo commit -m "test(visual): add WebView2 PrintWindow theme baselines a
 ```
 （`.gitignore` 若 Step 10 有改动，逐路径 `git -C $repo add .gitignore` 并入本 commit。基线 PNG 由 Task 18 提交；`*.current.png` 永不入库；严禁 git add -A / git add .，排除接力链未提交改动。）
 Expected: 提交成功；WebView 层取帧 + axe 门禁入库（基线 PNG 由 Task 18 提交）。
+
+---
+
+### Task 17 fix 轮增补（2026-12-08，评审后追补）
+
+评审 `task-17-review.md` 裁决 `NON-COMPLIANT / FAIL / Critical 0 / Important 3 / Minor 5`，追补三条（权威细则见 workspace `task-17-dispatch.md` §10）：
+
+1. **I1 双判据**：保留 pixelmatch 粗筛（`threshold: 0.1`、`ratio > 0.001`），**另加**逐通道硬差判据——`d = max(|ΔR|,|ΔG|,|ΔB|)`，`shiftPixels = count(d >= minChannelDelta)`，默认 `minChannelDelta=12`、`minShiftPixels=64`，两条判据任一触发即红。理由：threshold 0.1 ⇒ maxDelta≈352，22/255 级面状偏移 YIQ delta≈172，结构性低于阈值 ⇒ `vivid↔cool` 交叉替换旧判据判绿。Task 16 的 `e2e-visual/theme-matrix.spec.ts` 必须同义同步同一组参数。
+2. **I3 主题断言**：每个主题用例必须断言 `document.documentElement.getAttribute('data-afm-theme')` 等于期望主题 id，不等抛 `THEME_NOT_APPLIED: …`（原实现只有 `console.log`）。
+3. **I2 aria-label 改键**：`src/modules/settings/ui/categories/appearance/drive-card.vue:88` 的 `SelectTrigger` 改用同文件 `:80` 已在用的 `t('settings.uiElements.driveSpaceIndicatorStyle')`。
+
+另订正报告口径（M1 `pwsh -File … -OutFile` → 实为 `powershell … -OutPath`；M2 `WDIO_EXIT=0` → 日志原文 `Runner 0-0 finished with exit code 0`）。
 
 ---
 
