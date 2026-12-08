@@ -68,7 +68,8 @@
     "verify:sandbox": "node ./scripts/verify-extension-sandbox-gate.mjs",
     "tokens": "node ./scripts/build-tokens.mjs",
     "verify:tokens": "node ./scripts/verify-tokens.mjs",
-    "verify:icons": "node ./scripts/audit-icon-button-names.mjs --strict"
+    "verify:icons": "node ./scripts/audit-icon-button-names.mjs --strict",
+    "test:visual": "playwright test --config e2e-visual/playwright.config.ts"
   },
   "dependencies": {
     "@crabnebula/tauri-plugin-drag": "^2.1.0",
