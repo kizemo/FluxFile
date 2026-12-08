@@ -16,7 +16,21 @@ export default mergeConfig(
       // `fixtures-archive/**` 是 4.0.1 收尾时归档的一次性夹具区（约 9.5 万个文件，
       // 同样只在工作副本里存在），里面也有 `*.test.cjs` —— 与 eslint.config.ts 的
       // globalIgnores 保持一致，否则归档用例会被当成项目用例跑、集体假红。
-      exclude: [...configDefaults.exclude, 'e2e/**', '.superpowers/**', 'graphify-out/**', 'fixtures-archive/**'],
+      // FORK-MODIFICATION 2026-12-08：`e2e-visual/**` 与 `e2e-webdriver/**` 归 Playwright
+      // 所有，不是 vitest 的用例。漏掉它们时，`e2e-visual/theme-matrix.spec.ts` 会被默认
+      // include（`**/*.spec.ts`）收进来，vitest 一加载就吃到 Playwright 的
+      // `test.beforeAll()` 并抛 "Playwright Test did not expect test.beforeAll() to be
+      // called here"，整条 check 在 `test:unit:run` 假红 —— 而 4105 条真实用例全绿。
+      // 判据是收集边界，不是测试逻辑，所以按目录整棵排除，与上面的 `e2e/**` 同口径。
+      exclude: [
+        ...configDefaults.exclude,
+        'e2e/**',
+        'e2e-visual/**',
+        'e2e-webdriver/**',
+        '.superpowers/**',
+        'graphify-out/**',
+        'fixtures-archive/**',
+      ],
       root: fileURLToPath(new URL('./', import.meta.url)),
       setupFiles: [fileURLToPath(new URL('./src/test-support/vitest-setup.ts', import.meta.url))],
       // FORK-MODIFICATION: 全量单测在本机会并行跑 175 个测试文件，
