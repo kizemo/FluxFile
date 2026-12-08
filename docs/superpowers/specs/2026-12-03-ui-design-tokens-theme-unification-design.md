@@ -52,7 +52,7 @@ vivid 主题四色循环在 `src/styles/afm-themes.css` 硬编码且网格/列�
 
 **单一源** `docs/brand/tokens/`（DTCG JSON）：
 
-- `core.json`：品牌钢蓝 #607A87（= 200 16.9% 45.3%，R2 每套主题至少一处承载）、
+- `core.json`：品牌钢蓝 #607A87（= 200 16.9% 45.3%，R2 每套主题至少一处承载；承载 token = `--brand-steel`，各主题 `--brand` 一律不动）、
   字体栈（衬线栈必须含本机真实安装的 "Noto Serif SC"）、radius 刻度等共享 token。
 - `themes/base-light.json`、`themes/base-dark.json`：经典浅/暗基座颜色。
 - `themes/afm-warm-light.json`、`afm-warm-dark.json`、`afm-vivid-light.json`、`afm-cool-light.json`：
@@ -87,7 +87,7 @@ npm script `tokens`。生成物头部注释标明「由 docs/brand/tokens 生成
 
 1. 重生成到临时目录，与已提交产物逐字节 diff（防漂移）。
 2. 裸 HSL 三元组校验（alpha 例外按段白名单：AFM 主题={--popover,--input}；base-dark={--popover,--input,--card}；base-light 无）。
-3. 深色覆盖：47 个要求颜色 token 全集只约束 AFM 主题（现有测试已做）；base-dark 必须覆盖
+3. 深色覆盖：48 个要求颜色 token 全集只约束 AFM 主题（现有测试已做）；base-dark 必须覆盖
    base-light 实际定义的颜色 token，减去 20 个显式继承豁免（--drive-progress-color-green/red、
    --icon-stroke、--moss、--moss-soft、--terra、--terra-soft、--tab-idle-bg、--tab-idle-border、
    --list-header-bg/border/foreground、--family-split/tree/info/more/extension/search/create/filter）；
@@ -96,7 +96,7 @@ npm script `tokens`。生成物头部注释标明「由 docs/brand/tokens 生成
 5. 锁定尺寸值钉死（读 vars.css 断言 42/52/120/86 等原值）。
 
 五道门禁与相等测试共享契约文件 `docs/brand/token-contract.json`（置于 tokens/ 目录之外，避免被
-style-dictionary source 拾取）：47 个要求颜色 token、按段 alpha 白名单、20 个继承豁免、9 组对比度对、
+style-dictionary source 拾取）：48 个要求颜色 token、按段 alpha 白名单、20 个继承豁免、9 组对比度对、
 阈值 4.5/3、锁定尺寸原值。门禁脚本与 vitest 测试均读同一 JSON，免改 tsconfig。
 
 **零差异证明**：迁移前把现有手写变量值快照成夹具
@@ -168,10 +168,10 @@ verify:tokens → 视觉基线 → 真机验收）。
 
 1. 颜色 token 裸 HSL 三元组，不自带 alpha（例外按段白名单：AFM 主题 --popover/--input；base-dark 另有 --card 原样保留；base-light 无）。
 2. FORK-MODIFICATION 锁定尺寸一律不动；不改 html { font-size }。
-3. 深色覆盖按 §4.1 门禁 3 订正语义：47 全集约束 AFM 主题；base-dark 覆盖 base-light 颜色 token 减 20 显式继承豁免。
+3. 深色覆盖按 §4.1 门禁 3 订正语义：48 全集约束 AFM 主题；base-dark 覆盖 base-light 颜色 token 减 20 显式继承豁免。
 4. 对比度：正文/小字 ≥4.5:1；族色图标对标题栏 ≥3:1。
 5. 形状层铁律 A/B（§4.2）。
-6. 品牌钢蓝 #607A87 每套主题至少一处承载（R2）。
+6. 品牌钢蓝 #607A87 每套主题至少一处承载（R2）；承载 token = `--brand-steel`，各主题 `--brand` 一律不动。
 7. 衬线栈含本机真实安装的 "Noto Serif SC"。
 8. 不引 Tailwind；不搬 React 生态依赖；demo 仓与个位数星标工具不上生产。
 9. registry.ts / use-theme.ts 运行时通道零改动；扩展主题同构不破坏。

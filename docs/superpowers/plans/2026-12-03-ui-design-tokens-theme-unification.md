@@ -16,10 +16,10 @@
 
 1. 颜色 token 裸 HSL 三元组，不自带 alpha（例外按段白名单：AFM 主题 --popover/--input；base-dark 另有 --card 原样保留；base-light 无）。
 2. FORK-MODIFICATION 锁定尺寸一律不动；不改 html { font-size }。
-3. 深色覆盖按 §4.1 门禁 3 订正语义：47 全集约束 AFM 主题；base-dark 覆盖 base-light 颜色 token 减 20 显式继承豁免。
+3. 深色覆盖按 §4.1 门禁 3 订正语义：48 全集约束 AFM 主题；base-dark 覆盖 base-light 颜色 token 减 20 显式继承豁免。
 4. 对比度：正文/小字 ≥4.5:1；族色图标对标题栏 ≥3:1。
 5. 形状层铁律 A/B：A 只写颜色/形状/字体/阴影，绝不写宽度/高度/间距/位置，加线用 box-shadow: inset 不用 border-left；B 每条选择器必带 html[data-afm-theme='...'] 前缀。
-6. 品牌钢蓝 #607A87（= 200 16.9% 45.3%）每套主题至少一处承载（R2）。
+6. 品牌钢蓝 #607A87（= 200 16.9% 45.3%）每套主题至少一处承载（R2）；承载 token = `--brand-steel`（六套主题统一提供），各主题现有 `--brand` 值一律不动。
 7. 衬线栈含本机真实安装的 "Noto Serif SC"。
 8. 不引 Tailwind；不搬 React 生态依赖；demo 仓与个位数星标工具不上生产。
 9. registry.ts / use-theme.ts 运行时通道零改动；扩展主题同构不破坏。
@@ -995,7 +995,7 @@ finally {
 }
 // gate 2: per-segment bare HSL + alpha whitelist + required colors
 const BARE = /^\d+(\.\d+)? \d+(\.\d+)?% \d+(\.\d+)?%$/;
-// The contract pins 47 required color names, but every segment emits more colors
+// The contract pins the required color names, but every segment emits more colors
 // (base-light 73, base-dark 53, each AFM theme 79). The DTCG source is the
 // authority on WHICH names are colors, so the checked set of a segment is every
 // $type==='color' token of that segment's DTCG theme. Checking only the contract
@@ -1176,13 +1176,13 @@ Create `sigma-file-manager\docs\brand\DESIGN.md`:
 - 品牌钢蓝唯一权威值：`#607A87` = HSL `200 16.9% 45.3%`，定义在 `core.json` 的 `core.brand`。
 - base-light / afm-warm-light / afm-vivid-light / afm-cool-light 的 `--brand` 直接等于该值。
 - base-dark / afm-warm-dark 的 `--brand` 是同族提亮变体（`200 27.2% 70.4%` / `201 20.4% 63.5%`，保深底对比度），**不等于**精确钢蓝。
-- 每套主题至少一处渲染精确钢蓝（R2 硬约束）：AFM 四主题落位 `.file-browser-status-bar` 的 inset 2px 左边线（形状层 `afm-themes.css`）；base 两主题落位待 B4 基线判据①收口时冻结。
-- 暗色主题承载精确钢蓝的 token 尚未冻结（新增专属 token / 同族豁免 / 统一改 `--brand` 三选一，待裁决）；冻结前禁止改任何现有 `--brand` 值（零视觉差异主线），冻结后本节同步订正。
+- 每套主题至少一处渲染精确钢蓝（R2 硬约束）：承载 token = `--brand-steel`（六套主题统一提供，值引用 `core.brand`）；AFM 四主题落位 `.file-browser-status-bar` 的 inset 2px 左边线（形状层 `afm-themes.css`，消费 `hsl(var(--brand-steel))`）；base 两主题落位待 B4 基线判据①收口时冻结。
+- 暗色主题承载精确钢蓝的承载 token 已冻结为 `--brand-steel`（I-2 裁决 2026-12-08，方案 A）：六套主题统一提供该 token，值引用 `core.brand`（不复制字面量）；各主题现有 `--brand` 值一律不动（零视觉差异主线）。
 
 ## 2. 颜色 token 格式
 - 颜色值一律裸 HSL 三元组 `H S% L%`（不带 `hsl()` 包裹），消费方用 `hsl(var(--x))`。
 - alpha 例外按段白名单：AFM 四主题 = `--popover`、`--input`；base-dark = `--popover`、`--input`、`--card`；base-light 无 alpha。白名单外出现 ` / ` 即门禁判红。
-- 47 个必需颜色 token 见 `token-contract.json` 的 `requiredColorTokens`，每套 AFM 主题必须全含。
+- 48 个必需颜色 token 见 `token-contract.json` 的 `requiredColorTokens`，每套 AFM 主题必须全含。
 
 ## 3. 锁定尺寸（FORK-MODIFICATION，不动）
 以下 12 项尺寸锁定，改外观不得触碰（理由：布局回归风险高于收益，已在上游 fork 固化）：
@@ -1197,7 +1197,7 @@ Create `sigma-file-manager\docs\brand\DESIGN.md`:
 ## 5. 双层换肤同构
 - base 层：`:root`（base-light）+ `.dark`（base-dark 覆盖）。base-dark 只覆盖颜色，未覆盖的颜色继承 base-light（豁免名单 = base-light 颜色名 − base-dark 颜色名，由门禁 3 从 DTCG 计算冻结进契约）。
 - AFM 层：四套主题（afm-warm-light/afm-warm-dark/afm-vivid-light/afm-cool-light）经 `html[data-afm-theme]` + 注入 CSS 变量生效。afm-warm-dark 的 baseTheme='dark'，其余 'light'。
-- 深色覆盖订正语义：47 全集只约束 AFM 四主题；base-dark = base-light 颜色减计算豁免，不要求全含 47。
+- 深色覆盖订正语义：48 全集只约束 AFM 四主题；base-dark = base-light 颜色减计算豁免，不要求全含 48。
 
 ## 6. 对比度门槛
 - 正文/小字 ≥ 4.5:1（9 对 contrastPairs）；族色/工具栏图标 ≥ 3:1（`--toolbar-action-foreground` vs `--window-toolbar` / vs `--background`）。
@@ -2234,6 +2234,140 @@ Expected: 提交成功；verify:icons 进 check 链，审计 unnamed=0。
 
 ---
 
+## Task 15b: R2 钢蓝承载冻结——新增 `--brand-steel` 专用 token（I-2 裁决方案 A）
+
+**背景.** I-2 裁决（2026-12-08，方案 A）：新增钢蓝专用色位，六套主题统一用它承载精确钢蓝 `#607A87`，各主题 `--brand` 一律不动。`DESIGN.md` §1 的「暗色主题承载精确钢蓝的 token 尚未冻结」一句由本任务订正为冻结态。
+
+**Files:**
+- Modify: `docs/brand/tokens/themes/base-light.json`（主题对象内新增 `brand-steel`）
+- Modify: `docs/brand/tokens/themes/base-dark.json`
+- Modify: `docs/brand/tokens/themes/afm-warm-light.json`
+- Modify: `docs/brand/tokens/themes/afm-warm-dark.json`
+- Modify: `docs/brand/tokens/themes/afm-vivid-light.json`
+- Modify: `docs/brand/tokens/themes/afm-cool-light.json`
+- Modify: `docs/brand/token-contract.json`（`requiredColorTokens` 47→48，紧随 `--brand` 插入 `--brand-steel`）
+- Modify（生成物）: `src/styles/tokens.css`
+- Modify（生成物）: `src/modules/themes/afm-themes.generated.ts`
+- Modify: `src/styles/afm-themes.css`（3 处状态条 inset 左边线改用 `--brand-steel`）
+- Modify: `docs/brand/DESIGN.md`（§1 冻结态 + 47→48）
+- Modify: `scripts/verify-tokens.mjs`（仅注释去掉硬编码 47，不改判定逻辑）
+- Test: `verify:tokens` / `ts` / `lint:check` / `test:unit:run` / `check` 十道
+
+**Interfaces:**
+- Consumes: Task 3 的 DTCG 源与 `docs/brand/token-contract.json`；Task 6 的 `scripts/verify-tokens.mjs`（gate1 重建比对 / gate2 裸 HSL + 必填存在 / gate3 豁免重算）；Task 11 的别名化结果（`{core.brand}` 引用形态）；Task 15 之后 check 链尾 = `verify:icons`。
+- Produces: 六套主题统一的 `--brand-steel`（精确钢蓝）；契约 `requiredColorTokens` = 48；`DESIGN.md` §1 冻结；`afm-themes.css` 状态条左边线渲染精确钢蓝。
+
+**红线（不可越界）:**
+- 各主题现有 `--brand` 值一律不动：base-dark `200 27.2% 70.4%`、afm-warm-dark `201 20.4% 63.5%` 保持原样。
+- 钢蓝字面量唯一权威值仍是 `core.json` 的 `core.brand`；`brand-steel` 只写引用 `{core.brand}`，禁止复制字面量。
+- 不改 `src/modules/themes/registry.ts` / `use-theme.ts` / `package.json` / `package-lock.json`；版本保持 4.0.6；禁 `git add -A` / `git add .`；不 push / tag / amend。
+- `src/styles/afm-themes.css` 中 `hsl(var(--brand) / 12%)`（nav-sidebar 选中态）与 `hsl(var(--brand-ink))` 不得改。
+- 形状层铁律 A/B：只改颜色 token 名，不写宽度/高度/间距/位置。
+- base 两主题的钢蓝落位仍未冻结：本任务只提供 token，不给 base 主题安排消费点。
+- 本任务之前的 Task 3 / 6 / 10 章节中的 47 是当时的契约规模（历史记录，不再改动）。
+
+- [ ] **Step 1: 六套主题 DTCG 源新增 `brand-steel`**
+
+在每个主题 JSON 的主题对象内、`brand` 键之后插入（与同级 `brand` 同缩进，6 空格）：
+```json
+      "brand-steel": {
+        "$type": "color",
+        "$value": "{core.brand}"
+      },
+```
+（各主题 `brand` 现有写法不同：base-light / afm-warm-light / afm-vivid-light / afm-cool-light 的 `brand` 已是 `{core.brand}`；base-dark 是 `200 27.2% 70.4%` 字面量对象；afm-warm-dark 是 `201 20.4% 63.5%` 字面量对象——**这三处 `brand` 一律不动**。）
+
+Run:
+```powershell
+$repo = 'F:\soft\00selfmade\filemanager\sigma-file-manager'
+Select-String -Path "$repo\docs\brand\tokens\themes\*.json" -Pattern 'brand-steel'
+```
+Expected: 6 个主题各 1 处命中共 6 行；每处 `$value` 都是字符串引用 `{core.brand}`（不是字面量）。
+
+- [ ] **Step 2: 契约 `requiredColorTokens` 47→48**
+
+在 `docs/brand/token-contract.json` 的 `requiredColorTokens` 数组里，紧随 `--brand` 之后插入 `"--brand-steel"`（其余项与 `baseDarkInheritExempt` 一律不动）。
+
+Run:
+```powershell
+$repo = 'F:\soft\00selfmade\filemanager\sigma-file-manager'
+$c = Get-Content "$repo\docs\brand\token-contract.json" -Raw | ConvertFrom-Json
+$c.requiredColorTokens.Count
+$c.baseDarkInheritExempt.Count
+```
+Expected: `48`；`20`（豁免名单不变——`brand-steel` 六套主题都有，不进豁免）。
+
+- [ ] **Step 3: 重生成 token 产物**
+
+Run:
+```powershell
+$repo = 'F:\soft\00selfmade\filemanager\sigma-file-manager'
+npm --prefix $repo run tokens
+```
+（若该脚本名不存在，先 `npm --prefix $repo pkg get scripts` 核实实际 token 构建脚本名；等效命令 `node $repo\scripts\build-tokens.mjs`。）
+
+Expected: 打印 `TOKENS_OK`（root / dark 计数较改动前各 +1；**以脚本自报为准**，脚本自报别的数字就记脚本自报值）；`src/styles/tokens.css` 与 `src/modules/themes/afm-themes.generated.ts` 被重写且各含 1 处 `--brand-steel`。
+
+- [ ] **Step 4: 形状层状态条左边线改用 `--brand-steel`**
+
+`src/styles/afm-themes.css` 中 `box-shadow: inset 2px 0 0 hsl(var(--brand));` 共 **3 处**（行 67 / 151 / 191；行 67 的规则同时服务 afm-warm-light 与 afm-warm-dark，合计覆盖 AFM 四主题），全部改为 `hsl(var(--brand-steel))`。
+
+Run:
+```powershell
+$repo = 'F:\soft\00selfmade\filemanager\sigma-file-manager'
+Select-String -Path "$repo\src\styles\afm-themes.css" -Pattern 'var\(--brand'
+```
+Expected: 3 行 `hsl(var(--brand-steel))`（inset 左边线）；另有 2 行 `hsl(var(--brand) / 12%)`（nav-sidebar 选中态）与 2 行 `hsl(var(--brand-ink))` 原样未动。
+
+判据（写进报告）：afm-warm-light / afm-vivid-light / afm-cool-light 的 `--brand` 本已等于精确钢蓝 ⇒ 渲染值逐像素不变；**afm-warm-dark 的左边线由 `201 20.4% 63.5%` 变为 `200 16.9% 45.3%`，属 I-2 裁决授权的有意变更**，不是缺陷。
+
+- [ ] **Step 5: 门禁脚本注释去硬编码**
+
+`scripts/verify-tokens.mjs` 的注释 `The contract pins 47 required color names, but every segment emits more colors` 改为 `The contract pins the required color names, but every segment emits more colors`（仅注释，判定逻辑一行不动）。
+
+- [ ] **Step 6: `DESIGN.md` §1 冻结态**
+
+`docs/brand/DESIGN.md` §1：
+- 「暗色主题承载精确钢蓝的 token 尚未冻结（…待裁决）」一句替换为：「暗色主题承载精确钢蓝的承载 token 为 `--brand-steel`：六套主题统一提供该 token，值引用 `core.brand`（不复制字面量）；各主题现有 `--brand` 值一律不动（零视觉差异主线）。」
+- 「每套主题至少一处渲染精确钢蓝」一句补明：承载 token = `--brand-steel`，AFM 四主题落位状态条 inset 2px 左边线，base 两主题落位仍待 B4 基线判据①冻结。
+- 「47 个必需颜色 token」改为「48 个必需颜色 token」。
+
+Run:
+```powershell
+$repo = 'F:\soft\00selfmade\filemanager\sigma-file-manager'
+Select-String -Path "$repo\docs\brand\DESIGN.md" -Pattern 'brand-steel|48 个必需|尚未冻结'
+```
+Expected: `brand-steel` ≥2 处命中；`48 个必需颜色 token` 命中；`尚未冻结` **0** 命中。
+
+- [ ] **Step 7: 钢蓝对比度自检（报告项，不改色）**
+
+逐主题计算 `--brand-steel` 与 `.file-browser-status-bar` 实际背景 token 的对比度：背景 token 从 `src/styles/afm-themes.css` 的该规则读出，再逐主题取该主题对应值（AFM 四主题取 `afm-themes.generated.ts` 的记录，base 两主题取 `tokens.css` 的 `:root` / `.dark`）。数值写进报告。若任一主题 < 3:1：登记为 deferred / open-item（在 `docs/open-items-2026-11-24.md` 追加条目，编号续现有最大、状态=待用户裁决），**不要**自行调色或改 `--brand`。
+
+- [ ] **Step 8: 全量门禁**
+
+Run:
+```powershell
+$repo = 'F:\soft\00selfmade\filemanager\sigma-file-manager'
+npm --prefix $repo run verify:tokens
+npm --prefix $repo run ts
+npm --prefix $repo run lint:check
+npm --prefix $repo run test:unit:run
+npm --prefix $repo run check
+```
+Expected: `TOKENS_VERIFY_OK root=<n> dark=<m> exempt=20`（数字以脚本自报为准）；ts / lint:check / unit 全 exit 0；check 十道全 exit 0。
+
+- [ ] **Step 9: 逐路径提交**
+
+Run:
+```powershell
+$repo = 'F:\soft\00selfmade\filemanager\sigma-file-manager'
+git -C $repo add docs/brand/tokens/themes/base-light.json docs/brand/tokens/themes/base-dark.json docs/brand/tokens/themes/afm-warm-light.json docs/brand/tokens/themes/afm-warm-dark.json docs/brand/tokens/themes/afm-vivid-light.json docs/brand/tokens/themes/afm-cool-light.json docs/brand/token-contract.json src/styles/tokens.css src/modules/themes/afm-themes.generated.ts src/styles/afm-themes.css docs/brand/DESIGN.md scripts/verify-tokens.mjs
+git -C $repo commit -m "feat(tokens): add dedicated brand-steel token for R2 carry"
+```
+Expected: 提交成功、12 路径；若 Step 7 追加了 open-items 条目，另 `git -C $repo add docs/open-items-2026-11-24.md` 并入同一 commit；`git status --porcelain` 脏条目数不增加（接力链排除路径除外）。
+
+---
+
 ## Task 16: B4 前端视觉基线——Playwright surface harness（主题矩阵 + 覆盖鉴别器 + axe 命名门禁）
 
 **Files:**
@@ -2251,7 +2385,7 @@ Expected: 提交成功；verify:icons 进 check 链，审计 unnamed=0。
 - scratch: `F:\soft\00selfmade\filemanager\.superpowers\sdd\afm-tokens\fullapp-boot.txt`
 
 **Interfaces:**
-- Consumes: `src/styles/index.css`（全量样式入口，已证实存在）；`src/modules/themes/afm-themes.ts` 的 `AFM_THEMES`/`getAfmTheme`；`docs/brand/token-contract.json` 的 `requiredColorTokens`（Task 3 产物，47 项）；`src/styles/afm-themes.css`（覆盖鉴别器读它，576 行）；root devDeps `esbuild`（Task 4 已装）、`pixelmatch@5.3.0`/`pngjs`（Task 8 已装）。
+- Consumes: `src/styles/index.css`（全量样式入口，已证实存在）；`src/modules/themes/afm-themes.ts` 的 `AFM_THEMES`/`getAfmTheme`；`docs/brand/token-contract.json` 的 `requiredColorTokens`（Task 3 产物 47 项；Task 15b 起契约规模为 48 项）；`src/styles/afm-themes.css`（覆盖鉴别器读它，576 行）；root devDeps `esbuild`（Task 4 已装）、`pixelmatch@5.3.0`/`pngjs`（Task 8 已装）。
 - Produces: surface 基线 harness（Task 18 接线为 `npm run test:visual`）；`e2e-visual/baselines/<theme>.png` ×6；环境变量 `AFM_VISUAL_UPDATE=1` 重生成基线（Task 17 同名同义）；scratch `fullapp-boot.txt`（FULLAPP_BOOT_OK / FULLAPP_BOOT_BLOCKED）。
 
 **Global Constraints 适用:** 不引 Tailwind；新增依赖仅 devDependencies；浏览器用系统 Edge（`channel: 'msedge'`，不下载 Playwright 自带浏览器）；`registry.ts`/`use-theme.ts` 零改动（main.js 镜像 use-theme 的 DOM 操作，不 import store）；surface markup 类名一律以盘上 `afm-themes.css` 真实选择器为准（`file-browser-*` 前缀、`is-active` 属性态、复合修饰类）。
@@ -2325,7 +2459,7 @@ Expected: 成功→scratch `fullapp-boot.txt` 记 `FULLAPP_BOOT_OK`；失败→�
 rm -- "F:\soft\00selfmade\filemanager\sigma-file-manager\e2e-visual\playwright.fullapp.config.ts" "F:\soft\00selfmade\filemanager\sigma-file-manager\e2e-visual\boot-probe.spec.ts"
 ```
 
-- [ ] **Step 3: 写 surface/main.js（镜像 use-theme 的 DOM 操作 + 47 色板）**
+- [ ] **Step 3: 写 surface/main.js（镜像 use-theme 的 DOM 操作 + 48 色板）**
 
 Create `e2e-visual/surface/main.js`:
 ```js
@@ -3123,7 +3257,7 @@ Expected: 提交成功；WebView 层取帧 + axe 门禁入库（基线 PNG 由 T
 - Consumes: Task 16 的 `e2e-visual/baselines/*.png` ×6 与 `e2e-visual/playwright.config.ts`；Task 17 的 `e2e-webdriver/test/baselines/*.png` ×5、`visual-baseline.e2e.js` 与 `docs/brand/axe-report.json`。
 - Produces: root `npm run test:visual` 入口；11 张基线入库；scratch baseline-review.txt（逐张目检结论）；台账 axe 待裁决条目（若有）。
 
-**Global Constraints 适用:** 零视觉差异为主线——基线记录现状；真实缺陷（axe 非 naming 违规）列清单待用户裁决，不静默修观感；品牌钢蓝 #607A87 每主题至少一处（R2，surface 落位 = `.file-browser-status-bar` inset 2px 左边线）；基线目录禁整目录 add（会扫进 `*.current.png`），必须逐张列 11 个路径；版本号保持 4.0.6。
+**Global Constraints 适用:** 零视觉差异为主线——基线记录现状；真实缺陷（axe 非 naming 违规）列清单待用户裁决，不静默修观感；品牌钢蓝 #607A87 每主题至少一处（R2，承载 token = `--brand-steel`；surface 落位 = `.file-browser-status-bar` inset 2px 左边线）；基线目录禁整目录 add（会扫进 `*.current.png`），必须逐张列 11 个路径；版本号保持 4.0.6。
 
 - [ ] **Step 1: 接线 test:visual 脚本**
 
@@ -3152,7 +3286,7 @@ Expected: 回读值与设置值一致（`playwright test --config e2e-visual/pla
 - `e2e-webdriver/test/baselines/afm-cool-light.png`
 - `e2e-webdriver/test/baselines/dark.png`
 
-每张过三判据：① 品牌钢蓝（#607A87）至少出现一处（R2；surface 层落位是 `.file-browser-status-bar` 的 inset 2px 左边线，真机层看状态栏左缘）；② 色板跨主题有差（warm-light/warm-dark/vivid-light/cool-light 不应雷同）；③ 无白屏/黑屏/字体回退异常（衬线栈应渲染 Noto Serif SC，而非宋体回退）。逐张结论写入 scratch `F:\soft\00selfmade\filemanager\.superpowers\sdd\afm-tokens\baseline-review.txt`。任何异常→定位修复后按对应层的 `AFM_VISUAL_UPDATE=1` 流程重生成该基线并重新目检；不提交异常基线。
+每张过三判据：① 品牌钢蓝（#607A87）至少出现一处（R2；承载 token = `--brand-steel`；surface 层落位是 `.file-browser-status-bar` 的 inset 2px 左边线，真机层看状态栏左缘；base 两主题的钢蓝落位仍未冻结，本批不签认 base 两主题已渲染钢蓝）；② 色板跨主题有差（warm-light/warm-dark/vivid-light/cool-light 不应雷同）；③ 无白屏/黑屏/字体回退异常（衬线栈应渲染 Noto Serif SC，而非宋体回退）。逐张结论写入 scratch `F:\soft\00selfmade\filemanager\.superpowers\sdd\afm-tokens\baseline-review.txt`。任何异常→定位修复后按对应层的 `AFM_VISUAL_UPDATE=1` 流程重生成该基线并重新目检；不提交异常基线。
 
 - [ ] **Step 3: 双层基线回归复跑**
 
