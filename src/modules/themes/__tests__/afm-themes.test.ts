@@ -35,6 +35,73 @@ function readRepoFile(...segments: string[]): string {
   return readFileSync(join(REPO_ROOT, ...segments), 'utf8');
 }
 
+/**
+ * 把注释抹成等长空白（保留换行）：这样注释里的花括号不会干扰配对，
+ * 报错时的行号也还和源文件对得上。
+ */
+function stripCssComments(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\n]/g, ' '));
+}
+
+interface CssRuleBlock {
+  selector: string;
+  body: string;
+}
+
+/**
+ * 把样式表切成「选择器列表 + 声明体」。用花括号深度配对扫描，而不是
+ * `indexOf('{')` / `indexOf('}')`：规则体里只要出现嵌套块，朴素匹配就会切错；
+ * 深度配对同时能处理多行、逗号分隔的共享选择器。
+ */
+function splitCssRuleBlocks(source: string): CssRuleBlock[] {
+  const css = stripCssComments(source);
+  const blocks: CssRuleBlock[] = [];
+  let cursor = 0;
+
+  while (cursor < css.length) {
+    const openIndex = css.indexOf('{', cursor);
+
+    if (openIndex === -1) break;
+
+    const selector = css.slice(cursor, openIndex).trim();
+    let depth = 1;
+    let scan = openIndex + 1;
+
+    while (scan < css.length && depth > 0) {
+      const character = css[scan];
+
+      if (character === '{') depth += 1;
+      else if (character === '}') depth -= 1;
+      scan += 1;
+    }
+
+    if (depth !== 0) {
+      throw new Error('afm-themes.css 的花括号不配平，无法切分规则块');
+    }
+
+    blocks.push({
+      selector,
+      body: css.slice(openIndex + 1, scan - 1),
+    });
+    cursor = scan;
+  }
+
+  return blocks;
+}
+
+/**
+ * 选择器是否真的挂在某个主题作用域下。作用域以 `]` 结尾，所以先要求前缀命中，
+ * 再检查前缀之后的字符只能是结尾、后代空格或组合器，避免把 `afm-warm-light`
+ * 误判成 `afm-warm-light-xxx` 的前缀。
+ */
+function isScopedTo(selector: string, scope: string): boolean {
+  if (!selector.startsWith(scope)) return false;
+
+  const next = selector.charAt(scope.length);
+
+  return next === '' || next === ' ' || next === '>' || next === '+' || next === '~';
+}
+
 const AFM_THEMES_CSS = readRepoFile('src', 'styles', 'afm-themes.css');
 const INDEX_CSS = readRepoFile('src', 'styles', 'index.css');
 const VARS_CSS = readRepoFile('src', 'styles', 'vars.css');
@@ -487,17 +554,38 @@ describe('AFM brand redesign themes', () => {
   });
 
   it('carries the brand colour in every theme', () => {
+    const ruleBlocks = splitCssRuleBlocks(AFM_THEMES_CSS);
+    const themesWithoutBrandSteel: string[] = [];
+
     for (const theme of AFM_THEMES) {
       expect(theme.variables['--brand']).toBeDefined();
       expect(theme.variables['--brand-steel']).toBeDefined();
       expect(theme.variables['--brand-foreground']).toBeDefined();
 
       // R2：品牌主色必须在样式表里真的被用上，不能只定义不落地。
+      // 判定落在「该主题自身作用域的规则块内」：整份 CSS 的子串断言会让
+      // 某一套主题的落位替所有主题背书（评审 I-1）。
       const scopedSelector = `html[data-afm-theme='${theme.cssThemeId}']`;
 
       expect(AFM_THEMES_CSS).toContain(scopedSelector);
-      expect(AFM_THEMES_CSS).toContain('hsl(var(--brand-steel))');
+
+      const carriesBrandSteel = ruleBlocks.some((block) => {
+        const belongsToTheme = block.selector
+          .split(',')
+          .some(part => isScopedTo(part.trim(), scopedSelector));
+
+        return belongsToTheme && block.body.includes('hsl(var(--brand-steel))');
+      });
+
+      if (!carriesBrandSteel) {
+        themesWithoutBrandSteel.push(theme.id);
+      }
     }
+
+    expect(
+      themesWithoutBrandSteel,
+      'R2：以下主题自身的规则块里没有 hsl(var(--brand-steel)) 承载品牌钢蓝',
+    ).toEqual([]);
   });
 
   it('offers a light and a dark warm-paper pair', () => {
