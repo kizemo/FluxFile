@@ -1,0 +1,8 @@
+{
+  "append_stage": {
+    "id": 3,
+    "title": "batch95 upstream #656/#655 itemized re-review: fix only genuinely missing items",
+    "session_id": "mvs_7a6e1fb09f0f41639c026ef2b446b14d",
+    "artifact": "docs/relay/stage-3-inventory.md"
+  }
+}

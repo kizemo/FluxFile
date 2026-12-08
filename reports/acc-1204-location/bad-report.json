@@ -1,0 +1,150 @@
+{
+  "tag": "bad",
+  "desktop": "Default",
+  "exe": "D:\\Program Files\\Alpha File Manager\\alpha-file-manager.exe",
+  "labels": {
+    "locations": "位置",
+    "group": "个人文件",
+    "pictures": "图片",
+    "videos": "视频",
+    "customize": "自定义个人资料文件夹"
+  },
+  "startedAt": "2026-12-02T23:44:28",
+  "steps": [
+    {
+      "step": "launch",
+      "info": "pid=167360 exe=D:\\Program Files\\Alpha File Manager\\alpha-file-manager.exe",
+      "at": "23:44:29"
+    },
+    {
+      "step": "focus",
+      "info": "rect=-12,-12,2584,1380",
+      "at": "23:44:34"
+    },
+    {
+      "step": "screen",
+      "info": "2560x1440",
+      "at": "23:44:34"
+    },
+    {
+      "step": "locations-button",
+      "info": " [lucide lucide-house-icon lucide-house file-browser-toolbar-nav-buttons__icon file-browser-toolbar-nav-buttons__icon--location] at 889,110,32,32",
+      "at": "23:44:35"
+    },
+    {
+      "step": "group-header",
+      "info": "个人文件 at 744,1177,100,34",
+      "at": "23:44:38"
+    },
+    {
+      "step": "cards-attempt-1",
+      "info": "picBottom=1330 vidBottom=1330 paneBottom=1308 -> scroll",
+      "at": "23:44:38"
+    },
+    {
+      "step": "cards-visible",
+      "info": "attempt=2 paneBottom=1308 picBottom=1073 vidBottom=1073",
+      "at": "23:44:39"
+    },
+    {
+      "step": "cards",
+      "info": "pic=[图片 3项] 1430,1000,340,102 vid=[视频 10项] 684,1000,339,102",
+      "at": "23:44:39"
+    },
+    {
+      "step": "all-nodes",
+      "info": "F:\\soft\\00selfmade\\filemanager\\sigma-file-manager\\reports\\acc-1204-location\\bad-all-nodes.json",
+      "at": "23:44:39"
+    },
+    {
+      "step": "icons",
+      "info": "picKey=folder vidKey=folder picClass=[lucide lucide-folder-icon lucide-folder file-browser-grid-card__icon file-browser-grid-card__icon--folder] vidClass=[lucide lucide-folder-icon lucide-folder file-browser-grid-card__icon file-browser-grid-card__icon--folder]",
+      "at": "23:44:39"
+    },
+    {
+      "step": "icon-compare",
+      "info": "evidence=class picKey=folder vidKey=folder mean=0 ratio=0 semantic=False",
+      "at": "23:44:40"
+    },
+    {
+      "step": "context-menu",
+      "info": "rightClickAt=728,1052 itemFound=False",
+      "at": "23:44:42"
+    },
+    {
+      "step": "dialog",
+      "info": "dialogOpen=False",
+      "at": "23:44:42"
+    }
+  ],
+  "groupHeader": {
+    "Name": "个人文件",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 744.0,
+    "Y": 920.0,
+    "W": 100.0,
+    "H": 34.0,
+    "Off": false
+  },
+  "picturesCard": {
+    "Name": "图片 3项",
+    "ClassName": "file-browser-grid-card file-browser-grid-card--dir",
+    "Type": "ControlType.Button",
+    "X": 1430.0,
+    "Y": 1000.0,
+    "W": 340.0,
+    "H": 102.0,
+    "Off": false
+  },
+  "videosCard": {
+    "Name": "视频 10项",
+    "ClassName": "file-browser-grid-card file-browser-grid-card--dir",
+    "Type": "ControlType.Button",
+    "X": 684.0,
+    "Y": 1000.0,
+    "W": 339.0,
+    "H": 102.0,
+    "Off": false
+  },
+  "picturesIcon": {
+    "Name": "",
+    "ClassName": "lucide lucide-folder-icon lucide-folder file-browser-grid-card__icon file-browser-grid-card__icon--folder",
+    "Type": "ControlType.Image",
+    "X": 1452.0,
+    "Y": 1030.0,
+    "W": 43.0,
+    "H": 43.0,
+    "Off": false
+  },
+  "videosIcon": {
+    "Name": "",
+    "ClassName": "lucide lucide-folder-icon lucide-folder file-browser-grid-card__icon file-browser-grid-card__icon--folder",
+    "Type": "ControlType.Image",
+    "X": 706.0,
+    "Y": 1030.0,
+    "W": 43.0,
+    "H": 43.0,
+    "Off": false
+  },
+  "picturesIconKey": "folder",
+  "videosIconKey": "folder",
+  "iconDiffMean": 0.0,
+  "iconDiffRatio": 0,
+  "iconEvidence": "class",
+  "iconSemantic": false,
+  "menuItemFound": false,
+  "menuItem": null,
+  "dialogOpen": false,
+  "verdict": "FAIL",
+  "reason": "pictures/videos entries do not use distinct semantic icons (evidence=class picKey=folder vidKey=folder mean=0)",
+  "shots": [
+    "F:\\soft\\00selfmade\\filemanager\\sigma-file-manager\\reports\\acc-1204-location\\bad-after-nav.png",
+    "F:\\soft\\00selfmade\\filemanager\\sigma-file-manager\\reports\\acc-1204-location\\bad-icon-pictures.png",
+    "F:\\soft\\00selfmade\\filemanager\\sigma-file-manager\\reports\\acc-1204-location\\bad-icon-videos.png",
+    "F:\\soft\\00selfmade\\filemanager\\sigma-file-manager\\reports\\acc-1204-location\\bad-personal-section.png",
+    "F:\\soft\\00selfmade\\filemanager\\sigma-file-manager\\reports\\acc-1204-location\\bad-context-menu.png",
+    "F:\\soft\\00selfmade\\filemanager\\sigma-file-manager\\reports\\acc-1204-location\\bad-editor-dialog.png"
+  ],
+  "finishedAt": "2026-12-02T23:44:42"
+}

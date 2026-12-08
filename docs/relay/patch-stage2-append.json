@@ -1,0 +1,8 @@
+{
+  "append_stage": {
+    "id": 2,
+    "title": "batch94 drag-cursor defect: reproduce on packaged exe, port 7f7b6e01 only if reproduced",
+    "session_id": "mvs_efeee8303bcc4ed090f59fb053ef7626",
+    "artifact": "docs/relay/stage-2-inventory.md"
+  }
+}

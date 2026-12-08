@@ -1,0 +1,31 @@
+{
+  "expected_version": "4.0.6",
+  "setup_path": "F:\\soft\\00selfmade\\filemanager\\sigma-file-manager\\src-tauri\\target\\release\\bundle\\nsis\\Alpha File Manager_4.0.6_x64-setup.exe",
+  "setup_size": 46984365,
+  "setup_sha256": "BD1ABB417AFA741B94573E7C2A05C5E4BCEB0F1BBC54CD3CF59C38D5C97239E5",
+  "setup_product_version": "4.0.6",
+  "setup_version_ok": true,
+  "published_size": 46984365,
+  "published_sha256": "BD1ABB417AFA741B94573E7C2A05C5E4BCEB0F1BBC54CD3CF59C38D5C97239E5",
+  "published_matches_bundle": true,
+  "admin": true,
+  "install_exit_code": 0,
+  "installed_exe": "D:\\Program Files\\Alpha File Manager\\alpha-file-manager.exe",
+  "installed_product_version": "4.0.6",
+  "installed_version_ok": true,
+  "registry_version": "4.0.6",
+  "cjk_probe": {
+    "source_cjk": 0,
+    "source_has_406": true,
+    "chunk": "F:\\soft\\00selfmade\\filemanager\\sigma-file-manager\\dist\\assets\\workspaces-CjMZUwg1.js",
+    "bundle_cjk": 0,
+    "bundle_matches_source": true,
+    "bundle_has_406": true,
+    "control_file": "F:\\soft\\00selfmade\\filemanager\\sigma-file-manager\\dist\\changelog\\ch\\changelog.md",
+    "control_cjk": 51837,
+    "selftest_cjk": 2,
+    "verdict": "PASS"
+  },
+  "cjk_probe_ok": true,
+  "verdict": "PASS"
+}

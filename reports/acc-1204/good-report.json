@@ -1,0 +1,112 @@
+{
+  "tag": "good",
+  "desktop": "Default",
+  "exe": "D:\\Program Files\\Alpha File Manager\\alpha-file-manager.exe",
+  "labelPanel": "个人资料",
+  "labelSetTarget": "设置指向",
+  "startedAt": "2026-12-02T23:03:23",
+  "steps": [
+    {
+      "step": "launch",
+      "info": "pid=905944 exe=D:\\Program Files\\Alpha File Manager\\alpha-file-manager.exe",
+      "at": "23:03:24"
+    },
+    {
+      "step": "window",
+      "info": "rect=-12,-12,2584,1380",
+      "at": "23:03:26"
+    },
+    {
+      "step": "focus",
+      "info": "rect=-12,-12,2584,1380",
+      "at": "23:03:30"
+    },
+    {
+      "step": "panel-button",
+      "info": "个人资料 at 21,248,50,50",
+      "at": "23:03:31"
+    },
+    {
+      "step": "hover-try-1",
+      "info": "panel row not visible yet",
+      "at": "23:03:33"
+    },
+    {
+      "step": "panel-row",
+      "info": "首页 C:/Users/Duanyi at 129,295,522,57",
+      "at": "23:03:36"
+    },
+    {
+      "step": "right-click",
+      "info": "at 639,324",
+      "at": "23:03:37"
+    },
+    {
+      "step": "menu-item",
+      "info": "设置指向 at 650,332,208,56",
+      "at": "23:03:38"
+    },
+    {
+      "step": "move-to-menu-item",
+      "info": "to 754,360",
+      "at": "23:03:40"
+    },
+    {
+      "step": "after-move",
+      "info": "menuAlive=True panelAlive=False panelClassNodes=1",
+      "at": "23:03:40"
+    },
+    {
+      "step": "shot-after-move",
+      "info": "F:\\soft\\00selfmade\\filemanager\\sigma-file-manager\\reports\\acc-1204\\good-after-move.png",
+      "at": "23:03:40"
+    },
+    {
+      "step": "after-click",
+      "info": "dialogOpen=True",
+      "at": "23:03:42"
+    }
+  ],
+  "panelButton": {
+    "Name": "个人资料",
+    "ClassName": "sigma-ui-button sigma-ui-button--default sigma-ui-button--size-icon nav-sidebar-item nav-sidebar-item",
+    "Type": "ControlType.Button",
+    "X": 21.0,
+    "Y": 248.0,
+    "W": 50.0,
+    "H": 50.0,
+    "Off": false
+  },
+  "panelRow": {
+    "Name": "首页 C:/Users/Duanyi",
+    "ClassName": "personal-nav-panel__row",
+    "Type": "ControlType.Button",
+    "X": 129.0,
+    "Y": 295.0,
+    "W": 522.0,
+    "H": 57.0,
+    "Off": false
+  },
+  "menuItem": {
+    "Name": "设置指向",
+    "ClassName": "sigma-ui-context-menu-item",
+    "Type": "ControlType.MenuItem",
+    "X": 650.0,
+    "Y": 332.0,
+    "W": 208.0,
+    "H": 56.0,
+    "Off": false
+  },
+  "menuAliveAfterMove": true,
+  "panelAliveAfterMove": false,
+  "dialogOpen": true,
+  "verdict": "FAIL",
+  "reason": "hover panel vanished when the pointer moved to the set-target item",
+  "shots": [
+    "F:\\soft\\00selfmade\\filemanager\\sigma-file-manager\\reports\\acc-1204\\good-menu-open.png",
+    "F:\\soft\\00selfmade\\filemanager\\sigma-file-manager\\reports\\acc-1204\\good-after-move-full.png",
+    "F:\\soft\\00selfmade\\filemanager\\sigma-file-manager\\reports\\acc-1204\\good-after-move.png",
+    "F:\\soft\\00selfmade\\filemanager\\sigma-file-manager\\reports\\acc-1204\\good-after-click.png"
+  ],
+  "finishedAt": "2026-12-02T23:03:42"
+}

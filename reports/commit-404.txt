@@ -1,0 +1,21 @@
+feat(navigator): semantic icons and customize menu for personal files in locations page
+
+fix(nav-sidebar): keep the personal hover panel alive while its context menu is open
+
+Locations page, personal files section:
+- entries now carry DirEntry.icon_name and DirEntry.personal_directory_id, so the
+  section renders the same semantic icons as the home page and the sidebar
+  (ImageIcon / VideoIcon / MusicIcon / ...) instead of one generic folder glyph
+- the icon name list and resolver moved to src/utils/user-directory-icons.ts,
+  a zero-pinia util, so personal-directories.ts keeps its module graph clean
+- right clicking a personal entry now offers "customize personal directory",
+  which opens the shared UserDirectoryEditorDialog and saves through
+  updateUserDirectory / deleteUserDirectory, then refreshes the section
+
+Nav sidebar:
+- the personal hover panel renders through a portal, so reka-ui unmounted the
+  panel as soon as the pointer moved towards the context menu and the menu died
+  with it; the panel now reports its menu open state upwards and the sidebar
+  keeps the panel mounted until the menu closes
+
+Also: version 4.0.4 with changelog, readme and locale updates.

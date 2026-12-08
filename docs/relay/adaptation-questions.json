@@ -1,6 +1,6 @@
 {
-  "schema": "relay-port/adaptation-questions@1",
-  "generated_at": "2026-11-27T10:53:27.2736320+08:00",
+  "schema": "agentask-relay/adaptation-questions@1",
+  "generated_at": "2026-11-30T13:15:43.2076187+08:00",
   "repo": "F:\\soft\\00selfmade\\filemanager\\sigma-file-manager",
   "questions": [
     {

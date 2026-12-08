@@ -1,0 +1,37 @@
+{
+  "updated_at": "2026-12-01T22:34:29.5786862+08:00",
+  "jobs": [
+    {
+      "pid": 296932,
+      "owner": "mvs_efeee8303bcc4ed090f59fb053ef7626",
+      "label": "",
+      "state": "registered",
+      "registered_at": "2026-12-01T16:01:03.2757132+08:00",
+      "cleared_at": ""
+    },
+    {
+      "pid": 176692,
+      "owner": "mvs_56bbbb99ee8c4aad9470d8ccd2aa75e5",
+      "label": "",
+      "state": "registered",
+      "registered_at": "2026-12-01T20:17:27.7868921+08:00",
+      "cleared_at": ""
+    },
+    {
+      "pid": 261652,
+      "owner": "mvs_56bbbb99ee8c4aad9470d8ccd2aa75e5",
+      "label": "",
+      "state": "registered",
+      "registered_at": "2026-12-01T22:34:29.5288749+08:00",
+      "cleared_at": ""
+    },
+    {
+      "pid": 363420,
+      "owner": "mvs_56bbbb99ee8c4aad9470d8ccd2aa75e5",
+      "label": "",
+      "state": "registered",
+      "registered_at": "2026-12-01T22:34:29.5786862+08:00",
+      "cleared_at": ""
+    }
+  ]
+}

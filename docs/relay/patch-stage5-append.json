@@ -1,0 +1,8 @@
+{
+  "append_stage": {
+    "id": 5,
+    "title": "batch97 nav-sidebar capability absorption: keyboard navigation inside the AFM quick-access/remote panels plus keeping the selected row and scroll offset when switching panes; upstream navigation-panel tree deliberately not imported, nothing published",
+    "session_id": "mvs_546c3b9bcc574976b07cb4cf1ebea7b0",
+    "artifact": "docs/relay/stage-5-inventory.md"
+  }
+}

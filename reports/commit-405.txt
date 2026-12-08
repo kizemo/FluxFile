@@ -1,0 +1,24 @@
+docs(changelog): keep the English release notes free of Chinese, 4.0.5
+
+The English in-app changelog is the repo's root CHANGELOG.md: the app imports
+it with `?raw`, and public/changelog/ has no `en` directory, so the Chinese
+text that had slipped into that file reached the English UI unchanged.
+
+- the whole [3.10.1] entry is now written in English, carrying the same set
+  of extension changes as before
+- two earlier entries that used Chinese file names as their examples now
+  describe those names in words instead of showing them
+- the one full-width plus sign left in the file is now ASCII
+
+Guard rail:
+- scripts/verify-changelog-language.mjs checks the root CHANGELOG.md for CJK
+  characters (same regex as verify-readme-language.mjs, no exemptions) and is
+  wired into `npm run check`, so this cannot come back silently
+
+Release tooling fix (found while publishing):
+- release-publish.mjs github only swapped assets and notes when the release
+  already existed, so v4.0.4 stayed a draft under the old brand name while the
+  script reported success; it now passes --title/--draft=false and reads the
+  release state back (isDraft/name/publishedAt) before reporting success
+
+Also: version 4.0.5 with readme, changelog and locale updates.

@@ -1,0 +1,8 @@
+{
+  "append_stage": {
+    "id": 4,
+    "title": "batch96 real-machine and release-side closeout: one tauri:build, artifact-level point checks, publishing needs user approval (blocked by design)",
+    "session_id": "mvs_56bbbb99ee8c4aad9470d8ccd2aa75e5",
+    "artifact": "docs/relay/stage-4-inventory.md"
+  }
+}

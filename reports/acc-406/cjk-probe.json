@@ -1,0 +1,12 @@
+{
+  "source_cjk": 0,
+  "source_has_406": true,
+  "chunk": "F:\\soft\\00selfmade\\filemanager\\sigma-file-manager\\dist\\assets\\workspaces-CjMZUwg1.js",
+  "bundle_cjk": 0,
+  "bundle_matches_source": true,
+  "bundle_has_406": true,
+  "control_file": "F:\\soft\\00selfmade\\filemanager\\sigma-file-manager\\dist\\changelog\\ch\\changelog.md",
+  "control_cjk": 51837,
+  "selftest_cjk": 2,
+  "verdict": "PASS"
+}

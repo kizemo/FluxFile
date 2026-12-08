@@ -2,9 +2,9 @@ RELAY ACTIVATION PACKET (relay activation packet)
 =====================================
 repo        : F:\soft\00selfmade\filemanager\sigma-file-manager
 runtime     : mcode
-target      : 批次 73
-plan doc    : docs\plan-2026-11-27-batch73-candidates-23.md
-max stages  : 6
+target      : batch93-97 upstream roadmap
+plan doc    : docs\plan-2026-12-03-batch93-upstream-roadmap.md
+max stages  : 5
 workspace   : F:\soft\00selfmade\filemanager\sigma-file-manager
 ledger      : F:\soft\00selfmade\filemanager\sigma-file-manager\docs\relay.json
 launcher    : F:\soft\00selfmade\filemanager\sigma-file-manager\docs\relay\start-relay.ps1
@@ -18,18 +18,60 @@ The user only has to say this in a session whose workspace IS this repo:
 
 The session then executes the steps below.
 
+--- STEP 0: goal confirmation round (B33) - BEFORE the launcher ---
+
+Read the goal sources first: the target line above and the plan doc "docs\plan-2026-12-03-batch93-upstream-roadmap.md".
+Goal CLEAR (verifiable acceptance criteria, one unambiguous reading, no contradiction
+with the plan doc or repo rules, all key inputs present) => skip to STEP 1.
+
+Goal UNCLEAR => run exactly one confirmation round with the user (ask_user): batch
+every goal question into that single round. Do not re-ask the adaptation rulings
+(write set / gate / model - those belong to the installer answers file).
+
+After the user confirms:
+1. Append a new section titled "目标确认（B33）" to the plan doc. Append only:
+   timestamp + the user's ruling verbatim + the confirmed goal sentence. Never rewrite
+   or delete existing plan content. This append is the only authorized plan-content
+   write and must rest on the user's explicit answer.
+2. Use the confirmed goal sentence as -Target in STEP 1.
+
+Still unclear after that one round, or the user declines / does not answer:
+DO NOT run the launcher. Report what remains unclear and stop.
+No plan doc can be resolved: DO NOT create one (only the installer may); stop and
+ask the user for -PlanDoc.
+
+Chain links never ask questions and never edit plan content; new ambiguity found
+mid-chain still writes blocked (protocol section 6).
+
 --- STEP 1: run the launcher (workspace check + concurrency gate + lock + prompt) ---
 
-pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\filemanager\sigma-file-manager\docs\relay\start-relay.ps1" -Target "批次 73" -PlanDoc "docs\plan-2026-11-27-batch73-candidates-23.md" -MaxStages 6
+The chain has to stay in the project it was started from, so the launcher needs the
+workspace_dir of that project row, copied byte for byte, case included. The installer
+recorded it in docs\relay\host-project.txt when the kit was installed. Read that file
+and pass its content on:
+
+pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\filemanager\sigma-file-manager\docs\relay\start-relay.ps1" -Target "batch93-97 upstream roadmap" -PlanDoc "docs\plan-2026-12-03-batch93-upstream-roadmap.md" -MaxStages 5 -ExpectedHostProject "<the contents of docs\relay\host-project.txt, copied verbatim>"
+
+If docs\relay\host-project.txt is missing, take the value from the project list of this
+client: find the row whose workspace_dir is this repository (or the project this session
+itself belongs to) and copy that string byte for byte. Never type the path from memory
+and never let it be normalised: the host keys project rows by the exact string, case
+included, and inserts a NEW row for a path it does not know.
+
+If the recorded host project is a PARENT directory of the repository root, add
+-AllowHostMismatch: that is parent hosting, the chain runs in the parent project
+directory and every path in the prompt is absolute. A host project that is neither the
+repository root nor one of its parents is refused by the launcher.
 
 Exit code reading:
   0 = the chain may start, continue with STEP 2
-  2 = invalid workspace, stop and report, DO NOT start a link
+  2 = invalid workspace, or the host project gate refused (mismatch, not an ancestor, a
+      near miss): stop and report, DO NOT start a link
   3 = a chain is already running / a stage is in_progress / the ledger is blocked or exhausted, stop and report, DO NOT start a link
   4 = the lock is held by another session, stop and report, DO NOT start a link
 
 <!-- SPAWN_RULE_BEGIN -->
-Start the next link with the built-in `session_create` tool: pass only `agent_name` / `title` / `workspace_dir` (backslash absolute path) / `model` / `content`; never pass `effort` / `defer_first_turn` / `parent_session_id`.
+Start the next link with the built-in `session_create` tool: pass only `agent_name` / `title` / `workspace_dir` (the exact backslash absolute path from `relay.json.host_workspace_dir`, copied byte for byte from the `workspace_dir` of one row of `project_list`) / `model` / `content`; never pass `project` (the host lowercases that argument before it looks the project row up and then inserts a NEW project row of its own, which files the chain under a second, nearly empty sidebar project and asks the human to confirm it) / `effort` / `defer_first_turn` / `parent_session_id`.
 <!-- SPAWN_RULE_END -->
 
 --- STEP 2: start the first link session (runtime = mcode) ---
@@ -38,23 +80,47 @@ Read F:\soft\00selfmade\filemanager\sigma-file-manager\docs\relay\next-relay-pro
 
 mcp_invoke(tool_name="session_create", arguments={
   agent_name   : "me",
-  title        : "relay-01of<MM>-<short stage name>",
-  workspace_dir: "F:\soft\00selfmade\filemanager\sigma-file-manager",
+  title        : "relay-01of<MM>-<short stage name> [<chain_tag>]",
+  workspace_dir: "<the value the launcher printed as OK host_project_value value=...>",
   model        : "<model policy in section 5 of docs\RELAY-ADAPTATION.md>",
   content      : "<full text of next-relay-prompt.txt>"
 })
 
 Never pass `effort` / `defer_first_turn` / `parent_session_id` (the schema has no such fields).
-`workspace_dir` must be the backslash absolute path above; a forward slash silently lands
-in a private workspace, which means the link never sees the repo.
+Never pass `project`: the host lowercases that argument before it looks the project row up, so the
+chain lands in a NEW project row of its own -- a second, nearly empty project in the sidebar that
+the human has to confirm -- instead of the project the chain was started from. `workspace_dir` is
+the argument that keeps the chain inside its project, and only when it is byte for byte the
+`workspace_dir` of one row of `project_list`. In the default exact mode the value above is the
+project row of the repository root; when the launcher reports `mode=parent` it is the parent
+project directory instead, and the prompt already forces absolute paths. If that value is not in
+`project_list` verbatim, write `blocked` instead of starting the link; never fall back to `project`.
+`chain_tag` is what the launcher printed as `OK chain_tag=...`: it goes into the title so two
+chains stay distinguishable in the sidebar and the newest link is identifiable.
 
 --- STEP 3: hand the lock over to the new session ---
 
-pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\filemanager\sigma-file-manager\docs\relay\relay-lock.ps1" -Action adopt -SessionId <new session id>
+pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\filemanager\sigma-file-manager\docs\relay\relay-lock.ps1" -Action verify -SessionId <new session id> -Nonce <the nonce printed by SPAWN_PERMIT>
 
 --- STEP 4: read the session back and verify ---
 
-mavis session get {"session_id":"<new id>"} -- check `workspace_dir` / `effective_model` / `status`.
+mavis session get {"session_id":"<new id>"} -- check `project_id` / `workspace_dir` / `effective_model` / `status`;
+`project_id` must be the project whose `workspace_dir` you passed, and `workspace_dir` must be the
+same string, not a private `sessions\<sid>\workspace` directory.
+
+## PRE-SPAWN GATE
+
+Before `session_create`, run:
+
+```
+pwsh -NoProfile -File docs\relay\relay-lock.ps1 -Action prespawn -Stage <stage number>
+```
+
+It refuses (exit 3 or 5) when the chain is stopped, when the lock belongs to
+another link, when jobs registered against this link are still alive, or when an
+unconsumed permit is younger than its TTL. A refusal means: do not spawn.
+Only a `SPAWN_PERMIT` line authorises a spawn, and the permit is consumed exactly
+once by the `-Action verify` call above.
 
 
 If STEP 1 or STEP 2 fails: run

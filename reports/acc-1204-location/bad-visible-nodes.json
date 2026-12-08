@@ -1,0 +1,20 @@
+[
+  {
+    "Name": "Alpha File Manager",
+    "ClassName": "Chrome_WidgetWin_1",
+    "Type": "ControlType.Pane",
+    "X": 0.0,
+    "Y": 0.0,
+    "W": 2560.0,
+    "H": 1356.0
+  },
+  {
+    "Name": "Alpha File Manager - Web 内容",
+    "ClassName": "RootView",
+    "Type": "ControlType.Pane",
+    "X": 0.0,
+    "Y": 0.0,
+    "W": 2561.0,
+    "H": 1357.0
+  }
+]

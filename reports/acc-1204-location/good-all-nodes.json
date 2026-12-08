@@ -1,0 +1,2092 @@
+[
+  {
+    "Name": "",
+    "ClassName": "WRY_WEBVIEW",
+    "Type": "ControlType.Pane",
+    "X": 0.0,
+    "Y": 0.0,
+    "W": 2560.0,
+    "H": 1356.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 2130.0,
+    "Y": 81.0,
+    "W": 191.0,
+    "H": 3.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 93.0,
+    "Y": 81.0,
+    "W": 1766.0,
+    "H": 3.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 2130.0,
+    "Y": 67.0,
+    "W": 191.0,
+    "H": 14.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 403.0,
+    "Y": 67.0,
+    "W": 1456.0,
+    "H": 14.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 93.0,
+    "Y": 67.0,
+    "W": 70.0,
+    "H": 14.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 2305.0,
+    "Y": 51.0,
+    "W": 16.0,
+    "H": 16.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 2130.0,
+    "Y": 51.0,
+    "W": 16.0,
+    "H": 16.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 403.0,
+    "Y": 51.0,
+    "W": 1456.0,
+    "H": 16.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 147.0,
+    "Y": 51.0,
+    "W": 16.0,
+    "H": 16.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 93.0,
+    "Y": 51.0,
+    "W": 7.0,
+    "H": 16.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 2130.0,
+    "Y": 33.0,
+    "W": 16.0,
+    "H": 18.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 403.0,
+    "Y": 33.0,
+    "W": 1456.0,
+    "H": 18.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 147.0,
+    "Y": 33.0,
+    "W": 16.0,
+    "H": 18.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 93.0,
+    "Y": 33.0,
+    "W": 7.0,
+    "H": 18.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 2305.0,
+    "Y": 18.0,
+    "W": 16.0,
+    "H": 15.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 2130.0,
+    "Y": 18.0,
+    "W": 16.0,
+    "H": 15.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 403.0,
+    "Y": 18.0,
+    "W": 1456.0,
+    "H": 15.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 147.0,
+    "Y": 18.0,
+    "W": 16.0,
+    "H": 15.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 93.0,
+    "Y": 18.0,
+    "W": 7.0,
+    "H": 15.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 2130.0,
+    "Y": 5.0,
+    "W": 191.0,
+    "H": 13.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 403.0,
+    "Y": 5.0,
+    "W": 1456.0,
+    "H": 13.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 93.0,
+    "Y": 5.0,
+    "W": 70.0,
+    "H": 13.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 2130.0,
+    "Y": 0.0,
+    "W": 191.0,
+    "H": 5.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Chrome_WidgetWin_0",
+    "Type": "ControlType.Pane",
+    "X": 93.0,
+    "Y": 0.0,
+    "W": 1766.0,
+    "H": 5.0,
+    "Off": false
+  },
+  {
+    "Name": "Alpha File Manager",
+    "ClassName": "Chrome_WidgetWin_1",
+    "Type": "ControlType.Pane",
+    "X": 0.0,
+    "Y": 0.0,
+    "W": 2560.0,
+    "H": 1356.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "Intermediate D3D Window",
+    "Type": "ControlType.Pane",
+    "X": 0.0,
+    "Y": 0.0,
+    "W": 2560.0,
+    "H": 1356.0,
+    "Off": false
+  },
+  {
+    "Name": "Alpha File Manager - Web 内容",
+    "ClassName": "RootView",
+    "Type": "ControlType.Pane",
+    "X": 0.0,
+    "Y": 0.0,
+    "W": 2561.0,
+    "H": 1357.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "NonClientView",
+    "Type": "ControlType.Pane",
+    "X": 0.0,
+    "Y": 0.0,
+    "W": 2561.0,
+    "H": 1357.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "EmbeddedBrowserTabRootView",
+    "Type": "ControlType.Pane",
+    "X": "Infinity",
+    "Y": "Infinity",
+    "W": "-Infinity",
+    "H": "-Infinity",
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "NativeFrameView",
+    "Type": "ControlType.Pane",
+    "X": 0.0,
+    "Y": 0.0,
+    "W": 2561.0,
+    "H": 1357.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "ClientView",
+    "Type": "ControlType.Pane",
+    "X": 0.0,
+    "Y": 0.0,
+    "W": 2561.0,
+    "H": 1357.0,
+    "Off": false
+  },
+  {
+    "Name": "Alpha File Manager",
+    "ClassName": "",
+    "Type": "ControlType.Document",
+    "X": 0.0,
+    "Y": 0.0,
+    "W": 2561.0,
+    "H": 1357.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "",
+    "Type": "ControlType.Group",
+    "X": 0.0,
+    "Y": 0.0,
+    "W": 2561.0,
+    "H": 1357.0,
+    "Off": false
+  },
+  {
+    "Name": "Notifications alt+T",
+    "ClassName": "",
+    "Type": "ControlType.Group",
+    "X": "Infinity",
+    "Y": "Infinity",
+    "W": "-Infinity",
+    "H": "-Infinity",
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "",
+    "Type": "ControlType.List",
+    "X": "Infinity",
+    "Y": "Infinity",
+    "W": "-Infinity",
+    "H": "-Infinity",
+    "Off": false
+  },
+  {
+    "Name": "要获取缺失的图片说明，请打开上下文菜单。",
+    "ClassName": "",
+    "Type": "ControlType.Image",
+    "X": 28.0,
+    "Y": 28.0,
+    "W": 36.0,
+    "H": 35.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-button sigma-ui-button--default sigma-ui-button--size-icon nav-sidebar-item nav-sidebar-item",
+    "Type": "ControlType.Button",
+    "X": 21.0,
+    "Y": 108.0,
+    "W": 50.0,
+    "H": 50.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-folder-closed-icon lucide-folder-closed nav-sidebar-item-icon",
+    "Type": "ControlType.Image",
+    "X": 30.0,
+    "Y": 117.0,
+    "W": 32.0,
+    "H": 32.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-button sigma-ui-button--default sigma-ui-button--size-icon nav-sidebar-item nav-sidebar-item",
+    "Type": "ControlType.Button",
+    "X": 21.0,
+    "Y": 178.0,
+    "W": 50.0,
+    "H": 50.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-bookmark-icon lucide-bookmark nav-sidebar-item-icon",
+    "Type": "ControlType.Image",
+    "X": 30.0,
+    "Y": 187.0,
+    "W": 32.0,
+    "H": 32.0,
+    "Off": false
+  },
+  {
+    "Name": "个人资料",
+    "ClassName": "sigma-ui-button sigma-ui-button--default sigma-ui-button--size-icon nav-sidebar-item nav-sidebar-item",
+    "Type": "ControlType.Button",
+    "X": 21.0,
+    "Y": 248.0,
+    "W": 50.0,
+    "H": 50.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-user-icon lucide-user nav-sidebar-item-icon",
+    "Type": "ControlType.Image",
+    "X": 30.0,
+    "Y": 257.0,
+    "W": 32.0,
+    "H": 32.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-button sigma-ui-button--default sigma-ui-button--size-icon nav-sidebar-item nav-sidebar-item",
+    "Type": "ControlType.Button",
+    "X": 21.0,
+    "Y": 318.0,
+    "W": 50.0,
+    "H": 50.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-cloud-icon lucide-cloud nav-sidebar-item-icon",
+    "Type": "ControlType.Image",
+    "X": 30.0,
+    "Y": 327.0,
+    "W": 32.0,
+    "H": 32.0,
+    "Off": false
+  },
+  {
+    "Name": "驱动",
+    "ClassName": "sigma-ui-button sigma-ui-button--default sigma-ui-button--size-icon nav-sidebar-item nav-sidebar-item",
+    "Type": "ControlType.Button",
+    "X": 21.0,
+    "Y": 388.0,
+    "W": 50.0,
+    "H": 50.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-hard-drive-icon lucide-hard-drive nav-sidebar-item-icon",
+    "Type": "ControlType.Image",
+    "X": 30.0,
+    "Y": 397.0,
+    "W": 32.0,
+    "H": 32.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-button sigma-ui-button--default sigma-ui-button--size-icon nav-sidebar-item nav-sidebar-item",
+    "Type": "ControlType.Button",
+    "X": 21.0,
+    "Y": 1276.0,
+    "W": 50.0,
+    "H": 50.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-settings-icon lucide-settings nav-sidebar-item-icon",
+    "Type": "ControlType.Image",
+    "X": 30.0,
+    "Y": 1285.0,
+    "W": 32.0,
+    "H": 32.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "window-toolbar-action-layer",
+    "Type": "ControlType.Group",
+    "X": 91.0,
+    "Y": 0.0,
+    "W": 2470.0,
+    "H": 84.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-button sigma-ui-button--ghost sigma-ui-button--size-icon command-palette-toolbar-button__button command-palette-toolbar-button__button",
+    "Type": "ControlType.Button",
+    "X": 98.0,
+    "Y": 17.0,
+    "W": 50.0,
+    "H": 50.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-command-icon lucide-command command-palette-toolbar-button__icon",
+    "Type": "ControlType.Image",
+    "X": 109.0,
+    "Y": 27.0,
+    "W": 29.0,
+    "H": 29.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "outline-hidden tab",
+    "Type": "ControlType.Group",
+    "X": 161.0,
+    "Y": 14.0,
+    "W": 176.0,
+    "H": 62.0,
+    "Off": false
+  },
+  {
+    "Name": "位置",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 180.0,
+    "Y": 27.0,
+    "W": 50.0,
+    "H": 34.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "tab__close-button",
+    "Type": "ControlType.Button",
+    "X": 288.0,
+    "Y": 23.0,
+    "W": 43.0,
+    "H": 43.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-x-icon lucide-x",
+    "Type": "ControlType.Image",
+    "X": 297.0,
+    "Y": 32.0,
+    "W": 25.0,
+    "H": 25.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-button sigma-ui-button--ghost sigma-ui-button--size-xs tab-bar__add-tab-button tab-bar__add-tab-button",
+    "Type": "ControlType.Button",
+    "X": 350.0,
+    "Y": 17.0,
+    "W": 54.0,
+    "H": 50.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-plus-icon lucide-plus",
+    "Type": "ControlType.Image",
+    "X": 364.0,
+    "Y": 29.0,
+    "W": 26.0,
+    "H": 26.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-button sigma-ui-button--ghost sigma-ui-button--size-icon outline-hidden outline-hidden",
+    "Type": "ControlType.Button",
+    "X": 1857.0,
+    "Y": 17.0,
+    "W": 50.0,
+    "H": 50.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-ellipsis-vertical-icon lucide-ellipsis-vertical navigator-toolbar-actions__icon navigator-toolbar-actions__icon--more",
+    "Type": "ControlType.Image",
+    "X": 1868.0,
+    "Y": 28.0,
+    "W": 28.0,
+    "H": 28.0,
+    "Off": false
+  },
+  {
+    "Name": "隐藏目录树",
+    "ClassName": "sigma-ui-button sigma-ui-button--ghost sigma-ui-button--size-icon navigator-toolbar-actions__button--active navigator-toolbar-actions__button--active",
+    "Type": "ControlType.Button",
+    "X": 1913.0,
+    "Y": 17.0,
+    "W": 50.0,
+    "H": 50.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-folder-tree-icon lucide-folder-tree navigator-toolbar-actions__icon navigator-toolbar-actions__icon--tree",
+    "Type": "ControlType.Image",
+    "X": 1924.0,
+    "Y": 28.0,
+    "W": 28.0,
+    "H": 28.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-button sigma-ui-button--ghost sigma-ui-button--size-icon",
+    "Type": "ControlType.Button",
+    "X": 1969.0,
+    "Y": 17.0,
+    "W": 50.0,
+    "H": 50.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-square-centerline-dashed-horizontal-icon lucide-square-centerline-dashed-horizontal navigator-toolbar-actions__icon navigator-toolbar-actions__icon--split",
+    "Type": "ControlType.Image",
+    "X": 1980.0,
+    "Y": 28.0,
+    "W": 28.0,
+    "H": 28.0,
+    "Off": false
+  },
+  {
+    "Name": "比较并同步",
+    "ClassName": "sigma-ui-button sigma-ui-button--ghost sigma-ui-button--size-icon",
+    "Type": "ControlType.Button",
+    "X": 2025.0,
+    "Y": 17.0,
+    "W": 50.0,
+    "H": 50.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-git-compare-arrows-icon lucide-git-compare-arrows navigator-toolbar-actions__icon navigator-toolbar-actions__icon--compare",
+    "Type": "ControlType.Image",
+    "X": 2036.0,
+    "Y": 28.0,
+    "W": 28.0,
+    "H": 28.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-button sigma-ui-button--ghost sigma-ui-button--size-icon",
+    "Type": "ControlType.Button",
+    "X": 2081.0,
+    "Y": 17.0,
+    "W": 50.0,
+    "H": 50.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-panel-right-open-icon lucide-panel-right-open navigator-toolbar-actions__icon navigator-toolbar-actions__icon--info",
+    "Type": "ControlType.Image",
+    "X": 2092.0,
+    "Y": 28.0,
+    "W": 28.0,
+    "H": 28.0,
+    "Off": false
+  },
+  {
+    "Name": "局域网共享",
+    "ClassName": "sigma-ui-button sigma-ui-button--ghost sigma-ui-button--size-icon lan-share-toolbar-button__trigger lan-share-toolbar-button__trigger",
+    "Type": "ControlType.Button",
+    "X": 2144.0,
+    "Y": 17.0,
+    "W": 50.0,
+    "H": 50.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-share2-icon lucide-share-2 lan-share-toolbar-button__icon",
+    "Type": "ControlType.Image",
+    "X": 2155.0,
+    "Y": 27.0,
+    "W": 28.0,
+    "H": 29.0,
+    "Off": false
+  },
+  {
+    "Name": "状态中心",
+    "ClassName": "sigma-ui-button sigma-ui-button--ghost sigma-ui-button--size-default status-center-toolbar-button__button status-center-toolbar-button__button",
+    "Type": "ControlType.Button",
+    "X": 2200.0,
+    "Y": 17.0,
+    "W": 50.0,
+    "H": 50.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-activity-icon lucide-activity status-center-toolbar-button__icon",
+    "Type": "ControlType.Image",
+    "X": 2211.0,
+    "Y": 27.0,
+    "W": 28.0,
+    "H": 29.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-button sigma-ui-button--ghost sigma-ui-button--size-icon global-search-toolbar-button__button global-search-toolbar-button__button",
+    "Type": "ControlType.Button",
+    "X": 2256.0,
+    "Y": 17.0,
+    "W": 50.0,
+    "H": 50.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-search-icon lucide-search global-search-toolbar-button__icon",
+    "Type": "ControlType.Image",
+    "X": 2267.0,
+    "Y": 27.0,
+    "W": 28.0,
+    "H": 29.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "window-toolbar-button",
+    "Type": "ControlType.Group",
+    "X": 2319.0,
+    "Y": 0.0,
+    "W": 81.0,
+    "H": 84.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-minus-icon lucide-minus window-toolbar-button-icon",
+    "Type": "ControlType.Image",
+    "X": 2345.0,
+    "Y": 28.0,
+    "W": 29.0,
+    "H": 28.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "window-toolbar-button",
+    "Type": "ControlType.Group",
+    "X": 2400.0,
+    "Y": 0.0,
+    "W": 81.0,
+    "H": 84.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-square-icon lucide-square window-toolbar-button-icon",
+    "Type": "ControlType.Image",
+    "X": 2428.0,
+    "Y": 29.0,
+    "W": 25.0,
+    "H": 26.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "window-toolbar-button window-toolbar-button--red",
+    "Type": "ControlType.Group",
+    "X": 2480.0,
+    "Y": 0.0,
+    "W": 81.0,
+    "H": 84.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-x-icon lucide-x window-toolbar-button-icon",
+    "Type": "ControlType.Image",
+    "X": 2505.0,
+    "Y": 26.0,
+    "W": 32.0,
+    "H": 32.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "file-tree-row",
+    "Type": "ControlType.Group",
+    "X": 92.0,
+    "Y": 85.0,
+    "W": 534.0,
+    "H": 47.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-chevron-right-icon lucide-chevron-right file-tree-row__chevron",
+    "Type": "ControlType.Image",
+    "X": 106.0,
+    "Y": 95.0,
+    "W": 26.0,
+    "H": 26.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-hard-drive-icon lucide-hard-drive",
+    "Type": "ControlType.Image",
+    "X": 138.0,
+    "Y": 95.0,
+    "W": 25.0,
+    "H": 26.0,
+    "Off": false
+  },
+  {
+    "Name": "Win (C:)",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 169.0,
+    "Y": 89.0,
+    "W": 99.0,
+    "H": 37.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "file-tree-row",
+    "Type": "ControlType.Group",
+    "X": 92.0,
+    "Y": 131.0,
+    "W": 534.0,
+    "H": 47.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-chevron-right-icon lucide-chevron-right file-tree-row__chevron",
+    "Type": "ControlType.Image",
+    "X": 106.0,
+    "Y": 142.0,
+    "W": 26.0,
+    "H": 25.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-hard-drive-icon lucide-hard-drive",
+    "Type": "ControlType.Image",
+    "X": 138.0,
+    "Y": 142.0,
+    "W": 25.0,
+    "H": 25.0,
+    "Off": false
+  },
+  {
+    "Name": "Program (D:)",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 169.0,
+    "Y": 135.0,
+    "W": 154.0,
+    "H": 37.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "file-tree-row",
+    "Type": "ControlType.Group",
+    "X": 92.0,
+    "Y": 177.0,
+    "W": 534.0,
+    "H": 48.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-chevron-right-icon lucide-chevron-right file-tree-row__chevron",
+    "Type": "ControlType.Image",
+    "X": 106.0,
+    "Y": 188.0,
+    "W": 26.0,
+    "H": 26.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-hard-drive-icon lucide-hard-drive",
+    "Type": "ControlType.Image",
+    "X": 138.0,
+    "Y": 188.0,
+    "W": 25.0,
+    "H": 26.0,
+    "Off": false
+  },
+  {
+    "Name": "Office (E:)",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 169.0,
+    "Y": 182.0,
+    "W": 117.0,
+    "H": 37.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "file-tree-row",
+    "Type": "ControlType.Group",
+    "X": 92.0,
+    "Y": 224.0,
+    "W": 534.0,
+    "H": 47.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-chevron-right-icon lucide-chevron-right file-tree-row__chevron",
+    "Type": "ControlType.Image",
+    "X": 106.0,
+    "Y": 235.0,
+    "W": 26.0,
+    "H": 25.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-hard-drive-icon lucide-hard-drive",
+    "Type": "ControlType.Image",
+    "X": 138.0,
+    "Y": 235.0,
+    "W": 25.0,
+    "H": 25.0,
+    "Off": false
+  },
+  {
+    "Name": "数据 (F:)",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 169.0,
+    "Y": 228.0,
+    "W": 99.0,
+    "H": 37.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "file-tree-row",
+    "Type": "ControlType.Group",
+    "X": 92.0,
+    "Y": 270.0,
+    "W": 534.0,
+    "H": 47.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-chevron-right-icon lucide-chevron-right file-tree-row__chevron",
+    "Type": "ControlType.Image",
+    "X": 106.0,
+    "Y": 281.0,
+    "W": 26.0,
+    "H": 25.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-hard-drive-icon lucide-hard-drive",
+    "Type": "ControlType.Image",
+    "X": 138.0,
+    "Y": 281.0,
+    "W": 25.0,
+    "H": 25.0,
+    "Off": false
+  },
+  {
+    "Name": "photos (G:)",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 169.0,
+    "Y": 275.0,
+    "W": 131.0,
+    "H": 36.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "file-tree-row",
+    "Type": "ControlType.Group",
+    "X": 92.0,
+    "Y": 316.0,
+    "W": 534.0,
+    "H": 48.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-chevron-right-icon lucide-chevron-right file-tree-row__chevron",
+    "Type": "ControlType.Image",
+    "X": 106.0,
+    "Y": 327.0,
+    "W": 26.0,
+    "H": 26.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-folder-icon lucide-folder",
+    "Type": "ControlType.Image",
+    "X": 138.0,
+    "Y": 327.0,
+    "W": 25.0,
+    "H": 26.0,
+    "Off": false
+  },
+  {
+    "Name": "fnNAS",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 169.0,
+    "Y": 321.0,
+    "W": 81.0,
+    "H": 37.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-resizable-handle",
+    "Type": "ControlType.Thumb",
+    "X": 637.0,
+    "Y": 84.0,
+    "W": 3.0,
+    "H": 1263.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-button sigma-ui-button--ghost sigma-ui-button--size-icon file-browser-toolbar-nav-buttons__button file-browser-toolbar-nav-buttons__button",
+    "Type": "ControlType.Button",
+    "X": 663.0,
+    "Y": 94.0,
+    "W": 64.0,
+    "H": 64.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-arrow-left-icon lucide-arrow-left file-browser-toolbar-nav-buttons__icon file-browser-toolbar-nav-buttons__icon--nav file-browser-toolbar-nav-buttons__icon--back",
+    "Type": "ControlType.Image",
+    "X": 679.0,
+    "Y": 110.0,
+    "W": 32.0,
+    "H": 32.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-button sigma-ui-button--ghost sigma-ui-button--size-icon file-browser-toolbar-nav-buttons__button file-browser-toolbar-nav-buttons__button",
+    "Type": "ControlType.Button",
+    "X": 733.0,
+    "Y": 94.0,
+    "W": 64.0,
+    "H": 64.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-arrow-right-icon lucide-arrow-right file-browser-toolbar-nav-buttons__icon file-browser-toolbar-nav-buttons__icon--nav file-browser-toolbar-nav-buttons__icon--forward",
+    "Type": "ControlType.Image",
+    "X": 749.0,
+    "Y": 110.0,
+    "W": 32.0,
+    "H": 32.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-button sigma-ui-button--ghost sigma-ui-button--size-icon file-browser-toolbar-nav-buttons__button file-browser-toolbar-nav-buttons__button",
+    "Type": "ControlType.Button",
+    "X": 803.0,
+    "Y": 94.0,
+    "W": 64.0,
+    "H": 64.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-arrow-up-icon lucide-arrow-up file-browser-toolbar-nav-buttons__icon file-browser-toolbar-nav-buttons__icon--nav file-browser-toolbar-nav-buttons__icon--up",
+    "Type": "ControlType.Image",
+    "X": 819.0,
+    "Y": 110.0,
+    "W": 32.0,
+    "H": 32.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-button sigma-ui-button--ghost sigma-ui-button--size-icon file-browser-toolbar-nav-buttons__button file-browser-toolbar-nav-buttons__button",
+    "Type": "ControlType.Button",
+    "X": 873.0,
+    "Y": 94.0,
+    "W": 64.0,
+    "H": 64.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-house-icon lucide-house file-browser-toolbar-nav-buttons__icon file-browser-toolbar-nav-buttons__icon--location",
+    "Type": "ControlType.Image",
+    "X": 889.0,
+    "Y": 110.0,
+    "W": 32.0,
+    "H": 32.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-button sigma-ui-button--ghost sigma-ui-button--size-icon file-browser-toolbar-nav-buttons__button file-browser-toolbar-nav-buttons__button",
+    "Type": "ControlType.Button",
+    "X": 943.0,
+    "Y": 94.0,
+    "W": 64.0,
+    "H": 64.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-refresh-cw-icon lucide-refresh-cw file-browser-toolbar-nav-buttons__icon file-browser-toolbar-nav-buttons__icon--refresh",
+    "Type": "ControlType.Image",
+    "X": 959.0,
+    "Y": 110.0,
+    "W": 32.0,
+    "H": 32.0,
+    "Off": false
+  },
+  {
+    "Name": "列表",
+    "ClassName": "sigma-ui-button sigma-ui-button--ghost sigma-ui-button--size-icon file-browser-toolbar-nav-buttons__button file-browser-toolbar-nav-buttons__button",
+    "Type": "ControlType.Button",
+    "X": 1013.0,
+    "Y": 94.0,
+    "W": 64.0,
+    "H": 64.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-layout-grid-icon lucide-layout-grid file-browser-toolbar-nav-buttons__icon file-browser-toolbar-nav-buttons__icon--view",
+    "Type": "ControlType.Image",
+    "X": 1029.0,
+    "Y": 110.0,
+    "W": 32.0,
+    "H": 32.0,
+    "Off": false
+  },
+  {
+    "Name": "缩略图大小",
+    "ClassName": "sigma-ui-button sigma-ui-button--ghost sigma-ui-button--size-icon file-browser-toolbar-nav-buttons__button file-browser-toolbar-nav-buttons__button",
+    "Type": "ControlType.Button",
+    "X": 1083.0,
+    "Y": 94.0,
+    "W": 64.0,
+    "H": 64.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-image-icon lucide-image file-browser-toolbar-nav-buttons__icon file-browser-toolbar-nav-buttons__icon--thumbnail",
+    "Type": "ControlType.Image",
+    "X": 1099.0,
+    "Y": 110.0,
+    "W": 32.0,
+    "H": 32.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-button sigma-ui-button--ghost sigma-ui-button--size-icon outline-hidden address-bar__menu-button outline-hidden address-bar__menu-button",
+    "Type": "ControlType.Button",
+    "X": 1172.0,
+    "Y": 101.0,
+    "W": 50.0,
+    "H": 50.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-ellipsis-vertical-icon lucide-ellipsis-vertical",
+    "Type": "ControlType.Image",
+    "X": 1182.0,
+    "Y": 112.0,
+    "W": 29.0,
+    "H": 28.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "address-bar__breadcrumbs",
+    "Type": "ControlType.Group",
+    "X": 1224.0,
+    "Y": 95.0,
+    "W": 1102.0,
+    "H": 62.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-context-menu-trigger dir-entry-interactive",
+    "Type": "ControlType.Group",
+    "X": 1228.0,
+    "Y": 103.0,
+    "W": 46.0,
+    "H": 46.0,
+    "Off": false
+  },
+  {
+    "Name": "位置",
+    "ClassName": "address-bar__part address-bar__part--last",
+    "Type": "ControlType.Button",
+    "X": 1228.0,
+    "Y": 103.0,
+    "W": 46.0,
+    "H": 46.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-folder-root-icon lucide-folder-root address-bar__part-icon",
+    "Type": "ControlType.Image",
+    "X": 1238.0,
+    "Y": 113.0,
+    "W": 26.0,
+    "H": 25.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-button sigma-ui-button--ghost sigma-ui-button--size-icon address-bar__edit-button address-bar__edit-button",
+    "Type": "ControlType.Button",
+    "X": 2329.0,
+    "Y": 101.0,
+    "W": 49.0,
+    "H": 50.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-text-cursor-icon lucide-text-cursor",
+    "Type": "ControlType.Image",
+    "X": 2341.0,
+    "Y": 113.0,
+    "W": 25.0,
+    "H": 26.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-button sigma-ui-button--ghost sigma-ui-button--size-icon outline-hidden file-browser-toolbar-create-button outline-hidden file-browser-toolbar-create-button",
+    "Type": "ControlType.Button",
+    "X": 2403.0,
+    "Y": 94.0,
+    "W": 64.0,
+    "H": 64.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-plus-icon lucide-plus file-browser-toolbar-create-button__icon file-browser-toolbar-create-button__icon--create",
+    "Type": "ControlType.Image",
+    "X": 2419.0,
+    "Y": 110.0,
+    "W": 32.0,
+    "H": 32.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-button sigma-ui-button--ghost sigma-ui-button--size-icon file-browser-toolbar-filter__button file-browser-toolbar-filter__button",
+    "Type": "ControlType.Button",
+    "X": 2473.0,
+    "Y": 94.0,
+    "W": 64.0,
+    "H": 64.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-text-search-icon lucide-text-search file-browser-toolbar-filter__icon file-browser-toolbar-filter__icon--filter",
+    "Type": "ControlType.Image",
+    "X": 2489.0,
+    "Y": 110.0,
+    "W": 32.0,
+    "H": 32.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "file-browser__scroll-area-viewport",
+    "Type": "ControlType.Group",
+    "X": 649.0,
+    "Y": 169.0,
+    "W": 1902.0,
+    "H": 1122.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-smartphone-icon lucide-smartphone",
+    "Type": "ControlType.Image",
+    "X": 705.0,
+    "Y": 202.0,
+    "W": 26.0,
+    "H": 25.0,
+    "Off": false
+  },
+  {
+    "Name": "设备",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 744.0,
+    "Y": 197.0,
+    "W": 50.0,
+    "H": 34.0,
+    "Off": false
+  },
+  {
+    "Name": "1",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 821.0,
+    "Y": 198.0,
+    "W": 13.0,
+    "H": 32.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-hard-drive-icon lucide-hard-drive",
+    "Type": "ControlType.Image",
+    "X": 705.0,
+    "Y": -55.0,
+    "W": 26.0,
+    "H": 25.0,
+    "Off": true
+  },
+  {
+    "Name": "分区",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 744.0,
+    "Y": -60.0,
+    "W": 50.0,
+    "H": 34.0,
+    "Off": true
+  },
+  {
+    "Name": "5",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 821.0,
+    "Y": -59.0,
+    "W": 13.0,
+    "H": 32.0,
+    "Off": true
+  },
+  {
+    "Name": "Win (C:) 101.9 GB / 422.1 GB",
+    "ClassName": "file-browser-grid-card file-browser-grid-card--dir",
+    "Type": "ControlType.Button",
+    "X": 684.0,
+    "Y": 20.0,
+    "W": 339.0,
+    "H": 102.0,
+    "Off": true
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-hard-drive-icon lucide-hard-drive file-browser-grid-card__icon file-browser-grid-card__icon--folder",
+    "Type": "ControlType.Image",
+    "X": 706.0,
+    "Y": 50.0,
+    "W": 43.0,
+    "H": 43.0,
+    "Off": true
+  },
+  {
+    "Name": "Program (D:) 1.0 TB / 1.4 TB",
+    "ClassName": "file-browser-grid-card file-browser-grid-card--dir",
+    "Type": "ControlType.Button",
+    "X": 1057.0,
+    "Y": 20.0,
+    "W": 339.0,
+    "H": 102.0,
+    "Off": true
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-hard-drive-icon lucide-hard-drive file-browser-grid-card__icon file-browser-grid-card__icon--folder",
+    "Type": "ControlType.Image",
+    "X": 1079.0,
+    "Y": 50.0,
+    "W": 43.0,
+    "H": 43.0,
+    "Off": true
+  },
+  {
+    "Name": "Office (E:) 1.3 TB / 1.8 TB",
+    "ClassName": "file-browser-grid-card file-browser-grid-card--dir",
+    "Type": "ControlType.Button",
+    "X": 1430.0,
+    "Y": 20.0,
+    "W": 340.0,
+    "H": 102.0,
+    "Off": true
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-hard-drive-icon lucide-hard-drive file-browser-grid-card__icon file-browser-grid-card__icon--folder",
+    "Type": "ControlType.Image",
+    "X": 1452.0,
+    "Y": 50.0,
+    "W": 43.0,
+    "H": 43.0,
+    "Off": true
+  },
+  {
+    "Name": "数据 (F:) 22.7 GB / 431.0 GB",
+    "ClassName": "file-browser-grid-card file-browser-grid-card--dir",
+    "Type": "ControlType.Button",
+    "X": 1804.0,
+    "Y": 20.0,
+    "W": 339.0,
+    "H": 102.0,
+    "Off": true
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-hard-drive-icon lucide-hard-drive file-browser-grid-card__icon file-browser-grid-card__icon--folder",
+    "Type": "ControlType.Image",
+    "X": 1826.0,
+    "Y": 50.0,
+    "W": 43.0,
+    "H": 43.0,
+    "Off": true
+  },
+  {
+    "Name": "photos (G:) 286.3 GB / 500.5 GB",
+    "ClassName": "file-browser-grid-card file-browser-grid-card--dir",
+    "Type": "ControlType.Button",
+    "X": 2177.0,
+    "Y": 20.0,
+    "W": 339.0,
+    "H": 102.0,
+    "Off": true
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-hard-drive-icon lucide-hard-drive file-browser-grid-card__icon file-browser-grid-card__icon--folder",
+    "Type": "ControlType.Image",
+    "X": 2199.0,
+    "Y": 50.0,
+    "W": 43.0,
+    "H": 43.0,
+    "Off": true
+  },
+  {
+    "Name": "fnNAS —",
+    "ClassName": "file-browser-grid-card file-browser-grid-card--dir",
+    "Type": "ControlType.Button",
+    "X": 684.0,
+    "Y": 265.0,
+    "W": 339.0,
+    "H": 102.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-folder-icon lucide-folder file-browser-grid-card__icon file-browser-grid-card__icon--folder",
+    "Type": "ControlType.Image",
+    "X": 706.0,
+    "Y": 295.0,
+    "W": 43.0,
+    "H": 43.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-cloud-icon lucide-cloud",
+    "Type": "ControlType.Image",
+    "X": 705.0,
+    "Y": 435.0,
+    "W": 26.0,
+    "H": 25.0,
+    "Off": false
+  },
+  {
+    "Name": "网盘",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 744.0,
+    "Y": 430.0,
+    "W": 50.0,
+    "H": 34.0,
+    "Off": false
+  },
+  {
+    "Name": "3",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 821.0,
+    "Y": 431.0,
+    "W": 13.0,
+    "H": 32.0,
+    "Off": false
+  },
+  {
+    "Name": "阿里云盘 —",
+    "ClassName": "file-browser-grid-card file-browser-grid-card--dir",
+    "Type": "ControlType.Button",
+    "X": 684.0,
+    "Y": 510.0,
+    "W": 339.0,
+    "H": 102.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-folder-icon lucide-folder file-browser-grid-card__icon file-browser-grid-card__icon--folder",
+    "Type": "ControlType.Image",
+    "X": 706.0,
+    "Y": 540.0,
+    "W": 43.0,
+    "H": 43.0,
+    "Off": false
+  },
+  {
+    "Name": "百度网盘 —",
+    "ClassName": "file-browser-grid-card file-browser-grid-card--dir",
+    "Type": "ControlType.Button",
+    "X": 1057.0,
+    "Y": 510.0,
+    "W": 339.0,
+    "H": 102.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-folder-icon lucide-folder file-browser-grid-card__icon file-browser-grid-card__icon--folder",
+    "Type": "ControlType.Image",
+    "X": 1079.0,
+    "Y": 540.0,
+    "W": 43.0,
+    "H": 43.0,
+    "Off": false
+  },
+  {
+    "Name": "夸克网盘 —",
+    "ClassName": "file-browser-grid-card file-browser-grid-card--dir",
+    "Type": "ControlType.Button",
+    "X": 1430.0,
+    "Y": 510.0,
+    "W": 340.0,
+    "H": 102.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-folder-icon lucide-folder file-browser-grid-card__icon file-browser-grid-card__icon--folder",
+    "Type": "ControlType.Image",
+    "X": 1452.0,
+    "Y": 540.0,
+    "W": 43.0,
+    "H": 43.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-server-icon lucide-server",
+    "Type": "ControlType.Image",
+    "X": 705.0,
+    "Y": 680.0,
+    "W": 26.0,
+    "H": 25.0,
+    "Off": false
+  },
+  {
+    "Name": "远程连接",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 744.0,
+    "Y": 675.0,
+    "W": 100.0,
+    "H": 34.0,
+    "Off": false
+  },
+  {
+    "Name": "3",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 871.0,
+    "Y": 676.0,
+    "W": 12.0,
+    "H": 32.0,
+    "Off": false
+  },
+  {
+    "Name": "速豹堂 —",
+    "ClassName": "file-browser-grid-card file-browser-grid-card--dir",
+    "Type": "ControlType.Button",
+    "X": 684.0,
+    "Y": 755.0,
+    "W": 339.0,
+    "H": 102.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-folder-icon lucide-folder file-browser-grid-card__icon file-browser-grid-card__icon--folder",
+    "Type": "ControlType.Image",
+    "X": 706.0,
+    "Y": 785.0,
+    "W": 43.0,
+    "H": 43.0,
+    "Off": false
+  },
+  {
+    "Name": "aiec.fun —",
+    "ClassName": "file-browser-grid-card file-browser-grid-card--dir",
+    "Type": "ControlType.Button",
+    "X": 1057.0,
+    "Y": 755.0,
+    "W": 339.0,
+    "H": 102.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-folder-icon lucide-folder file-browser-grid-card__icon file-browser-grid-card__icon--folder",
+    "Type": "ControlType.Image",
+    "X": 1079.0,
+    "Y": 785.0,
+    "W": 43.0,
+    "H": 43.0,
+    "Off": false
+  },
+  {
+    "Name": "jury.xin —",
+    "ClassName": "file-browser-grid-card file-browser-grid-card--dir",
+    "Type": "ControlType.Button",
+    "X": 1430.0,
+    "Y": 755.0,
+    "W": 340.0,
+    "H": 102.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-folder-icon lucide-folder file-browser-grid-card__icon file-browser-grid-card__icon--folder",
+    "Type": "ControlType.Image",
+    "X": 1452.0,
+    "Y": 785.0,
+    "W": 43.0,
+    "H": 43.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-house-icon lucide-house",
+    "Type": "ControlType.Image",
+    "X": 705.0,
+    "Y": 925.0,
+    "W": 26.0,
+    "H": 25.0,
+    "Off": false
+  },
+  {
+    "Name": "个人文件",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 744.0,
+    "Y": 920.0,
+    "W": 100.0,
+    "H": 34.0,
+    "Off": false
+  },
+  {
+    "Name": "7",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 871.0,
+    "Y": 921.0,
+    "W": 12.0,
+    "H": 32.0,
+    "Off": false
+  },
+  {
+    "Name": "视频 10项",
+    "ClassName": "file-browser-grid-card file-browser-grid-card--dir",
+    "Type": "ControlType.Button",
+    "X": 684.0,
+    "Y": 1000.0,
+    "W": 339.0,
+    "H": 102.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-video-icon lucide-video file-browser-grid-card__icon file-browser-grid-card__icon--folder",
+    "Type": "ControlType.Image",
+    "X": 706.0,
+    "Y": 1030.0,
+    "W": 43.0,
+    "H": 43.0,
+    "Off": false
+  },
+  {
+    "Name": "首页 307项",
+    "ClassName": "file-browser-grid-card file-browser-grid-card--dir",
+    "Type": "ControlType.Button",
+    "X": 1057.0,
+    "Y": 1000.0,
+    "W": 339.0,
+    "H": 102.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-house-icon lucide-house file-browser-grid-card__icon file-browser-grid-card__icon--folder",
+    "Type": "ControlType.Image",
+    "X": 1079.0,
+    "Y": 1030.0,
+    "W": 43.0,
+    "H": 43.0,
+    "Off": false
+  },
+  {
+    "Name": "图片 3项",
+    "ClassName": "file-browser-grid-card file-browser-grid-card--dir",
+    "Type": "ControlType.Button",
+    "X": 1430.0,
+    "Y": 1000.0,
+    "W": 340.0,
+    "H": 102.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-image-icon lucide-image file-browser-grid-card__icon file-browser-grid-card__icon--folder",
+    "Type": "ControlType.Image",
+    "X": 1452.0,
+    "Y": 1030.0,
+    "W": 43.0,
+    "H": 43.0,
+    "Off": false
+  },
+  {
+    "Name": "文件 1项",
+    "ClassName": "file-browser-grid-card file-browser-grid-card--dir",
+    "Type": "ControlType.Button",
+    "X": 1804.0,
+    "Y": 1000.0,
+    "W": 339.0,
+    "H": 102.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-file-text-icon lucide-file-text file-browser-grid-card__icon file-browser-grid-card__icon--folder",
+    "Type": "ControlType.Image",
+    "X": 1826.0,
+    "Y": 1030.0,
+    "W": 43.0,
+    "H": 43.0,
+    "Off": false
+  },
+  {
+    "Name": "下载 2项",
+    "ClassName": "file-browser-grid-card file-browser-grid-card--dir",
+    "Type": "ControlType.Button",
+    "X": 2177.0,
+    "Y": 1000.0,
+    "W": 339.0,
+    "H": 102.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-download-icon lucide-download file-browser-grid-card__icon file-browser-grid-card__icon--folder",
+    "Type": "ControlType.Image",
+    "X": 2199.0,
+    "Y": 1030.0,
+    "W": 43.0,
+    "H": 43.0,
+    "Off": false
+  },
+  {
+    "Name": "音乐 2项",
+    "ClassName": "file-browser-grid-card file-browser-grid-card--dir",
+    "Type": "ControlType.Button",
+    "X": 684.0,
+    "Y": 1137.0,
+    "W": 339.0,
+    "H": 102.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-music-icon lucide-music file-browser-grid-card__icon file-browser-grid-card__icon--folder",
+    "Type": "ControlType.Image",
+    "X": 706.0,
+    "Y": 1166.0,
+    "W": 43.0,
+    "H": 43.0,
+    "Off": false
+  },
+  {
+    "Name": "桌面 53项",
+    "ClassName": "file-browser-grid-card file-browser-grid-card--dir",
+    "Type": "ControlType.Button",
+    "X": 1057.0,
+    "Y": 1137.0,
+    "W": 339.0,
+    "H": 102.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-monitor-icon lucide-monitor file-browser-grid-card__icon file-browser-grid-card__icon--folder",
+    "Type": "ControlType.Image",
+    "X": 1079.0,
+    "Y": 1166.0,
+    "W": 43.0,
+    "H": 43.0,
+    "Off": false
+  },
+  {
+    "Name": "19 个项目",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 663.0,
+    "Y": 1301.0,
+    "W": 105.0,
+    "H": 34.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-resizable-handle navigator-page__info-panel-handle navigator-page__info-panel-handle--collapsed",
+    "Type": "ControlType.Thumb",
+    "X": 2540.0,
+    "Y": 701.0,
+    "W": 21.0,
+    "H": 29.0,
+    "Off": false
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-folder-open-icon lucide-folder-open info-panel-preview__icon--folder",
+    "Type": "ControlType.Image",
+    "X": 2683.0,
+    "Y": 209.0,
+    "W": 85.0,
+    "H": 85.0,
+    "Off": true
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-resizable-handle",
+    "Type": "ControlType.Thumb",
+    "X": 2561.0,
+    "Y": 409.0,
+    "W": 329.0,
+    "H": 3.0,
+    "Off": true
+  },
+  {
+    "Name": "",
+    "ClassName": "lucide lucide-hard-drive-icon lucide-hard-drive info-panel-header__icon info-panel-header__icon--folder",
+    "Type": "ControlType.Image",
+    "X": 2589.0,
+    "Y": 442.0,
+    "W": 42.0,
+    "H": 43.0,
+    "Off": true
+  },
+  {
+    "Name": "Locations",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 2652.0,
+    "Y": 444.0,
+    "W": 123.0,
+    "H": 38.0,
+    "Off": true
+  },
+  {
+    "Name": "",
+    "ClassName": "sigma-ui-scroll-area__viewport",
+    "Type": "ControlType.Group",
+    "X": 2589.0,
+    "Y": 537.0,
+    "W": 273.0,
+    "H": 778.0,
+    "Off": true
+  },
+  {
+    "Name": "大小",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 2589.0,
+    "Y": 538.0,
+    "W": 46.0,
+    "H": 32.0,
+    "Off": true
+  },
+  {
+    "Name": "获取大小",
+    "ClassName": "sigma-ui-button sigma-ui-button--secondary sigma-ui-button--size-xs",
+    "Type": "ControlType.Button",
+    "X": 2589.0,
+    "Y": 581.0,
+    "W": 126.0,
+    "H": 50.0,
+    "Off": true
+  },
+  {
+    "Name": "类型",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 2589.0,
+    "Y": 652.0,
+    "W": 46.0,
+    "H": 32.0,
+    "Off": true
+  },
+  {
+    "Name": "目录",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 2589.0,
+    "Y": 689.0,
+    "W": 53.0,
+    "H": 37.0,
+    "Off": true
+  },
+  {
+    "Name": "路径",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 2589.0,
+    "Y": 741.0,
+    "W": 46.0,
+    "H": 32.0,
+    "Off": true
+  },
+  {
+    "Name": "sfm://locations",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 2589.0,
+    "Y": 777.0,
+    "W": 171.0,
+    "H": 37.0,
+    "Off": true
+  },
+  {
+    "Name": "项目",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 2589.0,
+    "Y": 829.0,
+    "W": 46.0,
+    "H": 32.0,
+    "Off": true
+  },
+  {
+    "Name": "19 个项目",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 2589.0,
+    "Y": 866.0,
+    "W": 112.0,
+    "H": 37.0,
+    "Off": true
+  },
+  {
+    "Name": "类型",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 2589.0,
+    "Y": 917.0,
+    "W": 46.0,
+    "H": 32.0,
+    "Off": true
+  },
+  {
+    "Name": "文件夹",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 2589.0,
+    "Y": 954.0,
+    "W": 79.0,
+    "H": 37.0,
+    "Off": true
+  },
+  {
+    "Name": "链接数",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 2589.0,
+    "Y": 1006.0,
+    "W": 69.0,
+    "H": 32.0,
+    "Off": true
+  },
+  {
+    "Name": "—",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 2589.0,
+    "Y": 1042.0,
+    "W": 27.0,
+    "H": 37.0,
+    "Off": true
+  },
+  {
+    "Name": "链接目标",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 2589.0,
+    "Y": 1094.0,
+    "W": 91.0,
+    "H": 32.0,
+    "Off": true
+  },
+  {
+    "Name": "—",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 2589.0,
+    "Y": 1131.0,
+    "W": 27.0,
+    "H": 37.0,
+    "Off": true
+  },
+  {
+    "Name": "链接状态",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 2589.0,
+    "Y": 1183.0,
+    "W": 91.0,
+    "H": 32.0,
+    "Off": true
+  },
+  {
+    "Name": "—",
+    "ClassName": "",
+    "Type": "ControlType.Text",
+    "X": 2589.0,
+    "Y": 1219.0,
+    "W": 27.0,
+    "H": 37.0,
+    "Off": true
+  },
+  {
+    "Name": "",
+    "ClassName": "EmbeddedBrowserDownloadView",
+    "Type": "ControlType.Pane",
+    "X": "Infinity",
+    "Y": "Infinity",
+    "W": "-Infinity",
+    "H": "-Infinity",
+    "Off": false
+  }
+]

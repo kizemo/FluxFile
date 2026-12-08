@@ -1,0 +1,20 @@
+{
+  "stage_done": 1,
+  "stage_fields": {
+    "gates": "cargo test --lib --offline = 1883 passed / 0 failed / 6 ignored (exit 0); npm run ts = exit 0; npm run check = exit 0 (run-s ts lint:check test:unit:run verify-changelog verify:sandbox)",
+    "deliverables": "NEW src/utils/__tests__/view-filter.test.ts (155 lines / 5794 B, vitest 11 passed / 0 failed, negative control 1 failed | 10 passed); MODIFIED flatpak/com.sigma-file-manager.app.yml (+3 lines: build-options / libdir /app/lib, PyYAML parse OK); adjudication of #580 and #660 in docs/plan-2026-12-03-batch93-upstream-roadmap.md section 7.1",
+    "open_gaps": "flatpak tray-icon dependency shared-modules/libayatana-appindicator still missing (needs a git submodule = git write = human checkpoint); #649 48% and #662 39% not re-reviewed item by item; no real-machine verification"
+  },
+  "sessions_append": [
+    "mvs_2c8cf2e8b17d4b46aeda10641edb9d35"
+  ],
+  "notes_append": [
+    "LEDGER HISTORY: the previous chain (batch 84-92) ended done (9/9 stages) and was archived byte-identically at docs/relay/archive/relay-2026-12-01-batch84-92-done.json (sha256 C02045CBF3EB535B1E5EB3345F98AF950786E07D076D33AAF603C870C6B52D6C, 101119 bytes); its 29 stage artifacts are under docs/relay/archive/batch84-92/ (per-file sha256 in MANIFEST.txt). The live docs/relay.json is a NEW chain bootstrapped for batches 93-97 (max_stages=5).",
+    "STAGE 1 DONE (batch93 guardrails, 2026-12-01): (a) NEW src/utils/__tests__/view-filter.test.ts, 155 lines / 5794 B / LF, sha256 0218E804B52DEB4348B5573FBF5443FADEB2CF8AF72C2A68A274EFBB1B43D7D8, vitest 11 passed / 0 failed, negative control 1 failed | 10 passed, eslint exit 0; (b) flatpak/com.sigma-file-manager.app.yml +3 lines (build-options: / libdir: /app/lib), sha256 60021BDCFB3579BDD53275D0047AE87A6ABC2355435E861EFBFB842BE17529FE, PyYAML safe_load OK; (c) #580 (19f83a92) and #660 (420732e4) adjudicated ALREADY LANDED, AFM coverage even exceeds upstream, full text in plan doc section 7.1. Gates: cargo test --lib = 1883 passed / 0 failed / 6 ignored; npm run ts = exit 0; npm run check = exit 0. No git write operations, nothing committed.",
+    "STAGE 1 OPEN GAPS for later stages: (a) the flatpak tray-icon dependency line shared-modules/libayatana-appindicator is NOT added - it needs the upstream gitlink submodule flatpak/shared-modules@a58e654b plus its three shared-module JSONs, absent in this repo, and adding a submodule is a git write (human checkpoint), suggested for batch 95/96; (b) #649 (48%) and #662 (39%) from plan section 7 were NOT re-reviewed item by item, planned for batch 95; (c) no real-machine verification was done: #580 case-only rename on a Windows volume, #660 corrupt user-settings.json startup recovery, and the batch 94 drag cursor - all need a packaged exe via npm run tauri:build. Stage 2 = batch 94."
+  ],
+  "ledger_docs_append": [
+    "docs\\relay\\stage-1-inventory.md"
+  ],
+  "bump_current_stage": true
+}

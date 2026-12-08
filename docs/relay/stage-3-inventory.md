@@ -1,283 +1,234 @@
-# 阶段 3 / 批次 86 = 上游 #654 扩展侧栏页沙箱 + 嵌入网络访问限制 —— 阶段结论文档
+# Stage 3 / Batch 95 交接文档（上游 #656 / #655 条目化复裁）
 
-> 本文件是接力链 `relay-03of09`（阶段 3）的权威阶段记录。
-> 上一环结论见 `docs/relay/stage-2-inventory.md`。
-> 证据目录：`F:\soft\00selfmade\filemanager\sigma-file-manager\.superpowers\sdd\b86\`。
-
----
-
-## 1. 背景与目标
-
-上游 sigma-file-manager 的提交 `8a67fe82ff5f9709137b3bdd470e964302c66d2a`
-（`Fix (extensions): sandbox sidebar pages and limit embed network access (#654)`，
-Aleksey Hoffman，2026-11-23 15:24:43 +0100）修的是**一处真实安全缺口**，不是功能微调：
-
-- AFM 的 `src/modules/extensions/pages/extension-page.vue` 渲染 `iframe` / `srcdoc`，**但没有 `sandbox` 属性**；
-- 同一代码库里另一条嵌入路径 `src/modules/extensions/components/extension-embed.vue` **已经有** `sandbox="allow-scripts"`。
-
-也就是说：扩展侧栏页这条路径完全没有沙箱约束，扩展页可以自由导航顶层窗口、发起任意网络连接、加载任意远程资源。
-AFM 的第二段嵌入路径虽有 `sandbox`，但内联 CSP 的 `script-src` / `connect-src` 含 `https: http:`，**网络面被放开到任意远程源**。
-
-上游的目标（计划真源：`docs/plan-2026-11-28-batch83-upstream-inventory.md` §3.2，code 0%、工作量中、风险中）：
-
-1. 给侧栏页 iframe 加沙箱（本地页 opaque origin，远程页受限）；
-2. 给侧栏页本地 HTML 注入严格 CSP（`default-src 'none'`、`connect-src 'none'`）；
-3. 收紧 embed 路径的 CSP，让脚本与连接只能留在本地；
-4. 远程页 URL 白名单（拒绝 `.localhost` 结尾主机、拒绝等于 app origin）。
-
-本阶段目标：把上述前端部分移植进 AFM，并给出**具备鉴别力**的验收证据。
-
-### 1.1 上游取证
-
-| 事实 | 值 | 取证方式 |
-| --- | --- | --- |
-| 上游 commit | `8a67fe82ff5f9709137b3bdd470e964302c66d2a` | `git cat-file -t` → `commit` |
-| diffstat | 6 files changed, 317 insertions(+), 36 deletions(-) | `git show --stat` |
-| 完整 diff | 18,009 B | 落盘 `upstream-654.diff` |
-| 上游新增策略模块 | 78 行 / 8 个导出 | `upstream-extension-frame-policy.ts` |
-| 上游策略测试 | 93 行 | `upstream-extension-frame-policy.test.ts` |
-| 上游页面测试 | 105 行 | `upstream-extension-page.test.ts` |
-
-> 取证踩坑（已记入 §7）：`git fetch upstream 8a67fe82` 报 `couldn't find remote ref`，
-> 但该 commit 对象**已在本地 object store**，直接 `git show 8a67fe82` 即可，无需 fetch。
-
-上游策略模块的关键导出（逐字读盘确认）：
-
-- `EXTENSION_PAGE_CSP`：`default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline' data: blob:; img-src data: blob:; font-src data: blob:; media-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'`
-- `EXTENSION_EMBED_CSP`：`default-src` / `script-src` / `connect-src` 收紧为仅 `'self' data: blob: filesystem:`；`style-src` / `img-src` / `font-src` 保留 `https: http:`
-- `EXTENSION_PAGE_SANDBOX = 'allow-scripts'`
-- `REMOTE_PAGE_SANDBOX = 'allow-scripts allow-same-origin allow-forms'`
-- `escapeHtmlAttribute`、`buildContentSecurityPolicyMeta`、`withContentSecurityPolicy`（保留前导 doctype，避免 quirks mode）
-- `isAllowedRemotePageUrl`：拒非 `http/https`、拒 hostname 以 `.localhost` 结尾、拒等于 app origin
+> 链 `relay-chain-20261201-151519`，本环 `relay-03of05`，会话 `mvs_7a6e1fb09f0f41639c026ef2b446b14d`，
+> 仓库根 `F:\soft\00selfmade\filemanager\sigma-file-manager`，HEAD `bbfb53d6`（**无任何 git 写操作**）。
+> 详细条目台账见 `docs/relay/b95-adjudication.md`（82 条逐条裁决）；本文件是给下一环的**交接与证据**。
 
 ---
 
-## 2. AFM 现状审计（改动前）
+## 0. 一句话结论
 
-| 落点 | 改动前状态 | 风险 |
-| --- | --- | --- |
-| `src/modules/extensions/pages/extension-page.vue` | `resolveIframeContent()` 三段逻辑：远程 http(s) 直接赋 `iframeUrl`；无 registration 时直接赋 `iframeUrl`；读文件失败 catch 里用 `get_extension_path` + `convertFileSrc` 兜底。**iframe 无 `sandbox`** | 扩展页可自由导航 / 外联 |
-| `src/modules/extensions/components/extension-embed.vue` | 已有 `sandbox="allow-scripts"` + 内联 CSP（`script-src`/`connect-src` 含 `https: http:`） | 沙箱在，但网络面放开 |
-| `src/modules/extensions/runtime/sandboxed-worker.ts` | 自带一份本地 `escapeHtmlAttribute`；`buildExtensionWorkerCsp` 为 `default-src 'none'; script-src <origin> blob:; connect-src 'none'` | 与上游重复实现 |
-
-扩展生态取证（worker 完成，见 `.superpowers/sdd/b86/worker-report.md`）：
-
-- 仓库内建扩展只有 `extensions/kizemo.focus-sync` 与 `extensions/kizemo.git`；
-- 两者的 `package.json` `contributes` **均未注册 sidebar page**（只有 commands / contextMenu / toolbar）；
-- `dist/index.js` 与 `package.json` 中 `sidebar|registerPage` **0 命中** ⇒ 两个内置扩展**根本不注册侧栏页**；
-- 侧栏页 API 是运行时 `sidebar.registerPage(page)`（需 `sidebar` 权限），不是 manifest 声明。
-
-⇒ **没有任何内置扩展依赖 asset 协议兜底**，上游删除该兜底不会打断内置扩展。
+上游 `#656`（file operation watcher and LAN share review fixes，commit `440a8b42`）与 `#655`
+（pre-release 2.3.0 review fixes，commit `19fa6158`）拆成 **82 条缺陷条目**，逐条判定 AFM 是否已另行修复：
+**已修 17 + 不适用 7 + 待修 58**；58 条待修里本环**只补 23 条**（根因明确、可单测、可回滚），
+**明确延后 35 条**并写清逐簇理由，留给新开批次 98。
 
 ---
 
-## 3. 实际改动（唯一写集 = 6 个产品文件，全部前端）
+## 1. 本环目标与口径
 
-代码改动由 worker 子会话完成（会话 `mvs_9d93469f4059472988b14e83c4ac52eb`），
-控制者只做验证、取证、结论与台账。写集声明与实际落盘完全一致：
+| 项 | 值 |
+|---|---|
+| 阶段 | stage 3 / 5（batch 95） |
+| 目标 | 上游 #656 / #655 条目化复裁，**只补真正缺失的** |
+| 上游快照 | `upstream/main` = `719b2dd3`（**未 fetch**，裁决只在该快照内成立） |
+| 方法 | `git format-patch` 导出两枚上游补丁 → 按文件拆成 17 个 diff → 3 个只读 explore 子代理逐 hunk 阅读并在 AFM 工作树定位对应实现 → 控制器归并成缺陷簇 → 只读复裁结论 |
+| 控制器边界 | **控制器不改产品代码**；代码改动一律派 worker 子会话并声明唯一写集（本次派 2 个 worker，写集互不重叠） |
+| git | 全程只读（无 commit / push / tag / stash / checkout / reset） |
 
-| 文件 | 状态 | 改动 |
-| --- | --- | --- |
-| `src/modules/extensions/runtime/extension-frame-policy.ts` | 新增 | 逐字移植上游策略模块（**与上游字节一致，忽略换行**，实测 `POLICY_SAME_IGNORING_EOL=true`），8 个导出全留 |
-| `src/modules/extensions/runtime/__tests__/extension-frame-policy.test.ts` | 新增 | 上游 93 行逐字移植（`POLICY_TEST_SAME_IGNORING_EOL=true`） |
-| `src/modules/extensions/pages/extension-page.vue` | 修改 | 引入策略模块；`:sandbox="iframeSandbox"`（srcdoc → `EXTENSION_PAGE_SANDBOX`，远程 → `REMOTE_PAGE_SANDBOX`）；本地 HTML 经 `withContentSecurityPolicy(html, EXTENSION_PAGE_CSP)` 进 srcdoc；远程 URL 须过 `isAllowedRemotePageUrl(url, window.location.origin)` 才渲染；`:key="iframeKey"` 强制重建 iframe；**删除 `convertFileSrc` asset 协议兜底** |
-| `src/modules/extensions/pages/extension-page.test.ts` | 新增 | 上游 4 个用例全落地 + 2 个**鉴别力**用例（helper 对无 sandbox 的对照 iframe 必须返回 false） |
-| `src/modules/extensions/components/extension-embed.vue` | 修改 | 仅 3 处：新增 import、内联硬编码 CSP 换成 `${buildContentSecurityPolicyMeta(EXTENSION_EMBED_CSP)}`、`sandbox` 改走 `EXTENSION_PAGE_SANDBOX` 常量 |
-| `src/modules/extensions/runtime/sandboxed-worker.ts` | 修改 | 删本地 `escapeHtmlAttribute`，改 import 共用模块；`buildSandboxFrameDocument` 返回 `<!doctype html>${buildContentSecurityPolicyMeta(csp)}`（输出字节等价） |
-
-`vitest.config.ts` 声明在写集里，但**无需改动**：`environment: 'jsdom'`、`testTimeout/hookTimeout: 30000`、
-setupFiles `src/test-support/vitest-setup.ts` 已就位，排除规则已含 `.superpowers/**`；仓库已 widespread 使用
-`@vue/test-utils` 的 `mount` / `flushPromises` ⇒ 新测试无需改 vitest 配置。
-
-### 3.1 关键落点取证（读盘行号）
-
-```
-extension-page.vue
-  13: EXTENSION_PAGE_CSP,            15: isAllowedRemotePageUrl,
-  14: EXTENSION_PAGE_SANDBOX,        16: REMOTE_PAGE_SANDBOX,
-  17: withContentSecurityPolicy,
-  48: const iframeSandbox = computed(() => iframeUrl.value ? REMOTE_PAGE_SANDBOX : EXTENSION_PAGE_SANDBOX);
-  66: showIframeContent(isAllowedRemotePageUrl(url, window.location.origin) ? { url } : {});
-  76: showIframeContent({ srcdoc: withContentSecurityPolicy(html, EXTENSION_PAGE_CSP) });
-  95: :key="iframeKey"
-  96: :sandbox="iframeSandbox"
-  （全文已无 convertFileSrc / get_extension_path 兜底）
-
-extension-embed.vue
-  16: buildContentSecurityPolicyMeta,  17: EXTENSION_EMBED_CSP,  18: EXTENSION_PAGE_SANDBOX,
-  98: ${buildContentSecurityPolicyMeta(EXTENSION_EMBED_CSP)}
- 249: :sandbox="EXTENSION_PAGE_SANDBOX"
-
-sandboxed-worker.ts
-  11: import { buildContentSecurityPolicyMeta } from '@/modules/extensions/runtime/extension-frame-policy';
-  60: return `<!doctype html>${buildContentSecurityPolicyMeta(csp)}`;
-```
+上游补丁与拆分产物落盘在 `.superpowers/sdd/b95/`：
+两枚 `git format-patch` 原件（`0001-Fix-file-operation-watcher-and-LAN-share-review-fixe.patch` 121,505 B、
+`0001-Fix-pre-release-2.3.0-review-fixes-655.patch` 15,410 B）、17 个按文件拆分的 `d655-*.txt` / `d656-*.txt`、
+控制器自读的 `small-read.txt`（29,941 B）、门禁脚本 `gate.cmd`。
 
 ---
 
-## 4. 验收证据
+## 2. 复裁结论（82 条三态）
 
-### 4.1 门禁（全部读盘，非口头声明）
+明细与逐条理由在 `docs/relay/b95-adjudication.md`：
 
-| 门禁 | 命令 / 装置 | 结果 | 留证 |
-| --- | --- | --- | --- |
-| 类型检查 | `npm run ts`（`vue-tsc --build`） | **exit 0，无 error** | 终端输出（后台任务 `bg_1697a0f0` exit 0） |
-| ESLint（改动文件） | ESLint **Node API**：`new ESLint({cwd}).lintFiles()` | 7 文件 **0 error / 0 warning / 0 problems**，exit 0 | `.superpowers/sdd/b86/eslint-changed.log` |
-| 前端全量单测 | `npm run test:unit:run` | **351 files / 3812 tests 全部通过**，exit 0，99.53s | `.superpowers/sdd/b86/vitest-full.log` |
-| Rust 单测 | `cargo test --lib`（钉 `1.90.0-x86_64-pc-windows-msvc`） | **1786 passed / 0 failed / 5 ignored**，17.46s，日志无 `failures:` 段 | `.superpowers/sdd/b86/cargo-test.log`（163,681 B） |
-| 写集边界 | `audit-write-set.mjs` | 基线 111 → 终态 117 条；`ADDED_TOTAL 6`、`PRODUCT_ADDED 6`、`REMOVED 0`、`STATUS_CHANGED 0`、**`VIOLATION_COUNT 0`**、`RUST_CHANGED_COUNT 0` | `.superpowers/sdd/b86/audit-write-set.txt` |
+| 态 | 条数 | 说明 |
+|---|---|---|
+| 已修 | 17 | AFM 已有等价或更强的实现（例：`rename-conflict.ts` 存在；case-only 改名断言比上游更严 3 条） |
+| 不适用 | 7 | 上游落点在 AFM 不存在（例：`tree-view` 目录，#580 落点；AFM 无该模块） |
+| 待修 | 58 | 归并为 10 个缺陷簇 C1–C10 |
 
-Rust 门禁说明：本阶段 **零 Rust 文件改动**（`RUST_CHANGED_COUNT 0`），Rust 门禁在终态依然成立
-（与 stage 2 同一口径）；Rust 侧测试在改动落盘前已跑过一次并为绿。
-
-ESLint 口径说明：走 Node API 是本机唯一可靠方式（见 §7 坑 2），全仓 `eslint .` 的基线数字随提交漂移，
-本阶段只对**改动文件**判定（0 problems），不与全仓基线混口径。
-
-### 4.2 鉴别力实验（核心验收项）
-
-台账对本阶段的硬要求是：**判据必须证明「无 sandbox 被挡住、有 sandbox 被放行」，只断言属性存在不够**。
-
-装置：`.superpowers/sdd/b86/discriminate.mjs`。三轮对照 —— **好样本 → 坏样本 1 → 坏样本 2 → 还原**：
-
-| 轮次 | 施加的变异 | 期望 | 实测 | 结论 |
-| --- | --- | --- | --- | --- |
-| good | 无（当前终态） | 绿 | exit 0，`Test Files 2 passed (2)`，`Tests 26 passed (26)` | ✅ GOOD_GREEN |
-| bad | 删掉 `:sandbox="iframeSandbox"` 绑定（**保留导出签名，只换实现体**） | 红 | exit 1，1 failed \| 1 passed (2)，Tests 2 failed \| 24 passed (26) | ✅ BAD_RED |
-| bad2 | `isAllowedRemotePageUrl` 改成恒返回 `true` | 红 | exit 1，Tests 1 failed \| 25 passed (26) | ✅ BAD2_RED |
-| restored | 还原到好样本字节 | 绿 | exit 0，`Tests 26 passed (26)`，`RESIDUE_COUNT 0` | ✅ RESTORED_GREEN |
-
-`discriminate.txt` 终值：`GOOD_GREEN true / BAD_RED true / BAD2_RED true / RESTORED_GREEN true / RESIDUE_COUNT 0 / VERDICT PASS`。
-
-判读要点：
-
-- **bad 轮红的是「沙箱绑定」本身**：去掉 `:sandbox` 后，2 个用例翻红 ⇒ 判据读的是**真实 DOM 属性**，不是「常量恰好等于某值」；
-- 测试内另有对照样本：`document.createElement('iframe')` 造一个**无 sandbox** 的对照 iframe，
-  helper 必须对它返回 false ⇒ 证明 helper **有能力判红**，不是恒真；
-- **bad2 轮红的是「远程页白名单」**：恒真后恰好「Tauri 协议主机被拒」1 例翻红 ⇒ 远程页限制同样具备鉴别力；
-- 还原用 `fs.utimesSync` 刷新 mtime，并**逐文件比对 sha256**，`RESIDUE_COUNT 0` ⇒ 变异没有在盘上留残留；
-- 还原后**再次**跑写集审计：`PRODUCT_ADDED 6 / VIOLATION_COUNT 0` 与变异前完全一致（见 §4.1 的复核行）。
-
-补充（worker 自测，另 4 组变异全部 RED）：去掉 CSP 注入 → 2 例红；远程 URL 无条件渲染 → 1 例红。
-worker 的对照顺序做对了：先跑必然命中的阳性项，再跑必然不命中的阴性项，避免空结果二义性。
-
-### 4.3 扩展回归
-
-- **全量 vitest 覆盖扩展链路**：351 files / 3812 tests 全绿，其中包含
-  `src/modules/extensions/runtime/__tests__/sandboxed-worker.test.ts`、
-  `src/modules/extensions/builtin-commands/__tests__/index.test.ts` 等扩展侧用例；
-- **worker 定向回归**（6 files / 66 tests，exit 0）：
-  `extension-page.test.ts`、`extension-frame-policy.test.ts`、`sandboxed-worker.test.ts`、
-  `use-init.test.ts`、`last-route.test.ts`、`builtin-commands/index.test.ts`；
-- **扩展清单审计**：仓库两个内置扩展均不注册 sidebar page ⇒ 删除 asset 兜底不影响内置扩展（§2）。
+AFM 侧「已修」的代表性证据：`file_operations.rs` 相对上游 pre-image 只差 99+/4-、相对 post-image 差 450+/954-
+⇒ **#656 对该文件的整块修复未落地**；`app_updater.rs:322` 无 `.redirect` 策略且无
+`validate_github_release_download_url`；`extensions/misc.rs:25/:60` 仍 `std::thread::sleep`、`:34` 仍
+`replace(".mp4.part",".ts")`；`utils.rs` `unique_path_with_index` 三处仍用 `.exists()`；
+`link_operations.rs:334` `create_junction` 仍是私有函数。
 
 ---
 
-## 5. 已验证 / 推断 / 未验证（三档分明）
+## 3. 本轮补的 23 条（逐簇落点）
 
-### 5.1 已验证（有盘上证据）
+全部落点与上游 `440a8b42` / `19fa6158` 的实现对齐，改动处均带
+`FORK-MODIFICATION 2026-12-01（批次 95，上游 #656/#655）` 注释。
 
-1. 沙箱属性确实落到了 DOM 上：`:sandbox="iframeSandbox"` 绑定存在，且**去掉它测试会红**；
-2. 本地页走 `EXTENSION_PAGE_SANDBOX='allow-scripts'`（opaque origin，无 `allow-same-origin`），
-   远程页走 `REMOTE_PAGE_SANDBOX='allow-scripts allow-same-origin allow-forms'`（由 `iframeSandbox` computed 按有无远程 URL 切换）；
-3. 本地 HTML 进 srcdoc 前被注入 `EXTENSION_PAGE_CSP`（`default-src 'none'`、`connect-src 'none'`）；
-4. 远程 URL 白名单生效：`isAllowedRemotePageUrl` 恒真会让测试翻红；
-5. embed 路径 CSP 已收紧为 `EXTENSION_EMBED_CSP`（脚本与连接只留本地），且 `sandbox` 改走常量；
-6. `sandboxed-worker.ts` 与上游共用同一份 `escapeHtmlAttribute` / `buildContentSecurityPolicyMeta`，输出字节等价；
-7. 移植忠实度：策略模块与其测试**与上游字节一致（忽略换行）**；
-8. 写集边界：只动了声明的 6 个产品文件，批次 74–82 遗留与 stage 1/2 成果**一字未动**（`REMOVED 0 / STATUS_CHANGED 0`）；
-9. 四项门禁全绿；判别实验 `VERDICT PASS`，还原后无残留。
+### 3.1 C1 覆盖删源守卫（7 条）— Rust `file_operations.rs`
 
-### 5.2 推断（有证据支撑，但未在真机直接观测）
+照搬上游三个函数：`resolved_entry_path`（不跟随链接、算链接本身所在位置）、
+`replace_would_remove_source`、`ensure_replace_keeps_source`，接到 `copy_merge` / `move_merge`
+与两个旧版覆盖分支。语义：**目标若会删掉正在搬的源 ⇒ 直接报错拒绝，不执行**。
 
-1. **「没有扩展依赖 asset 兜底」**：依据是仓库内两个内置扩展的 `package.json` / `dist` 全文 0 命中 `sidebar|registerPage`；
-   第三方扩展（用户自装）无源码，**未逐一排查**。
-2. **「扩展页观感不受影响」**：依据是上游既定语义 + 单元级行为测试；真实扩展页在 WebView2 里的渲染观感未在真机看过。
-3. **CSP 收紧不会打断内置扩展**：内置扩展不注册侧栏页 ⇒ 本次收紧只影响侧栏页与 embed 两条路径，
-   而内置扩展不走这两条路径（embed 是通用嵌入组件，但内置扩展无 embed 使用点）。
+### 3.2 C2 名称越界（3 条）— Rust `file_operations.rs`
 
-### 5.3 未验证（明确记为缺口）
+照搬上游 `validate_item_name`，接入 `rename_item` 与 `create_item`。
+拦住空名、`.`、`..`、`../a`、`sub/a`、`sub\a`（Windows 盘符 `C:a` 由 `Component::Prefix` 判定拒绝）。
 
-1. **未做真机界面验收**：本阶段没有跑 `npm run tauri:build`、没有产出 exe、没有在打包版上打开扩展侧栏页看实际渲染。
-   沿用 stage 1 / stage 2 同一口径（纯前端改动、结论由单元级判别证据支撑 ⇒ 「需要真机才能成立」的条件未触发）。
-2. **沙箱策略改动对真实扩展的观感影响未确认**：若真机看到侧栏页「样式丢失 / 图片不显示」，
-   首查 `EXTENSION_PAGE_CSP` 的 `default-src 'none'`（远程 CSS / 图片 / 字体被拦），这是上游既定语义，不是本轮新增的偏差。
-3. **asset 兜底删除的残留面**：> 64 MiB 的 HTML、或扩展目录是链接 / junction 时，侧栏页会变空白。
-   内置扩展不命中该路径，已装 / 第三方扩展未逐一排查。
-4. **`default-src 'none'` 对扩展页内 `fetch` / XHR 的影响**已在 CSP 层收紧（`connect-src 'none'`），
-   但**没有真实扩展页在真机上跑过网络请求**，无法据此断言行为符合预期。
-5. **未做 git 写操作**：本阶段没有 commit / push / tag / stash / checkout；工作树仍带批次 74–82 遗留与前三阶段成果。
-6. **仓库外遗留** `F:\.superpowers\sdd\b85\`（4 个重复文件）需人工删除，本会话无法清理（运行时拦截越界删除）。
+### 3.3 C5 悬空链接存在性（4 条）— Rust `utils.rs` + `delete_tree.rs` + `delete_job.rs`
 
----
+- `utils.rs` 新增 `path_entry_exists`（`symlink_metadata`，**悬空软链算存在**）、
+  `remove_symlink`（Windows 按 `is_symlink_dir` 分派 `remove_dir` / `remove_file`）、`remove_dir_or_file`；
+- `unique_path_with_index` 三处 `.exists()` 全改成 `path_entry_exists`；
+- `delete_job.rs` 删除私有副本，改调 `crate::utils::path_entry_exists`；
+- `delete_tree.rs` 的 Windows 目录软链删除按链接类型分派。
 
-## 6. 与上游的偏差（AFM 适配）
+### 3.4 C3 的一小块（4 条）— Rust `link_operations.rs` + `file_operations.rs`
 
-| 上游做法 | AFM 适配 | 理由 |
-| --- | --- | --- |
-| 新增 `extension-frame-policy.ts` | **逐字移植**，不改一行 | 与上游行为一致，降低后续同步成本 |
-| `extension-page.vue` 删 `convertFileSrc` 兜底 | **照删**，不自造新兜底 | 该兜底正是绕过 CSP 注入的洞；已取证两个内置扩展都不注册 sidebar page，无内置依赖（§2） |
-| `isAllowedRemotePageUrl(url, window.location.origin)` | 同上游，appOrigin 取 `window.location.origin` | 覆盖 `asset.localhost` / `ipc.localhost` / dev build 的 `localhost:1420` |
-| 远程页沙箱带 `allow-same-origin` | 同上游 | 远程页需要自己的 origin 才能正常加载资源；本地页用 opaque origin 才是收紧点 |
-| embed CSP 收紧方向 | 以 `EXTENSION_EMBED_CSP` 为准：`default-src`/`script-src`/`connect-src` 去掉 `https:`/`http:`，`style`/`img`/`font` 保留远程 | 脚本与外联是风险面；样式与静态资源保留远程，避免写反语义 |
-| 上游 `sandboxed-worker.ts` 删本地 `escapeHtmlAttribute` | 照做，改 import 共用模块 | 去重，输出字节等价 |
+- `create_junction` 从私有放开为 `pub(crate)`；
+- `copy_symlink` 改用**不跟随链接**的判型（`symlink_metadata` + `is_symlink_dir`），
+  不再把目录型链接建成文件链接；
+- 目录型符号链接建不出来时（Windows 缺 `SeCreateSymbolicLinkPrivilege`）**回退到目录联接（junction）**，
+  不再像上游旧行为那样把目标目录内容整个复制过去。
 
----
+### 3.5 C9 小修（6 条）— Rust 4 条 + 前端 2 条
 
-## 7. 本轮踩坑（给下一环）
+- `extensions/misc.rs`：两处 `std::thread::sleep` → `tokio::time::sleep(...).await`（async 函数里不阻塞运行时线程）；
+  `.mp4.part` 改名改成只剥**末尾**那一段（不再 `replace` 全部出现位置），并用 `unique_path_with_index` 避免覆盖已有 `.ts`；
+- `lan_share/handlers.rs`：上传落盘改 `create_new` 原子创建（Windows `CREATE_NEW` / POSIX `O_CREAT|O_EXCL`），
+  堵住 TOCTOU 与「`File::create` 跟随软链把内容写到共享目录外」；写失败删半截文件；
+- `app_updater.rs`：见 3.6；
+- 前端 `extension-page.vue` + `extension-page.test.ts`：扩展页对应的扩展被卸载后（老书签 / 深链白屏），
+  **在 `extensionsStore.isInitialized` 为真之后**才判定「页面确实不存在」，然后 `router.replace({ name: 'home' })`。
+  路由名已核对 AFM 真实路由表（`src/router/routes.ts`：`name: 'home'` / `name: 'extension-page'`）。
 
-1. **`git fetch upstream <sha>` 不可用**：报 `couldn't find remote ref`。但该 commit 对象**已在本地**，
-   直接 `git show 8a67fe82` 即可 —— 不要在 fetch 上浪费时间。
-2. **ESLint 必须走 Node API**：`npx eslint . > file 2>&1`（PowerShell）与 `node_modules\.bin\eslint.cmd`
-   经 `spawnSync` 都会产出 0 字节日志或 `exit status null`。唯一可靠方式：`new ESLint({ cwd: repoRoot }).lintFiles(files)`。
-3. **`cargo test --lib` 必须在 `src-tauri/` 目录执行**：仓库根没有 `Cargo.toml`，在根目录跑会 `exit 101`
-   （`could not find Cargo.toml`），看起来像编译失败，其实是目录错。
-4. **判别实验不能靠删模块制造红**：删掉新模块会让 import 失败、整个测试文件在收集阶段死掉，红得没有信息量。
-   必须**保留导出签名、只换实现体**（本次：删 `:sandbox` 绑定、把 `isAllowedRemotePageUrl` 改成恒真）。
-5. **`fs.copyFileSync` 保留源 mtime** ⇒ 还原源码后必须 `fs.utimesSync` 刷新 mtime，否则 vitest / cargo
-   复用旧产物出现**假红**。本轮 `discriminate.mjs` 每次还原都刷新 mtime 并逐文件比对 sha256，`RESIDUE_COUNT 0`。
-6. **还原后必须再跑一次写集审计**：本轮在变异实验之后复跑 `audit-write-set.mjs`，
-   结果与变异前逐字一致（`PRODUCT_ADDED 6 / VIOLATION_COUNT 0`），确认变异没有改坏别的文件。
-7. **`docs/relay/` 全目录未被 git 跟踪**（只有 `PARENT-STATUS.md` 被跟踪）⇒ 台账与阶段文档是状态机，不是 git；
-   写集审计里**不要**把 `docs/relay/**` 算成产品写集条目。
-8. **多命令合并到一个 bash 调用**：本机 bash 工具是 PowerShell，`<` 重定向 / `mkdir -p` / `wc -l` 会报错；
-   用 `New-Item -ItemType Directory -Force`、`Get-Content -Tail`、`Select-String`；`.cmd` 脚本必须纯 ASCII。
+### 3.6 C8 更新器重定向（1 条，条件性）— Rust `app_updater.rs`
+
+上游的做法是「重定向只放行 GitHub 域」。**照搬会直接弄坏 AFM 的在线更新**：
+AFM 的主源是自建站（`UPDATE_MANIFEST_URL` = `https://www.aiec.fun/alpha-file-manager/version.json`，
+安装包直链也在 `www.aiec.fun`），GitHub-only 白名单会把主源自己挡掉。
+
+所以本环**按 AFM 自己的下载主机集合推导**：复用 AFM 已有的 `validate_download_url`
+（覆盖 `aiec.fun` / `www.aiec.fun`、`github.com` / `*.github.com`、`*.githubusercontent.com`，
+并自带私网 / localhost / metadata 拒绝），配 `reqwest::redirect::Policy::custom`，
+**只跟白名单内主机且最多 10 跳**。测试里带鉴别力对照组：白名单内的 GitHub 资产 CDN 与
+AFM 自有域名放行，`example.com` / `aiec.fun.evil.com` / 非 HTTPS 拒绝，跳数到顶拒绝。
 
 ---
 
-## 8. 阶段结论
+## 4. 明确延后的 35 条（逐簇理由）
 
-- **上游 #654 的前端部分已完整移植进 AFM**，写集 6 个产品文件，全部前端。
-- **四项门禁全绿**：`npm run ts` exit 0；改动文件 ESLint 0 problems；全量 vitest 351 files / 3812 tests 通过；
-  `cargo test --lib` 1786 passed / 0 failed / 5 ignored（本阶段零 Rust 改动）。
-- **判据具备鉴别力**：`VERDICT PASS` —— 好样本绿 26 例；去掉 `:sandbox` 绑定红 2 例；
-  `isAllowedRemotePageUrl` 恒真红 1 例；还原后绿 26 例且 `RESIDUE_COUNT 0`。
-  判据读的是**真实 DOM 属性**并自带「无 sandbox 对照 iframe」样本，不是「属性存在」式弱断言。
-- **扩展回归**：全量 vitest 覆盖扩展链路全绿；两个内置扩展均不注册 sidebar page，删除 asset 兜底无内置依赖。
-- **未做真机验收 / 未打包 exe**：本阶段为纯前端改动，结论由单元级判别证据支撑，
-  「结论必须真机才能成立」的条件未触发；沙箱策略对真实扩展观感的影响列入未验证（§5.3）。
-- **未做 git 写操作**。
-- 阶段 3 收口后，链进入 **阶段 4 = 批次 87 = 上游 #580（只改大小写的重命名）**，计划真源
-  `docs/plan-2026-11-28-batch83-upstream-inventory.md` §3.1（上游 commit `19f83a92`，code 20%，工作量**大**，
-  风险**中-高**，前后端大量联动：重命名判定 + 路径映射 + 选中项重键）。
+| 簇 | 条数 | 延后理由 |
+|---|---|---|
+| C3 主体（`EntryKind` / `copy_leaf` 整体重写） | 15 | 上游是 `file_operations.rs` **整体重写**，相对 AFM 净差 450+/954-；不是补洞，是换内核。AFM 该文件是删除 / 移动 / 改名全线核心，4.0.2 前后刚改过 junction 与大目录删除，**仓内没有任何符号链接夹具与真机验收装置**。没有产物级判据就换内核，回归面覆盖「误删文件」这类不可逆事故 |
+| C4 可中断性（`CancelScope` / `CopyFileExW`） | 10 | 同上，属换内核；且取消语义要重新设计（当前取消被计成失败） |
+| C5 剩余 | 3 | 与 C3 主体耦合（`copy_leaf` 一起来） |
+| C6 冲突数据契约（前端） | 5 | 需 Rust 载荷（`ConflictItem` 增字段）+ Vue 三处 + 17 个语言包 i18n。本环只落 C1 的**安全兜底**（Rust 侧遇到会删源的覆盖直接报错拒绝），UX 层「禁用该选项 + 提示」延后，避免半吊子（字段加了前端没接 = 契约不一致） |
+| C7 目录监听引用计数 | 2 | AFM 是「全局单例共享 watcher」，上游是「每路径一个 watcher」，结构不同；引用计数不是照搬能解决的，需要 AFM 自有设计 + 单测 + 真机双视图点验 |
+| C10 纯样式 | 1 | 纯观感项（上游 CSS 行高），AFM 字号用 `calc()` 照搬需改写 |
 
-### 证据文件清单（`.superpowers\sdd\b86\`）
+⇒ **建议新开批次 98（上游移植窗口）**，按 **C3 → C4 → C5 余项 → C6 UX → C7** 的顺序做，
+每簇配符号链接夹具与真机点验；C6 的 i18n 键同步用 `npm run sync-i18n`。
 
-| 文件 | 大小 (B) | 内容 |
-| --- | --- | --- |
-| `upstream-654.diff` | 18,009 | 上游完整 diff |
-| `upstream-654-stat.txt` | 657 | 上游 diffstat |
-| `upstream-extension-frame-policy.ts` | 2,725 | 上游策略模块（移植比对基准） |
-| `upstream-extension-frame-policy.test.ts` | 3,836 | 上游策略测试（比对基准） |
-| `upstream-extension-page.test.ts` | 3,378 | 上游页面测试 |
-| `upstream-extension-page.vue` | 3,668 | 上游页面组件 |
-| `upstream-extension-embed.vue` | 8,872 | 上游 embed 组件 |
-| `git-status-before.txt` | 5,363 | 写集基线快照（111 条非空） |
-| `cargo-test.log` | 163,681 | Rust 门禁 |
-| `vitest-full.log` | 13,329 | 前端全量单测 |
-| `eslint-changed.log` | 88 | ESLint 报告 |
-| `audit-write-set.mjs` / `audit-write-set.txt` | 3,306 / 626 | 写集边界审计 |
-| `discriminate.mjs` / `discriminate.txt` | 5,536 / 429 | 鉴别力装置与结论 |
-| `disc-good.log` / `disc-bad.log` / `disc-bad2.log` / `disc-restored.log` | 238 / 2,100 / 1,178 / 238 | 四轮对照日志 |
-| `gate-cargo.cmd` | 561 | Rust 门禁脚本（纯 ASCII） |
-| `eslint-api.mjs` | 1,075 | ESLint Node API 装置 |
-| `worker-report.md` / `worker-vitest.log` | 18,746 / 434 | worker 交付报告与定向回归 |
+---
+
+## 5. 门禁证据
+
+### 5.1 门禁总览（独占机一次跑完，两道都绿）
+
+| 门禁 | 命令 | 退出码 | 结果 |
+|---|---|---|---|
+| Rust 单元 | `cargo test --lib --offline` | **0** | **1901 passed / 0 failed / 6 ignored**（16.31 s） |
+| 前端全套 | `npm run check`（ts → lint:check → test:unit:run → verify-changelog → verify:sandbox） | **0** | **368 个测试文件全过 / 3985 个用例全过**（85.02 s） |
+
+日志与退出码：`.superpowers/sdd/b95/gate-cargo-test.log` + `gate-cargo-test.exitcode.txt`、
+`.superpowers/sdd/b95/gate-npm-check.log` + `gate-npm-check.exitcode.txt`。
+脚本：`.superpowers/sdd/b95/gate.cmd`（纯 ASCII，vcvars64 + rustup `1.90.0-x86_64-pc-windows-msvc` 注入，
+stdout 写日志文件、退出码写单独文件，**不挂 stdout 管道**）。
+
+### 5.2 与基线对比 —— stage 2 留的 gap(c) 关闭
+
+stage 2 明确交代：它那两道门禁都是 **exit 1**，只在「隔离重跑」这一维度做过对照，
+要求 stage 3 在**独占机器**上重跑全量才能写「全绿」。本环满足了这个前提
+（两个 worker 都已结束，机器上空闲，门禁一次跑完）。
+
+| 门禁 | stage 1 | stage 2 | **stage 3（本次）** |
+|---|---|---|---|
+| `cargo test --lib --offline` | 1883 passed / 0 failed / 6 ignored | 1882 passed / **1 failed** / 6 ignored | **1901 passed / 0 failed / 6 ignored** |
+| `npm run check` | — | exit 1（3974/3975 用例通过，另有 1 个 vitest worker 起不来） | **exit 0（3985/3985 用例通过，368/368 文件通过）** |
+
+- Rust 侧总数 1883 → 1901，**净增 18 个用例**，与本环新增的用例数精确对上
+  （`utils.rs` 3 + `file_operations.rs` 9 + `delete_tree.rs` 1 + `extensions/misc.rs` 1
+  + `lan_share/handlers.rs` 4 + `app_updater.rs` 1 = **19 个测试属性**，
+  其中 `upload_does_not_write_through_a_dangling_symlink` 带 `#[cfg(unix)]`，
+  在 Windows 上不计入 ⇒ 实跑 18）。**没有用例被静默跳过。**
+- stage 2 那两处偶发失败（前端 `early-guard.test.ts` 的 1 个用例、
+  Rust `dir_reader::shell_namespace::tests::shell_device_paths_resolve_to_navigable_chains`）
+  在本次独占机跑批里**都通过** ⇒ 判定为高负载偶发，**非回归**，gap(c) 关闭。
+- 前端用例总数 3975 → 3985（+10），其中本环新增 2 条（扩展页回首页）；
+  其余 +8 的具体归属**未逐条核实**（stage 2 那轮有 vitest worker 起不来的报错，
+  两轮的用例计数本身不可比），不影响「本次全绿」的结论。
+- ⚠️ **门禁脚本踩过的两个坑**（留给下一环）：
+  1. `gate.cmd` 第一版在**仓库根**跑 `cargo test`，报 `could not find Cargo.toml`
+     —— Cargo.toml 在 `src-tauri/` 下。已修（脚本现在先 `cd` 到 `src-tauri` 再跑 cargo，再 `cd` 回根跑 npm）。
+  2. 修脚本时**脚本正在运行**——cmd.exe 会按字节偏移重读批处理文件，
+     结果脚本从头又跑了一遍、日志被截断、退出码文件丢失，第一次门禁作废。
+     **教训：批处理脚本运行期间不要改它，要改先停。**
+
+
+---
+
+## 6. 诚实边界
+
+1. **上游快照未 fetch**：`upstream/main` = `719b2dd3`。本轮全部裁决只在该快照内成立。
+2. **未做真机验收**：符号链接 / junction / 覆盖删源 / LAN 上传 / 更新器重定向 / 扩展页回首页
+   这六类都**没有在打包产物上点验**。本轮门禁是单元级（`cargo test --lib --offline` + `npm run check`）。
+   打包产物级验收由 **stage 4（batch 96）** 承担（该阶段的既定职责就是「一次 `npm run tauri:build` + 真机点验」）。
+3. **「已修」条目未被测试验证**：§2 里 17 条「已修」来自逐 hunk 只读复裁，**没有跑测试证伪**；
+   只有本轮补的 23 条有单测覆盖。
+4. **junction 回退路径未被强制触发**：本机建符号链接与 junction 都成功（实测 `SYMLINK=OK` / `JUNCTION=OK`），
+   所以 `copy_symlink` 的 junction 兜底分支在**正常路径下不会被走到**；
+   本环为 `create_junction` 单独补了直测（`the_junction_fallback_still_produces_a_link`），
+   但「符号链接失败 ⇒ 自动回退」这条**自动**路径未被端到端触发。
+5. **未做 git 写操作**：无 commit / push / tag / stash / checkout；工作树保持脏（沿用链的既定姿势）。
+6. **AFM 侧结论以工作树为准**：工作树含 batch 93/94 的未提交改动，脏改动登记见
+   `docs/relay/chain-start-2026-12-01-batch93-97.md`（22 条，本环**未新增**脏改动登记项，
+   新增的是本环 b95 写集内的文件改动）。
+
+---
+
+## 7. 偏离记录（控制器接管写集）
+
+链规要求「控制器不直接改产品代码，代码改动派 worker 子会话」。本环的偏离与经过：
+
+1. 派了 **2 个 worker**（写集互不重叠）：
+   - Worker A（Rust 核心）：`src-tauri/src/{utils.rs, file_operations.rs, link_operations.rs, delete_tree.rs, delete_job.rs}`；
+   - Worker B（杂项 + 前端）：`src-tauri/src/{extensions/misc.rs, lan_share/handlers.rs, app_updater.rs}`
+     + `src/modules/extensions/pages/extension-page.{vue,test.ts}`。
+2. 两个 worker 都**已把全部代码改动落盘**，但在写收尾报告 / 补最后一批单测时撞上
+   **Token Plan 用量上限**（`已达 Token Plan 用量上限`），子会话状态因此标成 failed。
+   Worker B 自报「前端 8/8 通过、类型检查干净、Rust 测试全过」；Worker A 停在「给
+   `file_operations.rs` 补 T3/T4 单测」这一步，**新单测没写完**。
+3. **控制器据此接管了 Worker A 的写集**，只补上它欠的那批单测
+   （`src-tauri/src/file_operations.rs` 末尾新增 `mod batch95_tests`），
+   **没有重写它已落盘的实现**。接管范围仅限「新增测试模块」，不触碰任何既有实现逻辑。
+4. 依据链规「若派出的 worker 长时间零产出，则可收回工作并如实记录偏离」——
+   本次不是零产出，而是**配额耗尽导致的未完成收尾**，同样如实记录在案。
+
+---
+
+## 8. 证据路径
+
+（仓库根 `F:\soft\00selfmade\filemanager\sigma-file-manager`）
+
+- 复裁台账：`docs/relay/b95-adjudication.md`
+- 上游补丁原件：`.superpowers/sdd/b95/0001-Fix-file-operation-watcher-and-LAN-share-review-fixe.patch`、
+  `.superpowers/sdd/b95/0001-Fix-pre-release-2.3.0-review-fixes-655.patch`
+- 按文件拆分的 17 个 diff：`.superpowers/sdd/b95/d656-*.txt`、`.superpowers/sdd/b95/d655-*.txt`
+- 门禁脚本与日志：`.superpowers/sdd/b95/gate.cmd`、`.superpowers/sdd/b95/gate-cargo-test.log`、
+  `.superpowers/sdd/b95/gate-cargo-test.exitcode.txt`、`.superpowers/sdd/b95/gate-npm-check.log`、
+  `.superpowers/sdd/b95/gate-npm-check.exitcode.txt`
+
+---
+
+## 9. 给 stage 4（batch 96）的建议
+
+1. **一次 `npm run tauri:build`**，产物级点验本轮这六件事：符号链接保真（含 junction 回退）、
+   覆盖删源被拒、悬空链接存在性、LAN 上传不覆盖、扩展页缺失回首页、更新器重定向白名单。
+   打包脚本沿用 stage 2 的范式 `.superpowers/sdd/b94/build-fix.cmd`（纯 ASCII，vcvars64 + rustup
+   `1.90.0-x86_64-pc-windows-msvc` 注入，stdout 写日志文件、退出码写单独文件）。
+2. **发布 / 分发仍需用户明确批准**：命中即写 blocked by design，不要自己发。
+3. 破坏性点验的靶子必须是**自造夹具**（不用 `%TEMP%`），判据要有好 / 坏样本成对。
+4. 批次 98 的范围建议按 §4 的簇顺序排。

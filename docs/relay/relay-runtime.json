@@ -1,11 +1,12 @@
 {
   "runtime": "mcode",
   "next_link_mode": "session_tool",
+  "lock_ttl_seconds": 1800,
   "stage_titles": "",
-  "spawn_rule": "Start the next link with the built-in `session_create` tool: pass only `agent_name` / `title` / `workspace_dir` (backslash absolute path) / `model` / `content`; never pass `effort` / `defer_first_turn` / `parent_session_id`.",
+  "spawn_rule": "Start the next link with the built-in `session_create` tool: pass only `agent_name` / `title` / `workspace_dir` (the exact backslash absolute path from `relay.json.host_workspace_dir`, copied byte for byte from the `workspace_dir` of one row of `project_list`) / `model` / `content`; never pass `project` (the host lowercases that argument before it looks the project row up and then inserts a NEW project row of its own, which files the chain under a second, nearly empty sidebar project and asks the human to confirm it) / `effort` / `defer_first_turn` / `parent_session_id`.",
   "spawn_command": "",
   "rule_files": [
     "AGENTS.md"
   ],
-  "installed_at": "2026-11-27T11:04:43.2651931+08:00"
+  "installed_at": "2026-11-30T13:15:43.3654212+08:00"
 }

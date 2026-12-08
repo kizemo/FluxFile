@@ -1,0 +1,185 @@
+ M AGENTS.md
+ M CHANGELOG.md
+ M README.md
+ M README.zh-CN.md
+ M docs/AGENT-RELAY.md
+ M docs/RELAY-ADAPTATION.md
+ M docs/RELAY-SOP.md
+ M docs/handoff-2026-12-03-nohome-default-navigator.md
+ M docs/relay.json
+ M e2e-webdriver/test/specs/home-page-content.e2e.js
+ M e2e-webdriver/test/specs/nav-sidebar.e2e.js
+ M flatpak/com.sigma-file-manager.app.yml
+ M package.json
+ M public/changelog/ch/changelog.md
+ M public/changelog/de/changelog.md
+ M public/changelog/es/changelog.md
+ M public/changelog/fa/changelog.md
+ M public/changelog/fr/changelog.md
+ M public/changelog/hi/changelog.md
+ M public/changelog/it/changelog.md
+ M public/changelog/ja/changelog.md
+ M public/changelog/pt/changelog.md
+ M public/changelog/ru/changelog.md
+ M public/changelog/sl/changelog.md
+ M public/changelog/tr/changelog.md
+ M public/changelog/ur/changelog.md
+ M public/changelog/vi/changelog.md
+ M scripts/audit-upstream-port.mjs
+ M scripts/vitest-run.mjs
+ M src-tauri/Cargo.lock
+ M src-tauri/Cargo.toml
+ M src-tauri/default-file-manager-common/Cargo.toml
+ M src-tauri/default-file-manager-launcher/Cargo.toml
+ M src-tauri/src/delete_job.rs
+ M src-tauri/src/delete_tree.rs
+ M src-tauri/src/extensions/misc.rs
+ M src-tauri/src/file_operations.rs
+ M src-tauri/src/lan_share/handlers.rs
+ M src-tauri/src/link_operations.rs
+ M src-tauri/src/utils.rs
+ M src/localization/messages/ch.json
+ M src/localization/messages/de.json
+ M src/localization/messages/en.json
+ M src/localization/messages/es.json
+ M src/localization/messages/fa.json
+ M src/localization/messages/fr.json
+ M src/localization/messages/he.json
+ M src/localization/messages/hi.json
+ M src/localization/messages/hy.json
+ M src/localization/messages/it.json
+ M src/localization/messages/ja.json
+ M src/localization/messages/pt.json
+ M src/localization/messages/ru.json
+ M src/localization/messages/sl.json
+ M src/localization/messages/tr.json
+ M src/localization/messages/ur.json
+ M src/localization/messages/vi.json
+ M src/modules/dashboard/components/dashboard-category-section-header.vue
+ M src/modules/dashboard/components/dashboard-order-controls.vue
+ D src/modules/dashboard/components/dashboard-tagged-item-meta.vue
+ M src/modules/dashboard/pages/dashboard.vue
+ M src/modules/extensions/builtin-commands/__tests__/index.test.ts
+ M src/modules/extensions/builtin-commands/index.ts
+ M src/modules/extensions/index.ts
+ M src/modules/extensions/pages/extension-page.test.ts
+ M src/modules/extensions/pages/extension-page.vue
+ D src/modules/extensions/pages/extensions.vue
+ M src/modules/home/composables/use-user-directories.ts
+ M src/modules/nav-sidebar/components/quick-access-entry.vue
+ M src/modules/nav-sidebar/components/quick-access-panel.vue
+ M src/modules/nav-sidebar/components/remote-nav-panel.vue
+ M src/modules/nav-sidebar/nav-sidebar.vue
+ M src/modules/navigator/components/file-browser/composables/use-file-browser-context.ts
+ M src/modules/navigator/components/file-browser/composables/use-file-browser-entries.ts
+ M src/modules/navigator/components/file-browser/file-browser-context-menu.vue
+ M src/modules/navigator/components/file-browser/file-browser-entry-icon.vue
+ M src/modules/navigator/components/file-browser/file-browser-list-columns-editor.vue
+ M src/modules/navigator/components/file-browser/file-browser.vue
+ M src/modules/navigator/components/file-browser/utils/file-browser-sort.ts
+ M src/modules/navigator/utils/blur-focused-dir-entry.ts
+ M src/modules/settings/pages/settings.vue
+ M src/modules/settings/ui/categories/extensions/index.vue
+ M src/modules/settings/ui/categories/remote/connections-section.vue
+ M src/modules/settings/ui/categories/remote/index.vue
+ M src/modules/settings/ui/categories/remote/sections.ts
+ M src/modules/settings/ui/nav-item.vue
+ M src/modules/tab-bar/tab-draggable/tab-draggable.vue
+ M src/router/__tests__/routes.test.ts
+ M src/router/index.ts
+ M src/router/routes.ts
+ M src/stores/runtime/settings.ts
+ M src/stores/storage/__tests__/favorites-order.test.ts
+ M src/stores/storage/remote-connections.ts
+ M src/stores/storage/user-settings.ts
+ M src/stores/storage/utils/favorites-order.ts
+ M src/types/dir-entry.ts
+ M src/types/user-settings.ts
+ M src/utils/__tests__/drive-short-label.test.ts
+ M src/utils/__tests__/personal-directories.test.ts
+ M src/utils/drive-short-label.ts
+ M src/utils/personal-directories.ts
+?? _notes-4.0.1.md
+?? _notes-4.0.4.md
+?? _releases-4.0.1.json
+?? docs/handoff-2026-12-01-personal-files-locations-section.md
+?? docs/handoff-2026-12-02-sidebar-icons-and-extensions-merge.md
+?? docs/handoff-2026-12-02-sidebar-rail-drives-personal.md
+?? docs/handoff-2026-12-03-nav-sort-sidebar-dashboard-fixes.md
+?? docs/plan-2026-12-03-batch93-upstream-roadmap.md
+?? docs/plan-relay.md
+?? docs/postmortem-2026-12-02-interruption.md
+?? reports/_bundle-snippet.txt
+?? reports/_dev-dom.html
+?? reports/_dev-shot.png
+?? reports/_extensions-merged-page.png
+?? reports/_final-extensions-page.png
+?? reports/_final-extensions-top.png
+?? reports/_final-rail-bottom.png
+?? reports/_final-rail-column.png
+?? reports/_final-rail-top.png
+?? reports/_final-settings-page.png
+?? reports/_final-window-physical.png
+?? reports/_footer-dom.txt
+?? reports/_probe-uia.ps1
+?? reports/_rail-bottom-physical.png
+?? reports/_rail-lower-zoom.png
+?? reports/_serve.err
+?? reports/_serve.out
+?? reports/_v2-extensions-merged-crop.png
+?? reports/_v2-extensions-merged-pw.png
+?? reports/_v2-max.png
+?? reports/_v2-max2.png
+?? reports/_v2-printwindow.png
+?? reports/_v2-rail-bottom-screen.png
+?? reports/_v2-rail-column.png
+?? reports/_v2-rail-gear-zoom.png
+?? reports/_v2-rail-gear-zoom2.png
+?? reports/_v2-rail-gear-zoom3.png
+?? reports/_v2-rail-top-pw.png
+?? reports/_v2-rail-top-screen.png
+?? reports/_v2-screen.png
+?? reports/_v2-settings-extensions-pw.png
+?? reports/_v2-settings-page-pw.png
+?? reports/_window-after-alt5.png
+?? reports/_window-full-physical.png
+?? reports/acc-1203/
+?? reports/acc-1204/
+?? reports/crop-now-rail-bottom.png
+?? reports/crop-now-rail-full.png
+?? reports/crop-rail-bottom.png
+?? reports/crop-rail-full.png
+?? reports/crop-rail-top.png
+?? reports/crop-rail-verybottom.png
+?? reports/invalid-blank-rail-bottom-pw.png
+?? reports/probe-dnd/
+?? reports/sidebar-accept-2026-12-02.png
+?? reports/sidebar-now-2026-12-02.png
+?? reports/sidebar3-2026-12-02-screen.png
+?? reports/sidebar3-2026-12-02.png
+?? reports/updater-diff-3.23.0-to-HEAD.txt
+?? src/modules/dashboard/composables/__tests__/
+?? src/modules/dashboard/composables/use-pointer-drag-reorder.ts
+?? src/modules/dashboard/utils/__tests__/
+?? src/modules/dashboard/utils/pointer-drop-target.ts
+?? src/modules/extensions/components/extensions-manager.vue
+?? src/modules/home/utils/
+?? src/modules/nav-sidebar/components/__tests__/
+?? src/modules/nav-sidebar/components/drives-nav-panel.vue
+?? src/modules/nav-sidebar/components/personal-nav-panel.vue
+?? src/modules/nav-sidebar/composables/
+?? src/modules/nav-sidebar/utils/__tests__/nav-sidebar-row-navigation.test.ts
+?? src/modules/nav-sidebar/utils/nav-sidebar-row-navigation.ts
+?? src/modules/navigator/components/file-browser/file-browser-personal-directory-editor.vue
+?? src/modules/navigator/components/file-browser/utils/__tests__/file-browser-sort-size.test.ts
+?? src/modules/navigator/components/file-browser/utils/__tests__/nearest-rect.test.ts
+?? src/modules/navigator/components/file-browser/utils/nearest-rect.ts
+?? src/modules/settings/ui/categories/extensions/__tests__/
+?? src/modules/settings/ui/categories/remote/__tests__/network-drives-section.test.ts
+?? src/modules/settings/ui/categories/remote/network-drives-section.vue
+?? src/modules/settings/utils/__tests__/settings-category-query.test.ts
+?? src/modules/settings/utils/settings-category-query.ts
+?? src/stores/runtime/__tests__/settings-route-category.test.ts
+?? src/utils/__tests__/view-filter.test.ts
+?? src/utils/smooth-dnd-cursor.ts
+?? src/utils/user-directory-icons.ts

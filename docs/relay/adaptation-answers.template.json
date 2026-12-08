@@ -34,5 +34,5 @@
   "model_fallback_day": "custom_provider:provider-aa5659/auto",
   "model_fallback_night": "custom_provider:provider-aa5659/deepseek-v4.1-flash-1017",
   "confirmed_by": "REPLACE_WITH_USER_CONFIRMATION",
-  "confirmed_at": "2026-11-27"
+  "confirmed_at": "2026-11-30"
 }
