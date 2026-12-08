@@ -154,4 +154,17 @@ for (const pair of TOOLBAR) segContrast(darkMerged, pair, contract.minIconContra
 for (const [name, value] of Object.entries(contract.lockedSizes)) {
   if (!new RegExp('(^|\\n)[ \\t]*' + esc(name) + '\\s*:\\s*' + esc(value) + '\\s*;').test(vars)) fail('gate5 locked size missing ' + name + ':' + value);
 }
-console.log('TOKENS_VERIFY_OK root=' + Object.keys(rootSeg).length + ' dark=' + Object.keys(darkSeg).length + ' exempt=' + exempt.length);
+// gate 6: brand-steel stays an alias to core.brand in every theme.
+// Theme unification's red line: all six themes must author brand-steel as
+// $type=color with $value="{core.brand}" — never an inlined literal. dtcgTheme()
+// is a plain JSON.parse of the DTCG file with no alias resolution, so this gate
+// sees the raw authoring value rather than a resolved colour.
+const BRAND_STEEL_THEME_IDS = ['base-light', 'base-dark', 'afm-warm-light', 'afm-warm-dark', 'afm-vivid-light', 'afm-cool-light'];
+const BRAND_STEEL_ALIAS = '{core.brand}';
+for (const id of BRAND_STEEL_THEME_IDS) {
+  const brandSteel = dtcgTheme(id)['brand-steel'];
+  if (brandSteel === undefined) fail('gate6 brand-steel alias missing ' + id + ' actual=undefined');
+  if (brandSteel.$type !== 'color') fail('gate6 brand-steel $type not color ' + id + ' actual=' + JSON.stringify(brandSteel.$type));
+  if (brandSteel.$value !== BRAND_STEEL_ALIAS) fail('gate6 brand-steel alias broken ' + id + ' expected=' + BRAND_STEEL_ALIAS + ' actual=' + JSON.stringify(brandSteel.$value));
+}
+console.log('TOKENS_VERIFY_OK root=' + Object.keys(rootSeg).length + ' dark=' + Object.keys(darkSeg).length + ' exempt=' + exempt.length + ' alias=' + BRAND_STEEL_THEME_IDS.length);
