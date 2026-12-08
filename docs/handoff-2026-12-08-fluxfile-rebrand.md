@@ -1,0 +1,248 @@
+# FluxFile 更名链 · 交接文档（2026-12-08）
+
+> 本文是**自足文档**：新会话读完本文即可开工，不需要回翻任何历史会话、其它项目交接卡或压缩摘要。
+> 配套计划真源：`F:\soft\00selfmade\FluxFile\docs\plan-2026-12-08-fluxfile-rebrand.md`（14 个 Task，本文 §5 只给索引与起手细节，**细节以计划为准**）。
+
+---
+
+## 1. 背景与目标
+
+用户（kizemo）要求把本项目 **Alpha File Manager**（仓库内代号 `sigma-file-manager`，上游 fork 自 `aleksey-hoffman/sigma-file-manager`）整体更名为 **FluxFile**，并明确 8 项落地要求：
+
+1. 本地项目路径迁移到 `F:/soft/00selfmade/FluxFile`
+2. GitHub 项目名称、项目介绍、软件图标更新
+3. 站点的文件路径更新（用户口述「aie.fun」，**实测口径纠正为 `www.aiec.fun`**）
+4. 升级检测路径更新
+5. 软件安装路径更新
+6. 兼容旧版本升级（in-place upgrade）
+7. 升级后个人资料自动迁移
+8. 支持任务接力（relay）
+
+额外要求：新项目开新会话后，能完成**文件迁移 + 任务接力**，并把上述 8 项全部做完。
+
+本轮（2026-12-08）已完成的是**只读勘察 + 计划与交接文档落盘**，**未执行任何改动**。
+
+---
+
+## 2. 当前状态
+
+### 2.1 仓库（迁移前，2026-12-08 盘上回读）
+
+| 项 | 值 |
+| --- | --- |
+| 仓库根（旧） | `F:\soft\00selfmade\filemanager\sigma-file-manager` |
+| 新目录 | `F:\soft\00selfmade\FluxFile`（已存在，现含本 handoff + plan 两份文档；迁移后成为仓库根） |
+| 分支 | `main` |
+| HEAD | `bd9d7de1` |
+| 与 origin 差距 | ahead `origin/main` **52** 笔 |
+| 工作树 | **248** 项未提交改动（含未跟踪文件） |
+| 推送状态 | **未 push、未打 tag** |
+| origin | `https://github.com/kizemo/alpha-file-manager.git`（fork） |
+| upstream | `https://github.com/aleksey-hoffman/sigma-file-manager.git`（上游，**不改名**） |
+
+### 2.2 已验证（本轮盘上实测，可直接引用）
+
+- 站点：`https://www.aiec.fun/alpha-file-manager/version.json` → **200**（旧路径必须保留）；`https://www.aiec.fun/fluxfile/version.json` → **404**（新路径待建）；`aie.fun` → **DNS 不解析**。
+- 品牌串规模：`alpha-file-manager` / `Alpha File Manager` 合计 **3941 处 / 467 文件**。
+- `src-tauri/tauri.conf.json`：`productName` = "Alpha File Manager"（L3）、`identifier` = `com.sigma-file-manager.app`（L5）、三个窗口 title 含品牌名、`nsis.installMode` = `perMachine`、`template` = `installer/installer.nsi`、`installerHooks` = `installer/hooks.nsh`。
+- `src-tauri/Cargo.toml`：`[package] name = "alpha-file-manager"`（⇒ 主 exe `alpha-file-manager.exe`）、`[lib] name = "sigma_file_manager_lib"`、`version` = 4.0.6。
+- 升级检测常量（`src-tauri/src/app_updater.rs`）：`UPDATE_MANIFEST_URL` L22、`GITHUB_RELEASES_API_URL` L26、`GITHUB_RELEASES_PAGE_URL` L30、`SOURCE_SITE` L32、`USER_AGENT` L35。`validate_download_url` 白名单已含 `aiec.fun` / `www.aiec.fun` / `github.com` / `api.github.com` / `*.githubusercontent.com` ⇒ **无需改动**。
+- 旧版可升级性：4.0.6 的 updater 只要求资产名是 `.exe` 且含 `setup`/`nsis` ⇒ 新资产名 `FluxFile_5.0.0_x64-setup.exe` 能被旧版识别。
+- **旧卸载器会删个人资料**：`src-tauri/installer/installer.nsi` L972–973 `RmDir /r "$APPDATA\${BUNDLEID}"` / `RmDir /r "$LOCALAPPDATA\${BUNDLEID}"`，触发条件为「删除应用数据」勾选 **且** 非更新模式（L960–961）⇒ 跨品牌升级必须**主动备份**。
+- NSIS 注册表键：`UNINSTKEY` L86 = `Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCTNAME}`；`MANUPRODUCTKEY` L88 = `Software\kizemo\${PRODUCTNAME}`；`reinst_uninstall:` 标签 L367（位于 `Function PageLeaveReinstall` L330 内）；`RestorePreviousInstallLocation` L987。
+- 安装目录：`perMachine` ⇒ `C:\Program Files\<PRODUCTNAME>`。
+- 数据目录：`src-tauri/src/app_dirs.rs` 全走 Tauri path resolver ⇒ `%APPDATA%\com.sigma-file-manager.app` 与 `%LOCALAPPDATA%\com.sigma-file-manager.app`；硬编码 legacy 目录另有 `src-tauri/src/batch_rename/history.rs` L77、`src-tauri/src/startup_probe.rs` L49、`src-tauri/src/system_icons.rs` L40、`src-tauri/src/orphan_webview.rs` L39。
+- 可执行名耦合点：`src-tauri/src/windows_installation.rs` L21 `DEFAULT_FILE_MANAGER_LAUNCHER_FILE_NAME = "sigma-file-manager-launcher.exe"`、L24 `APP_EXECUTION_ALIAS_FILE_NAME = "sigma-file-manager.exe"`（后者是 **MSIX 应用执行别名**，属 Windows 商店侧契约）。
+- 接力装置现状：`docs/relay.json` = `status: "done"`、`current_stage: 5`、`max_stages: 5`、`chain_id: relay-chain-20261201-151519`、`workspace_dir` / `host_workspace_dir` 均指向旧路径、`host_project_mode: parent`。
+- 接力装置文件清单（**五个文件带旧绝对路径**，迁移后必须同改）：`docs/relay/host-project.txt`、`docs/relay/next-relay-prompt.txt`、`docs/relay/ACTIVATION-PROMPT.txt`、`docs/relay/chain-context.md`、`docs/relay.json`。
+- 接力台账写入门 `docs/relay/relay-ledger.ps1` 是 **append-only + CAS**（`-ExpectSha256`），台账**禁止手工编辑**。
+- 启动器闸门 `host_project_gate`：`docs/relay/install-dryrun.txt` 实测记录显示，宿主 project 以**精确 workspace 路径**为键，不一致时 dryrun 只 `WARN`、正式起链拒绝；`-AllowHostMismatch` 可改用父目录托管。
+- 站点源目录 `E:\办公文件\L1网站\alpha-file-manager\`：含 `index.html` / `download.php` / `.htaccess` / `count-lib.php` / `download-count.php` / `version.json`(51,121 B) + 40+ 个 `Alpha_File_Manager_<ver>_x64-setup.exe` + `_upload_alpha_files.py`。
+- 发布脚本 `scripts/release-publish.mjs`：`AFM_SITE_DIR` L50、`AFM_SITE_URL` L51、`PLATFORM_KEY` L57、`siteFileName()` L131、`upload` 阶段 L346 调 `_upload_alpha_files.py`。
+- winget：`docs/winget/manifests/k/kizemo/AlphaFileManager/<版本>/` 四份 yaml，`PackageIdentifier: kizemo.AlphaFileManager`；`.github/workflows/winget.yml` L38 硬编码该 identifier。
+- CI：`.github/workflows/ci.yml` L135/L141 硬编码 `alpha-file-manager.exe`（Edge WebView2 调试策略注册表键）。
+- 版本同步：`scripts/sync-version.js` 以 `package.json` 为真源，同步 3 个 `Cargo.toml`（主 crate + `default-file-manager-common` + `default-file-manager-launcher`）⇒ 改版本号**只改 `package.json`**。
+
+### 2.3 推断（源码级推断，**未真机验证**）
+
+- wry `0.57.0` 的 `webview2/mod.rs:300-333` 会**无条件** `set_additional_browser_arguments()`，覆盖 msedgedriver 依赖的 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` ⇒ `--remote-debugging-port` 到不了 WebView2。这是 W-23 的根因假设，**尚未被源码级实证**。
+- NSIS `CopyFiles "src\*" "dst"` 递归复制语义正确、且 `IfFileExists "dir\*"` 能命中目录内任意文件 —— 未在真实安装包上验证。
+- 新旧 `version.json` 双写后，4.0.6 用户升级链路端到端可通 —— 未实测。
+
+### 2.4 未做 / 未验证（**诚实边界**）
+
+- 未移动任何文件、未改 remote、未改 GitHub、未改站点、未换图标、未打包、未起链、未提交任何 git 改动。
+- 本轮只读勘察的**仓库体积**至今未测出（`node_modules` / `target` 扫全仓太慢，已放弃）⇒ 迁移步骤按「可能很大」设计，用 robocopy 排除可重建目录。
+- 跨品牌 NSIS 补丁在真实 4.0.6 机器上的行为、`gh repo rename` 的重定向、winget 社区接受度 —— **均未验证**。
+- macOS / Linux 产物（appimage/deb/dmg）的品牌一致性、MSIX 发布管线 —— 未逐项验收。
+
+---
+
+## 3. 本轮产出（已落盘）
+
+| 文件 | 大小/行数 | 说明 |
+| --- | --- | --- |
+| `F:\soft\00selfmade\FluxFile\docs\plan-2026-12-08-fluxfile-rebrand.md` | 77,862 B / 1,569 行（Task 14 补丁后已增长，以盘上为准） | **计划真源**：14 个 Task，含 Files/Interfaces/编号 checkbox 步骤、裁决表、风险登记、20 条验收清单 |
+| `F:\soft\00selfmade\FluxFile\docs\handoff-2026-12-08-fluxfile-rebrand.md` | 本文件 | 交接与接力指令 |
+
+迁移完成后，这两份文件自然成为新仓库 `docs/` 的一部分（Task 2 的 robocopy 会合并 `docs/`）。
+
+---
+
+## 4. 裁决（C1–C10，已定稿；与用户后续指示冲突时以用户为准，并在 `docs/` 留裁决记录）
+
+| 编号 | 裁决 | 关键理由 |
+| --- | --- | --- |
+| C1 | Tauri `identifier` 改为 `com.fluxfile.app`；旧值下沉为 `src-tauri/src/legacy_paths.rs` 里的**只读** legacy 常量 | 用户要求「个人资料自动迁移」；identifier 不变则新目录名仍带旧品牌，迁移无意义 |
+| C2 | 迁移**只复制、不删除**，旧目录原地保留，新目录写 `migration-v1.json` 标记 | 可回退；旧目录清理由用户验收通过后手动执行 |
+| C3 | 主 exe `alpha-file-manager.exe` → `fluxfile.exe`；启动器 → `fluxfile-launcher.exe`；**MSIX 别名 `sigma-file-manager.exe` 保持不变** | 别名是 Windows 商店侧对外契约，改了打断已装商店版 |
+| C4 | 版本 `4.0.6` → `5.0.0` | 品牌 + 安装目录 + identifier 全变，属 breaking |
+| C5 | 站点**新旧并存**：新路径 `/fluxfile/` 为主，旧路径 `/alpha-file-manager/` 保留 | 删旧路径 = 断掉 4.0.6 及更早用户的升级通道 |
+| C6 | 跨品牌兼容 = **旧 manifest 指新安装包** + **新安装器加跨品牌卸载补丁** | 二者缺一不可：前者让老版本看得见，后者让新安装器能清掉旧安装 |
+| C7 | `gh repo rename FluxFile`（GitHub 自动重定向旧链接），origin 同步改；upstream 不动 | fork 关系不变 |
+| C8 | winget `kizemo.AlphaFileManager` → `kizemo.FluxFile`（视为新包） | 与 breaking 版本策略一致 |
+| C9 | **显式改写** AGENTS.md 的品牌铁律与受保护常量清单 | 旧铁律「品牌名固定 Alpha File Manager…不再讨论」与本任务直接冲突，不改写会让后续会话按旧锁执行 |
+| C10 | 内部标识符统一改名，但保留白名单（上游 URL、mDNS 服务名、legacy 常量、扩展 id、历史文档） | 品牌一致是明确诉求；机械替换 + 门禁兜底 |
+
+---
+
+## 5. 下阶段：14 个 Task（索引，细节以计划为准）
+
+| # | Task | 产出 | 关键门禁 |
+| --- | --- | --- | --- |
+| 1 | 基线快照与工作树收口 | `docs/rebrand-baseline-2026-12-08.md`、标签 `pre-fluxfile-rebrand`、提交全部 248 项改动 | 记录**真实**退出码，不写「通过」 |
+| 2 | 仓库迁移到 `F:\soft\00selfmade\FluxFile` | 新路径仓库；旧目录改名保留为 `sigma-file-manager.pre-fluxfile` | 两处 HEAD 一致、`git status` 为空 |
+| 3 | 品牌标识常量改造 | `legacy_paths.rs`、`productName`/`identifier`/语言包/升级检测常量 | `npm run check` + `cargo test --lib` 双绿 |
+| 4 | 可执行名与安装器产物名 | `fluxfile.exe` / `fluxfile-launcher.exe`（MSIX 别名不动） | CI 里的硬编码 exe 名同步 |
+| 5 | 个人资料自动迁移模块 | `src-tauri/src/data_migration.rs` + 3 条测试 | 复制 / 目标非空则跳过 / 旧目录被清空时用备份兜底 |
+| 6 | NSIS 跨品牌升级补丁 | 备份 → 读旧卸载键 → 调旧卸载器 → 清旧键 | 补丁必须在调旧卸载器**之前**（有静态测试钉住） |
+| 7 | 站点双路径与发布脚本 | 新站目录 + 双写 manifest | 安装包先、version.json 最后 |
+| 8 | 图标重制 | 1024 母版 + `npm run tauri:gen-icons` | 不手绘 PNG |
+| 9 | GitHub 改名 / 简介 / Release | 仓库 `kizemo/FluxFile` | **对外发布，需用户授权** |
+| 10 | winget 清单 | `docs/winget/manifests/k/kizemo/FluxFile/5.0.0/` 四份 yaml | SHA256 当场回读，勿抄 |
+| 11 | 文档口径 | AGENTS.md 铁律改写、README 双版、CHANGELOG 顶部新增 | `verify:readme` / `verify:changelog-language` |
+| 12 | 打包与真机验收 | `reports/rebrand-acceptance-2026-12-08.md` | 4.0.6 → 5.0.0 就地升级 + 资料迁移逐条判定 |
+| 13 | 站点发布 + GitHub Release | 线上可下载 | **对外发布，需用户授权** |
+| 14 | 接力链自举 | `docs/relay.json` + 五个路径文件 + 阶段说明 + 收口台账 | DryRun exit 0 → 正式起链 exit 0 |
+
+**起手（Task 1）第一个动作**：把 248 项未提交改动**全部提交**到 `main`（提交标题英文），再打标签 `pre-fluxfile-rebrand`。理由：迁移要搬的是干净树，且用户「未 push、不打 tag」的现状要在迁移后仍然成立 —— **迁移过程中不 push、不打 tag**，除非用户另行授权。
+
+**Task 12 可复用的现成物料**：W-24 轮已产出 4.0.6 安装包 `Alpha File Manager_4.0.6_x64-setup.exe`（46,985,975 B），其完整 SHA256 记在 `.superpowers\sdd\2026-12-03-ui-design-tokens-theme-unification\progress.md` 的 W-24 条目里 —— **必须当场回读，勿抄截断值**。
+
+---
+
+## 6. 接力链：装置现状与起环口令
+
+### 6.1 装置文件（本项目自带，起环权在项目内）
+
+| 文件 | 作用 |
+| --- | --- |
+| `docs/relay/start-relay.ps1` | 启动器（唯一入口）：`-Target` / `-PlanDoc` / `-MaxStages` / `-ExpectedHostProject` / `-InitiatorSession` / `-AllowHostMismatch` / `-EphemeralWorkspace` / `-DryRun` |
+| `docs/relay/relay-lock.ps1` | 锁协议：`prespawn` → 拿 `SPAWN_PERMIT` + nonce → 起下一环 → `verify -SessionId -Nonce` → 失败则 `release` |
+| `docs/relay/relay-ledger.ps1` | 台账写入门（append-only + CAS），**台账禁止手工编辑** |
+| `docs/relay/relay-spawn.ps1` | spawn 驱动 |
+| `docs/relay.json` | 台账真源（status / current_stage / max_stages / chain_id / workspace_dir / host_workspace_dir / stages / sessions / notes） |
+| `docs/relay/host-project.txt` | 宿主 project 行（逐字，迁移后要改） |
+| `docs/relay/next-relay-prompt.txt` | 每环 prompt（WORKSPACE + 11 条 READ FIRST） |
+| `docs/relay/ACTIVATION-PROMPT.txt` | 起链口令模板（含完整命令与 SPAWN_RULE） |
+| `docs/relay/chain-context.md` | CONTEXT 段 |
+| `docs/relay/install-report.md` / `install-dryrun.txt` / `archive/**` | **历史记录，不得改写** |
+
+### 6.2 台账写入配方（从 `start-relay.ps1` 打印的规则原文抄）
+
+1. `pwsh -NoProfile -File docs\relay\relay-ledger.ps1 -Action status`，读 `LEDGER_STATE` 行里的 `sha256=`；
+2. 在 `docs\relay\` 下写 **ASCII JSON patch**，只用这些 append-only 动作：`stage_done` / `stage_fields` / `append_stage` / `sessions_append` / `notes_append` / `ledger_docs_append` / `blocked_on_append` / `set_status` / `bump_current_stage` / `next_session_id`；
+3. 同一命令加 `-DryRun` 先校验；
+4. 加 `-Action commit` 并附上**同一个** sha256 提交。sha 变了说明台账被挪动 → 重读 status、重建 patch、重试一次。
+   退出码：`0` committed / `2` bad argument / `3` refused（CAS 冲突或规则违反）/ `4` lock timeout / `5` unreadable patch。
+   `status=running` 专留给起链的人。门禁拒绝且满足不了 ⇒ **停下报告，不要手改台账**。
+
+### 6.3 起环口令（迁移完成后用；逐字照抄，路径按盘上实况替换）
+
+```powershell
+# ① 先把新仓库注册成宿主 project（F:\soft\00selfmade\FluxFile），再改 docs\relay\host-project.txt
+# ② 干跑
+pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\FluxFile\docs\relay\start-relay.ps1" `
+  -Target "FluxFile rebrand" `
+  -PlanDoc "F:\soft\00selfmade\FluxFile\docs\plan-2026-12-08-fluxfile-rebrand.md" `
+  -MaxStages 14 `
+  -ExpectedHostProject "<docs\relay\host-project.txt 的内容，逐字复制>" `
+  -InitiatorSession "<本会话 id>" `
+  -DryRun
+
+# ③ 去掉 -DryRun 正式起链
+```
+
+闸门与硬规则：
+- 起链**必须走启动器**，**禁止手写 `session_create`** 起链；若启动器要求人工 spawn，按 `docs/relay/ACTIVATION-PROMPT.txt` 的 `SPAWN_RULE` 段执行，并紧接 `relay-lock.ps1 -Action prespawn -Stage <n>` → `-Action verify -SessionId <id> -Nonce <nonce>`；失败则 `-Action release` 后诚实报告，**不重试**。
+- `workspace_dir` 必须与宿主 `project_list` 某行**逐字相等**（反斜杠绝对路径、大小写一致），**禁传 `project`**（宿主会小写该参数并新建第二个几乎空的侧栏项目）。
+- 退出码契约：`0` 成功 / `2` 工作区非法（含宿主 project 不匹配）/ `3` 已有链在跑 / `4` 锁拿不到。
+- 迁移期间**先不启动新链**：旧链 `relay-chain-20261201-151519` 状态为 `done`（5/5），但 `docs/relay/.relay.lock` 与 `.spawn-permit.json` 可能仍留有旧路径 —— 起新链前先确认锁已释放。
+
+---
+
+## 7. 携带遗留项（更名**不得**吞掉这些）
+
+这些是上一条 UI 规范统一链（`handoff-2026-12-03-ui-design-tokens-theme-unification.md`）的未结项，迁移后继续在 `docs/open-items-2026-11-24.md` 里：
+
+| 编号 | 状态 | 内容 |
+| --- | --- | --- |
+| W-22 | 未决 | 20 个新增 i18n key 在 15 个非中英文语言包里仍是英文兜底，待人工翻译（17 包 key 集合已与 `en.json` 一致、无空串） |
+| W-23 | **未解决·阻塞真机视觉层** | WebDriver 真机视觉层在 Windows 上无法建立会话（`session not created: DevToolsActivePort file doesn't exist`）；两处 `DevToolsActivePort` 均不存在；2026-12-08 17:19 那次曾绿（`task17-wdio-run8b.log` `6 passing`、5 帧 `DIFF pixels=0`），红跑均伴随 `orphan webview cleanup: killing 5 / killed 1`；根因假设见 §2.3 |
+| W-24 | ③已修，①②待裁决 | axe 违规 3 条：① `color-contrast`（serious，3 节点）② `image-alt`（critical，2 节点，target 含 `.settings-header__logo--light`）③ `aria-input-field-name`（serious，10 节点=settings 页滑块拇指）—— ③ 已用 `aria-labelledby` 修完（提交 `ce920300`，零新增 i18n key），真机 UIA 复验 `SLIDERS total=10 unnamed=0`；**①②仍待用户裁决** |
+| W-25 | 待裁决 | gate4 对 base 两主题实测对比度 `4.249 / 4.098 / 3.013` 低于 GC#4 的 4.5:1 阈值；base 两主题的 `--brand-steel` 无渲染消费点，而 `docs/brand/DESIGN.md:9` 要求「每套主题至少一处渲染精确钢蓝」⇒ base 不得读作已豁免 |
+
+**与更名的交叉影响（必须留意）**：
+- W-24② 的 target 含 `.settings-header__logo--light` ⇒ **图标更名后 axe 报告需重跑**，旧报告 `docs/brand/axe-report.json`（26,169 B，mtime 2026-12-08 17:19:11）在换标识后即失效。
+- W-23/W-24 的取证路径 `%APPDATA%\com.sigma-file-manager.app\...` 在更名后变为 `%APPDATA%\com.fluxfile.app\...`；取证脚本与文档里的旧路径要同步（Task 5 的 legacy 兼容只保证**旧数据还在**，不保证**新路径下旧脚本还能跑**）。
+- W-25 的裁决依赖 `docs/brand/DESIGN.md` 的主题口径；品牌更名若顺带改主题命名/品牌色 token，会扩大 W-25 的影响面 —— **本次更名不要顺手动主题观感**。
+
+---
+
+## 8. 证据路径（全部绝对路径，迁移后前缀变为 `F:\soft\00selfmade\FluxFile`）
+
+| 内容 | 路径 |
+| --- | --- |
+| 计划真源 | `F:\soft\00selfmade\FluxFile\docs\plan-2026-12-08-fluxfile-rebrand.md` |
+| 本交接 | `F:\soft\00selfmade\FluxFile\docs\handoff-2026-12-08-fluxfile-rebrand.md` |
+| 上一链交接（UI 规范） | `docs\handoff-2026-12-03-ui-design-tokens-theme-unification.md` |
+| 未结项台账 | `docs\open-items-2026-11-24.md`（W-22 / W-23 / W-24 / W-25） |
+| 上一链进度 | `.superpowers\sdd\2026-12-03-ui-design-tokens-theme-unification\progress.md`（末尾 W-24 条目） |
+| 项目宪章 | `AGENTS.md`（§0.2 铁律 —— 本次需按 C9 改写；末尾「自动接力（Relay）—— 硬规则」） |
+| 接力协议 | `docs\AGENT-RELAY.md`、`docs\RELAY-ADAPTATION.md`、`docs\RELAY-SOP.md` |
+| 接力台账 / 装置 | `docs\relay.json`、`docs\relay\*` |
+| 唯一允许的打包脚本 | `.superpowers\sdd\build-fb4.cmd`（纯 ASCII、Rust 1.90、判 `BUILD_EXIT=`） |
+| 站点源目录 | `E:\办公文件\L1网站\alpha-file-manager\`（新：`E:\办公文件\L1网站\fluxfile\`） |
+| 新图标素材（未跟踪，需 `git add`） | `src\assets\icons\FluxFile图标.png`（1536×1536）、`src\assets\icons\FluxFile图标.psd`（10,302,021 B） |
+
+---
+
+## 9. 本轮工具坑（勿重试）
+
+1. `Select-String` 的 pattern 里同时出现 `Delete` / `RMDir` / `Run\b` 会被权限门判成删除类命令并拦截 ⇒ 拆成多条独立命令，或改用 `grep` 工具（ripgrep）搜内容。
+2. `Select-String -Path (Get-ChildItem ... | Select -Expand FullName)` 配 `-ExcludeDirectory node_modules,.git,dist,release,reports,target` 过滤后**命中 0 条**（过滤过头）⇒ 用 `grep` 工具（ripgrep）更可靠。
+3. `Get-ChildItem .github -Recurse -File` 返回空（隐藏目录需 `-Force`）⇒ 改用 `cmd /c dir /b /s`。
+4. `Get-ChildItem docs\winget -Recurse -File` 顶层显示同名重复文件，实际结构是 `docs/winget/manifests/k/kizemo/AlphaFileManager/<版本>/`。
+5. `Get-ChildItem -Recurse` 扫 `node_modules`/`target` 会让命令跑很久并被转后台 ⇒ 仓库体积至今未测出，迁移按「可能很大」处理（robocopy 排除可重建目录）。
+6. axe 报告顶层是**数组**（元素即 violation），`$axe.violations` 恒为空 ⇒ 上一轮「不能为空数组建立索引」即此坑。
+7. `task_output` 的 `wait_ms` 必须传 JSON 整数，传字符串 `"30000"` 直接校验失败。
+8. hook 的「调用预算」计数为**会话累计值**，未见重置。
+
+---
+
+## 10. 禁止事项（执行期红线）
+
+1. 禁止读取 `maintenance\task-state\LATEST.md` 等**其它项目**的交接卡；结论一律写进本仓库 `docs/`。
+2. 禁止手写 `session_create` 起接力链（必须走 `docs/relay/start-relay.ps1`）。
+3. 禁止把 `tauri dev` 的界面结论当验收依据（只认 `npm run tauri:build` 产物）。
+4. 禁止手工编辑 `docs/relay.json` 台账（必须走 `relay-ledger.ps1` 门禁）。
+5. 禁止删除旧仓库副本 `sigma-file-manager.pre-fluxfile`（保留到 Task 12 全绿且用户确认）。
+6. 禁止删除 legacy 数据目录（`%APPDATA%\com.sigma-file-manager.app` / `%LOCALAPPDATA%\com.sigma-file-manager.app`）—— 迁移只复制。
+7. 禁止在未获用户明确授权时执行对外发布（GitHub Release、站点上传、winget 提交）。
+8. 禁止改 mDNS 服务名、禁止改 `upstream` remote、禁止改扩展 id（`kizemo.git` / `kizemo.focus-sync`）。
+9. 禁止在更名过程中顺带修改主题观感（会扩大 W-25 的影响面）。
+10. 禁止把压缩摘要 / 旧报告里的数字当成实测值抄进台账（字节数、SHA、节号、行号一律当场回读盘上产物）。
+
+---
+
+*交接文档生成时间：2026-12-08 ｜ 落盘位置：`F:\soft\00selfmade\FluxFile\docs\handoff-2026-12-08-fluxfile-rebrand.md`*

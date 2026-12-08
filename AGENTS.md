@@ -8,7 +8,7 @@
 
 - MiniMax Code 载入项目约定时，在一个目录里按 `["AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"]` 顺序查找，**命中第一个就立刻返回**（`loadContextFileFromDir` 读到即 `return`，不会继续找）。
 - ⇒ 本仓库**只有 `AGENTS.md` 这一份**，且**不要新建 `CLAUDE.md`**：它排在 `AGENTS.md` 之后，永远不会被读取；多出来的文件只会变成没人维护的第二份「铁律」，日后必然与本文件冲突。**`Agent.md` 根本不在候选列表里**，建了也不会有任何产品读它。
-- 加载范围是「**当前工作目录及其上游祖先目录**」，**不向下进入子目录**。⇒ 会话的工作目录必须是 `...\sigma-file-manager` 本身。把上一层 `...\filemanager` 当 workspace 时，本文件**不会被注入**，Agent 只能靠 prompt 显式指定路径去读。
+- 加载范围是「**当前工作目录及其上游祖先目录**」，**不向下进入子目录**。⇒ 会话的工作目录必须是 `F:\soft\00selfmade\FluxFile` 本身。把上一层 `F:\soft\00selfmade` 当 workspace 时，本文件**不会被注入**，Agent 只能靠 prompt 显式指定路径去读。
 - ⇒ 本文件是**项目宪章 + 坑位库的唯一权威入口**。新约定一律追加进本文件；确实需要长正文时放进 `docs/`，并在此登记路径。
 
 ### 0.2 铁律（违反即返工）
@@ -40,7 +40,7 @@
 
 #### Agent 工作方式
 
-- 项目所有文件**只落在 `sigma-file-manager\` 内**。外层 `F:\soft\00selfmade\filemanager` 只保留迁移源与 `_trash-2026-11-10`，不往里写新文件、不在外层另起项目。
+- 项目所有文件**只落在 `F:\soft\00selfmade\FluxFile\` 内**。外层 `F:\soft\00selfmade` 只保留 `_trash-2026-11-10` 与旧仓回退副本 `filemanager\sigma-file-manager.pre-fluxfile`（Task 12 全绿前保留，不删），不往里写新文件、不在外层另起项目。
 - 中间产物（长日志、截图、探针脚本、状态快照）一律落文件，对话里只留「路径 + 结论」，不要把长输出回灌。
 - 单轮工具调用控制在 10 次以内；超过 20 次立刻停止逐步试探，改为一次取齐信息。
 - 根因已坐实、修复可逆的明显 bug，**直接按推荐方案修完汇报**，不把工程判断做成选择题。只有「删/覆盖用户数据、付费或对外发布、大量耗时或改变架构方向」才必须先问。
@@ -908,7 +908,7 @@ AFM 确实不抢前台（聊天窗口还在前面），但**文件拖不进聊�
 
 ### 2.17 本机打包工具链的硬事实：必须用 1.90，stable 的标准库是残缺桩（2026-12-02 实测）
 
-- **本项目必须用 `1.90.0-x86_64-pc-windows-msvc`**。rustup 在 `F:\...\sigma-file-manager` 与 `...\src-tauri` 两个目录都 override 到 1.90.0（`rustup override list` 可查）。**不要按「版本号最高」挑工具链**。
+- **本项目必须用 `1.90.0-x86_64-pc-windows-msvc`**。rustup 在 `F:\soft\00selfmade\FluxFile` 与 `...\src-tauri` 两个目录都 override 到 1.90.0（`rustup override list` 可查）。**不要按「版本号最高」挑工具链**。
 - **stable（rustc 1.97.1）的标准库是残缺桩**：其 `libcore-*.rlib` 只有 **2,314,352 B**，而 1.90.0 的同名文件是 **58,969,112 B**。用 stable 编译会报 `only metadata stub found for rlib dependency 'rustc_std_workspace_core'` + `can't find crate for 'std'`（251 条错误），**看起来像代码坏了，其实是工具链残缺**。
 - **鉴别法（要有鉴别力，不是 0 命中式断言）**：同一个 hello-world crate，**1.90 工具链 exit 0 / stable 工具链 exit 1**。只看错误信息容易被误判成代码问题。
 - **`Get-ChildItem toolchains | Sort-Object Name -Descending` 会骗人**：降序把 `stable-x86_64-pc-windows-msvc` 排在 `1.90.0-...` **前面**，本意「挑版本最高的」恰好挑中了坏的那个。正确做法是用 rustup override 指定的 1.90 路径。
