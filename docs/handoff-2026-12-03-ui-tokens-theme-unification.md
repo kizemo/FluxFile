@@ -5,7 +5,7 @@
 
 - 仓库根：`F:\soft\00selfmade\filemanager\sigma-file-manager`
 - 收口 HEAD：`ece73d08` = `ece73d08608906a6930b40d36c739d0019d8cc97`
-- 相对远端：`git rev-list --left-right --count origin/main...HEAD` = **0 48**（behind 0 / ahead 48）
+- 相对远端：`git rev-list --left-right --count origin/main...HEAD` = **0 47**（behind 0 / ahead 47；计数时点 = 上述收口 HEAD `ece73d08`）
 - 版本：**4.0.6**（未升版）；**未 push、未打 tag、未发版、未更新 winget / aiec**
 - SDD workspace：`F:\soft\00selfmade\filemanager\sigma-file-manager\.superpowers\sdd\2026-12-03-ui-design-tokens-theme-unification\`（`progress.md` 台账）
 - scratch 根：`F:\soft\00selfmade\filemanager\.superpowers\sdd\afm-tokens\`（仓库外，纯 ASCII 文件名）
@@ -65,7 +65,9 @@
 | B4 | Task 16–18：Playwright 主题矩阵 / WebView2 PrintWindow 基线+axe / 11 张基线入库 | 收口，A4（WebDriver 真机层）缺口登记 W-23 | `f13683af`、`dd3ce4b7`、`6bbe870c`、`170b40dd`、`5a40638f` |
 | 收口 | Task 19：check 十道 / 打包 / 安装 / 真机探针 / handoff | 收口（Step 4 记 BLOCKED，其余完成） | `358c05e8`、`ece73d08` |
 
-### 3.2 全部提交（`git log --oneline origin/main..HEAD` 盘上回读，48 笔）
+### 3.2 全部提交（`git log --oneline origin/main..HEAD` 盘上回读，47 笔）
+
+> 计数时点 = `ece73d08`（ahead 47）：下列清单 47 条与之逐条对齐。其后 review-fix 提交（`9ed23d0f`、`2a83684d` 及本订正提交）不在本节计数内。
 
 ```
 ece73d08 fix(a11y): name icon-only tab and info panel buttons
@@ -285,4 +287,4 @@ ICON_AUDIT total=134 named=113 unnamed=21 known=21 new=0
 - 帧目录：`F:\soft\00selfmade\filemanager\.superpowers\sdd\ui-tokens-frames\{pre,post}\`
 - 日志：`...\reports\check-close3.log`、`...\reports\build-close.log`、`...\reports\task17-wdio-run8b.log`
 
-**台账（用户侧 OPEN 项）**：`...\docs\open-items-2026-11-24.md`（本链收口条目在文末；B-2 / B-5 / B-6 / W-14 / W-17 / W-18 / W-4 / W-20 / W-23 / W-24 均未改动语义）
+**台账（用户侧 OPEN 项）**：`...\docs\open-items-2026-11-24.md`（本链收口条目在文末；B-2 / B-5 / B-6 / W-14 / W-17 / W-18 / W-4 / W-20 / W-23 均未改动语义；W-24 已由 review-fix 补登为 3 条，逐条状态见该文件）
