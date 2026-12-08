@@ -2281,6 +2281,11 @@
       "settingsSearch": {
         "search": "搜索设置"
       }
+    },
+    "tabBar": {
+      "tab": {
+        "closeTab": "Close tab"
+      }
     }
   }
 }

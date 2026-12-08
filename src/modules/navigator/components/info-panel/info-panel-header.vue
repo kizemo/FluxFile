@@ -88,9 +88,13 @@ const rootProps = computed<Record<string, unknown>>(() => {
             size="xs"
             variant="ghost"
             class="info-panel-header__reset-btn animate-fade-in"
+            :aria-label="t('settings.infoPanel.resetSize')"
             @click="emit('reset-layout')"
           >
-            <Minimize2Icon :size="14" />
+            <Minimize2Icon
+              :size="14"
+              aria-hidden="true"
+            />
           </Button>
         </TooltipTrigger>
         <TooltipContent>

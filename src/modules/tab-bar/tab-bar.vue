@@ -308,9 +308,13 @@ onBeforeUnmount(() => {
             class="tab-bar__add-tab-button"
             variant="ghost"
             size="xs"
+            :aria-label="t('tabs.newTab')"
             @click="openNewTabGroup()"
           >
-            <PlusIcon :size="14" />
+            <PlusIcon
+              :size="14"
+              aria-hidden="true"
+            />
           </Button>
         </TooltipTrigger>
         <TooltipContent>

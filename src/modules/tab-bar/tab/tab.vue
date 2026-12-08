@@ -326,9 +326,13 @@ onBeforeUnmount(() => {
               class="tab__close-button"
               x-small
               icon
+              :aria-label="t('iconButton.tabBar.tab.closeTab')"
               @click.stop="emit('close-tab', props.tabGroup)"
             >
-              <XIcon :size="14" />
+              <XIcon
+                :size="14"
+                aria-hidden="true"
+              />
             </button>
           </div>
         </DropdownMenuTrigger>

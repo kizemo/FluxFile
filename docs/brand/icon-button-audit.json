@@ -1,5 +1,281 @@
 {
-  "total": 82,
-  "named": 82,
-  "unnamed": []
+  "total": 134,
+  "named": 113,
+  "unnamed": [
+    {
+      "file": "src/components/ui/tag-selector/tag-selector.vue",
+      "line": 275,
+      "tag": "button",
+      "rule": "icon-only",
+      "class": "tag-selector__checkbox",
+      "iconChildren": [
+        "CheckIcon"
+      ],
+      "known": true,
+      "sig": "src/components/ui/tag-selector/tag-selector.vue|button|tag-selector__checkbox|CheckIcon",
+      "insertOffset": 8191
+    },
+    {
+      "file": "src/modules/extensions/components/extension-modal-header.vue",
+      "line": 44,
+      "tag": "button",
+      "rule": "icon-only",
+      "class": "ext-modal-header__action",
+      "iconChildren": [
+        "ArrowLeftIcon"
+      ],
+      "known": true,
+      "sig": "src/modules/extensions/components/extension-modal-header.vue|button|ext-modal-header__action|ArrowLeftIcon",
+      "insertOffset": 1248
+    },
+    {
+      "file": "src/modules/extensions/components/extension-modal-header.vue",
+      "line": 52,
+      "tag": "button",
+      "rule": "icon-only",
+      "class": "ext-modal-header__action",
+      "iconChildren": [
+        "XIcon"
+      ],
+      "known": true,
+      "sig": "src/modules/extensions/components/extension-modal-header.vue|button|ext-modal-header__action|XIcon",
+      "insertOffset": 1423
+    },
+    {
+      "file": "src/modules/home/components/drives-section.vue",
+      "line": 39,
+      "tag": "Button",
+      "rule": "icon-only",
+      "class": "drives-section__add-button",
+      "iconChildren": [
+        "PlusIcon"
+      ],
+      "known": true,
+      "sig": "src/modules/home/components/drives-section.vue|Button|drives-section__add-button|PlusIcon",
+      "insertOffset": 1552
+    },
+    {
+      "file": "src/modules/home/components/user-directories-section.vue",
+      "line": 78,
+      "tag": "Button",
+      "rule": "icon-only",
+      "class": "user-directories-section__add-button",
+      "iconChildren": [
+        "PlusIcon"
+      ],
+      "known": true,
+      "sig": "src/modules/home/components/user-directories-section.vue|Button|user-directories-section__add-button|PlusIcon",
+      "insertOffset": 2365
+    },
+    {
+      "file": "src/modules/home/components/user-directories-section.vue",
+      "line": 133,
+      "tag": "Button",
+      "rule": "icon-only",
+      "class": "",
+      "iconChildren": [
+        "Settings2Icon"
+      ],
+      "known": true,
+      "sig": "src/modules/home/components/user-directories-section.vue|Button||Settings2Icon",
+      "insertOffset": 3676
+    },
+    {
+      "file": "src/modules/lan-share/lan-share-toolbar-button.vue",
+      "line": 123,
+      "tag": "button",
+      "rule": "icon-only",
+      "class": "lan-share-toolbar__info-icon",
+      "iconChildren": [
+        "InfoIcon"
+      ],
+      "known": true,
+      "sig": "src/modules/lan-share/lan-share-toolbar-button.vue|button|lan-share-toolbar__info-icon|InfoIcon",
+      "insertOffset": 4873
+    },
+    {
+      "file": "src/modules/navigator/components/clipboard-toolbar/clipboard-toolbar.vue",
+      "line": 253,
+      "tag": "Button",
+      "rule": "icon-only",
+      "class": "clipboard-toolbar__button",
+      "iconChildren": [
+        "EllipsisVerticalIcon"
+      ],
+      "known": true,
+      "sig": "src/modules/navigator/components/clipboard-toolbar/clipboard-toolbar.vue|Button|clipboard-toolbar__button|EllipsisVerticalIcon",
+      "insertOffset": 8844
+    },
+    {
+      "file": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue",
+      "line": 225,
+      "tag": "Button",
+      "rule": "icon-only",
+      "class": "",
+      "iconChildren": [
+        "PencilIcon"
+      ],
+      "known": true,
+      "sig": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue|Button||PencilIcon",
+      "insertOffset": 6401
+    },
+    {
+      "file": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue",
+      "line": 246,
+      "tag": "Button",
+      "rule": "icon-only",
+      "class": "",
+      "iconChildren": [
+        "TextCursorInputIcon"
+      ],
+      "known": true,
+      "sig": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue|Button||TextCursorInputIcon",
+      "insertOffset": 7107
+    },
+    {
+      "file": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue",
+      "line": 296,
+      "tag": "Button",
+      "rule": "icon-only",
+      "class": "",
+      "iconChildren": [
+        "FolderInputIcon"
+      ],
+      "known": true,
+      "sig": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue|Button||FolderInputIcon",
+      "insertOffset": 8732
+    },
+    {
+      "file": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue",
+      "line": 317,
+      "tag": "Button",
+      "rule": "icon-only",
+      "class": "",
+      "iconChildren": [
+        "LinkIcon"
+      ],
+      "known": true,
+      "sig": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue|Button||LinkIcon",
+      "insertOffset": 9484
+    },
+    {
+      "file": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue",
+      "line": 357,
+      "tag": "Button",
+      "rule": "icon-only",
+      "class": "",
+      "iconChildren": [
+        "ClipboardPasteIcon"
+      ],
+      "known": true,
+      "sig": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue|Button||ClipboardPasteIcon",
+      "insertOffset": 10728
+    },
+    {
+      "file": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue",
+      "line": 390,
+      "tag": "Button",
+      "rule": "icon-only",
+      "class": "file-browser-actions-menu__action--danger",
+      "iconChildren": [
+        "Trash2Icon"
+      ],
+      "known": true,
+      "sig": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue|Button|file-browser-actions-menu__action--danger|Trash2Icon",
+      "insertOffset": 11887
+    },
+    {
+      "file": "src/modules/navigator/components/file-browser/file-browser-open-with-dialog.vue",
+      "line": 330,
+      "tag": "Button",
+      "rule": "icon-only",
+      "class": "",
+      "iconChildren": [
+        "PlayIcon"
+      ],
+      "known": true,
+      "sig": "src/modules/navigator/components/file-browser/file-browser-open-with-dialog.vue|Button||PlayIcon",
+      "insertOffset": 8448
+    },
+    {
+      "file": "src/modules/navigator/components/file-browser/file-browser-open-with-dialog.vue",
+      "line": 342,
+      "tag": "Button",
+      "rule": "icon-only",
+      "class": "",
+      "iconChildren": [
+        "InfoIcon"
+      ],
+      "known": true,
+      "sig": "src/modules/navigator/components/file-browser/file-browser-open-with-dialog.vue|Button||InfoIcon",
+      "insertOffset": 8908
+    },
+    {
+      "file": "src/modules/navigator/components/file-browser/file-browser-open-with-dialog.vue",
+      "line": 354,
+      "tag": "Button",
+      "rule": "icon-only",
+      "class": "custom-command-dialog__delete-btn",
+      "iconChildren": [
+        "Trash2Icon"
+      ],
+      "known": true,
+      "sig": "src/modules/navigator/components/file-browser/file-browser-open-with-dialog.vue|Button|custom-command-dialog__delete-btn|Trash2Icon",
+      "insertOffset": 9430
+    },
+    {
+      "file": "src/modules/navigator/components/info-panel/info-panel-properties.vue",
+      "line": 441,
+      "tag": "Button",
+      "rule": "icon-only",
+      "class": "info-panel-properties__cancel-btn",
+      "iconChildren": [
+        "XIcon"
+      ],
+      "known": true,
+      "sig": "src/modules/navigator/components/info-panel/info-panel-properties.vue|Button|info-panel-properties__cancel-btn|XIcon",
+      "insertOffset": 12663
+    },
+    {
+      "file": "src/modules/navigator/components/info-panel/info-panel-properties.vue",
+      "line": 481,
+      "tag": "Button",
+      "rule": "icon-only",
+      "class": "info-panel-properties__recalculate-btn",
+      "iconChildren": [
+        "RefreshCwIcon"
+      ],
+      "known": true,
+      "sig": "src/modules/navigator/components/info-panel/info-panel-properties.vue|Button|info-panel-properties__recalculate-btn|RefreshCwIcon",
+      "insertOffset": 14369
+    },
+    {
+      "file": "src/modules/navigator/components/info-panel/info-panel-properties.vue",
+      "line": 520,
+      "tag": "Button",
+      "rule": "icon-only",
+      "class": "info-panel-properties__recalculate-btn info-panel-properties__recalculate-btn--prominent",
+      "iconChildren": [
+        "RefreshCwIcon"
+      ],
+      "known": true,
+      "sig": "src/modules/navigator/components/info-panel/info-panel-properties.vue|Button|info-panel-properties__recalculate-btn info-panel-properties__recalculate-btn--prominent|RefreshCwIcon",
+      "insertOffset": 15914
+    },
+    {
+      "file": "src/modules/navigator/components/info-panel/info-panel.vue",
+      "line": 48,
+      "tag": "Button",
+      "rule": "icon-only",
+      "class": "info-panel__expand-btn",
+      "iconChildren": [
+        "InfoIcon"
+      ],
+      "known": true,
+      "sig": "src/modules/navigator/components/info-panel/info-panel.vue|Button|info-panel__expand-btn|InfoIcon",
+      "insertOffset": 1743
+    }
+  ],
+  "knownCount": 21,
+  "newCount": 0
 }

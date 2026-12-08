@@ -2281,6 +2281,11 @@
       "settingsSearch": {
         "search": "Search settings"
       }
+    },
+    "tabBar": {
+      "tab": {
+        "closeTab": "Close tab"
+      }
     }
   }
 }
