@@ -159,6 +159,7 @@ function selectProperty(property: QuickSearchProperty) {
             class="file-browser-toolbar-filter__button"
             :class="{ 'file-browser-toolbar-filter__button--active': filterQuery }"
             @click="handleFilterButtonClick"
+            :aria-label="t('iconButton.navigator.fileBrowserToolbarFilter.quickSearch')"
           >
             <TextSearchIcon class="file-browser-toolbar-filter__icon file-browser-toolbar-filter__icon--filter" />
           </Button>
@@ -218,6 +219,7 @@ function selectProperty(property: QuickSearchProperty) {
             size="icon"
             class="file-browser-toolbar-filter__suffix-btn"
             @click="clearFilter"
+            :aria-label="t('iconButton.navigator.fileBrowserToolbarFilter.clearFilter')"
           >
             <XIcon :size="14" />
           </Button>

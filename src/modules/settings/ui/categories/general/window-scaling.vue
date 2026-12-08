@@ -72,6 +72,7 @@ async function toggleFullscreen() {
               @click="decreaseZoom"
               :disabled="currentZoomFactor <= UI_ZOOM_MIN"
               class="zoom-btn"
+              :aria-label="t('iconButton.settings.windowScaling.zoomOut')"
             >
               <MinusIcon :size="16" />
             </Button>
@@ -91,6 +92,7 @@ async function toggleFullscreen() {
               @click="increaseZoom"
               :disabled="currentZoomFactor >= UI_ZOOM_MAX"
               class="zoom-btn"
+              :aria-label="t('iconButton.settings.windowScaling.zoomIn')"
             >
               <PlusIcon :size="16" />
             </Button>
@@ -123,6 +125,7 @@ async function toggleFullscreen() {
               size="icon"
               @click="toggleFullscreen"
               class="zoom-btn"
+              :aria-label="t('iconButton.settings.windowScaling.toggleFullscreen')"
             >
               <FullscreenIcon :size="16" />
             </Button>

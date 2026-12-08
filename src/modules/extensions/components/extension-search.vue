@@ -46,6 +46,7 @@ function clearSearch() {
         size="icon"
         class="extension-search__clear"
         @click="clearSearch"
+        :aria-label="t('iconButton.extensions.extensionSearch.clearSearch')"
       >
         <XIcon :size="16" />
       </Button>

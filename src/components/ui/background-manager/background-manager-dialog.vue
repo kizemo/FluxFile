@@ -289,6 +289,7 @@ onUnmounted(() => {
                         size="icon"
                         class="background-manager__item-delete"
                         @click.stop="removeCustomMedia(item.path)"
+                        :aria-label="t('iconButton.backgroundManager.backgroundManagerDialog.deleteCustomMedia')"
                       >
                         <Trash2Icon :size="16" />
                       </Button>

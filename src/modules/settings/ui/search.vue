@@ -55,6 +55,7 @@ onBeforeUnmount(() => {
                 variant="ghost"
                 size="icon"
                 :class="{ 'settings-search-toolbar-button__button--active': isSearchOpen }"
+                :aria-label="t('iconButton.settings.settingsSearch.search')"
               >
                 <SearchIcon
                   class="settings-search-toolbar-button__icon settings-search-toolbar-button__icon--search"

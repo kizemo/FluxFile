@@ -597,6 +597,7 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
               :value="item.name"
               :is-active="item.name === router.currentRoute.value.name"
               @click="router.push({ name: item.name })"
+              :aria-label="t('iconButton.navSidebar.navSidebar.openQuickAccess')"
             >
               <component
                 :is="item.icon"
@@ -634,6 +635,7 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
               :value="item.name"
               :is-active="item.name === router.currentRoute.value.name"
               @click="router.push({ name: item.name })"
+              :aria-label="t('iconButton.navSidebar.navSidebar.navigateToPage')"
             >
               <component
                 :is="item.icon"
@@ -710,6 +712,7 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
             size="icon"
             data-test="remote-nav-button"
             data-nav-rail-trigger="remote"
+            :aria-label="t('iconButton.navSidebar.navSidebar.openRemoteLocations')"
           >
             <CloudIcon
               :size="18"
@@ -785,6 +788,7 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
             size="icon"
             :is-active="isExtensionPageActive(registration.page.id)"
             @click="openExtensionPage(registration.page.id)"
+            :aria-label="t('iconButton.navSidebar.navSidebar.openExtensionPage')"
           >
             <component
               :is="getLucideIcon(registration.page.icon) ?? BlocksIcon"
@@ -824,6 +828,7 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
             :value="settingsPage?.name"
             :is-active="settingsPage?.name === router.currentRoute.value.name"
             @click="openSettingsPage"
+            :aria-label="t('iconButton.navSidebar.navSidebar.openSettings')"
           >
             <component
               :is="settingsPage?.icon"

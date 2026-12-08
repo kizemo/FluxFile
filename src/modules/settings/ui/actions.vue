@@ -99,6 +99,7 @@ function openLearningNotes() {
             variant="ghost"
             size="icon"
             @click="openChangelog"
+            :aria-label="t('iconButton.settings.actions.openChangelog')"
           >
             <SparklesIcon
               :size="16"
@@ -115,6 +116,7 @@ function openLearningNotes() {
           <Button
             variant="ghost"
             size="icon"
+            :aria-label="t('iconButton.settings.actions.openDirectoriesMenu')"
           >
             <FolderIcon
               :size="16"
@@ -161,6 +163,7 @@ function openLearningNotes() {
           <Button
             variant="ghost"
             size="icon"
+            :aria-label="t('iconButton.settings.actions.openExternalLinksMenu')"
           >
             <LinkIcon
               :size="16"

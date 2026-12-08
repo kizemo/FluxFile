@@ -152,6 +152,7 @@ function handleSettingsScopeChange(value: string | number) {
               <Button
                 variant="ghost"
                 size="icon"
+                :aria-label="t('iconButton.navigator.navigatorToolbarActions.openOptions')"
               >
                 <EllipsisVerticalIcon
                   :size="16"
@@ -393,6 +394,7 @@ function handleSettingsScopeChange(value: string | number) {
             :class="{ 'navigator-toolbar-actions__button--active': props.isSplitView }"
             :disabled="props.isGlobalSearchOpen"
             @click="emit('toggle-split-view')"
+            :aria-label="t('iconButton.navigator.navigatorToolbarActions.toggleSplitView')"
           >
             <!--
               固定用 FlipHorizontalIcon。原来这里会按 splitViewMode 换成
@@ -443,6 +445,7 @@ function handleSettingsScopeChange(value: string | number) {
             size="icon"
             :class="{ 'navigator-toolbar-actions__button--active': props.showInfoPanel }"
             @click="emit('toggle-info-panel')"
+            :aria-label="t('iconButton.navigator.navigatorToolbarActions.toggleInfoPanel')"
           >
             <PanelRightOpenIcon
               :size="16"

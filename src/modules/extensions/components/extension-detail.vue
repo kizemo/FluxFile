@@ -695,6 +695,7 @@ onMounted(() => {
           variant="ghost"
           size="icon"
           @click="emit('back')"
+          :aria-label="t('iconButton.extensions.extensionDetail.goBack')"
         >
           <ArrowLeftIcon :size="20" />
         </Button>

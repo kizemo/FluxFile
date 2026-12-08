@@ -39,6 +39,7 @@ function handleClick() {
           class="global-search-toolbar-button__button"
           :class="{ 'global-search-toolbar-button__button--active': globalSearchStore.isOpen }"
           @click="handleClick"
+          :aria-label="t('iconButton.globalSearch.globalSearchToolbarButton.toggleSearch')"
         >
           <SearchIcon
             :size="16"

@@ -330,6 +330,7 @@ function preventPopoverClose(event: Event) {
             size="icon"
             class="home-banner__action-button"
             @click="handleClick($event)"
+            :aria-label="t('iconButton.home.homeBanner.setNextBackground')"
           >
             <RefreshCwIcon
               :size="16"
@@ -357,6 +358,7 @@ function preventPopoverClose(event: Event) {
                 variant="ghost"
                 size="icon"
                 class="home-banner__action-button"
+                :aria-label="t('iconButton.home.homeBanner.openBackgroundMenu')"
               >
                 <SettingsIcon
                   :size="16"
@@ -408,6 +410,7 @@ function preventPopoverClose(event: Event) {
                           size="icon"
                           class="home-banner__position-reset"
                           @click="resetPosition"
+                          :aria-label="t('iconButton.home.homeBanner.resetBackgroundPosition')"
                         >
                           <RotateCcwIcon :size="14" />
                         </Button>

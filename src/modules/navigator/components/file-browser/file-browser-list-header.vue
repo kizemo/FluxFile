@@ -219,6 +219,7 @@ defineExpose({
                   variant="ghost"
                   size="icon"
                   class="file-browser-list-view__columns-button"
+                  :aria-label="t('iconButton.navigator.fileBrowserListHeader.chooseColumns')"
                 >
                   <Columns3Icon :size="14" />
                   <span

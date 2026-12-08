@@ -310,6 +310,7 @@ watch(
                   size="icon"
                   :disabled="isRemoving.has(`${binary.id}@${getBinaryLookupVersion(binary) || 'latest'}`)"
                   @click.stop="emit('remove', binary.id, getBinaryLookupVersion(binary))"
+                  :aria-label="t('iconButton.extensions.dependenciesTab.removeDependency')"
                 >
                   <RefreshCwIcon
                     v-if="isRemoving.has(`${binary.id}@${getBinaryLookupVersion(binary) || 'latest'}`)"

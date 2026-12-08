@@ -59,6 +59,7 @@ async function handleInstallLocal(): Promise<void> {
               <Button
                 variant="ghost"
                 size="icon"
+                :aria-label="t('iconButton.extensions.extensionsToolbarActions.openOptions')"
               >
                 <EllipsisVerticalIcon
                   :size="16"

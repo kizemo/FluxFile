@@ -795,6 +795,7 @@ onUnmounted(() => {
               variant="outline"
               size="icon"
               @click="resetIgnoredPaths"
+              :aria-label="t('iconButton.settings.globalSearch.resetIgnoredPaths')"
             >
               <RotateCcwIcon class="global-search-settings__header-action-icon" />
             </Button>
@@ -823,6 +824,7 @@ onUnmounted(() => {
                   variant="ghost"
                   size="icon"
                   class="global-search-settings__ignored-paths-help-button"
+                  :aria-label="t('iconButton.settings.globalSearch.showIgnoredPathExamples')"
                 >
                   <CircleHelpIcon class="global-search-settings__ignored-paths-help-icon" />
                 </Button>

@@ -100,6 +100,7 @@ function openThumbnailSizeDialog() {
           class="file-browser-toolbar-nav-buttons__button"
           :disabled="!canGoBack"
           @click="emit('goBack')"
+          :aria-label="t('iconButton.navigator.fileBrowserToolbarNavButtons.goBack')"
         >
           <component
             :is="backHistoryIcon"
@@ -122,6 +123,7 @@ function openThumbnailSizeDialog() {
           class="file-browser-toolbar-nav-buttons__button"
           :disabled="!canGoForward"
           @click="emit('goForward')"
+          :aria-label="t('iconButton.navigator.fileBrowserToolbarNavButtons.goForward')"
         >
           <component
             :is="forwardHistoryIcon"
@@ -144,6 +146,7 @@ function openThumbnailSizeDialog() {
           class="file-browser-toolbar-nav-buttons__button"
           :disabled="!canGoUp"
           @click="emit('goUp')"
+          :aria-label="t('iconButton.navigator.fileBrowserToolbarNavButtons.goUp')"
         >
           <ArrowUpIcon class="file-browser-toolbar-nav-buttons__icon file-browser-toolbar-nav-buttons__icon--nav file-browser-toolbar-nav-buttons__icon--up" />
         </Button>
@@ -163,6 +166,7 @@ function openThumbnailSizeDialog() {
           class="file-browser-toolbar-nav-buttons__button"
           data-test="go-locations-button"
           @click="emit('goHome')"
+          :aria-label="t('iconButton.navigator.fileBrowserToolbarNavButtons.goToLocations')"
         >
           <HomeIcon class="file-browser-toolbar-nav-buttons__icon file-browser-toolbar-nav-buttons__icon--location" />
         </Button>
@@ -177,6 +181,7 @@ function openThumbnailSizeDialog() {
           class="file-browser-toolbar-nav-buttons__button"
           :disabled="isLoading"
           @click="emit('refresh')"
+          :aria-label="t('iconButton.navigator.fileBrowserToolbarNavButtons.refresh')"
         >
           <RefreshCwIcon
             class="file-browser-toolbar-nav-buttons__icon file-browser-toolbar-nav-buttons__icon--refresh"

@@ -247,6 +247,7 @@ onUnmounted(() => {
               variant="ghost"
               size="icon"
               class="address-bar__menu-button"
+              :aria-label="t('iconButton.navigator.addressBar.openMenu')"
             >
               <EllipsisVerticalIcon :size="16" />
             </Button>
@@ -371,6 +372,7 @@ onUnmounted(() => {
           size="icon"
           class="address-bar__edit-button"
           @click="openEditor"
+          :aria-label="t('iconButton.navigator.addressBar.editAddress')"
         >
           <TextCursorIcon :size="14" />
         </Button>

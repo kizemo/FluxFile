@@ -54,6 +54,7 @@ const shortcutsStore = useShortcutsStore();
             variant="ghost"
             size="icon"
             class="file-browser-toolbar-create-button"
+            :aria-label="t('iconButton.navigator.fileBrowserToolbarCreateButton.createNew')"
           >
             <PlusIcon class="file-browser-toolbar-create-button__icon file-browser-toolbar-create-button__icon--create" />
           </Button>

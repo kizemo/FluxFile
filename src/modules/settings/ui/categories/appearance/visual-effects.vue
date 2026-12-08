@@ -366,6 +366,7 @@ async function resetVisualEffectsSection(): Promise<void> {
             size="icon"
             :disabled="!userSettingsStore.userSettingsDefault"
             @click="resetVisualEffectsSection"
+            :aria-label="t('iconButton.settings.visualEffects.resetToDefaults')"
           >
             <RotateCcwIcon class="visual-effects-settings__header-action-icon" />
           </Button>

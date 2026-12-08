@@ -187,6 +187,7 @@ function clearSearch() {
         variant="ghost"
         size="icon"
         class="tag-selector__trigger-icon"
+        :aria-label="t('iconButton.tags.tagSelector.openTagSelector')"
       >
         <TagIcon :size="16" />
       </Button>

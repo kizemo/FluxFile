@@ -317,6 +317,7 @@ function getLocalReinstallButtonTitle(extensionId: string): string {
                 size="icon"
                 :disabled="updatingExtensions.has(extension.id)"
                 @click.stop="emit('update', extension.id)"
+                :aria-label="t('iconButton.extensions.extensionsInstalled.update')"
               >
                 <RefreshCwIcon
                   v-if="updatingExtensions.has(extension.id)"
@@ -390,6 +391,7 @@ function getLocalReinstallButtonTitle(extensionId: string): string {
                 size="icon"
                 :disabled="uninstallingExtensions.has(extension.id) || installingExtensions.has(extension.id)"
                 @click.stop="emit('uninstall', extension.id)"
+                :aria-label="t('iconButton.extensions.extensionsInstalled.uninstall')"
               >
                 <TrashIcon :size="16" />
               </Button>

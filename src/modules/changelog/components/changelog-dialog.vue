@@ -287,6 +287,7 @@ function renderMarkdown(text: string): string {
               size="icon"
               class="changelog-dialog__sidebar-close"
               @click="closeMobileNav"
+              :aria-label="t('iconButton.changelog.changelogDialog.closeSidebar')"
             >
               <XIcon :size="18" />
             </Button>

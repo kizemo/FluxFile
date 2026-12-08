@@ -212,6 +212,7 @@ async function handleBrowse() {
                 variant="secondary"
                 size="icon"
                 @click="handleBrowse"
+                :aria-label="t('iconButton.settings.defaultDirectory.browse')"
               >
                 <FolderOpenIcon :size="16" />
               </Button>

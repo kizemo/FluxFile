@@ -85,6 +85,7 @@ function normalizeCategoryValue(value: unknown): string | null {
         size="icon"
         class="dashboard-entry-actions__trigger"
         @click.stop
+        :aria-label="t('iconButton.dashboard.dashboardEntryActionsMenu.openEntryActions')"
       >
         <EllipsisVerticalIcon :size="14" />
       </Button>

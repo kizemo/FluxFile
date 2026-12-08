@@ -43,6 +43,7 @@ function handleClearAll() {
             variant="ghost"
             size="icon"
             class="dashboard-action-bar__menu-button"
+            :aria-label="t('iconButton.dashboard.dashboardActionBar.openActionsMenu')"
           >
             <EllipsisVerticalIcon :size="16" />
           </Button>

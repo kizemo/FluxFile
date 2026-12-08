@@ -205,6 +205,7 @@ onMounted(() => {
             size="icon"
             :disabled="isFetchingFonts"
             @click="fetchSystemFonts()"
+            :aria-label="t('iconButton.settings.fonts.refreshSystemFonts')"
           >
             <RefreshCwIcon class="fonts-action-icon" />
           </Button>
@@ -219,6 +220,7 @@ onMounted(() => {
             variant="outline"
             size="icon"
             @click="resetFont()"
+            :aria-label="t('iconButton.settings.fonts.resetFont')"
           >
             <RotateCcwIcon class="fonts-action-icon" />
           </Button>

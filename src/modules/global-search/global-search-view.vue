@@ -583,6 +583,7 @@ onMounted(() => {
           size="icon"
           class="global-search-view__clear-button"
           @click="clearQuery"
+          :aria-label="t('iconButton.globalSearch.globalSearchView.clearQuery')"
         >
           <XIcon :size="16" />
         </Button>
@@ -594,6 +595,7 @@ onMounted(() => {
           class="global-search-view__options-toggle"
           :data-active="showOptions || undefined"
           @click="toggleOptions"
+          :aria-label="t('iconButton.globalSearch.globalSearchView.toggleOptions')"
         >
           <SlidersHorizontalIcon :size="18" />
         </Button>
@@ -602,6 +604,7 @@ onMounted(() => {
           size="icon"
           class="global-search-view__close"
           @click="handleClose"
+          :aria-label="t('iconButton.globalSearch.globalSearchView.close')"
         >
           <XIcon :size="18" />
         </Button>

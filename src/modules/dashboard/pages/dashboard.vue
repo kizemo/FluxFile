@@ -1196,6 +1196,7 @@ function requestRemoveTaggedItem(item: TaggedItem, sectionTagId: string) {
                   size="icon"
                   class="entry-card__action"
                   @click="removeHistoryItem(item.path, item.openedAt, $event)"
+                  :aria-label="t('iconButton.dashboard.dashboard.removeHistoryItem')"
                 >
                   <XIcon :size="14" />
                 </Button>

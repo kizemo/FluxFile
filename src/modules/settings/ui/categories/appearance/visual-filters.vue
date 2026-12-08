@@ -79,6 +79,7 @@ async function resetVisualFiltersSection() {
             size="icon"
             :disabled="!userSettingsStore.userSettingsDefault"
             @click="resetVisualFiltersSection"
+            :aria-label="t('iconButton.settings.visualFilters.resetToDefaults')"
           >
             <RotateCcwIcon class="visual-filters-settings__header-action-icon" />
           </Button>

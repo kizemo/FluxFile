@@ -28,6 +28,7 @@ async function handleClick() {
           size="icon"
           class="command-palette-toolbar-button__button"
           @click="handleClick"
+          :aria-label="t('iconButton.extensions.commandPaletteToolbarButton.openCommandPalette')"
         >
           <CommandIcon
             :size="16"
