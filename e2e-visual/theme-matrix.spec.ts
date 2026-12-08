@@ -120,6 +120,7 @@ for (const theme of THEMES) {
     // ratio 0.000879). Same helper and same defaults (12 / 64) as the WebDriver
     // layer.
     const shift = countColorShiftPixels(baseline, shot);
+
     if ('error' in shift) {
       throw new Error(`COLOR_SHIFT_${shift.error}: ${theme}`);
     }
