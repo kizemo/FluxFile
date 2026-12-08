@@ -5,6 +5,9 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+// FORK-MODIFICATION 2026-12-08 (Task 17 fix, review I1, dispatch §10.2): both
+// visual layers share one strict colour-shift criterion and one set of defaults.
+import { countColorShiftPixels } from '../e2e-webdriver/test/helpers/color-shift.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -109,6 +112,20 @@ for (const theme of THEMES) {
     const diff = pixelmatch(a.data, b.data, null, a.width, a.height, { threshold: 0.1 });
 
     expect(diff / (a.width * a.height)).toBeLessThanOrEqual(0.001);
+
+    // FORK-MODIFICATION 2026-12-08 (Task 17 fix, review I1, dispatch §10.2):
+    // coarse pixelmatch gate above + strict per-channel gate below; either one
+    // failing fails the test. pixelmatch threshold 0.1 ⇒ maxDelta ≈ 352, so a
+    // flat ~20/255 recolour slips through (vivid-light vs cool-light scores
+    // ratio 0.000879). Same helper and same defaults (12 / 64) as the WebDriver
+    // layer.
+    const shift = countColorShiftPixels(baseline, shot);
+    if ('error' in shift) {
+      throw new Error(`COLOR_SHIFT_${shift.error}: ${theme}`);
+    }
+
+    console.log(`COLOR_SHIFT ${theme} shift=${shift.shiftPixels} ratio=${shift.ratio} minChannelDelta=${shift.minChannelDelta}`);
+    expect(shift.shiftPixels).toBeLessThan(shift.minShiftPixels);
   });
 }
 

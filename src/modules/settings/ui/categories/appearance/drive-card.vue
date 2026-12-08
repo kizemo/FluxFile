@@ -84,9 +84,9 @@ const selectedStyle = computed({
         by="value"
       >
         <SelectTrigger
-        class="style-select-trigger"
-        :aria-label="t('settings.uiElements.showDriveSpaceIndicator')"
-      >
+          class="style-select-trigger"
+          :aria-label="t('settings.uiElements.driveSpaceIndicatorStyle')"
+        >
           <SelectValue>
             {{ selectedStyle?.name }}
           </SelectValue>

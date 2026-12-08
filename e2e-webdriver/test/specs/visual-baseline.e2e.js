@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { browser, $, $$ } from '@wdio/globals';
 import { focusWindowThatContainsMainSidebar, dismissChangelogDialogIfShown } from '../helpers/main-window.js';
 import { captureFrame } from '../helpers/print-window.js';
+import { countColorShiftPixels } from '../helpers/color-shift.js';
 
 // `e2e-webdriver/package.json` declares `"type": "module"`, so this spec is ESM.
 // pixelmatch/pngjs/axe-core and the localization JSON files are CommonJS or JSON,
@@ -51,12 +52,15 @@ const THEME_SETTLE_MS = 2000;
 
 const namingIds = ['button-name', 'link-name', 'input-button-name', 'aria-command-name', 'label'];
 
+// `attributeId` is the value `use-theme.ts` writes to `<html data-afm-theme>`
+// (the theme's `cssThemeId`). Base themes carry no `cssThemeId`, so the
+// attribute is deleted for them — `dark` is observable only as the `dark` class.
 const THEMES = [
-  { id: 'afm-warm-light', key: 'warmLight' },
-  { id: 'afm-warm-dark', key: 'warmDark' },
-  { id: 'afm-vivid-light', key: 'vividLight' },
-  { id: 'afm-cool-light', key: 'coolLight' },
-  { id: 'dark', key: null },
+  { id: 'afm-warm-light', key: 'warmLight', attributeId: 'afm-warm-light' },
+  { id: 'afm-warm-dark', key: 'warmDark', attributeId: 'afm-warm-dark' },
+  { id: 'afm-vivid-light', key: 'vividLight', attributeId: 'afm-vivid-light' },
+  { id: 'afm-cool-light', key: 'coolLight', attributeId: 'afm-cool-light' },
+  { id: 'dark', key: null, attributeId: null },
 ];
 
 function dig(obj, dotted) {
@@ -248,8 +252,30 @@ describe('WebView visual baseline', () => {
       }
       await browser.pause(THEME_SETTLE_MS);
 
-      const appliedTheme = await browser.execute(() => document.documentElement.getAttribute('data-afm-theme'));
-      console.log('APPLIED_THEME ' + t.id + ' = ' + appliedTheme);
+      // FORK-MODIFICATION 2026-12-08 (Task 17 fix, review I3): this used to be a
+      // console.log only. Assert the applied theme instead — with the strict
+      // colour gate in place a mismatched theme must also fail here.
+      const applied = await browser.execute(() => {
+        const root = document.documentElement;
+        return {
+          attribute: root.getAttribute('data-afm-theme'),
+          dataset: root.dataset.afmTheme ?? null,
+          darkClass: root.classList.contains('dark'),
+        };
+      });
+      const appliedTheme = applied.attribute ?? applied.dataset;
+      console.log('APPLIED_THEME ' + t.id + ' = ' + appliedTheme + ' darkClass=' + applied.darkClass);
+
+      if (t.attributeId) {
+        if (appliedTheme !== t.attributeId) {
+          throw new Error('THEME_NOT_APPLIED: expected=' + t.attributeId + ' actual=' + appliedTheme + ' id=' + t.id);
+        }
+      }
+      else if (appliedTheme !== null || !applied.darkClass) {
+        // A correctly applied `dark` theme leaves no attribute behind (base
+        // themes have no `cssThemeId`) and only adds the `dark` class.
+        throw new Error('THEME_NOT_APPLIED: expected=dark actual=' + appliedTheme + ' id=' + t.id);
+      }
 
       // The launch sequence may still be settling when the first frame is
       // taken: artwork on the initial view loads late and startup toasts
@@ -303,6 +329,21 @@ describe('WebView visual baseline', () => {
       console.log('DIFF ' + t.id + ' pixels=' + diff + ' ratio=' + ratio + ' size=' + a.width + 'x' + a.height);
       if (ratio > 0.001) {
         throw new Error('VISUAL_DIFF: ' + t.id + ' ratio=' + ratio);
+      }
+
+      // FORK-MODIFICATION 2026-12-08 (Task 17 fix, review I1): coarse pixelmatch
+      // gate above + strict per-channel gate below; either one failing fails the
+      // test. pixelmatch threshold 0.1 ⇒ maxDelta ≈ 352, which lets a uniform
+      // ~20/255 surface recolour through (vivid-light vs cool-light: ratio
+      // 0.000879). Defaults: minChannelDelta=12 (≈4.7% per channel),
+      // minShiftPixels=64 (an 8×8 block of shifted pixels).
+      const shift = countColorShiftPixels(baseline, current);
+      if (shift.error) {
+        throw new Error('COLOR_SHIFT_' + shift.error + ': ' + t.id);
+      }
+      console.log('COLOR_SHIFT ' + t.id + ' shift=' + shift.shiftPixels + ' ratio=' + shift.ratio + ' minChannelDelta=' + shift.minChannelDelta);
+      if (shift.shiftPixels >= shift.minShiftPixels) {
+        throw new Error('COLOR_SHIFT_DETECTED: ' + t.id + ' shift=' + shift.shiftPixels + ' ratio=' + shift.ratio + ' minChannelDelta=' + shift.minChannelDelta);
       }
     });
   }
