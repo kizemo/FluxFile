@@ -2341,7 +2341,7 @@ Expected: `brand-steel` ≥2 处命中；`48 个必需颜色 token` 命中；`�
 
 - [ ] **Step 7: 钢蓝对比度自检（报告项，不改色）**
 
-逐主题计算 `--brand-steel` 与 `.file-browser-status-bar` 实际背景 token 的对比度：背景 token 从 `src/styles/afm-themes.css` 的该规则读出，再逐主题取该主题对应值（AFM 四主题取 `afm-themes.generated.ts` 的记录，base 两主题取 `tokens.css` 的 `:root` / `.dark`）。数值写进报告。若任一主题 < 3:1：登记为 deferred / open-item（在 `docs/open-items-2026-11-24.md` 追加条目，编号续现有最大、状态=待用户裁决），**不要**自行调色或改 `--brand`。
+逐主题计算 `--brand-steel` 与状态条底色的对比度。底色来源（**已核实**，不要按形状层规则去猜）：AFM 形状层 `src/styles/afm-themes.css` 的 `.file-browser-status-bar` 规则**只有** inset 左边线、**没有** background 声明；真实底色是组件 scoped 样式 `src/modules/navigator/components/file-browser/file-browser-status-bar.vue:611` 的 `background-color: hsl(var(--background-2))`（`--active-pane` 变体另叠一层 `--primary` 渐变，本步按基础态计算并在报告里注明取的是基础态）。因此逐主题取 `--background-2` 的值（AFM 四主题取 `afm-themes.generated.ts` 的记录，base 两主题取 `tokens.css` 的 `:root` / `.dark`），与 `--brand-steel` 算对比度，数值写进报告。若任一主题 < 3:1：登记为 deferred / open-item（在 `docs/open-items-2026-11-24.md` 追加条目，编号续现有最大、状态=待用户裁决），**不要**自行调色或改 `--brand`。
 
 - [ ] **Step 8: 全量门禁**
 
