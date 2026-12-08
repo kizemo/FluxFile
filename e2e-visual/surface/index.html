@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en" data-afm-theme="afm-warm-light">
+<head>
+  <meta charset="utf-8">
+  <title>AFM theme surface</title>
+  <link rel="stylesheet" href="/dist/bundle.css">
+  <style>
+    body { margin: 0; }
+    .surface-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 8px; }
+    .surface-grid { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 8px; }
+    .surface-list { display: flex; flex-direction: column; gap: 2px; padding: 4px 8px; }
+    #token-swatches { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; }
+    .token-swatch { width: 32px; height: 32px; }
+  </style>
+</head>
+<body>
+<div class="app-layout">
+  <nav class="nav-sidebar" data-e2e-root="nav-sidebar">
+    <button class="nav-sidebar-item" is-active="true" aria-label="Navigator">
+      <svg class="nav-sidebar-item-icon" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
+    <button class="nav-sidebar-item" aria-label="Settings">
+      <svg class="nav-sidebar-item-icon" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
+    <div class="nav-sidebar-drive">
+      <svg class="nav-sidebar-drive-icon" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      <span class="nav-sidebar-drive-label">C:</span>
+    </div>
+    <button class="nav-sidebar-drive nav-sidebar-drive--add" aria-label="Add drive">+</button>
+  </nav>
+  <main>
+    <div class="surface-row">
+      <button class="tab" is-active="true" aria-label="Tab one">Tab 1</button>
+      <button class="tab" aria-label="Tab two">Tab 2</button>
+      <button class="tab" aria-label="Tab three">Tab 3</button>
+    </div>
+    <div class="quick-access-panel__section-title">Quick access</div>
+    <div class="file-browser-grid-section-bar">Files</div>
+    <div class="surface-grid">
+      <div class="file-browser-grid-card"><svg class="file-browser-grid-card__icon file-browser-grid-card__icon--folder" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span>Folder 1</span></div>
+      <div class="file-browser-grid-card"><svg class="file-browser-grid-card__icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span>Item 2</span></div>
+      <div class="file-browser-grid-card"><svg class="file-browser-grid-card__icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span>Item 3</span></div>
+      <div class="file-browser-grid-card"><svg class="file-browser-grid-card__icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span>Item 4</span></div>
+      <div class="file-browser-grid-card"><svg class="file-browser-grid-card__icon file-browser-grid-card__icon--folder" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span>Folder 5</span></div>
+      <div class="file-browser-grid-card"><svg class="file-browser-grid-card__icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span>Item 6</span></div>
+      <div class="file-browser-grid-card"><svg class="file-browser-grid-card__icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span>Item 7</span></div>
+      <div class="file-browser-grid-card"><svg class="file-browser-grid-card__icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span>Item 8</span></div>
+    </div>
+    <div class="file-browser-list-view__header-container">
+      <div class="file-browser-list-view__header-layout">
+        <div class="file-browser-list-view__header">Name</div>
+        <div class="file-browser-list-view__header-columns-actions"></div>
+      </div>
+    </div>
+    <div class="surface-list">
+      <div class="file-browser-list-view__entry"><svg class="file-browser-list-view__entry-icon file-browser-list-view__entry-icon--folder" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span>Folder 1</span></div>
+      <div class="file-browser-list-view__entry"><svg class="file-browser-list-view__entry-icon" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span>Item 2</span></div>
+      <div class="file-browser-list-view__entry"><svg class="file-browser-list-view__entry-icon" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span>Item 3</span></div>
+      <div class="file-browser-list-view__entry"><svg class="file-browser-list-view__entry-icon" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span>Item 4</span></div>
+      <div class="file-browser-list-view__entry"><svg class="file-browser-list-view__entry-icon file-browser-list-view__entry-icon--folder" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span>Folder 5</span></div>
+      <div class="file-browser-list-view__entry"><svg class="file-browser-list-view__entry-icon" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span>Item 6</span></div>
+      <div class="file-browser-list-view__entry"><svg class="file-browser-list-view__entry-icon" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span>Item 7</span></div>
+      <div class="file-browser-list-view__entry"><svg class="file-browser-list-view__entry-icon" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span>Item 8</span></div>
+    </div>
+    <div class="file-tree-row file-tree-row--selected">
+      <svg class="file-tree-row__chevron" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"><path d="M9 6l6 6-6 6"/></svg>
+      <svg class="file-tree-row__icon" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      <span class="file-tree-row__name">Selected folder</span>
+    </div>
+    <div class="file-tree-row">
+      <svg class="file-tree-row__chevron" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"><path d="M9 6l6 6-6 6"/></svg>
+      <svg class="file-tree-row__icon" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      <span class="file-tree-row__name">Folder</span>
+    </div>
+    <div class="file-browser-status-bar">16 items</div>
+    <div class="info-panel-header__name">report.pdf</div>
+    <div class="surface-row">
+      <button class="navigator-toolbar-actions__button navigator-toolbar-actions__button--active" aria-label="Tree view active"><svg class="navigator-toolbar-actions__icon navigator-toolbar-actions__icon--tree" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <button class="navigator-toolbar-actions__button navigator-toolbar-actions__button--active" aria-label="Info panel active"><svg class="navigator-toolbar-actions__icon navigator-toolbar-actions__icon--info" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <button class="navigator-toolbar-actions__button" aria-label="Split"><svg class="navigator-toolbar-actions__icon navigator-toolbar-actions__icon--split" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <button class="navigator-toolbar-actions__button" aria-label="Compare"><svg class="navigator-toolbar-actions__icon navigator-toolbar-actions__icon--compare" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <button class="navigator-toolbar-actions__button" aria-label="More"><svg class="navigator-toolbar-actions__icon navigator-toolbar-actions__icon--more" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <button class="file-browser-toolbar-nav-buttons__button" aria-label="Back"><svg class="file-browser-toolbar-nav-buttons__icon file-browser-toolbar-nav-buttons__icon--nav" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <button class="file-browser-toolbar-nav-buttons__button" aria-label="Location"><svg class="file-browser-toolbar-nav-buttons__icon file-browser-toolbar-nav-buttons__icon--location" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <button class="file-browser-toolbar-nav-buttons__button" aria-label="Refresh"><svg class="file-browser-toolbar-nav-buttons__icon file-browser-toolbar-nav-buttons__icon--refresh" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <button class="file-browser-toolbar-nav-buttons__button" aria-label="View"><svg class="file-browser-toolbar-nav-buttons__icon file-browser-toolbar-nav-buttons__icon--view" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <button class="file-browser-toolbar-nav-buttons__button" aria-label="Thumbnail"><svg class="file-browser-toolbar-nav-buttons__icon file-browser-toolbar-nav-buttons__icon--thumbnail" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <button class="file-browser-toolbar-nav-buttons__button" aria-label="Nav more"><svg class="file-browser-toolbar-nav-buttons__icon file-browser-toolbar-nav-buttons__icon--more" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <button class="file-browser-toolbar-swap-panes-button" aria-label="Swap panes"><svg class="file-browser-toolbar-swap-panes-button__icon--split" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <button class="file-browser-toolbar-sync-browsing-button file-browser-toolbar-sync-browsing-button--active" aria-label="Sync browsing"><svg class="file-browser-toolbar-sync-browsing-button__icon--split" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <button class="extensions-toolbar-actions__button" aria-label="Extensions"><svg class="extensions-toolbar-actions__icon--extension" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <button class="settings-search-toolbar-button" aria-label="Search settings"><svg class="settings-search-toolbar-button__icon--search" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <button class="file-browser-toolbar-create-button" aria-label="Create"><svg class="file-browser-toolbar-create-button__icon--create" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <div class="file-browser-toolbar-filter">
+        <button class="file-browser-toolbar-filter__button file-browser-toolbar-filter__button--active" aria-label="Filter active"><svg class="file-browser-toolbar-filter__icon--filter" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      </div>
+      <button class="lan-share-toolbar-button__trigger lan-share-toolbar-button__trigger--active" aria-label="LAN share active"><svg class="lan-share-toolbar-button__icon" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <button class="lan-share-toolbar-button__trigger" aria-label="LAN share"><svg class="lan-share-toolbar-button__icon" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <button class="status-center-toolbar-button" aria-label="Status center active"><svg class="status-center-toolbar-button__icon status-center-toolbar-button__icon--active" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <button class="status-center-toolbar-button" aria-label="Status center"><svg class="status-center-toolbar-button__icon" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+    </div>
+    <div id="token-swatches"></div>
+  </main>
+</div>
+<script src="/dist/bundle.js"></script>
+</body>
+</html>

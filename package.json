@@ -102,8 +102,10 @@
     "vue3-smooth-dnd": "^0.0.6"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@choochmeque/tauri-windows-bundle": "^0.1.28",
     "@intlify/eslint-plugin-vue-i18n": "^4.5.1",
+    "@playwright/test": "^1.65.2",
     "@stylistic/eslint-plugin": "^5.10.0",
     "@tauri-apps/cli": "2.12.0",
     "@tsconfig/node22": "^22.0.5",
