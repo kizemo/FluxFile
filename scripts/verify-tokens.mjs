@@ -44,8 +44,8 @@ finally {
 }
 // gate 2: per-segment bare HSL + alpha whitelist + required colors
 const BARE = /^\d+(\.\d+)? \d+(\.\d+)?% \d+(\.\d+)?%$/;
-// The contract pins 47 required color names, but every segment emits more colors
-// (base-light 73, base-dark 53, each AFM theme 79). The DTCG source is the
+// The contract pins the required color names, but every segment emits more colors
+// (base-light 74, base-dark 54, AFM themes 80 except afm-vivid-light 83). The DTCG source is the
 // authority on WHICH names are colors, so the checked set of a segment is every
 // $type==='color' token of that segment's DTCG theme. Checking only the contract
 // names would let any other color token gain alpha without turning a gate red.

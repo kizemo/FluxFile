@@ -489,13 +489,14 @@ describe('AFM brand redesign themes', () => {
   it('carries the brand colour in every theme', () => {
     for (const theme of AFM_THEMES) {
       expect(theme.variables['--brand']).toBeDefined();
+      expect(theme.variables['--brand-steel']).toBeDefined();
       expect(theme.variables['--brand-foreground']).toBeDefined();
 
       // R2：品牌主色必须在样式表里真的被用上，不能只定义不落地。
       const scopedSelector = `html[data-afm-theme='${theme.cssThemeId}']`;
 
       expect(AFM_THEMES_CSS).toContain(scopedSelector);
-      expect(AFM_THEMES_CSS).toContain('hsl(var(--brand))');
+      expect(AFM_THEMES_CSS).toContain('hsl(var(--brand-steel))');
     }
   });
 

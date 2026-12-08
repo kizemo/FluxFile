@@ -281,6 +281,10 @@
         "$type": "color",
         "$value": "{core.brand}"
       },
+      "brand-steel": {
+        "$type": "color",
+        "$value": "{core.brand}"
+      },
       "brand-ink": {
         "$type": "color",
         "$value": {

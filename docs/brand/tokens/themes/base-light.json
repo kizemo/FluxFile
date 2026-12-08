@@ -346,6 +346,10 @@
         "$type": "color",
         "$value": "{core.brand}"
       },
+      "brand-steel": {
+        "$type": "color",
+        "$value": "{core.brand}"
+      },
       "brand-foreground": {
         "$type": "color",
         "$value": {

@@ -6,13 +6,13 @@
 - 品牌钢蓝唯一权威值：`#607A87` = HSL `200 16.9% 45.3%`，定义在 `core.json` 的 `core.brand`。
 - base-light / afm-warm-light / afm-vivid-light / afm-cool-light 的 `--brand` 直接等于该值。
 - base-dark / afm-warm-dark 的 `--brand` 是同族提亮变体（`200 27.2% 70.4%` / `201 20.4% 63.5%`，保深底对比度），**不等于**精确钢蓝。
-- 每套主题至少一处渲染精确钢蓝（R2 硬约束）：AFM 四主题落位 `.file-browser-status-bar` 的 inset 2px 左边线（形状层 `afm-themes.css`）；base 两主题落位待 B4 基线判据①收口时冻结。
-- 暗色主题承载精确钢蓝的 token 尚未冻结（新增专属 token / 同族豁免 / 统一改 `--brand` 三选一，待裁决）；冻结前禁止改任何现有 `--brand` 值（零视觉差异主线），冻结后本节同步订正。
+- 每套主题至少一处渲染精确钢蓝（R2 硬约束）：承载 token = `--brand-steel`；AFM 四主题落位 `.file-browser-status-bar` 的 inset 2px 左边线（形状层 `afm-themes.css`）；base 两主题落位仍待 B4 基线判据①冻结。
+- 暗色主题承载精确钢蓝的承载 token 为 `--brand-steel`：六套主题统一提供该 token，值引用 `core.brand`（不复制字面量）；各主题现有 `--brand` 值一律不动（零视觉差异主线）。
 
 ## 2. 颜色 token 格式
 - 颜色值一律裸 HSL 三元组 `H S% L%`（不带 `hsl()` 包裹），消费方用 `hsl(var(--x))`。
 - alpha 例外按段白名单：AFM 四主题 = `--popover`、`--input`；base-dark = `--popover`、`--input`、`--card`；base-light 无 alpha。白名单外出现 ` / ` 即门禁判红。
-- 47 个必需颜色 token 见 `token-contract.json` 的 `requiredColorTokens`，每套 AFM 主题必须全含。
+- 48 个必需颜色 token 见 `token-contract.json` 的 `requiredColorTokens`，每套 AFM 主题必须全含。
 
 ## 3. 锁定尺寸（FORK-MODIFICATION，不动）
 以下 12 项尺寸锁定，改外观不得触碰（理由：布局回归风险高于收益，已在上游 fork 固化）：
@@ -27,7 +27,7 @@
 ## 5. 双层换肤同构
 - base 层：`:root`（base-light）+ `.dark`（base-dark 覆盖）。base-dark 只覆盖颜色，未覆盖的颜色继承 base-light（豁免名单 = base-light 颜色名 − base-dark 颜色名，由门禁 3 从 DTCG 计算冻结进契约）。
 - AFM 层：四套主题（afm-warm-light/afm-warm-dark/afm-vivid-light/afm-cool-light）经 `html[data-afm-theme]` + 注入 CSS 变量生效。afm-warm-dark 的 baseTheme='dark'，其余 'light'。
-- 深色覆盖订正语义：47 全集只约束 AFM 四主题；base-dark = base-light 颜色减计算豁免，不要求全含 47。
+- 深色覆盖订正语义：48 全集只约束 AFM 四主题；base-dark = base-light 颜色减计算豁免，不要求全含 48。
 
 ## 6. 对比度门槛
 - 正文/小字 ≥ 4.5:1（9 对 contrastPairs）；族色/工具栏图标 ≥ 3:1（`--toolbar-action-foreground` vs `--window-toolbar` / vs `--background`）。

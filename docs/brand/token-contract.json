@@ -25,6 +25,7 @@
     "--dangerous",
     "--warning",
     "--brand",
+    "--brand-steel",
     "--brand-foreground",
     "--accent",
     "--accent-foreground",

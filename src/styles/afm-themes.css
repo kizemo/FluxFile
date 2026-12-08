@@ -64,7 +64,7 @@ html[data-afm-theme='afm-warm-dark'] .file-tree-row--selected .file-tree-row__na
 /* 状态条左缘的品牌钢蓝：R2「品牌主色每套主题至少一处承载」就落在这一根线上。 */
 html[data-afm-theme='afm-warm-light'] .file-browser-status-bar,
 html[data-afm-theme='afm-warm-dark'] .file-browser-status-bar {
-  box-shadow: inset 2px 0 0 hsl(var(--brand));
+  box-shadow: inset 2px 0 0 hsl(var(--brand-steel));
 }
 
 /* 图标轨选中态：品牌钢蓝直接压在激活图标上（--primary 在这两套里就是品牌色）。 */
@@ -148,7 +148,7 @@ html[data-afm-theme='afm-vivid-light'] .nav-sidebar-item[is-active='true'] .nav-
 
 /* 状态条左缘的品牌钢蓝（R2 落位）。 */
 html[data-afm-theme='afm-vivid-light'] .file-browser-status-bar {
-  box-shadow: inset 2px 0 0 hsl(var(--brand));
+  box-shadow: inset 2px 0 0 hsl(var(--brand-steel));
 }
 
 /* 属性面板标题用品牌色，跟状态条那根线呼应。 */
@@ -188,7 +188,7 @@ html[data-afm-theme='afm-cool-light'] .file-browser-list-view__entry {
 }
 
 html[data-afm-theme='afm-cool-light'] .file-browser-status-bar {
-  box-shadow: inset 2px 0 0 hsl(var(--brand));
+  box-shadow: inset 2px 0 0 hsl(var(--brand-steel));
 }
 
 html[data-afm-theme='afm-cool-light'] .nav-sidebar-item[is-active='true'] {
