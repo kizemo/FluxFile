@@ -5,7 +5,7 @@
 
 - 仓库根：`F:\soft\00selfmade\filemanager\sigma-file-manager`
 - 收口 HEAD：`ece73d08` = `ece73d08608906a6930b40d36c739d0019d8cc97`
-- 相对远端：`git rev-list --left-right --count origin/main...HEAD` = **0 47**（behind 0 / ahead 47）
+- 相对远端：`git rev-list --left-right --count origin/main...HEAD` = **0 48**（behind 0 / ahead 48）
 - 版本：**4.0.6**（未升版）；**未 push、未打 tag、未发版、未更新 winget / aiec**
 - SDD workspace：`F:\soft\00selfmade\filemanager\sigma-file-manager\.superpowers\sdd\2026-12-03-ui-design-tokens-theme-unification\`（`progress.md` 台账）
 - scratch 根：`F:\soft\00selfmade\filemanager\.superpowers\sdd\afm-tokens\`（仓库外，纯 ASCII 文件名）
@@ -65,7 +65,7 @@
 | B4 | Task 16–18：Playwright 主题矩阵 / WebView2 PrintWindow 基线+axe / 11 张基线入库 | 收口，A4（WebDriver 真机层）缺口登记 W-23 | `f13683af`、`dd3ce4b7`、`6bbe870c`、`170b40dd`、`5a40638f` |
 | 收口 | Task 19：check 十道 / 打包 / 安装 / 真机探针 / handoff | 收口（Step 4 记 BLOCKED，其余完成） | `358c05e8`、`ece73d08` |
 
-### 3.2 全部提交（`git log --oneline origin/main..HEAD` 盘上回读，47 笔）
+### 3.2 全部提交（`git log --oneline origin/main..HEAD` 盘上回读，48 笔）
 
 ```
 ece73d08 fix(a11y): name icon-only tab and info panel buttons
@@ -261,17 +261,17 @@ ICON_AUDIT total=134 named=113 unnamed=21 known=21 new=0
 
 **token 源与门禁**
 
-- DTCG 源 / 构建：`...\src\assets\`（style-dictionary 管线，见 `scripts\build-tokens.*`）
-- 契约：`...\src\styles\token-contract.json`（`requiredColorTokens` 48 / `baseDarkInheritExempt` 20 / `alphaAllowedBaseDark`=`--popover,--input,--card` / `alphaAllowedAfm`=`--popover,--input`）
-- 校验：`...\scripts\verify-tokens.mjs`（成功行 `TOKENS_VERIFY_OK … alias=6`）
-- 主题层：`...\src\styles\afm-themes.css`（577 行 / 64 选择器；`--brand-steel` 承载见 `:67` / `:151` / `:191`）
-- 状态条真实底色：`...\src\modules\file-browser\file-browser-status-bar.vue:611`（`hsl(var(--background-2))`）
+- token 构建：`...\scripts\build-tokens.mjs`（3,100 B，style-dictionary 管线；`src\assets\` 下只有 icons/images/media，**不放** token 源）
+- 契约：`...\docs\brand\token-contract.json`（2,963 B；`requiredColorTokens` 48 / `baseDarkInheritExempt` 20 / `alphaAllowedBaseDark`=`--popover,--input,--card` / `alphaAllowedAfm`=`--popover,--input`）
+- 校验：`...\scripts\verify-tokens.mjs`（9,139 B；成功行 `TOKENS_VERIFY_OK … alias=6`）
+- 主题层：`...\src\styles\afm-themes.css`（**576 个换行、末尾有换行**；`split` 口径 577。64 选择器；`--brand-steel` 承载见 `:67` / `:151` / `:191`）
+- 状态条真实底色：`...\src\modules\navigator\components\file-browser\file-browser-status-bar.vue:611`（25,987 B；`hsl(var(--background-2))`）
 - 图标审计：`...\scripts\audit-icon-button-names.mjs`
 - 重名守卫：`...\src\stores\storage\composables\use-theme.ts`（本链零改动）
 
 **测试与基线**
 
-- 夹具测试：`...\src\styles\__tests__\afm-token-fixture.test.ts:57-75`；主题断言：`...\src\styles\__tests__\afm-themes.test.ts:556`（R2）、`:570-588`（作用域聚合 `toEqual([])`）
+- 夹具测试：`...\src\modules\themes\__tests__\afm-token-fixture.test.ts:57-75`（2,844 B）；主题断言：`...\src\modules\themes\__tests__\afm-themes.test.ts:556`（R2）、`:570-588`（作用域聚合 `toEqual([])`；18,401 B）
 - surface 层：`...\e2e-visual\`（`theme-matrix.spec.ts`、`baselines\*.png` ×6）
 - 真机层：`...\e2e-webdriver\`（`wdio.conf.js` 14912 B、`test\baselines\*.png` ×5、`.drivers\msedgedriver.exe`）
 - check 入口：`...\package.json:34`（十道 `run-s`）
