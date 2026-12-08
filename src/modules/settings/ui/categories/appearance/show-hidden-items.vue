@@ -27,6 +27,7 @@ function setShowHiddenFiles(checked: boolean) {
     :icon="EyeOffIcon"
   >
     <Switch
+      :aria-label="t('filter.showHiddenItems')"
       :model-value="showHiddenFiles"
       @update:model-value="setShowHiddenFiles"
     />

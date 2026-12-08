@@ -88,3 +88,8 @@ docs/relay/.relay.lock.stale.*
 # afm-* acceptance fixtures moved out of C:\Users\Duanyi per user directive:
 # disposable test data, kept in-project for easy cleanup, never committed.
 /fixtures-archive/
+
+# --- WebDriver visual regression: transient current frames (added 2026-12-08) ---
+# The visual-baseline spec writes <id>.current.png on every run. They are local
+# diff artifacts only; the committed baselines are the <id>.png files.
+e2e-webdriver/test/baselines/*.current.png

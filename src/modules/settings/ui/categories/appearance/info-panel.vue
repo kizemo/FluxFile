@@ -100,6 +100,7 @@ function handleToggleInfoPanelDynamicSize(enabled: boolean) {
             </p>
           </div>
           <Switch
+            :aria-label="t('settings.infoPanel.dynamicSize')"
             :model-value="infoPanelDynamicSize"
             @update:model-value="handleToggleInfoPanelDynamicSize"
           />
@@ -143,7 +144,10 @@ function handleToggleInfoPanelDynamicSize(enabled: boolean) {
               v-model="selectedAutoPreviewMaxSize"
               by="value"
             >
-              <SelectTrigger class="info-panel-settings__select-trigger">
+              <SelectTrigger
+                class="info-panel-settings__select-trigger"
+                :aria-label="t('settings.infoPanel.autoPreviewMaxSize')"
+              >
                 <SelectValue>
                   {{ selectedAutoPreviewMaxSize?.name }}
                 </SelectValue>
@@ -189,6 +193,7 @@ function handleToggleInfoPanelDynamicSize(enabled: boolean) {
               </span>
             </Transition>
             <Switch
+              :aria-label="t('settings.infoPanel.showFullSizeImagePreview')"
               :model-value="showFullSizeImagePreview"
               @update:model-value="showFullSizeImagePreview = $event"
             />
@@ -205,6 +210,7 @@ function handleToggleInfoPanelDynamicSize(enabled: boolean) {
             </p>
           </div>
           <Switch
+            :aria-label="t('settings.infoPanel.muteVideoPreviewByDefault')"
             :model-value="muteVideoPreviewByDefault"
             @update:model-value="muteVideoPreviewByDefault = $event"
           />
@@ -220,6 +226,7 @@ function handleToggleInfoPanelDynamicSize(enabled: boolean) {
             </p>
           </div>
           <Switch
+            :aria-label="t('settings.infoPanel.autoplayVideoPreview')"
             :model-value="autoplayVideoPreview"
             @update:model-value="autoplayVideoPreview = $event"
           />

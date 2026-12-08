@@ -29,6 +29,7 @@ const preventDropdownCloseFocusReturn = computed({
     :icon="FocusIcon"
   >
     <Switch
+      :aria-label="t('settings.uiElements.preventDropdownCloseFocusReturn')"
       :model-value="preventDropdownCloseFocusReturn"
       @update:model-value="preventDropdownCloseFocusReturn = $event"
     />

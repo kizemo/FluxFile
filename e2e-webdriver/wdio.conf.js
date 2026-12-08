@@ -54,6 +54,14 @@ export const config = {
       },
     },
   ],
+  // FORK-MODIFICATION 2026-12-08：Node 26 自带的 undici 会拒绝 fetch 头里手工设置的
+  // Content-Length（`invalid content-length header` / UND_ERR_INVALID_ARG），而
+  // webdriver@9.29.1 在 createOptions() 里无条件写入该头，导致任何请求（含
+  // POST /session）在进程内就失败。去掉它之后由 fetch 自行计算，语义不变。
+  transformRequest: (requestOptions) => {
+    requestOptions.headers?.delete?.('content-length');
+    return requestOptions;
+  },
   logLevel: 'warn',
   reporters: ['spec'],
   framework: 'mocha',

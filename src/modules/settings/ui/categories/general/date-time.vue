@@ -135,6 +135,7 @@ const showRelativeDates = computed({
           <span class="date-time-settings__label">{{ t('settings.dateTime.autoDetectRegionalFormat') }}</span>
           <Switch
             id="date-time-auto-regional"
+            :aria-label="t('settings.dateTime.autoDetectRegionalFormat')"
             :model-value="autoDetectRegionalFormat"
             @update:model-value="autoDetectRegionalFormat = $event"
           />
@@ -160,6 +161,7 @@ const showRelativeDates = computed({
           <span class="date-time-settings__label">{{ t('settings.dateTime.12HourFormat') }}</span>
           <Switch
             id="date-time-hour12"
+            :aria-label="t('settings.dateTime.12HourFormat')"
             :model-value="hour12"
             @update:model-value="hour12 = $event"
           />
@@ -169,6 +171,7 @@ const showRelativeDates = computed({
           <span class="date-time-settings__label">{{ t('settings.dateTime.showSeconds') }}</span>
           <Switch
             id="date-time-show-seconds"
+            :aria-label="t('settings.dateTime.showSeconds')"
             :model-value="userSettingsStore.userSettings.dateTime.properties.showSeconds"
             @update:model-value="onShowSecondsChange"
           />
@@ -178,6 +181,7 @@ const showRelativeDates = computed({
           <span class="date-time-settings__label">{{ t('settings.dateTime.showMilliseconds') }}</span>
           <Switch
             id="date-time-show-ms"
+            :aria-label="t('settings.dateTime.showMilliseconds')"
             :model-value="userSettingsStore.userSettings.dateTime.properties.showMilliseconds"
             @update:model-value="onShowMillisecondsChange"
           />
@@ -187,6 +191,7 @@ const showRelativeDates = computed({
           <span class="date-time-settings__label">{{ t('settings.dateTime.showRelativeDates') }}</span>
           <Switch
             id="date-time-relative-dates"
+            :aria-label="t('settings.dateTime.showRelativeDates')"
             :model-value="showRelativeDates"
             @update:model-value="showRelativeDates = $event"
           />

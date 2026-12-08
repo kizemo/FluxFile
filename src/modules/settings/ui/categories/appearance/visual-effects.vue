@@ -376,6 +376,7 @@ async function resetVisualEffectsSection(): Promise<void> {
         </TooltipContent>
       </Tooltip>
       <Switch
+        :aria-label="t('settings.visualEffects.title')"
         :model-value="infusionSettings.enabled"
         @update:model-value="onEnabledChange"
       />
@@ -391,6 +392,7 @@ async function resetVisualEffectsSection(): Promise<void> {
             {{ t('settings.visualEffects.useTheSameSettingsForAllPages') }}
           </span>
           <Switch
+            :aria-label="t('settings.visualEffects.useTheSameSettingsForAllPages')"
             :model-value="infusionSettings.sameSettingsForAllPages"
             @update:model-value="onSameSettingsForAllPagesChange"
           />
@@ -401,6 +403,7 @@ async function resetVisualEffectsSection(): Promise<void> {
             {{ t('settings.visualEffects.pauseBackgroundVideoWhenIdle') }}
           </span>
           <Switch
+            :aria-label="t('settings.visualEffects.pauseBackgroundVideoWhenIdle')"
             :model-value="infusionSettings.pauseVideoWhenIdle"
             @update:model-value="onPauseInfusionVideoWhenIdleChange"
           />
@@ -411,6 +414,7 @@ async function resetVisualEffectsSection(): Promise<void> {
             {{ t('settings.visualEffects.pauseBannerVideoWhenIdle') }}
           </span>
           <Switch
+            :aria-label="t('settings.visualEffects.pauseBannerVideoWhenIdle')"
             :model-value="userSettingsStore.userSettings.homeBannerPauseVideoWhenIdle"
             @update:model-value="onPauseBannerVideoWhenIdleChange"
           />
@@ -543,6 +547,7 @@ async function resetVisualEffectsSection(): Promise<void> {
                     <Button
                       variant="outline"
                       size="sm"
+                      :aria-label="t('settings.visualEffects.selectNextBackground')"
                       @click="selectNextBackground"
                     >
                       <RefreshCcwIcon :size="18" />

@@ -50,6 +50,7 @@ async function onPrelaunchPrintViewWindowChange(enabled: boolean) {
             </p>
           </div>
           <Switch
+            :aria-label="t('settings.general.performance.prelaunchQuickViewWindow')"
             :model-value="prelaunchQuickViewWindow"
             @update:model-value="onPrelaunchQuickViewWindowChange"
           />
@@ -65,6 +66,7 @@ async function onPrelaunchPrintViewWindowChange(enabled: boolean) {
             </p>
           </div>
           <Switch
+            :aria-label="t('settings.general.performance.prelaunchPrintViewWindow')"
             :model-value="prelaunchPrintViewWindow"
             @update:model-value="onPrelaunchPrintViewWindowChange"
           />

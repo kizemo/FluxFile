@@ -1,0 +1,624 @@
+[
+  {
+    "description": "Ensure every ARIA input field has an accessible name",
+    "help": "ARIA input fields must have an accessible name",
+    "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/aria-input-field-name?application=axeAPI",
+    "id": "aria-input-field-name",
+    "impact": "serious",
+    "nodes": [
+      {
+        "all": [],
+        "any": [
+          {
+            "data": null,
+            "id": "aria-label",
+            "impact": "serious",
+            "message": "aria-label attribute does not exist or is empty",
+            "relatedNodes": []
+          },
+          {
+            "data": null,
+            "id": "aria-labelledby",
+            "impact": "serious",
+            "message": "aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty",
+            "relatedNodes": []
+          },
+          {
+            "data": {
+              "messageKey": "noAttr"
+            },
+            "id": "non-empty-title",
+            "impact": "serious",
+            "message": "Element has no title attribute",
+            "relatedNodes": []
+          }
+        ],
+        "failureSummary": "Fix any of the following:\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute",
+        "html": "<span data-reka-collection...=\"\" class=\"sigma-ui-slider__thu...\" role=\"slider\" tabindex=\"0\" data-orientation=\"horizontal\" aria-valuemin=\"0\" aria-valuemax=\"128\" aria-orientation=\"horizontal\" aria-valuenow=\"0\" style=\"transform: var(--rek...\">",
+        "impact": "serious",
+        "none": [],
+        "target": [
+          "span[aria-valuemax=\"128\"]"
+        ]
+      },
+      {
+        "all": [],
+        "any": [
+          {
+            "data": null,
+            "id": "aria-label",
+            "impact": "serious",
+            "message": "aria-label attribute does not exist or is empty",
+            "relatedNodes": []
+          },
+          {
+            "data": null,
+            "id": "aria-labelledby",
+            "impact": "serious",
+            "message": "aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty",
+            "relatedNodes": []
+          },
+          {
+            "data": {
+              "messageKey": "noAttr"
+            },
+            "id": "non-empty-title",
+            "impact": "serious",
+            "message": "Element has no title attribute",
+            "relatedNodes": []
+          }
+        ],
+        "failureSummary": "Fix any of the following:\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute",
+        "html": "<span data-reka-collection...=\"\" class=\"sigma-ui-slider__thu...\" role=\"slider\" tabindex=\"0\" data-orientation=\"horizontal\" aria-valuemin=\"0\" aria-valuemax=\"50\" aria-orientation=\"horizontal\" aria-valuenow=\"0\" style=\"transform: var(--rek...\">",
+        "impact": "serious",
+        "none": [],
+        "target": [
+          "span[aria-valuemax=\"50\"]"
+        ]
+      },
+      {
+        "all": [],
+        "any": [
+          {
+            "data": null,
+            "id": "aria-label",
+            "impact": "serious",
+            "message": "aria-label attribute does not exist or is empty",
+            "relatedNodes": []
+          },
+          {
+            "data": null,
+            "id": "aria-labelledby",
+            "impact": "serious",
+            "message": "aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty",
+            "relatedNodes": []
+          },
+          {
+            "data": {
+              "messageKey": "noAttr"
+            },
+            "id": "non-empty-title",
+            "impact": "serious",
+            "message": "Element has no title attribute",
+            "relatedNodes": []
+          }
+        ],
+        "failureSummary": "Fix any of the following:\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute",
+        "html": "<span data-reka-collection...=\"\" class=\"sigma-ui-slider__thu...\" role=\"slider\" tabindex=\"0\" data-orientation=\"horizontal\" aria-valuemin=\"50\" aria-valuemax=\"200\" aria-orientation=\"horizontal\" aria-valuenow=\"100\" style=\"transform: var(--rek...\">",
+        "impact": "serious",
+        "none": [],
+        "target": [
+          ".visual-effects-settings__row[data-v-46414599=\"\"]:nth-child(3) > .visual-effects-settings__slider.sigma-ui-slider[data-slider-impl=\"\"] > .sigma-ui-slider__thumb[aria-valuemin=\"50\"][aria-valuemax=\"200\"]"
+        ]
+      },
+      {
+        "all": [],
+        "any": [
+          {
+            "data": null,
+            "id": "aria-label",
+            "impact": "serious",
+            "message": "aria-label attribute does not exist or is empty",
+            "relatedNodes": []
+          },
+          {
+            "data": null,
+            "id": "aria-labelledby",
+            "impact": "serious",
+            "message": "aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty",
+            "relatedNodes": []
+          },
+          {
+            "data": {
+              "messageKey": "noAttr"
+            },
+            "id": "non-empty-title",
+            "impact": "serious",
+            "message": "Element has no title attribute",
+            "relatedNodes": []
+          }
+        ],
+        "failureSummary": "Fix any of the following:\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute",
+        "html": "<span data-reka-collection...=\"\" class=\"sigma-ui-slider__thu...\" role=\"slider\" tabindex=\"0\" data-orientation=\"horizontal\" aria-valuemin=\"50\" aria-valuemax=\"200\" aria-orientation=\"horizontal\" aria-valuenow=\"100\" style=\"transform: var(--rek...\">",
+        "impact": "serious",
+        "none": [],
+        "target": [
+          ".visual-effects-settings__row[data-v-46414599=\"\"]:nth-child(4) > .visual-effects-settings__slider.sigma-ui-slider[data-slider-impl=\"\"] > .sigma-ui-slider__thumb[aria-valuemin=\"50\"][aria-valuemax=\"200\"]"
+        ]
+      },
+      {
+        "all": [],
+        "any": [
+          {
+            "data": null,
+            "id": "aria-label",
+            "impact": "serious",
+            "message": "aria-label attribute does not exist or is empty",
+            "relatedNodes": []
+          },
+          {
+            "data": null,
+            "id": "aria-labelledby",
+            "impact": "serious",
+            "message": "aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty",
+            "relatedNodes": []
+          },
+          {
+            "data": {
+              "messageKey": "noAttr"
+            },
+            "id": "non-empty-title",
+            "impact": "serious",
+            "message": "Element has no title attribute",
+            "relatedNodes": []
+          }
+        ],
+        "failureSummary": "Fix any of the following:\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute",
+        "html": "<span data-reka-collection...=\"\" class=\"sigma-ui-slider__thu...\" role=\"slider\" tabindex=\"0\" data-orientation=\"horizontal\" aria-valuemin=\"0\" aria-valuemax=\"20\" aria-orientation=\"horizontal\" aria-valuenow=\"0\" style=\"transform: var(--rek...\">",
+        "impact": "serious",
+        "none": [],
+        "target": [
+          "span[aria-valuemax=\"20\"]"
+        ]
+      },
+      {
+        "all": [],
+        "any": [
+          {
+            "data": null,
+            "id": "aria-label",
+            "impact": "serious",
+            "message": "aria-label attribute does not exist or is empty",
+            "relatedNodes": []
+          },
+          {
+            "data": null,
+            "id": "aria-labelledby",
+            "impact": "serious",
+            "message": "aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty",
+            "relatedNodes": []
+          },
+          {
+            "data": {
+              "messageKey": "noAttr"
+            },
+            "id": "non-empty-title",
+            "impact": "serious",
+            "message": "Element has no title attribute",
+            "relatedNodes": []
+          }
+        ],
+        "failureSummary": "Fix any of the following:\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute",
+        "html": "<span data-reka-collection...=\"\" class=\"sigma-ui-slider__thu...\" role=\"slider\" tabindex=\"0\" data-orientation=\"horizontal\" aria-valuemin=\"0\" aria-valuemax=\"1\" aria-orientation=\"horizontal\" aria-valuenow=\"0.5\" style=\"transform: var(--rek...\">",
+        "impact": "serious",
+        "none": [],
+        "target": [
+          "span[aria-valuemax=\"1\"]"
+        ]
+      },
+      {
+        "all": [],
+        "any": [
+          {
+            "data": null,
+            "id": "aria-label",
+            "impact": "serious",
+            "message": "aria-label attribute does not exist or is empty",
+            "relatedNodes": []
+          },
+          {
+            "data": null,
+            "id": "aria-labelledby",
+            "impact": "serious",
+            "message": "aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty",
+            "relatedNodes": []
+          },
+          {
+            "data": {
+              "messageKey": "noAttr"
+            },
+            "id": "non-empty-title",
+            "impact": "serious",
+            "message": "Element has no title attribute",
+            "relatedNodes": []
+          }
+        ],
+        "failureSummary": "Fix any of the following:\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute",
+        "html": "<span data-reka-collection...=\"\" class=\"sigma-ui-slider__thu...\" role=\"slider\" tabindex=\"0\" data-orientation=\"horizontal\" aria-valuemin=\"80\" aria-valuemax=\"200\" aria-orientation=\"horizontal\" aria-valuenow=\"100\" style=\"transform: var(--rek...\">",
+        "impact": "serious",
+        "none": [],
+        "target": [
+          ".visual-filters-settings__row[data-v-302089e4=\"\"]:nth-child(1) > .visual-filters-settings__slider.sigma-ui-slider[data-slider-impl=\"\"] > .sigma-ui-slider__thumb[aria-valuemin=\"80\"][aria-valuemax=\"200\"]"
+        ]
+      },
+      {
+        "all": [],
+        "any": [
+          {
+            "data": null,
+            "id": "aria-label",
+            "impact": "serious",
+            "message": "aria-label attribute does not exist or is empty",
+            "relatedNodes": []
+          },
+          {
+            "data": null,
+            "id": "aria-labelledby",
+            "impact": "serious",
+            "message": "aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty",
+            "relatedNodes": []
+          },
+          {
+            "data": {
+              "messageKey": "noAttr"
+            },
+            "id": "non-empty-title",
+            "impact": "serious",
+            "message": "Element has no title attribute",
+            "relatedNodes": []
+          }
+        ],
+        "failureSummary": "Fix any of the following:\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute",
+        "html": "<span data-reka-collection...=\"\" class=\"sigma-ui-slider__thu...\" role=\"slider\" tabindex=\"0\" data-orientation=\"horizontal\" aria-valuemin=\"80\" aria-valuemax=\"200\" aria-orientation=\"horizontal\" aria-valuenow=\"100\" style=\"transform: var(--rek...\">",
+        "impact": "serious",
+        "none": [],
+        "target": [
+          ".visual-filters-settings__row[data-v-302089e4=\"\"]:nth-child(2) > .visual-filters-settings__slider.sigma-ui-slider[data-slider-impl=\"\"] > .sigma-ui-slider__thumb[aria-valuemin=\"80\"][aria-valuemax=\"200\"]"
+        ]
+      },
+      {
+        "all": [],
+        "any": [
+          {
+            "data": null,
+            "id": "aria-label",
+            "impact": "serious",
+            "message": "aria-label attribute does not exist or is empty",
+            "relatedNodes": []
+          },
+          {
+            "data": null,
+            "id": "aria-labelledby",
+            "impact": "serious",
+            "message": "aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty",
+            "relatedNodes": []
+          },
+          {
+            "data": {
+              "messageKey": "noAttr"
+            },
+            "id": "non-empty-title",
+            "impact": "serious",
+            "message": "Element has no title attribute",
+            "relatedNodes": []
+          }
+        ],
+        "failureSummary": "Fix any of the following:\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute",
+        "html": "<span data-reka-collection...=\"\" class=\"sigma-ui-slider__thu...\" role=\"slider\" tabindex=\"0\" data-orientation=\"horizontal\" aria-valuemin=\"0\" aria-valuemax=\"32\" aria-orientation=\"horizontal\" aria-valuenow=\"8\" style=\"transform: var(--rek...\">",
+        "impact": "serious",
+        "none": [],
+        "target": [
+          "span[aria-valuemax=\"32\"]"
+        ]
+      },
+      {
+        "all": [],
+        "any": [
+          {
+            "data": null,
+            "id": "aria-label",
+            "impact": "serious",
+            "message": "aria-label attribute does not exist or is empty",
+            "relatedNodes": []
+          },
+          {
+            "data": null,
+            "id": "aria-labelledby",
+            "impact": "serious",
+            "message": "aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty",
+            "relatedNodes": []
+          },
+          {
+            "data": {
+              "messageKey": "noAttr"
+            },
+            "id": "non-empty-title",
+            "impact": "serious",
+            "message": "Element has no title attribute",
+            "relatedNodes": []
+          }
+        ],
+        "failureSummary": "Fix any of the following:\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute",
+        "html": "<span data-reka-collection...=\"\" class=\"sigma-ui-slider__thu...\" role=\"slider\" tabindex=\"0\" data-orientation=\"horizontal\" aria-valuemin=\"0\" aria-valuemax=\"1000\" aria-orientation=\"horizontal\" aria-valuenow=\"0\" style=\"transform: var(--rek...\">",
+        "impact": "serious",
+        "none": [],
+        "target": [
+          "span[aria-valuemax=\"1000\"]"
+        ]
+      }
+    ],
+    "tags": [
+      "cat.aria",
+      "wcag2a",
+      "wcag412",
+      "TTv5",
+      "TT5.c",
+      "EN-301-549",
+      "EN-9.4.1.2",
+      "ACT",
+      "RGAAv4",
+      "RGAA-11.1.1"
+    ]
+  },
+  {
+    "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=axeAPI",
+    "id": "color-contrast",
+    "impact": "serious",
+    "nodes": [
+      {
+        "all": [],
+        "any": [
+          {
+            "data": {
+              "bgColor": "#212329",
+              "colorParse": null,
+              "contrastRatio": 2.65,
+              "expectedContrastRatio": "4.5:1",
+              "fgColor": "#4e6873",
+              "fontSize": "10.5pt (14px)",
+              "fontWeight": "normal",
+              "messageKey": null,
+              "shadowColor": null
+            },
+            "id": "color-contrast",
+            "impact": "serious",
+            "message": "Element has insufficient color contrast of 2.65 (foreground color: #4e6873, background color: #212329, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
+            "relatedNodes": [
+              {
+                "html": "<div class=\"app-layout__main\">",
+                "target": [
+                  ".app-layout__main"
+                ]
+              }
+            ]
+          }
+        ],
+        "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.65 (foreground color: #4e6873, background color: #212329, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
+        "html": "<a data-v-1e13344f=\"\" class=\"settings-header__link\" href=\"https://www.aiec.fun\" target=\"_blank\" rel=\"noopener noreferrer\">段燚</a>",
+        "impact": "serious",
+        "none": [],
+        "target": [
+          "a[href$=\"www.aiec.fun\"]"
+        ]
+      },
+      {
+        "all": [],
+        "any": [
+          {
+            "data": {
+              "bgColor": "#212329",
+              "colorParse": null,
+              "contrastRatio": 2.65,
+              "expectedContrastRatio": "4.5:1",
+              "fgColor": "#4e6873",
+              "fontSize": "10.5pt (14px)",
+              "fontWeight": "normal",
+              "messageKey": null,
+              "shadowColor": null
+            },
+            "id": "color-contrast",
+            "impact": "serious",
+            "message": "Element has insufficient color contrast of 2.65 (foreground color: #4e6873, background color: #212329, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
+            "relatedNodes": [
+              {
+                "html": "<div class=\"app-layout__main\">",
+                "target": [
+                  ".app-layout__main"
+                ]
+              }
+            ]
+          }
+        ],
+        "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.65 (foreground color: #4e6873, background color: #212329, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
+        "html": "<a data-v-1e13344f=\"\" class=\"settings-header__link\" href=\"https://github.com/kizemo/alpha-file-manager\" target=\"_blank\" rel=\"noopener noreferrer\">https://github.com/kizemo/alpha-file-manager</a>",
+        "impact": "serious",
+        "none": [],
+        "target": [
+          "a:nth-child(4)"
+        ]
+      },
+      {
+        "all": [],
+        "any": [
+          {
+            "data": {
+              "bgColor": "#32353e",
+              "colorParse": null,
+              "contrastRatio": 4.29,
+              "expectedContrastRatio": "4.5:1",
+              "fgColor": "#999999",
+              "fontSize": "10.5pt (14px)",
+              "fontWeight": "normal",
+              "messageKey": null,
+              "shadowColor": null
+            },
+            "id": "color-contrast",
+            "impact": "serious",
+            "message": "Element has insufficient color contrast of 4.29 (foreground color: #999999, background color: #32353e, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
+            "relatedNodes": [
+              {
+                "html": "<button data-v-3833cf94=\"\" data-v-a9df3e47=\"\" class=\"sigma-ui-button sigma-ui-button--secondary sigma-ui-button--size-sm settings-nav-item settings-nav-item--active settings-nav-item settings-nav-item--active\"><!---->UI 外观</button>",
+                "target": [
+                  ".sigma-ui-button--secondary"
+                ]
+              }
+            ]
+          }
+        ],
+        "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 4.29 (foreground color: #999999, background color: #32353e, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
+        "html": "<button data-v-3833cf94=\"\" data-v-a9df3e47=\"\" class=\"sigma-ui-button sigma-ui-button--secondary sigma-ui-button--size-sm settings-nav-item settings-nav-item--active settings-nav-item settings-nav-item--active\"><!---->UI 外观</button>",
+        "impact": "serious",
+        "none": [],
+        "target": [
+          ".sigma-ui-button--secondary"
+        ]
+      }
+    ],
+    "tags": [
+      "cat.color",
+      "wcag2aa",
+      "wcag143",
+      "TTv5",
+      "TT13.c",
+      "EN-301-549",
+      "EN-9.1.4.3",
+      "ACT",
+      "RGAAv4",
+      "RGAA-3.2.1"
+    ]
+  },
+  {
+    "description": "Ensure <img> elements have alternative text or a role of none or presentation",
+    "help": "Images must have alternative text",
+    "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/image-alt?application=axeAPI",
+    "id": "image-alt",
+    "impact": "critical",
+    "nodes": [
+      {
+        "all": [],
+        "any": [
+          {
+            "data": null,
+            "id": "has-alt",
+            "impact": "critical",
+            "message": "Element does not have an alt attribute",
+            "relatedNodes": []
+          },
+          {
+            "data": null,
+            "id": "aria-label",
+            "impact": "critical",
+            "message": "aria-label attribute does not exist or is empty",
+            "relatedNodes": []
+          },
+          {
+            "data": null,
+            "id": "aria-labelledby",
+            "impact": "critical",
+            "message": "aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty",
+            "relatedNodes": []
+          },
+          {
+            "data": {
+              "messageKey": "noAttr"
+            },
+            "id": "non-empty-title",
+            "impact": "critical",
+            "message": "Element has no title attribute",
+            "relatedNodes": []
+          },
+          {
+            "data": null,
+            "id": "presentational-role",
+            "impact": "critical",
+            "message": "Element's default semantics were not overridden with role=\"none\" or role=\"presentation\"",
+            "relatedNodes": []
+          }
+        ],
+        "failureSummary": "Fix any of the following:\n  Element does not have an alt attribute\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute\n  Element's default semantics were not overridden with role=\"none\" or role=\"presentation\"",
+        "html": "<img data-v-d7e7f1d8=\"\" data-tauri-drag-regi...=\"\" src=\"data:image/png;base6...\" width=\"20\" height=\"20\">",
+        "impact": "critical",
+        "none": [],
+        "target": [
+          "img[width=\"20\"]"
+        ]
+      },
+      {
+        "all": [],
+        "any": [
+          {
+            "data": null,
+            "id": "has-alt",
+            "impact": "critical",
+            "message": "Element does not have an alt attribute",
+            "relatedNodes": []
+          },
+          {
+            "data": null,
+            "id": "aria-label",
+            "impact": "critical",
+            "message": "aria-label attribute does not exist or is empty",
+            "relatedNodes": []
+          },
+          {
+            "data": null,
+            "id": "aria-labelledby",
+            "impact": "critical",
+            "message": "aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty",
+            "relatedNodes": []
+          },
+          {
+            "data": {
+              "messageKey": "noAttr"
+            },
+            "id": "non-empty-title",
+            "impact": "critical",
+            "message": "Element has no title attribute",
+            "relatedNodes": []
+          },
+          {
+            "data": null,
+            "id": "presentational-role",
+            "impact": "critical",
+            "message": "Element's default semantics were not overridden with role=\"none\" or role=\"presentation\"",
+            "relatedNodes": []
+          }
+        ],
+        "failureSummary": "Fix any of the following:\n  Element does not have an alt attribute\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute\n  Element's default semantics were not overridden with role=\"none\" or role=\"presentation\"",
+        "html": "<img data-v-1e13344f=\"\" class=\"settings-header__logo settings-header__logo--light\" src=\"/assets/logo-1024x1024-C4mKIlXh.png\">",
+        "impact": "critical",
+        "none": [],
+        "target": [
+          ".settings-header__logo--light"
+        ]
+      }
+    ],
+    "tags": [
+      "cat.text-alternatives",
+      "wcag2a",
+      "wcag111",
+      "section508",
+      "section508.22.a",
+      "TTv5",
+      "TT7.a",
+      "TT7.b",
+      "EN-301-549",
+      "EN-9.1.1.1",
+      "ACT",
+      "RGAAv4",
+      "RGAA-1.1.1"
+    ]
+  }
+]

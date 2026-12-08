@@ -67,6 +67,7 @@ const selectedStyle = computed({
     :icon="GaugeIcon"
   >
     <Switch
+      :aria-label="t('settings.uiElements.showDriveSpaceIndicator')"
       :model-value="showIndicator"
       @update:model-value="showIndicator = $event"
     />
@@ -82,7 +83,10 @@ const selectedStyle = computed({
         v-model="selectedStyle"
         by="value"
       >
-        <SelectTrigger class="style-select-trigger">
+        <SelectTrigger
+        class="style-select-trigger"
+        :aria-label="t('settings.uiElements.showDriveSpaceIndicator')"
+      >
           <SelectValue>
             {{ selectedStyle?.name }}
           </SelectValue>

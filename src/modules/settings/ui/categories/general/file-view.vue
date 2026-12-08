@@ -64,6 +64,7 @@ async function onShowListThumbnailsChange(enabled: boolean) {
             </p>
           </div>
           <Switch
+            :aria-label="t('settings.general.fileView.enableBoxSelection')"
             :model-value="enableBoxSelection"
             @update:model-value="onEnableBoxSelectionChange"
           />
@@ -79,6 +80,7 @@ async function onShowListThumbnailsChange(enabled: boolean) {
             </p>
           </div>
           <Switch
+            :aria-label="t('settings.general.fileView.increaseFileViewGaps')"
             :model-value="increaseFileViewGaps"
             @update:model-value="onIncreaseFileViewGapsChange"
           />
@@ -94,6 +96,7 @@ async function onShowListThumbnailsChange(enabled: boolean) {
             </p>
           </div>
           <Switch
+            :aria-label="t('settings.general.fileView.foldersFirst')"
             :model-value="foldersFirst"
             @update:model-value="onFoldersFirstChange"
           />
@@ -109,6 +112,7 @@ async function onShowListThumbnailsChange(enabled: boolean) {
             </p>
           </div>
           <Switch
+            :aria-label="t('settings.general.fileView.showListThumbnails')"
             :model-value="showListThumbnails"
             @update:model-value="onShowListThumbnailsChange"
           />

@@ -27,6 +27,7 @@ function setShowHomeBanner(checked: boolean) {
     :icon="ImageIcon"
   >
     <Switch
+      :aria-label="t('settings.homePageMediaBanner.title')"
       :model-value="showHomeBanner"
       @update:model-value="setShowHomeBanner"
     />

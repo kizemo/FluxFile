@@ -29,6 +29,7 @@ const quickAccessOnHover = computed({
     :icon="PanelLeftIcon"
   >
     <Switch
+      :aria-label="t('settings.uiElements.quickAccessOnHover')"
       :model-value="quickAccessOnHover"
       @update:model-value="quickAccessOnHover = $event"
     />

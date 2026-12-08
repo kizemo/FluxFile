@@ -247,7 +247,10 @@ async function handleBrowse() {
       v-model="selectedOption"
       by="value"
     >
-      <SelectTrigger class="default-terminal-select-trigger">
+      <SelectTrigger
+        class="default-terminal-select-trigger"
+        :aria-label="t('settings.general.defaultTerminal.title')"
+      >
         <SelectValue>
           {{ selectedOption?.name }}
         </SelectValue>

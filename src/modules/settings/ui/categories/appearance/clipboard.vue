@@ -55,6 +55,7 @@ const showToolbarForExternalPaths = computed({
             {{ t('settings.clipboard.showToolbarForExternalImages') }}
           </span>
           <Switch
+            :aria-label="t('settings.clipboard.showToolbarForExternalImages')"
             :model-value="showToolbarForExternalImages"
             @update:model-value="showToolbarForExternalImages = $event"
           />
@@ -64,6 +65,7 @@ const showToolbarForExternalPaths = computed({
             {{ t('settings.clipboard.showToolbarForExternalPaths') }}
           </span>
           <Switch
+            :aria-label="t('settings.clipboard.showToolbarForExternalPaths')"
             :model-value="showToolbarForExternalPaths"
             @update:model-value="showToolbarForExternalPaths = $event"
           />

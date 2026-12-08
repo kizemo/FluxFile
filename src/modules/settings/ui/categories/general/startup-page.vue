@@ -106,7 +106,10 @@ async function onBrowseCustomPath() {
       v-model="selectedPage"
       by="value"
     >
-      <SelectTrigger class="startup-page-select-trigger">
+      <SelectTrigger
+        class="startup-page-select-trigger"
+        :aria-label="t('settings.general.startupPage.title')"
+      >
         <SelectValue>
           {{ selectedPage?.name }}
         </SelectValue>

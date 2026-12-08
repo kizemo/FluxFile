@@ -145,7 +145,10 @@ onMounted(() => {
           by="name"
           :disabled="isFetchingFonts"
         >
-          <SelectTrigger class="fonts-select-trigger">
+          <SelectTrigger
+            class="fonts-select-trigger"
+            :aria-label="t('settings.fonts.fonts')"
+          >
             <SelectValue>
               <template v-if="isFetchingFonts">
                 <span class="fonts-loading">
@@ -246,7 +249,10 @@ onMounted(() => {
         <Select
           v-model="selectedFontSize"
         >
-          <SelectTrigger class="fonts-select-trigger">
+          <SelectTrigger
+            class="fonts-select-trigger"
+            :aria-label="t('settings.fonts.fontSize.label')"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent class="fonts-select-content">
