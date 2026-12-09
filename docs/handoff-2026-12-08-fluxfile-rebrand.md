@@ -256,7 +256,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\FluxFile\docs\
 
 把桌面文件管理器 **Alpha File Manager** 改名 **FluxFile**，并把改名后所有对用户可见的东西（窗口标题、任务栏、开始菜单、安装程序、任务栏图标、更新通道、仓库链接、界面文案、局域网分享页）一并换掉；同时保证三件事：① 老用户的个人资料（主题、语言、默认目录、收藏夹、批量重命名历史、搜索索引、扩展设置）不丢；② 4.0.6 能**原地升级**到 5.0.0；③ 受保护常量（mDNS 服务名、MSIX 应用执行别名、legacy 数据目录名、Tauri identifier 之外的旧身份只读档案）不被误改。计划真源：`F:\soft\00selfmade\FluxFile\docs\plan-2026-12-08-fluxfile-rebrand.md`（§3 Task 1–14）。
 
-### 11.2 已完成 Task 1–4（含验证证据）
+### 11.2 已完成 Task 1–5（含验证证据）
 
 | Task | 内容 | 提交 | 验证 |
 | --- | --- | --- | --- |
@@ -264,6 +264,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\FluxFile\docs\
 | 2 | 仓库迁移到 `F:\soft\00selfmade\FluxFile`（旧目录改名保留为回退副本，未删除） | `d61e2685` | `npm run check` 退出码 0；`cargo test --lib` 1901 passed / 0 failed / 6 ignored；迁移记录 `docs/migration-2026-12-09-repository-relocation.md`（6,813 B） |
 | 3 | 核心身份改造（见 11.3） | `15a1458e` | `npm run check` 退出码 0（382 个测试文件 / 4113 个用例全过）；`cargo test --lib` 1901 passed / 0 failed / 6 ignored |
 | 4 | 可执行文件名、安装器产物名与默认文件管理器命名（见 11.4） | `0d1e1125` | `npm run check` 退出码 0（382 个测试文件 / 4113 个用例全过）；`cargo test --lib` 1901 passed / 0 failed / 6 ignored（退出码 0） |
+| 5 | 个人资料自动迁移模块（Rust 侧，见 11.9） | `3a05a276` → 修复 `34716346` → 复审后修复 `0cc9c779` | `cargo test --lib` 退出码 0（**1912** passed / 0 failed / 6 ignored；迁移测试 11 个全过）；`npm run check` 退出码 0；任务级复审 **PARTIAL**（2 Important + 5 Minor）→ 已逐条修完；**未做真机验收**（见 11.9 遗留项） |
 
 ### 11.3 Task 3 做了什么（细节）
 
@@ -308,9 +309,12 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\FluxFile\docs\
 
 ### 11.7 当前状态与下一步
 
-- 仓库根：`F:\soft\00selfmade\FluxFile`，HEAD = `0d1e1125`（Task 4 提交）。
+- 仓库根：`F:\soft\00selfmade\FluxFile`。**代码 HEAD = `0cc9c779`**（Task 5 第二轮修复）；其上压着一个台账提交（`docs: record Task 5 progress and migration review fixes`）。前序代码提交：`34716346` = 修复轮、`3a05a276` = 实现轮、`0d1e1125` = Task 4。
 - 旧仓回退副本：`F:\soft\00selfmade\filemanager\sigma-file-manager.pre-fluxfile`（**保留，不删**，红线第 5 条）。
-- 下一步：**Task 5 个人资料自动迁移模块（Rust 侧）** —— 新建 `src-tauri/src/data_migration.rs`，产出 `MigrationOutcome` / `legacy_data_dirs()` / `backup_data_dirs()` / `migrate_legacy_data()` / `write_marker()` / `marker_exists()`，迁移标记文件名固定 `migration-v1.json`；在 `src-tauri/src/lib.rs` 加 `mod data_migration;` 并在 `run()` 早期调用；依赖 `legacy_paths::LEGACY_IDENTIFIER` 与 `app_dirs` 现有目录解析；测试用 `tempfile`（`[dev-dependencies]` 若无则加 `tempfile = "3"`）。
+- 下一步：**Task 6 NSIS 跨品牌升级（备份旧数据 + 调用旧卸载器 + 旧键清理）** —— 计划真源 `docs/plan-2026-12-08-fluxfile-rebrand.md` §3 Task 6（L852 起）。写集：`src-tauri/installer/installer.nsi` + `src-tauri/installer/hooks.nsh`，新建 `src-tauri/installer/__tests__/fluxfile-cross-brand.test.ts`（先写红后写绿）。三处必做：
+  1. `installer.nsi` L86 `UNINSTKEY` = `Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCTNAME}` ⇒ 改名后读不到旧键，需新增读旧键（`...\Uninstall\Alpha File Manager`）的分支；
+  2. `installer.nsi` L960–974：旧卸载器勾选「删除应用数据」时会 `RmDir /r` 旧 AppData ⇒ **必须先把旧品牌数据备份到 `%TEMP%\FluxFileLegacyBackup\{Roaming,Local}`**，且备份点必须在 `reinst_uninstall:` 之前 —— **这是 Task 5 ↔ Task 6 的硬契约**：Task 5 的 backup 兜底源正是这个目录，Task 6 不写它，老用户资料在旧卸载器清空后就没了；
+  3. `installer.nsi` L987 `RestorePreviousInstallLocation` 从 `${MANUPRODUCTKEY}` 恢复旧安装位置 ⇒ 改名后读不到旧位置，需读旧品牌 MANU 键。
 - **Task 6 硬依赖（Task 4 遗留，本轮按计划未越界扩张写集）**：新 exe 名落地后，下列安装器点位仍写着旧名，**Task 6 必须处理**：
   - `src-tauri/installer/kill-app-tree.ps1` L173 的 `$AppImages` 数组与 L525 的 `$toVerify` 都只有 `alpha-file-manager.exe`，**缺 `fluxfile.exe`** ⇒ 安装时新 exe 不会被终止、旧 exe 也不会被清理。
   - `src-tauri/installer/hooks.nsh` L1106–1112 清理老 exe 的前置条件写的是 `$INSTDIR\alpha-file-manager.exe`，主 exe 改名后**该条件恒假** ⇒ 老 `alpha-file-manager.exe` / `sigma-file-manager.exe` 不会被清理（升级后残留双 exe）。
@@ -332,7 +336,68 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\FluxFile\docs\
 11. `grep` 工具搜整个仓库会命中大量历史文档 / README / CHANGELOG 且输出被截断 ⇒ 必须按目录 + 精确 pattern 搜。
 12. **`grep` 的命中数要逐条数**：`src-tauri/src/mcp/clients.rs` 我先数成 13、实际 14（多出的是 L492）⇒ 用带命中数断言的脚本替换，命中数不符即退出码 1 且不写文件，不要靠肉眼数。
 13. `task_output` 的 `wait_ms` 必须传 JSON 整数（上限 30000）；等长任务只查**同一个** task_id，前台等待超过 60 秒会被系统转成**新的**后台任务，越等越多、收不了尾。
+14. **子代理可能被 Token Plan 配额掐断**（错误文本形如「已达到 Token Plan 用量上限：请升级 Token Plan 套餐或购买积分补充用量。(2056)」）⇒ 它可能在调查阶段就退出、**一个文件都没落**。派发后立刻跑 `git status --porcelain` 验工作区：为空即「没落任何文件」，此时**由控制者自己实施**（重派大概率再撞同一上限，别在同一堵墙上撞第二次）。
+15. **Tauri v2 的 `.setup()` 回调在 `.build()` 内部执行** ⇒ `.build()` 返回的 `App` 句柄在 setup 之后才可用；任何需要 `App` 句柄的初始化（目录解析、迁移、preload）必须放进 `setup_handler`，**不能挂在 `.build()` 之后**。`setup_handler` 内的调用顺序即启动顺序：`startup_storage_bootstrap::start_preload`（生成前端首屏快照）若排在资料迁移之前 ⇒ 首屏快照里就是迁移前的旧资料。
+16. `*>` 重定向只重定向输出、**不写退出码** ⇒ 日志末尾要自己追加一行 `check exit code: N`（用 `$LASTEXITCODE` 取），否则事后无法从日志判断门禁是否通过。
+17. **派发评审子代理前先把评审包（`git diff <base>..<head>`）落成文件，并把绝对路径写进 prompt**；只给提交号的话子代理会自己翻 git history，容易跑偏到无关提交上。
+
+### 11.9 Task 5 做了什么（个人资料自动迁移模块，细节）
+
+**背景与目标**：老用户（4.0.6 已装）原地升级到 FluxFile 5.0.0 后，主题、语言、默认目录、收藏夹、批量重命名历史、搜索索引、扩展设置**不丢**；旧品牌目录**原地保留**可回退；目标已有文件**不得覆盖**；**禁止删除** legacy 数据目录。
+
+**写集**：恰 2 个文件 —— 新建 `src-tauri/src/data_migration.rs`（465 行）、改 `src-tauri/src/lib.rs`。实现提交 `3a05a276`，修复提交 `34716346`。
+
+**跨 Task 硬契约（Task 6 依赖，不得改动）**：
+
+- 迁移标记文件名固定 `migration-v1.json`；`write_marker` / `marker_exists` / `migrate_legacy_data` / `legacy_data_dirs` / `backup_data_dirs` 的公开签名逐字不变。
+- `legacy_data_dirs()` / `backup_data_dirs()` 返回顺序固定 **[Roaming, Local]**；备份根固定 `%TEMP%\FluxFileLegacyBackup\{Roaming,Local}`。
+- 旧品牌只读来源：`%APPDATA%\com.sigma-file-manager.app`、`%LOCALAPPDATA%\com.sigma-file-manager.app`（`legacy_paths::LEGACY_IDENTIFIER = "com.sigma-file-manager.app"`）。
+- **Task 6 必须把旧品牌数据写进上面的备份目录，且必须在旧卸载器清空旧 AppData 之前** —— 否则 backup 兜底源永远不存在，老用户资料全丢。
+
+**迁移语义**：**只复制、不删除**；旧目录原地保留；目标已存在文件不覆盖；排除可重建物（目录 `EBWebView/`、`icon-probes/`，文件 `*.log`）；**要迁** `user-data/`、`extensions*/`、`global-search/`、`image-thumbnails/`、各 `*-login-profile/`、`logs/batch-rename-history.json`、`remote-credentials.json`、`remote-known-hosts.json`（后两者落在 app-data 目录**根**，新旧品牌同构；DPAPI 按用户加密、不绑路径）。
+
+**行为矩阵**（`migrate_one()`，每对目录独立判定）：
+
+| 情形 | 结果 | 是否写标记 |
+| --- | --- | --- |
+| 源目录不存在 / 无用户资料 | `no-legacy-source` | 否 |
+| 标记 `migrated:true` | `already-migrated` | 已有 |
+| 标记 `migrated:false` | **续传**（只补缺失文件，不受占用检查阻挡） | 续写 |
+| 无标记 + 目标被占用 | `target-not-empty`，跳过 | **否**（不把「未迁」记成「已迁」） |
+| 复制了 0 个文件 | `nothing-to-migrate` | 否 |
+| 有失败项 | `partial:true` + `failures` 明细 | 是（可续传） |
+| 全部成功 | `migrated:true` | 是 |
+
+- **「占用」判定**（`target_is_occupied()`）：目标里除下列**应用自造脚手架**以外的任意条目 ⇒ 判占用并跳过。脚手架豁免：目录 `EBWebView`、目录 `icon-probes`、直接子项全是 `*.log` 的目录（如 `logs/`）、文件 `*.log`。不豁免的话，应用每次启动自建的 `logs/`、`icon-probes/` 会让真机迁移**永远被跳过**。
+- **标记按配对写**（legacy 与 backup 可能指向同一目标），不是全局聚合。
+- 符号链接 / 特殊文件**不再静默跳过**，记进 `failures`。
+
+**调用点与顺序（F6，顺序本身就是契约）**：`src-tauri/src/lib.rs` 的 `setup_handler()` 内 `run_legacy_data_migration(app);`，排在 `startup_storage_bootstrap::migrate_legacy_user_storage_filenames()` 之前、且在 `start_preload`（生成前端首屏快照）之前；**同步执行**，不得后台线程化（否则首屏快照拿不到迁移后的资料）。`app_dirs::is_isolated()` 为真时整段跳过（隔离模式不碰任何真实目录）。
+
+**日志**：迁移开始 / 每条失败 / 结束汇总各有 `log::` 输出（此前失败完全不可见，是本轮修复的重点之一）。
+
+**测试**（`cargo test --lib` 退出码 0，1910 passed / 0 failed / 6 ignored；其中 `data_migration::tests::*` 9 个）：`copies_legacy_tree_into_new_dir`、`skips_when_target_already_populated`、`falls_back_to_backup_when_legacy_was_wiped`、`marker_round_trip_is_valid_json`、`scaffold_only_target_is_not_occupied`、`excludes_rebuildable_caches_and_runtime_logs`、`partial_failure_writes_resumable_marker`、`resumes_after_partial_failure`、`backup_takes_over_after_partial_failure`。「确定性制造失败」不用符号链接 / ACL / 只读目录（Windows 上不稳），改为给内部 `copy_tree()` 传仅内部可见的复制预算 `budget: &mut Option<usize>`（生产恒 `None`，测试 `Some(1)`）。
+
+**未做 / 遗留（下一阶段需知）**：
+
+1. **未做真机验收**：本轮只改 Rust 侧逻辑，未打包、未启动应用、未碰真实 `%APPDATA%\com.fluxfile.app`。真机会把约 518 MB 写进真实目录，属破坏性操作，需单独授权。
+2. **首启一次性同步复制约 518 MB**：旧品牌 Roaming 半边实测 517,934,006 B / 2858 文件（`global-search` 258 MB、`image-thumbnails` 157 MB、各 `*-login-profile` 67 MB、`extensions*` 16 MB 等）⇒ 首启窗口出现前有一次拷贝耗时。取舍理由：同步才能保证首屏快照包含迁移后的资料；缓存重建要扫盘 / 重渲染，迁过来更稳；只发生一次（标记保证）。候选后续优化：排除可重建缓存，或改成后台复制 + 前端等待迁移完成信号。
+3. 符号链接 / 特殊文件的 failure 分支无单测（Windows 建符号链接需特权）。
+4. 源目录里只有 `EBWebView` 时会空转一次（`copied == 0` ⇒ `nothing-to-migrate`、不写标记），不影响正确性。
+5. Task 6 的 installer 侧旧 exe 名硬依赖见 §11.7，本轮写集之外未动。
+
+#### Task 5 第二轮修复（任务级复审 PARTIAL 之后，提交 `0cc9c779`）
+
+任务级复审（独立 verifier 子代理、只读范围化复审）判定 **PARTIAL**：F1–F7、F9 成立，**F8 只满足一半**，另有 1 个 **Important 级假绿测试** 与 2 处日志字段缺失。第二轮修完（写集仍只有那 2 个文件）：
+
+- **F8 补全**：`MigrationOutcome` 增 `copied_files` / `pairs_migrated` / `pairs_skipped`，`migrate_one()` 回填；`lib.rs` 汇总日志打印「配对成功数 / 配对跳过数 / 复制文件总数 / 跳过条目数」；开始日志**逐条打印源目录**（`pair planned: source='…' target='…'`）⇒ 事后能分辨这次是从旧品牌原目录迁的、还是从安装器备份迁的。
+- **假绿测试修掉**：`backup_takes_over_after_partial_failure` 原写法里 legacy 配对自己先续传成功、backup 随后被 `already-migrated` 挡掉，断言在「backup 被完全堵死」的实现下同样成立；现改成「legacy 源被改名移走 ⇒ 这一对无源可用」，**必须**由 backup 补齐缺失文件才算过。
+- **标记损坏不再当续传**：`read_marker()` 改为「缺 `migrated` 字段 / 解析失败 ⇒ `None`」，`migrate_one()` 按**非续传**处理并 `log::warn!`（否则会把旧数据合并进可能已有真实用户数据的目录）；新增回归测试 `corrupted_marker_is_not_treated_as_resume`。
+- **符号链接不再永久 partial**：符号链接 / 不支持的文件类型改记进**独立的 `skipped` 列表**（写进标记 + 出现在汇总日志 ⇒ 仍然不静默），**不计入 `failures`** ⇒ 标记不会永远停在 `migrated:false`、不会每次启动重扫 518 MB 源树。
+- **目录名排除大小写不敏感**：`eq_ignore_ascii_case` ⇒ 旧目录里是 `ebwebview/`（小写）时也不会把 487 MB WebView2 profile 拖进来；新增测试 `excluded_dir_names_are_case_insensitive`。
+- **有意不改的两项**：① 首启 518 MB 同步复制会阻塞事件循环 —— F6 明文要求同步（后台化会让首屏快照早于落盘），留作真机观察项；② 排除清单作用于任意深度 —— `.log` 与缓存目录任意深度排除更安全，代价（用户自建同名文件被跳过）已在模块文档登记。
+- **门禁**：`cargo test --lib` 退出码 0（**1912** passed / 0 failed / 6 ignored；迁移测试 9 → **11** 个全 ok；编译告警仍 27 条、无一条指向本模块）；`npm run check` 退出码 0。
 
 ---
 
-*交接文档生成时间：2026-12-08（初始） ｜ 最近更新：2026-12-09（追加第 11 节：Task 1–4 完成 + 发布授权 + Task 6 安装器硬依赖） ｜ 落盘位置：`F:\soft\00selfmade\FluxFile\docs\handoff-2026-12-08-fluxfile-rebrand.md`*
+*交接文档生成时间：2026-12-08（初始） ｜ 最近更新：2026-12-09（追加第 11 节：Task 1–5 完成 + 发布授权 + Task 6 安装器硬依赖 + §11.9 Task 5 迁移模块细节与第二轮修复） ｜ 落盘位置：`F:\soft\00selfmade\FluxFile\docs\handoff-2026-12-08-fluxfile-rebrand.md`*
