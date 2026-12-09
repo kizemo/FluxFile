@@ -170,6 +170,7 @@ param(
   [int]$VerifyTimeoutMs = 20000,
 
   [string[]]$AppImages = @(
+    'fluxfile.exe',
     'alpha-file-manager.exe',
     'SigmaFileManager.exe',
     'Sigma File Manager.exe',
@@ -523,6 +524,7 @@ foreach ($p in $verifyPaths.Keys) { $toVerify += $p }
 
 if (-not [string]::IsNullOrWhiteSpace($InstDir)) {
   $toVerify += (Join-Path $InstDir 'alpha-file-manager.exe')
+  $toVerify += (Join-Path $InstDir 'fluxfile.exe')
 }
 
 $toVerify = @($toVerify | Select-Object -Unique)

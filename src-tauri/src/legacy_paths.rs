@@ -29,10 +29,10 @@ pub const LEGACY_PRODUCT_NAME: &str = "Alpha File Manager";
 
 /// Uninstall registry key of the previous brand (HKLM and HKCU both use it).
 pub const LEGACY_UNINSTALL_KEY: &str =
-    r"SoftwareMicrosoftWindowsCurrentVersionUninstallAlpha File Manager";
+    r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Alpha File Manager";
 
 /// Manufacturer key of the previous brand (HKCU and HKLM both use it).
-pub const LEGACY_MANU_KEY: &str = r"SoftwarekizemoAlpha File Manager";
+pub const LEGACY_MANU_KEY: &str = r"Software\kizemo\Alpha File Manager";
 
 /// Install folder name of the previous brand.
 pub const LEGACY_INSTALL_DIR_NAME: &str = "Alpha File Manager";

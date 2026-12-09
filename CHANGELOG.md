@@ -10,6 +10,8 @@
 
 **Changed** **Your personal data moves across on its own** - On the first start, FluxFile reads the settings, the favourites, the open workspaces, the search index and the extension settings from the folder of the previous installation and keeps them in its own folder from then on. The old folder is left untouched, so nothing is lost if you go back.
 
+**Changed** **The installer upgrades the previous version in place** - A FluxFile 5.0.0 installer recognises an existing Alpha File Manager 4.0.6 installation. It copies your profile data into a temporary backup folder before the old uninstaller is allowed to delete it, removes the old program and its two entries from the list of installed programs, and then installs FluxFile into the folder the old version used. The backup is what lets the settings, favourites and search index survive the upgrade.
+
 **Changed** **The update channel follows the new name** - The update check reads the version manifest from the new site path and falls back to the releases of the renamed repository on GitHub.
 
 ## [4.0.6] - December 2026

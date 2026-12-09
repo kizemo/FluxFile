@@ -1103,7 +1103,25 @@ FunctionEnd
   ; and the stale one would keep resurrecting on any old shortcut.
   ; Placed AFTER stage9_skip so the Goto above cannot bypass it.
   ; ---------------------------------------------------------------------
-  ${If} ${FileExists} "$INSTDIR\alpha-file-manager.exe"
+  ; ---------------------------------------------------------------------
+  ; Remove the binaries of the previous brands.
+  ;
+  ; The condition used to be "$INSTDIR\alpha-file-manager.exe exists",
+  ; because that was the MAIN binary of the product that installed this hook.
+  ; After the rename the main binary is ${MAINBINARYNAME}.exe, so the
+  ; condition was always false and the previous binary was never removed --
+  ; two launchers in one directory, and the stale one keeps resurrecting on
+  ; any old shortcut.
+  ; ---------------------------------------------------------------------
+  ${If} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+    ${If} ${FileExists} "$INSTDIR\alpha-file-manager.exe"
+      Delete "$INSTDIR\alpha-file-manager.exe"
+      ${If} ${FileExists} "$INSTDIR\alpha-file-manager.exe"
+        DetailPrint "==> WARNING: legacy alpha-file-manager.exe could not be removed."
+      ${Else}
+        DetailPrint "==> Removed legacy alpha-file-manager.exe from $INSTDIR."
+      ${EndIf}
+    ${EndIf}
     ${If} ${FileExists} "$INSTDIR\sigma-file-manager.exe"
       Delete "$INSTDIR\sigma-file-manager.exe"
       ${If} ${FileExists} "$INSTDIR\sigma-file-manager.exe"

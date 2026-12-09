@@ -90,11 +90,39 @@ ${StrLoc}
 !define ESTIMATEDSIZE "{{estimated_size}}"
 !define STARTMENUFOLDER "{{start_menu_folder}}"
 
+; ---------------------------------------------------------------------------
+; Legacy brand constants -- READ ONLY. These values describe what is ALREADY
+; installed on user machines, so they are facts, not configuration:
+;   - uninstall key : Software\Microsoft\Windows\CurrentVersion\Uninstall\Alpha File Manager
+;   - MANU key      : Software\kizemo\Alpha File Manager (HKLM and HKCU)
+;   - app data dir  : com.sigma-file-manager.app
+;   - main binary   : alpha-file-manager.exe
+;
+; installer.nsi is an UN-RENDERED handlebars template, so the previous brand's
+; values cannot be derived from {{product_name}} -- they have to be spelled out
+; here. The Rust side keeps the same values in src-tauri/src/legacy_paths.rs
+; and both sides are pinned together by
+; src-tauri/installer/__tests__/fluxfile-cross-brand.test.ts.
+; ---------------------------------------------------------------------------
+!define LEGACYPRODUCTNAME "Alpha File Manager"
+!define LEGACYUNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Alpha File Manager"
+!define LEGACYMANUPRODUCTKEY "Software\kizemo\Alpha File Manager"
+!define LEGACYDATADIRNAME "com.sigma-file-manager.app"
+!define LEGACYMAINBINARYNAME "alpha-file-manager.exe"
+!define LEGACYBACKUPDIRNAME "FluxFileLegacyBackup"
+
 Var PassiveMode
 Var UpdateMode
 Var NoShortcutMode
 Var WixMode
 Var OldMainBinaryName
+
+; Cross-brand upgrade state (previous brand = Alpha File Manager).
+Var FluxLegacyInstalled
+Var FluxLegacyUninstallString
+Var FluxLegacyInstDir
+Var FluxLegacyVersion
+Var FluxLegacyUninstalling
 
 Name "${PRODUCTNAME}"
 BrandingText "${COPYRIGHT}"
@@ -205,7 +233,98 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 ;    only if a previous installation was detected
 Var ReinstallPageCheck
 Page custom PageReinstall PageLeaveReinstall
+
+; ---------------------------------------------------------------------------
+; FluxDetectLegacyInstall -- look for an installation of the PREVIOUS brand.
+;
+; ${UNINSTKEY} and ${MANUPRODUCTKEY} are derived from ${PRODUCTNAME}, so after
+; the rename they no longer point at the installation the previous version
+; wrote. Without this detection the reinstall page was skipped and the previous
+; installation was left behind: two products, two data folders, two entries in
+; Add/Remove programs.
+;
+; The previous version was a per-machine install (HKLM); HKCU is checked too
+; because the previous MANU key exists in both hives.
+; ---------------------------------------------------------------------------
+Function FluxDetectLegacyInstall
+  StrCpy $FluxLegacyInstalled 0
+  StrCpy $FluxLegacyUninstallString ""
+  StrCpy $FluxLegacyInstDir ""
+  StrCpy $FluxLegacyVersion ""
+  StrCpy $FluxLegacyUninstalling 0
+
+  ReadRegStr $R0 HKLM "${LEGACYUNINSTKEY}" "UninstallString"
+  ReadRegStr $R1 HKCU "${LEGACYUNINSTKEY}" "UninstallString"
+
+  ${If} "$R0$R1" != ""
+    StrCpy $FluxLegacyInstalled 1
+
+    ${If} $R0 != ""
+      StrCpy $FluxLegacyUninstallString $R0
+    ${Else}
+      StrCpy $FluxLegacyUninstallString $R1
+    ${EndIf}
+
+    ReadRegStr $R0 HKLM "${LEGACYUNINSTKEY}" "DisplayVersion"
+    ${If} $R0 == ""
+      ReadRegStr $R0 HKCU "${LEGACYUNINSTKEY}" "DisplayVersion"
+    ${EndIf}
+    StrCpy $FluxLegacyVersion $R0
+
+    ReadRegStr $R0 HKLM "${LEGACYMANUPRODUCTKEY}" ""
+    ${If} $R0 == ""
+      ReadRegStr $R0 HKCU "${LEGACYMANUPRODUCTKEY}" ""
+    ${EndIf}
+    StrCpy $FluxLegacyInstDir $R0
+  ${EndIf}
+FunctionEnd
+
+; ---------------------------------------------------------------------------
+; FluxBackupLegacyAppData -- copy the previous brand's profile data into
+; %TEMP%\FluxFileLegacyBackup BEFORE the previous uninstaller runs.
+;
+; The layout is a hard contract with the Rust side
+; (src-tauri/src/data_migration.rs::backup_data_dirs):
+;   %TEMP%\FluxFileLegacyBackup\Roaming  <- %APPDATA%\com.sigma-file-manager.app
+;   %TEMP%\FluxFileLegacyBackup\Local    <- %LOCALAPPDATA%\com.sigma-file-manager.app
+;
+; Why it has to happen here: the migration runs at the first start of the new
+; version, i.e. AFTER the previous uninstaller has been started, and that
+; uninstaller owns %APPDATA%\com.sigma-file-manager.app -- it may clear it.
+; robocopy /E is used because the profile has sub directories (user-data\,
+; logs\, extensions\ ...) and NSIS CopyFiles does not recurse.
+; ---------------------------------------------------------------------------
+Function FluxBackupLegacyAppData
+  DetailPrint "==> [FLUX-BACKUP] Backing up the previous profile data ..."
+  CreateDirectory "$TEMP\${LEGACYBACKUPDIRNAME}"
+  CreateDirectory "$TEMP\${LEGACYBACKUPDIRNAME}\Roaming"
+  CreateDirectory "$TEMP\${LEGACYBACKUPDIRNAME}\Local"
+
+  IfFileExists "$APPDATA\${LEGACYDATADIRNAME}\*" 0 flux_backup_roaming_done
+    nsExec::ExecToLog 'robocopy "$APPDATA\${LEGACYDATADIRNAME}" "$TEMP\${LEGACYBACKUPDIRNAME}\Roaming" /E /NFL /NDL /NJH /NJS /NP /R:1 /W:1'
+    Pop $0
+    ${If} $0 >= 8
+      DetailPrint "==> WARNING: [FLUX-BACKUP] robocopy failed for the roaming profile (exit $0)."
+    ${Else}
+      DetailPrint "==> [FLUX-BACKUP] roaming profile backed up (robocopy exit $0)."
+    ${EndIf}
+  flux_backup_roaming_done:
+
+  IfFileExists "$LOCALAPPDATA\${LEGACYDATADIRNAME}\*" 0 flux_backup_local_done
+    nsExec::ExecToLog 'robocopy "$LOCALAPPDATA\${LEGACYDATADIRNAME}" "$TEMP\${LEGACYBACKUPDIRNAME}\Local" /E /NFL /NDL /NJH /NJS /NP /R:1 /W:1'
+    Pop $0
+    ${If} $0 >= 8
+      DetailPrint "==> WARNING: [FLUX-BACKUP] robocopy failed for the local profile (exit $0)."
+    ${Else}
+      DetailPrint "==> [FLUX-BACKUP] local profile backed up (robocopy exit $0)."
+    ${EndIf}
+  flux_backup_local_done:
+FunctionEnd
+
 Function PageReinstall
+  ; A previous-brand installation counts as an existing installation: the
+  ; upgrade has to uninstall it instead of installing a second product.
+  Call FluxDetectLegacyInstall
   ; Uninstall previous WiX installation if exists.
   ;
   ; A WiX installer stores the installation info in registry
@@ -237,7 +356,14 @@ Function PageReinstall
   ; Check if there is an existing installation, if not, abort the reinstall page
   ReadRegStr $R0 SHCTX "${UNINSTKEY}" ""
   ReadRegStr $R1 SHCTX "${UNINSTKEY}" "UninstallString"
-  ${IfThen} "$R0$R1" == "" ${|} Abort ${|}
+
+  ; A previous-brand installation counts as an existing installation: the
+  ; upgrade has to uninstall it instead of silently installing a second
+  ; product next to the old one.
+  ${If} "$R0$R1" == ""
+  ${AndIf} $FluxLegacyInstalled = 0
+    Abort
+  ${EndIf}
 
   ; Compare this installar version with the existing installation
   ; and modify the messages presented to the user accordingly
@@ -247,6 +373,12 @@ Function PageReinstall
     ReadRegStr $R0 HKLM "$R6" "DisplayVersion"
   ${Else}
     ReadRegStr $R0 SHCTX "${UNINSTKEY}" "DisplayVersion"
+    ${If} $R0 == ""
+    ${AndIf} $FluxLegacyInstalled = 1
+      ; The current brand is not installed: compare against the version of the
+      ; previous brand instead.
+      StrCpy $R0 $FluxLegacyVersion
+    ${EndIf}
   ${EndIf}
   ${IfThen} $R0 == "" ${|} StrCpy $R4 "$(unknown)" ${|}
 
@@ -374,6 +506,19 @@ Function PageLeaveReinstall
     ${Else}
       ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""
       ReadRegStr $R1 SHCTX "${UNINSTKEY}" "UninstallString"
+
+      ; -------------------------------------------------------------------
+      ; FluxFile cross-brand: when the current brand is not installed but the
+      ; previous brand is, the thing to uninstall is the PREVIOUS one.
+      ; ${UNINSTKEY} / ${MANUPRODUCTKEY} are derived from ${PRODUCTNAME}, so
+      ; after the rename they no longer point at the previous installation.
+      ; -------------------------------------------------------------------
+      ${If} "$R1" == ""
+      ${AndIf} $FluxLegacyInstalled = 1
+        StrCpy $R1 "$FluxLegacyUninstallString"
+        StrCpy $4 "$FluxLegacyInstDir"
+        StrCpy $FluxLegacyUninstalling 1
+      ${EndIf}
       ; -------------------------------------------------------------------
       ; AFM PATCH (2026-11-05) - the legacy uninstaller must ALWAYS be started
       ; in update mode, so an upgrade never removes the taskbar pin.
@@ -430,6 +575,16 @@ Function PageLeaveReinstall
         !insertmacro NSIS_HOOK_PRELEGACY_UNINSTALL
       !endif
 
+      ; -------------------------------------------------------------------
+      ; FluxFile cross-brand: back up the previous profile data BEFORE the
+      ; previous uninstaller runs. That uninstaller owns the old app data
+      ; folder and may clear it, and the migration (Rust side) can only run
+      ; afterwards -- so the backup has to happen here, on the installer side.
+      ; -------------------------------------------------------------------
+      ${If} $FluxLegacyUninstalling = 1
+        Call FluxBackupLegacyAppData
+      ${EndIf}
+
       ExecWait '$R1' $0
     ${EndIf}
 
@@ -453,6 +608,20 @@ Function PageLeaveReinstall
       ; Other errors? show generic error message and return to select un/reinstall page
       MessageBox MB_ICONEXCLAMATION "$(unableToUninstall)"
       Abort
+    ${EndIf}
+
+    ; -------------------------------------------------------------------
+    ; FluxFile cross-brand: remove the previous brand's registry entries.
+    ; The previous uninstaller removes its own uninstall key, but the MANU key
+    ; only goes away when the user ticked "delete app data", so it would
+    ; survive and keep pointing at the old install directory.
+    ; Only done when the previous uninstaller actually ran and succeeded.
+    ; -------------------------------------------------------------------
+    ${If} $FluxLegacyUninstalling = 1
+      DeleteRegKey HKLM "${LEGACYUNINSTKEY}"
+      DeleteRegKey HKCU "${LEGACYUNINSTKEY}"
+      DeleteRegKey HKLM "${LEGACYMANUPRODUCTKEY}"
+      DeleteRegKey HKCU "${LEGACYMANUPRODUCTKEY}"
     ${EndIf}
   reinst_done:
 FunctionEnd
@@ -986,6 +1155,23 @@ SectionEnd
 
 Function RestorePreviousInstallLocation
   ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""
+  ${If} $4 == ""
+    ; Cross-brand upgrade: the previous brand stored its install directory
+    ; under its own MANU key. Read it so the upgrade stays in place instead of
+    ; creating a second install directory on another drive.
+    ; Only when a previous-brand installation is actually present -- a stale
+    ; MANU key left behind by an old uninstall must not steer a fresh install.
+    ReadRegStr $R0 HKLM "${LEGACYUNINSTKEY}" "UninstallString"
+    ${If} $R0 == ""
+      ReadRegStr $R0 HKCU "${LEGACYUNINSTKEY}" "UninstallString"
+    ${EndIf}
+    ${If} $R0 != ""
+      ReadRegStr $4 HKLM "${LEGACYMANUPRODUCTKEY}" ""
+      ${If} $4 == ""
+        ReadRegStr $4 HKCU "${LEGACYMANUPRODUCTKEY}" ""
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
   StrCmp $4 "" +2 0
     StrCpy $INSTDIR $4
 FunctionEnd
