@@ -144,8 +144,11 @@ describe('FluxFile cross-brand upgrade patch', () => {
     // 备份布局就是跨 Task 硬契约里的那套：%TEMP%\FluxFileLegacyBackup\{Roaming,Local}。
     expect(template).toContain('"$TEMP\\${LEGACYBACKUPDIRNAME}\\Roaming"');
     expect(template).toContain('"$TEMP\\${LEGACYBACKUPDIRNAME}\\Local"');
-    expect(template).toContain('robocopy "$APPDATA\\${LEGACYDATADIRNAME}"');
-    expect(template).toContain('robocopy "$LOCALAPPDATA\\${LEGACYDATADIRNAME}"');
+    // 源目录必须显式定位（提权上下文里 $APPDATA 可能不是原用户），复制统一走
+    // $FluxBackupCurSrc / $FluxBackupCurDst。
+    expect(template).toContain('StrCpy $FluxBackupCurSrc "$APPDATA\\${LEGACYDATADIRNAME}"');
+    expect(template).toContain('StrCpy $FluxBackupCurSrc "$LOCALAPPDATA\\${LEGACYDATADIRNAME}"');
+    expect(template).toContain('robocopy "$FluxBackupCurSrc" "$FluxBackupCurDst"');
   });
 
   it('removes the previous brand registry keys only after the previous uninstaller succeeded', () => {
@@ -212,5 +215,73 @@ describe('FluxFile cross-brand upgrade patch', () => {
     expect(template).toContain('!define MANUPRODUCTKEY "${MANUKEY}\\${PRODUCTNAME}"');
     expect(countOccurrences(template, '!define LEGACYUNINSTKEY ')).toBe(1);
     expect(countOccurrences(template, '!define LEGACYMANUPRODUCTKEY ')).toBe(1);
+  });
+
+  it('clears the NSIS error flag before the previous uninstaller is started', () => {
+    // "Unable to uninstall" 的根因（2026-12-09 真机定位）：
+    // 跨品牌升级时上面那两条 ReadRegStr 读的是**新品牌**的注册表键，必然读不到
+    // -> NSIS 全局错误标志被置位 -> ExecWait 真实返回 0 也被改写成 2
+    // -> 弹 "Unable to uninstall" 并 Abort。
+    // 同品牌升级两条都读得到，所以 4.0.4 -> 4.0.5 升级没暴露这个问题。
+    const execWaitIdx = indexOfAll(template, "ExecWait '$R1' $0");
+    const legacyExecWaitIdx = execWaitIdx[execWaitIdx.length - 1];
+    const clearIdx = template.lastIndexOf('ClearErrors', legacyExecWaitIdx);
+
+    expect(clearIdx).toBeGreaterThan(-1);
+    expect(clearIdx).toBeLessThan(legacyExecWaitIdx);
+    // ClearErrors 必须在那两条 ReadRegStr **之后**（它们才是置位的那一方）。
+    expect(template.indexOf('ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""')).toBeLessThan(clearIdx);
+    expect(
+      template.indexOf('ReadRegStr $R1 SHCTX "${UNINSTKEY}" "UninstallString"'),
+    ).toBeLessThan(clearIdx);
+  });
+
+  it('probes the binary of the installation that was uninstalled', () => {
+    // 原来判的是 $INSTDIR\<新品牌>.exe —— 跨品牌升级时新品牌根本没装进
+    // $INSTDIR，这个判据没有鉴别力。$R8 指向**被卸载的那个**安装的主二进制。
+    expect(template).toContain('StrCpy $R8 "$4\\${LEGACYMAINBINARYNAME}"');
+    expect(template).toContain('StrCpy $R8 "$INSTDIR\\${MAINBINARYNAME}.exe"');
+    expect(template).toContain('${If} ${FileExists} "$R8"');
+  });
+  it('keeps the Flux helpers out of the shared template registers', () => {
+    // 2026-12-09 真机根因：FluxAppendUpgradeLog 用 FileOpen $0 记日志，
+    // FileOpen 把文件句柄写进 $0，覆盖掉 ExecWait 的退出码；后续
+    // "$0 <> 0" 恒真，跨品牌升级必弹 "Unable to uninstall"。
+    // 约定：Flux* 辅助函数只写自己的 Var，不碰 $0-$9 / $R0-$R9。
+    for (const name of ['FluxLogLine', 'FluxCountSrc', 'FluxCountChar', 'FluxFileHandle']) {
+      expect(template).toContain('Var ' + name);
+    }
+    const fluxFunctions = template.match(/^Function Flux[\s\S]*?^FunctionEnd/gm) ?? [];
+    expect(fluxFunctions.length).toBeGreaterThanOrEqual(6);
+    for (const fn of fluxFunctions) {
+      expect(fn).not.toMatch(/(FileOpen|FileClose|FileRead|FileWrite)\s+\$[0-9]/);
+    }
+    expect(template).not.toContain('StrCpy $1 "uninstall');
+    expect(template).toContain('StrCpy $FluxLogLine "uninstall legacy=');
+  });
+
+  it('passes the uninstall directory only when it is known', () => {
+    // 空的 "_?=" 会让旧卸载器退回自己编译进去的安装目录。
+    expect(template).toContain('${If} $4 != ""');
+    expect(template).toContain('StrCpy $R1 "$R1 _?=$4"');
+  });
+
+  it('proves the backup instead of claiming it', () => {
+    const fnIdx = template.indexOf('Function FluxBackupLegacyAppData');
+    const body = template.slice(fnIdx, template.indexOf('FunctionEnd', fnIdx));
+
+    expect(fnIdx).toBeGreaterThan(-1);
+    // 真实文件数必须落盘（DetailPrint 在本机不落盘，只靠它等于没有证据）。
+    expect(template).toContain('backup-report.txt');
+    expect(template).toContain('Function FluxCountProfileFiles');
+    expect(template).toContain(
+      'src_files=$FluxBackupCurSrcCount dst_files=$FluxBackupCurDstCount',
+    );
+    // 升级链要能被事后复原。
+    expect(template).toContain('fluxfile-upgrade.log');
+    // 备份失败**不许**中止升级：旧卸载器始终带 /UPDATE，资料不会被删，
+    // 迁移由 Rust 侧在首次启动时兜底。
+    expect(body).not.toContain('Abort');
+    expect(body).not.toContain('Quit');
   });
 });

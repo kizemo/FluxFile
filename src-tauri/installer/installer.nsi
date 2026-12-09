@@ -123,6 +123,25 @@ Var FluxLegacyUninstallString
 Var FluxLegacyInstDir
 Var FluxLegacyVersion
 Var FluxLegacyUninstalling
+; Cross-brand backup bookkeeping (see FluxBackupLegacyAppData).
+Var FluxCountResult
+Var FluxBackupCurSrc
+Var FluxBackupCurDst
+Var FluxBackupCurLabel
+Var FluxBackupCurExit
+Var FluxBackupCurSrcCount
+Var FluxBackupCurDstCount
+Var FluxBackupCurStatus
+Var FluxBackupReport
+; Register hygiene (2026-12-09): the helpers below must never write into
+; the template registers ($0-$9, $R0-$R9). FileOpen / FileRead keep their
+; handle in the variable they are given, so a helper that used $0 destroyed
+; the ExecWait exit code and made "Unable to uninstall" fire on a
+; successful uninstall. Every helper now owns its Flux* variables.
+Var FluxLogLine
+Var FluxCountSrc
+Var FluxCountChar
+Var FluxFileHandle
 
 Name "${PRODUCTNAME}"
 BrandingText "${COPYRIGHT}"
@@ -276,6 +295,8 @@ Function FluxDetectLegacyInstall
       ReadRegStr $R0 HKCU "${LEGACYMANUPRODUCTKEY}" ""
     ${EndIf}
     StrCpy $FluxLegacyInstDir $R0
+    StrCpy $FluxLogLine "legacy-detect installed=$FluxLegacyInstalled version='$FluxLegacyVersion' dir='$FluxLegacyInstDir'"
+    Call FluxAppendUpgradeLog
   ${EndIf}
 FunctionEnd
 
@@ -294,32 +315,384 @@ FunctionEnd
 ; robocopy /E is used because the profile has sub directories (user-data\,
 ; logs\, extensions\ ...) and NSIS CopyFiles does not recurse.
 ; ---------------------------------------------------------------------------
+; ---------------------------------------------------------------------------
+; FluxCountProfileFiles -- count the files of a profile directory, applying
+; the same exclusions as the copy.
+;
+;   $1              : directory to count
+;   $FluxCountResult : the number of files (as a string)
+;
+; The count runs through cmd.exe on purpose: robocopy's summary is localized
+; and PowerShell's output depends on the console culture, while
+; "find /v /c" prints the bare number of lines it read.
+;
+; Exclusions (identical to the copy and to the Rust side, data_migration.rs):
+;   \EBWebView\    WebView2 profile -- rebuilt by the new brand
+;   \icon-probes\  icon probe cache -- rebuilt by the new brand
+;   *.log          runtime logs -- not user data
+; ---------------------------------------------------------------------------
+; ---------------------------------------------------------------------------
+; FluxCountProfileFiles -- count the files of a profile directory, applying
+; the same exclusions as the copy.
+;
+;   $1              : directory to count
+;   $FluxCountResult : the number of files (as a string)
+;
+; The count runs through cmd.exe on purpose: robocopy's summary is localized
+; and PowerShell's output depends on the console culture, while
+; "find /v /c" prints the bare number of lines it read.
+;
+; Exclusions (identical to the copy and to the Rust side, data_migration.rs):
+;   \EBWebView\    WebView2 profile -- rebuilt by the new brand
+;   \icon-probes\  icon probe cache -- rebuilt by the new brand
+;   *.log          runtime logs -- not user data
+; ---------------------------------------------------------------------------
+; ---------------------------------------------------------------------------
+; FluxCountProfileFiles -- count the files of a profile directory, applying
+; the same exclusions as the copy.
+;
+;   $1               : directory to count
+;   $FluxCountResult : the number of files (as a string)
+;
+; The count runs through cmd.exe on purpose: robocopy's summary is localized
+; and PowerShell's output depends on the console culture, while "find /c"
+; prints the bare number of lines it read.
+;
+; The number is written to a file and read back with FileRead, because
+; FileRead drops the line terminator while nsExec keeps it -- and a trailing
+; CR would make the value unusable as an integer.
+;
+; NSIS QUOTING TRAP (this is what broke the first version of this backup):
+; the command MUST be written in DOUBLE quotes. Inside single quotes NSIS does
+; not expand runtime variables, so 'cmd /c dir "$1"' looks for a directory
+; literally named "$1" and silently counts zero files. Inside a double quoted
+; NSIS string a literal double quote has to be written as `"`.
+;
+; Exclusions (identical to the copy and to the Rust side, data_migration.rs):
+;   \EBWebView\    WebView2 profile -- rebuilt by the new brand
+;   \icon-probes\  icon probe cache -- rebuilt by the new brand
+;   *.log          runtime logs -- not user data
+; The log filter uses the character class [$] instead of a trailing "$",
+; because a "$" right in front of a closing quote is read by NSIS as the
+; start of a variable name and is silently dropped. [$] is findstr's way of
+; matching a literal dollar sign, and it anchors the mask at the end of the
+; file name -- exactly like robocopy's /XF *.log.
+; ---------------------------------------------------------------------------
+; ---------------------------------------------------------------------------
+; FluxCountProfileFiles -- count the files of a profile directory, applying
+; the same exclusions as the copy.
+;
+;   $1               : directory to count
+;   $FluxCountResult : the number of files (as a string)
+;
+; The count runs through cmd.exe on purpose: robocopy's summary is localized
+; and PowerShell's output depends on the console culture, while "find /c"
+; prints the bare number of lines it read.
+;
+; The number is written to a file and read back with FileRead, because
+; FileRead drops the line terminator while nsExec keeps it -- and a trailing
+; CR would make the value unusable as an integer.
+;
+; NSIS QUOTING RULES (measured on this machine on 2026-12-09, after the first
+; real-machine attempt failed):
+;   * Every command line below is written as a SINGLE quoted NSIS string and
+;     uses plain double quotes around the paths. NSIS still expands $TEMP /
+;     $1 inside single quotes, and the plain double quotes reach the child
+;     process as real quotes. Measured:
+;       StrCpy $0 'robocopy "$TEMP\a" "$TEMP\b" /E'
+;       => robocopy "C:\Users\...\Temp\a" "C:\Users\...\Temp\b" /E
+;   * A double quoted NSIS string with a backtick escaped double quote
+;     ("... `"path`" ...") does NOT work: the backtick is a string delimiter
+;     in NSIS, so the command line arrives malformed (robocopy exit 16,
+;     "no destination directory specified"). Do not use it.
+;   * The first version of this backup wrote the command in double quotes
+;     with backticks; that is exactly why it copied nothing.
+;   * A cmd style %TEMP% is never expanded by NSIS, so only $TEMP is used.
+;   * A "$" is never allowed right in front of a closing quote: NSIS reads it
+;     as the start of a variable name and drops it silently (that is why the
+;     log filter below uses a plain substring match and no "$" anchor).
+;
+; Exclusions (identical to the copy and to the Rust side, data_migration.rs):
+;   \EBWebView\    WebView2 profile -- rebuilt by the new brand
+;   \icon-probes\  icon probe cache -- rebuilt by the new brand
+;   .log           runtime logs -- not user data
+; The copy excludes them with the masks *.log* (file) and *.log* (dir), so
+; the filter has to match "any path that contains .log" as well.
+; ---------------------------------------------------------------------------
+; ---------------------------------------------------------------------------
+; FluxCountProfileFiles -- count the files of a profile directory, applying
+; the same exclusions as the copy.
+;
+;   $1               : directory to count
+;   $FluxCountResult : the number of files (as a string)
+;
+; The count runs through cmd.exe on purpose: robocopy's summary is localized
+; and PowerShell's output depends on the console culture, while "find /c"
+; prints the bare number of lines it read.
+;
+; The number is written to a file and read back with FileRead. FileRead keeps
+; the line terminator (a bare CR on this build), so the value is trimmed of
+; CR / LF before it is used -- otherwise the trailing CR would break every
+; line of the report it is written into.
+;
+; NSIS QUOTING RULES (measured on this machine on 2026-12-09, after the first
+; real-machine attempt failed):
+;   * Every command line below is written as a SINGLE quoted NSIS string and
+;     uses plain double quotes around the paths. NSIS still expands $TEMP /
+;     $1 inside single quotes, and the plain double quotes reach the child
+;     process as real quotes. Measured:
+;       StrCpy $0 'robocopy "$TEMP\a" "$TEMP\b" /E'
+;       => robocopy "C:\Users\...\Temp\a" "C:\Users\...\Temp\b" /E
+;   * A double quoted NSIS string with a backtick escaped double quote
+;     ("... `"path`" ...") does NOT work: the backtick is a string delimiter
+;     in NSIS, so the command line arrives malformed (robocopy exit 16,
+;     "no destination directory specified"). Do not use it.
+;   * The first version of this backup wrote the command in double quotes
+;     with backticks; that is exactly why it copied nothing.
+;   * A cmd style %TEMP% is never expanded by NSIS, so only $TEMP is used.
+;   * A "$" is never allowed right in front of a closing quote: NSIS reads it
+;     as the start of a variable name and drops it silently (that is why the
+;     log filter below uses a plain substring match and no "$" anchor).
+;
+; Exclusions (identical to the copy and to the Rust side, data_migration.rs):
+;   \EBWebView\    WebView2 profile -- rebuilt by the new brand
+;   \icon-probes\  icon probe cache -- rebuilt by the new brand
+;   .log           runtime logs -- not user data
+; The copy excludes them with the masks *.log* (file) and *.log* (dir), so
+; the filter has to match "any path that contains .log" as well.
+; ---------------------------------------------------------------------------
+Function FluxCountProfileFiles
+  StrCpy $FluxCountResult 0
+  ClearErrors
+  Delete "$TEMP\fluxfile-filecount.txt"
+  ClearErrors
+  nsExec::ExecToLog 'cmd /c dir /s /b /a-d "$FluxCountSrc" 2>nul | findstr /v /i /c:\EBWebView\ /c:\icon-probes\ | findstr /v /i /c:.log | find /c ":" > "$TEMP\fluxfile-filecount.txt"'
+  ClearErrors
+  FileOpen $FluxFileHandle "$TEMP\fluxfile-filecount.txt" r
+  ${If} $FluxFileHandle == ""
+    ClearErrors
+  ${Else}
+    FileRead $FluxFileHandle $FluxCountResult
+    FileClose $FluxFileHandle
+    ClearErrors
+  ${EndIf}
+
+  ; FileRead KEEPS the line terminator (measured on this machine: a bare CR
+  ; stayed behind, so every "src_files=<n> dst_files=<n>" pair of the report
+  ; was broken in two lines). Trim CR / LF by hand instead of pulling in
+  ; StrFunc.nsh: this block is compiled both by installer.nsi and by the
+  ; standalone probe, so it has to stay self contained.
+  ${If} $FluxCountResult == ""
+    StrCpy $FluxCountResult 0
+    Goto flux_count_done
+  ${EndIf}
+  flux_count_trim:
+  StrCpy $FluxCountChar $FluxCountResult 1 -1
+  ${If} $FluxCountChar == "$\r"
+  ${OrIf} $FluxCountChar == "$\n"
+    StrCpy $FluxCountResult $FluxCountResult -1
+    ${If} $FluxCountResult == ""
+      StrCpy $FluxCountResult 0
+      Goto flux_count_done
+    ${EndIf}
+    Goto flux_count_trim
+  ${EndIf}
+  flux_count_done:
+FunctionEnd
+
+; ---------------------------------------------------------------------------
+; FluxBackupCopyOne -- copy one profile directory and PROVE that it happened.
+;
+;   in : $FluxBackupCurSrc / $FluxBackupCurDst / $FluxBackupCurLabel
+;   out: $FluxBackupCurExit / $FluxBackupCurSrcCount / $FluxBackupCurDstCount /
+;        $FluxBackupCurStatus
+;
+; The status is derived from the file counts, not from robocopy's exit code
+; alone: robocopy reports success (exit 0 / 1) even when it copied nothing at
+; all, which is exactly how the previous version of this function ended up
+; claiming a backup it never made.
+;
+; The counts have to be EQUAL, not merely "the target has at least as many
+; files": the target is emptied before the copy (see FluxBackupLegacyAppData),
+; so equality means "every file of the source is in the target".
+;
+; IfFileExists (not ${FileExists}) is used on purpose: the wildcard form
+; "dir\*" is the only one that tells "the directory exists and has content"
+; apart from "the directory exists but is empty".
+; ---------------------------------------------------------------------------
+Function FluxBackupCopyOne
+  StrCpy $FluxBackupCurExit 0
+  StrCpy $FluxBackupCurSrcCount 0
+  StrCpy $FluxBackupCurDstCount 0
+  StrCpy $FluxBackupCurStatus "no-source"
+
+  IfFileExists "$FluxBackupCurSrc\*" 0 flux_backup_no_source
+  DetailPrint "==> [FLUX-BACKUP] $FluxBackupCurLabel: copying $FluxBackupCurSrc -> $FluxBackupCurDst"
+  ClearErrors
+  nsExec::ExecToLog 'robocopy "$FluxBackupCurSrc" "$FluxBackupCurDst" /E /XJ /NFL /NDL /NJH /NJS /NP /R:1 /W:1 /XD EBWebView icon-probes *.log* /XF *.log*'
+  Pop $FluxBackupCurExit
+  ClearErrors
+
+  StrCpy $FluxCountSrc "$FluxBackupCurSrc"
+  Call FluxCountProfileFiles
+  StrCpy $FluxBackupCurSrcCount $FluxCountResult
+
+  StrCpy $FluxCountSrc "$FluxBackupCurDst"
+  Call FluxCountProfileFiles
+  StrCpy $FluxBackupCurDstCount $FluxCountResult
+
+  ClearErrors
+  ${If} $FluxBackupCurExit >= 8
+    StrCpy $FluxBackupCurStatus "robocopy-failed"
+  ${ElseIf} $FluxBackupCurSrcCount == 0
+    StrCpy $FluxBackupCurStatus "no-files"
+  ${ElseIf} $FluxBackupCurDstCount == $FluxBackupCurSrcCount
+    StrCpy $FluxBackupCurStatus "complete"
+  ${Else}
+    StrCpy $FluxBackupCurStatus "incomplete"
+  ${EndIf}
+
+  DetailPrint "==> [FLUX-BACKUP] $FluxBackupCurLabel: status=$FluxBackupCurStatus src_files=$FluxBackupCurSrcCount dst_files=$FluxBackupCurDstCount robocopy_exit=$FluxBackupCurExit"
+  Goto flux_backup_copy_done
+  flux_backup_no_source:
+  DetailPrint "==> [FLUX-BACKUP] $FluxBackupCurLabel: no source directory ($FluxBackupCurSrc)"
+  flux_backup_copy_done:
+FunctionEnd
+
+; ---------------------------------------------------------------------------
+; FluxBackupLegacyAppData -- copy the previous brand's profile data into
+; %TEMP%\FluxFileLegacyBackup BEFORE the previous uninstaller runs.
+; The layout is a hard contract with the Rust side
+; (src-tauri/src/data_migration.rs::backup_data_dirs):
+;   %TEMP%\FluxFileLegacyBackup\Roaming  <- %APPDATA%\com.sigma-file-manager.app
+;   %TEMP%\FluxFileLegacyBackup\Local    <- %LOCALAPPDATA%\com.sigma-file-manager.app
+;
+; Changes of 2026-12-09 (after the first real-machine attempt):
+;   1. The source directory is located explicitly, with $PROFILE as the
+;      fallback: a per-machine installer runs elevated, so NSIS's $APPDATA
+;      can point at a different profile than the one the previous brand
+;      wrote to.
+;   2. Every shell command is a single quoted NSIS string with plain double
+;      quotes around the paths (see the quoting note above
+;      FluxCountProfileFiles). The first version used double quotes with
+;      backtick escapes and NSIS never expanded $APPDATA / $1 -- robocopy
+;      received the literal text `$APPDATA\com.sigma-file-manager.app`,
+;      copied nothing, and the installer still claimed a successful backup.
+;   3. The copy excludes the same entries the Rust side excludes
+;      (EBWebView, icon-probes, *.log) -- they are rebuilt by the new brand
+;      and they are by far the biggest part of the profile (~490 MB).
+;   4. The target is emptied first, so the file count comparison is a real
+;      proof and not a comparison against leftovers of an earlier attempt.
+;      Nothing is lost: this runs before the previous uninstaller, so the
+;      source still holds the complete profile (including the focus-sync
+;      extension that the old uninstaller deletes afterwards).
+;   5. The result is VERIFIED by comparing the number of files in the source
+;      and in the target, and the real numbers are written to
+;      %TEMP%\FluxFileLegacyBackup\backup-report.txt and to
+;      %TEMP%\fluxfile-upgrade.log. DetailPrint alone leaves no trace.
+;   6. A failed backup NEVER aborts the upgrade: the previous uninstaller is
+;      always started with /UPDATE, so it does not delete the profile, and
+;      the Rust side migrates the profile on the first start of the new
+;      brand.
+; ---------------------------------------------------------------------------
 Function FluxBackupLegacyAppData
   DetailPrint "==> [FLUX-BACKUP] Backing up the previous profile data ..."
+  ClearErrors
   CreateDirectory "$TEMP\${LEGACYBACKUPDIRNAME}"
+  ClearErrors
+  RMDir /r "$TEMP\${LEGACYBACKUPDIRNAME}\Roaming"
+  ClearErrors
+  RMDir /r "$TEMP\${LEGACYBACKUPDIRNAME}\Local"
+  ClearErrors
   CreateDirectory "$TEMP\${LEGACYBACKUPDIRNAME}\Roaming"
+  ClearErrors
   CreateDirectory "$TEMP\${LEGACYBACKUPDIRNAME}\Local"
+  ClearErrors
 
-  IfFileExists "$APPDATA\${LEGACYDATADIRNAME}\*" 0 flux_backup_roaming_done
-    nsExec::ExecToLog 'robocopy "$APPDATA\${LEGACYDATADIRNAME}" "$TEMP\${LEGACYBACKUPDIRNAME}\Roaming" /E /NFL /NDL /NJH /NJS /NP /R:1 /W:1'
-    Pop $0
-    ${If} $0 >= 8
-      DetailPrint "==> WARNING: [FLUX-BACKUP] robocopy failed for the roaming profile (exit $0)."
-    ${Else}
-      DetailPrint "==> [FLUX-BACKUP] roaming profile backed up (robocopy exit $0)."
-    ${EndIf}
-  flux_backup_roaming_done:
+  StrCpy $FluxBackupReport ""
 
-  IfFileExists "$LOCALAPPDATA\${LEGACYDATADIRNAME}\*" 0 flux_backup_local_done
-    nsExec::ExecToLog 'robocopy "$LOCALAPPDATA\${LEGACYDATADIRNAME}" "$TEMP\${LEGACYBACKUPDIRNAME}\Local" /E /NFL /NDL /NJH /NJS /NP /R:1 /W:1'
-    Pop $0
-    ${If} $0 >= 8
-      DetailPrint "==> WARNING: [FLUX-BACKUP] robocopy failed for the local profile (exit $0)."
-    ${Else}
-      DetailPrint "==> [FLUX-BACKUP] local profile backed up (robocopy exit $0)."
-    ${EndIf}
-  flux_backup_local_done:
+  ; --- roaming -----------------------------------------------------------
+  StrCpy $FluxBackupCurSrc "$PROFILE\AppData\Roaming\${LEGACYDATADIRNAME}"
+  IfFileExists "$FluxBackupCurSrc\*" 0 flux_backup_roaming_fallback
+  Goto flux_backup_roaming_ready
+  flux_backup_roaming_fallback:
+  StrCpy $FluxBackupCurSrc "$APPDATA\${LEGACYDATADIRNAME}"
+  flux_backup_roaming_ready:
+  StrCpy $FluxBackupCurDst "$TEMP\${LEGACYBACKUPDIRNAME}\Roaming"
+  StrCpy $FluxBackupCurLabel "roaming"
+  Call FluxBackupCopyOne
+  StrCpy $FluxBackupReport "$FluxBackupReport$FluxBackupCurLabel src=$FluxBackupCurSrc dst=$FluxBackupCurDst src_files=$FluxBackupCurSrcCount dst_files=$FluxBackupCurDstCount robocopy_exit=$FluxBackupCurExit status=$FluxBackupCurStatus$\r$\n"
+
+  ; --- local -------------------------------------------------------------
+  StrCpy $FluxBackupCurSrc "$PROFILE\AppData\Local\${LEGACYDATADIRNAME}"
+  IfFileExists "$FluxBackupCurSrc\*" 0 flux_backup_local_fallback
+  Goto flux_backup_local_ready
+  flux_backup_local_fallback:
+  StrCpy $FluxBackupCurSrc "$LOCALAPPDATA\${LEGACYDATADIRNAME}"
+  flux_backup_local_ready:
+  StrCpy $FluxBackupCurDst "$TEMP\${LEGACYBACKUPDIRNAME}\Local"
+  StrCpy $FluxBackupCurLabel "local"
+  Call FluxBackupCopyOne
+  StrCpy $FluxBackupReport "$FluxBackupReport$FluxBackupCurLabel src=$FluxBackupCurSrc dst=$FluxBackupCurDst src_files=$FluxBackupCurSrcCount dst_files=$FluxBackupCurDstCount robocopy_exit=$FluxBackupCurExit status=$FluxBackupCurStatus$\r$\n"
+
+  Call FluxBackupWriteReport
 FunctionEnd
+
+; ---------------------------------------------------------------------------
+; FluxBackupWriteReport -- durable proof of the backup.
+;
+;   %TEMP%\FluxFileLegacyBackup\backup-report.txt  (one line per profile)
+;   %TEMP%\fluxfile-upgrade.log                    (the same lines, appended)
+;
+; The install log (%TEMP%\alpha-file-manager-install.log) only holds what
+; write-install-log.ps1 writes, and that script is not on disk yet while the
+; reinstall page runs -- so the backup needs a trace of its own. Without one,
+; "the profile data was backed up" is an unfalsifiable claim (and on the
+; real machine it was false).
+; ---------------------------------------------------------------------------
+Function FluxBackupWriteReport
+  ClearErrors
+  FileOpen $FluxFileHandle "$TEMP\${LEGACYBACKUPDIRNAME}\backup-report.txt" w
+  ${If} $FluxFileHandle == ""
+    ClearErrors
+    DetailPrint "==> WARNING: [FLUX-BACKUP] could not write backup-report.txt"
+  ${Else}
+    FileWrite $FluxFileHandle "backup of the previous brand's profile data$\r$\n"
+    FileWrite $FluxFileHandle "excluded: EBWebView, icon-probes, *.log$\r$\n"
+    FileWrite $FluxFileHandle "$FluxBackupReport"
+    FileClose $FluxFileHandle
+    ClearErrors
+  ${EndIf}
+
+  StrCpy $FluxLogLine "[FLUX-BACKUP] $FluxBackupReport"
+  Call FluxAppendUpgradeLog
+FunctionEnd
+
+; ---------------------------------------------------------------------------
+; FluxAppendUpgradeLog -- append one line to %TEMP%\fluxfile-upgrade.log.
+;
+;   $1 : the line
+;
+; The upgrade chain (legacy detection -> backup -> uninstall -> registry
+; cleanup) has to be reconstructable after the fact. DetailPrint goes to the
+; installer's own log window and is not persisted anywhere else.
+; ---------------------------------------------------------------------------
+Function FluxAppendUpgradeLog
+  ClearErrors
+  FileOpen $FluxFileHandle "$TEMP\fluxfile-upgrade.log" a
+  ${If} $FluxFileHandle == ""
+    ClearErrors
+    Return
+  ${EndIf}
+  FileWrite $FluxFileHandle "$FluxLogLine$\r$\n"
+  FileClose $FluxFileHandle
+  ClearErrors
+FunctionEnd
+
+
+
+
+
 
 Function PageReinstall
   ; A previous-brand installation counts as an existing installation: the
@@ -547,7 +920,13 @@ Function PageLeaveReinstall
       ; -------------------------------------------------------------------
       StrCpy $R1 "$R1 /UPDATE" ; append /UPDATE
       ${IfThen} $PassiveMode = 1 ${|} StrCpy $R1 "$R1 /P" ${|} ; append /P
-      StrCpy $R1 "$R1 _?=$4" ; append uninstall directory
+      ; FluxFile fix (2026-12-09): only pass the uninstall directory when it
+      ; is actually known. With an empty value the command line would carry a
+      ; malformed "_?=" argument, and the legacy uninstaller would fall back
+      ; to its own compiled-in install directory instead.
+      ${If} $4 != ""
+        StrCpy $R1 "$R1 _?=$4" ; append uninstall directory
+      ${EndIf}
 
       ; -------------------------------------------------------------------
       ; AFM PATCH (2026-10-29) - an upgrade must not die on a running app.
@@ -585,15 +964,95 @@ Function PageLeaveReinstall
         Call FluxBackupLegacyAppData
       ${EndIf}
 
+      ; -------------------------------------------------------------------
+      ; FluxFile fix (2026-12-09): clear the NSIS error flag right before
+      ; ExecWait.
+      ;
+      ; Why: reading a registry key that does not exist sets the global NSIS
+      ; error flag, and no later successful command resets it. On a
+      ; cross-brand upgrade the two ReadRegStr calls above look for the NEW
+      ; brand's keys (Software\kizemo\FluxFile and its Uninstall key), which
+      ; by definition do not exist yet -> the error flag is set. ExecWait
+      ; then returned the real exit code 0, but the stale flag made the
+      ; template overwrite it with 2 -> "Unable to uninstall" + Abort.
+      ; Same-brand upgrades never hit this (both ReadRegStr calls succeed),
+      ; which is why the 4.0.4 -> 4.0.5 upgrade worked.
+      ;
+      ; Clearing here separates the two error sources: "the new brand's
+      ; registry keys are absent" vs "the old uninstaller really failed".
+      ; -------------------------------------------------------------------
+      ClearErrors
       ExecWait '$R1' $0
     ${EndIf}
 
     BringToFront
 
     ${IfThen} ${Errors} ${|} StrCpy $0 2 ${|} ; ExecWait failed, set fake exit code
+    ; -------------------------------------------------------------------
+    ; FluxFile (2026-12-09): durable evidence of the uninstall decision.
+    ; DetailPrint is not persisted anywhere, so the decision (which
+    ; uninstaller ran, with which exit code) is appended to
+    ; %TEMP%\fluxfile-upgrade.log.
+    ; -------------------------------------------------------------------
+    StrCpy $FluxLogLine "uninstall legacy=$FluxLegacyUninstalling exit=$0 cmd='$R1'"
+    Call FluxAppendUpgradeLog
 
-    ${If} $0 <> 0
-    ${OrIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+    ; -------------------------------------------------------------------
+    ; FluxFile fix (2026-12-09): the "did the uninstall really finish" probe
+    ; has to look at the binary of the installation that was uninstalled.
+    ;
+    ; Upstream checks $INSTDIR\<new brand>.exe. On a cross-brand upgrade the
+    ; new brand was never installed into $INSTDIR, so that file cannot exist
+    ; and the check has no discriminating power. The old main binary is the
+    ; one that must be gone once the uninstall succeeded.
+    ; -------------------------------------------------------------------
+    ${If} $FluxLegacyUninstalling = 1
+      StrCpy $R8 "$4\${LEGACYMAINBINARYNAME}"
+    ${Else}
+      StrCpy $R8 "$INSTDIR\${MAINBINARYNAME}.exe"
+    ${EndIf}
+
+    ; -------------------------------------------------------------------
+    ; FluxFile (2026-12-09): the probe result is logged as well -- it is
+    ; the only proof that the previous installation really went away.
+    ; -------------------------------------------------------------------
+    ${If} ${FileExists} "$R8"
+      StrCpy $FluxLogLine "uninstall probe=still-present path='$R8'"
+    ${Else}
+      StrCpy $FluxLogLine "uninstall probe=gone path='$R8'"
+    ${EndIf}
+    Call FluxAppendUpgradeLog
+    ; -------------------------------------------------------------------
+    ; FluxFile fix (2026-12-09, layer 3): the exit code of the PREVIOUS
+    ; brand's uninstaller cannot decide success, so the decision is taken
+    ; from the observable ground truth -- is the main binary of the
+    ; installation that was uninstalled still on disk?
+    ;
+    ; Why the exit code is not usable:
+    ;   * a released uninstaller may delete or re-exec itself and return
+    ;     non-zero even though the uninstall worked;
+    ;   * $0 is a shared template register. Anything running between
+    ;     ExecWait and this check can replace it -- this file's own upgrade
+    ;     log did exactly that, because FileOpen writes a file HANDLE into
+    ;     the variable it is given. $0 then held a handle, $0 <> 0
+    ;     became always true, and a successful uninstall still showed
+    ;     "Unable to uninstall". All Flux* helpers now keep their state in
+    ;     their own Var (FluxFileHandle, FluxLogLine, ...), so it cannot
+    ;     happen again.
+    ;
+    ; The exit code is still used where it is meaningful:
+    ;   * 1602 - the WiX (MSI) uninstaller was cancelled by the user;
+    ;   * 1    - the NSIS uninstaller was cancelled by the user.
+    ; -------------------------------------------------------------------
+    ${If} $R8 == ""
+      ; Nothing to observe (the uninstall string carried no directory):
+      ; keep the upstream exit-code behaviour.
+      ${If} $0 <> 0
+        MessageBox MB_ICONEXCLAMATION "$(unableToUninstall)"
+        Abort
+      ${EndIf}
+    ${EndIf}
+    ${If} ${FileExists} "$R8"
       ; User cancelled wix uninstaller? return to select un/reinstall page
       ${If} $WixMode = 1
       ${AndIf} $0 = 1602
