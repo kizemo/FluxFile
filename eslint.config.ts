@@ -26,7 +26,12 @@ export default defineConfigWithVueTs(
   // `/fixtures-archive/`，约 9.5 万个文件），只在工作副本里存在 —— 少了这条规则，
   // 归档里的夹具源码会把门禁灌成 208 个错误（与 `_acceptance/**`、`.superpowers/**`
   // 是同一件事）。门禁必须量的是仓库里真正存在的那部分。
-  globalIgnores(['**/dist/**', '**/dist-ssr/**', '**/coverage/**', '**/e2e-webdriver/**', 'src-tauri/**', '_acceptance/**', '.superpowers/**', 'graphify-out/**', 'fixtures-archive/**', 'extensions/**/src/generated-*.js', 'scripts/archive-focus-sync/**']),
+  // `reports/**` 是本机取证/证据区（截图、探针输出、长日志，以及真机验收前备份的
+  // 用户真实数据 —— 备份里含 extensions 源码副本）。2026-12-09 实测：验收备份
+  // reports/pre-accept-fluxfile-*/Roaming/extensions/*.ts 被当源码扫到，一次灌进
+  // 206 个错误，把真实问题淹掉、且让 `eslint .` 在干净检出里不可复现。区内仅有的
+  // 2 个已跟踪 .cjs 是一次性 drag-drop 探针（reports/probe-dnd/），非产品代码。
+  globalIgnores(['**/dist/**', '**/dist-ssr/**', '**/coverage/**', '**/e2e-webdriver/**', 'src-tauri/**', '_acceptance/**', 'reports/**', '.superpowers/**', 'graphify-out/**', 'fixtures-archive/**', 'extensions/**/src/generated-*.js', 'scripts/archive-focus-sync/**']),
   pluginVue.configs['flat/strongly-recommended'],
   vueTsConfigs.recommended,
   pluginStylistic.configs.customize({
