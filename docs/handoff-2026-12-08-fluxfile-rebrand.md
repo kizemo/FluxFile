@@ -256,7 +256,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\FluxFile\docs\
 
 把桌面文件管理器 **Alpha File Manager** 改名 **FluxFile**，并把改名后所有对用户可见的东西（窗口标题、任务栏、开始菜单、安装程序、任务栏图标、更新通道、仓库链接、界面文案、局域网分享页）一并换掉；同时保证三件事：① 老用户的个人资料（主题、语言、默认目录、收藏夹、批量重命名历史、搜索索引、扩展设置）不丢；② 4.0.6 能**原地升级**到 5.0.0；③ 受保护常量（mDNS 服务名、MSIX 应用执行别名、legacy 数据目录名、Tauri identifier 之外的旧身份只读档案）不被误改。计划真源：`F:\soft\00selfmade\FluxFile\docs\plan-2026-12-08-fluxfile-rebrand.md`（§3 Task 1–14）。
 
-### 11.2 已完成 Task 1–5（含验证证据）
+### 11.2 已完成 Task 1–6（含验证证据）
 
 | Task | 内容 | 提交 | 验证 |
 | --- | --- | --- | --- |
@@ -265,6 +265,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\FluxFile\docs\
 | 3 | 核心身份改造（见 11.3） | `15a1458e` | `npm run check` 退出码 0（382 个测试文件 / 4113 个用例全过）；`cargo test --lib` 1901 passed / 0 failed / 6 ignored |
 | 4 | 可执行文件名、安装器产物名与默认文件管理器命名（见 11.4） | `0d1e1125` | `npm run check` 退出码 0（382 个测试文件 / 4113 个用例全过）；`cargo test --lib` 1901 passed / 0 failed / 6 ignored（退出码 0） |
 | 5 | 个人资料自动迁移模块（Rust 侧，见 11.9） | `3a05a276` → 修复 `34716346` → 复审后修复 `0cc9c779` | `cargo test --lib` 退出码 0（**1912** passed / 0 failed / 6 ignored；迁移测试 11 个全过）；`npm run check` 退出码 0；任务级复审 **PARTIAL**（2 Important + 5 Minor）→ 已逐条修完；**未做真机验收**（见 11.9 遗留项） |
+| 6 | NSIS 跨品牌升级（备份旧数据 → 调旧卸载器 → 清旧键，见 11.10） | `3e0bb08f` | `npm run check` 退出码 0（**383** 个测试文件 / **4124** 个用例全过）；`cargo test --lib` 退出码 0（**1912** passed / 0 failed / 6 ignored）；`npm run tauri:build` 退出码 0（makensis 用改后脚本编出安装包，46,998,398 B / SHA256 `B177CBE9…1CFA4`）；**未做真机安装验收**（见 11.10 遗留项） |
 
 ### 11.3 Task 3 做了什么（细节）
 
@@ -309,17 +310,12 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\FluxFile\docs\
 
 ### 11.7 当前状态与下一步
 
-- 仓库根：`F:\soft\00selfmade\FluxFile`。**代码 HEAD = `0cc9c779`**（Task 5 第二轮修复）；其上压着一个台账提交（`docs: record Task 5 progress and migration review fixes`）。前序代码提交：`34716346` = 修复轮、`3a05a276` = 实现轮、`0d1e1125` = Task 4。
+- 仓库根：`F:\soft\00selfmade\FluxFile`。**代码 HEAD = `3e0bb08f`**（Task 6 跨品牌升级）；前序代码提交：`0cc9c779` = Task 5 第二轮修复、`34716346` = Task 5 修复轮、`3a05a276` = Task 5 实现轮、`0d1e1125` = Task 4。
 - 旧仓回退副本：`F:\soft\00selfmade\filemanager\sigma-file-manager.pre-fluxfile`（**保留，不删**，红线第 5 条）。
-- 下一步：**Task 6 NSIS 跨品牌升级（备份旧数据 + 调用旧卸载器 + 旧键清理）** —— 计划真源 `docs/plan-2026-12-08-fluxfile-rebrand.md` §3 Task 6（L852 起）。写集：`src-tauri/installer/installer.nsi` + `src-tauri/installer/hooks.nsh`，新建 `src-tauri/installer/__tests__/fluxfile-cross-brand.test.ts`（先写红后写绿）。三处必做：
-  1. `installer.nsi` L86 `UNINSTKEY` = `Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCTNAME}` ⇒ 改名后读不到旧键，需新增读旧键（`...\Uninstall\Alpha File Manager`）的分支；
-  2. `installer.nsi` L960–974：旧卸载器勾选「删除应用数据」时会 `RmDir /r` 旧 AppData ⇒ **必须先把旧品牌数据备份到 `%TEMP%\FluxFileLegacyBackup\{Roaming,Local}`**，且备份点必须在 `reinst_uninstall:` 之前 —— **这是 Task 5 ↔ Task 6 的硬契约**：Task 5 的 backup 兜底源正是这个目录，Task 6 不写它，老用户资料在旧卸载器清空后就没了；
-  3. `installer.nsi` L987 `RestorePreviousInstallLocation` 从 `${MANUPRODUCTKEY}` 恢复旧安装位置 ⇒ 改名后读不到旧位置，需读旧品牌 MANU 键。
-- **Task 6 硬依赖（Task 4 遗留，本轮按计划未越界扩张写集）**：新 exe 名落地后，下列安装器点位仍写着旧名，**Task 6 必须处理**：
-  - `src-tauri/installer/kill-app-tree.ps1` L173 的 `$AppImages` 数组与 L525 的 `$toVerify` 都只有 `alpha-file-manager.exe`，**缺 `fluxfile.exe`** ⇒ 安装时新 exe 不会被终止、旧 exe 也不会被清理。
-  - `src-tauri/installer/hooks.nsh` L1106–1112 清理老 exe 的前置条件写的是 `$INSTDIR\alpha-file-manager.exe`，主 exe 改名后**该条件恒假** ⇒ 老 `alpha-file-manager.exe` / `sigma-file-manager.exe` 不会被清理（升级后残留双 exe）。
-  - `src-tauri/installer/__tests__/focus-sync-standalone-installer.test.ts` L186 断言 `alpha-file-manager.exe`。
-  - `src-tauri/installer/hooks.nsh` 里其余 `alpha-file-manager.exe` / `sigma-file-manager.exe` 命中（归类报告 E 桶 105 行）同属 Task 6。
+- **Task 6 已完成**（细节见 11.10）：写集 = `src-tauri/installer/installer.nsi`、`src-tauri/installer/hooks.nsh`、`src-tauri/installer/kill-app-tree.ps1`、`src-tauri/src/legacy_paths.rs`（顺带修 2 个漏反斜杠常量）、新建 `src-tauri/installer/__tests__/fluxfile-cross-brand.test.ts`、`CHANGELOG.md`（5.0.0 新增 1 条用户可见说明）；提交 `3e0bb08f`；`npm run check` / `cargo test --lib` / `npm run tauri:build` 三项全绿。
+- **Task 4 遗留的「安装器旧 exe 名」硬依赖已随 Task 6 一并处理**：`kill-app-tree.ps1` 的 `$AppImages` / `$toVerify` 增加 `fluxfile.exe`；`hooks.nsh` 清理老 exe 的前置条件由 `$INSTDIR\alpha-file-manager.exe` 改为 `$INSTDIR\${MAINBINARYNAME}.exe`，并保留 `alpha-file-manager.exe` / `sigma-file-manager.exe` 两个删除分支（升级后不残留双 exe）。`src-tauri/installer/__tests__/focus-sync-standalone-installer.test.ts` 的旧名断言仍然成立（全量单测已验证）。
+- **仍属 Task 11 的旧名残留**：`extensions/kizemo.focus-sync` 侧的 `kill-sigma.ps1` / `reopen-sigma.ps1` 仍指向旧 exe 名与旧品牌文案；本轮按计划未越界改扩展目录。
+- 下一步：**Task 7 站点双路径与发布脚本** —— 计划真源 `docs/plan-2026-12-08-fluxfile-rebrand.md` §3 Task 7（L999 起）。写集：`scripts/release-publish.mjs`、`scripts/release/upload-one.py`，新建站点目录 `E:\办公文件\L1网站\fluxfile\`（`index.html` / `download.php` / `.htaccess` / `count-lib.php` / `download-count.php` / `version.json`）。**属 §11.6 已获授权的对外发布动作，到点直接执行、无需再问。**
 
 ### 11.8 本轮新增工具坑（勿重试）
 
@@ -400,4 +396,46 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\FluxFile\docs\
 
 ---
 
-*交接文档生成时间：2026-12-08（初始） ｜ 最近更新：2026-12-09（追加第 11 节：Task 1–5 完成 + 发布授权 + Task 6 安装器硬依赖 + §11.9 Task 5 迁移模块细节与第二轮修复） ｜ 落盘位置：`F:\soft\00selfmade\FluxFile\docs\handoff-2026-12-08-fluxfile-rebrand.md`*
+### 11.10 Task 6 做了什么（NSIS 跨品牌升级，细节）
+
+**背景与目标**：机器上已装 4.0.6（Alpha File Manager）时，用 FluxFile 5.0.0 的安装包完成**原地升级**；旧 AppData 必须在旧卸载器清空前备份（Task 5 ↔ Task 6 硬契约）。
+
+**写集（5 改 1 增 1 文档）**：`src-tauri/installer/installer.nsi`（+188 行）、`src-tauri/installer/hooks.nsh`（+20 行）、`src-tauri/installer/kill-app-tree.ps1`（+2 行）、`src-tauri/src/legacy_paths.rs`（修 2 个常量）、新建 `src-tauri/installer/__tests__/fluxfile-cross-brand.test.ts`（215 行 / 11 条断言）、`CHANGELOG.md`（5.0.0 新增 1 条英文条目）。提交 `3e0bb08f`（6 files changed, 428 insertions(+), 4 deletions(-)）。
+
+**实现要点（全部在 `installer.nsi` 模板内，顺序可被单测钉住）**：
+
+1. **旧品牌常量集中定义**：6 个 `!define`（`LEGACYPRODUCTNAME` / `LEGACYUNINSTKEY` / `LEGACYMANUPRODUCTKEY` / `LEGACYDATADIRNAME` / `LEGACYMAINBINARYNAME` / `LEGACYBACKUPDIRNAME`）+ 5 个 `Var`（`FluxLegacyInstalled` / `FluxLegacyUninstallString` / `FluxLegacyInstDir` / `FluxLegacyVersion` / `FluxLegacyUninstalling`）。模板是**未渲染的 handlebars**，推导不出旧值 ⇒ 必须硬编码，并由单测与 Rust `legacy_paths.rs` 逐字比对。
+2. **`FluxDetectLegacyInstall`**（L249）：旧卸载键 HKLM 优先 / HKCU 兜底，读 `UninstallString` 与 `DisplayVersion`，再读旧 MANU 键拿旧安装目录。
+3. **`FluxBackupLegacyAppData`**（L297）：`CreateDirectory` + `IfFileExists` 守卫 + `nsExec::ExecToLog 'robocopy ... /E /NFL /NDL /NJH /NJS /NP /R:1 /W:1'`；退出码 ≥8 记 WARNING 但**不阻断安装**。布局 `%TEMP%\FluxFileLegacyBackup\{Roaming,Local}`，与 Rust `data_migration.rs::backup_data_dirs()` 逐字一致（Task 5 的 backup 兜底源）。
+4. **备份点**（L584–586）：旧卸载器 `ExecWait '$R1' $0`（L588）**之前**，且在 `NSIS_HOOK_PRELEGACY_UNINSTALL`（杀进程，L574–576）**之后** ⇒ 先关应用、再备份、最后才让旧卸载器有机会清空 AppData。
+5. **重装页**（L324–366）：旧品牌有安装也算「已安装」（`${If} "$R0$R1" == "" ${AndIf} $FluxLegacyInstalled = 0 → Abort`），否则重装页被跳过 ⇒ 旧产品原地留存、机器上出现两个产品两个数据目录；版本比较用旧 `DisplayVersion` 回退（L376–381）。
+6. **旧键清理**（L620–625）：只在旧卸载器**成功之后**（`reinst_done:` 之前）清 4 个旧键（HKLM/HKCU × `LEGACYUNINSTKEY` / `LEGACYMANUPRODUCTKEY`），并由 `$FluxLegacyUninstalling` 守卫 ⇒ 卸载失败走 `Abort`（键保留可重试）、用户选「不卸载」也不清键。
+7. **旧安装目录沿用**（`RestorePreviousInstallLocation` L1156–1174）：`${MANUPRODUCTKEY}` 读不到时回退旧 MANU 键，**仅当旧品牌确实装过**（旧卸载键存在 `UninstallString`）才生效 ⇒ 避免旧卸载残留的 MANU 键把全新安装导向旧目录。该函数由 `.onInit`（L776）调用，**早于**重装页与旧键清理 ⇒ 回退时旧键仍在。
+8. **旧 exe 清理**：`hooks.nsh` 清理老 exe 的前置条件由 `$INSTDIR\alpha-file-manager.exe` 改为 `$INSTDIR\${MAINBINARYNAME}.exe`，并保留 `alpha-file-manager.exe` 与 `sigma-file-manager.exe` 两个删除分支；`kill-app-tree.ps1` 的 `$AppImages` 与 `$toVerify` 增加 `fluxfile.exe`。
+9. **Rust 常量修正**：`legacy_paths.rs` 的 `LEGACY_UNINSTALL_KEY` / `LEGACY_MANU_KEY` 此前漏了反斜杠（实际值是 `SoftwareMicrosoftWindowsCurrentVersionUninstallAlpha File Manager`）⇒ 按「根因明确 + 代价可逆 + 有判别性测试兜底」直接修（该文件无任何调用点，零运行时风险），并由新增单测逐字钉住。
+
+**关键裁决**：
+
+- **为什么用 `robocopy /E` 而不是 NSIS `CopyFiles`**：计划与交接里「`CopyFiles "src\*" "dst"` 递归语义正确」只是**推断**，从未在真实安装包上验证；旧配置目录有子目录（`user-data\`、`logs\`、`extensions\`），必须递归复制。
+- **为什么 LogicLib 块内不 `Goto`**：从 `${If}` 块内 `Goto` 会让条件栈失衡 ⇒ 改成「不满足才 Abort」的自然落点写法。
+- **为什么不把补丁放 `hooks.nsh`**：计划给的 `hooks.nsh` 变体与 `installer.nsi` 变体是**两条互斥路径**（同时生效会备份两次），且计划自己的测试骨架断言的是 `installer.nsi` ⇒ 统一放模板内，顺序可测。
+
+**验证（全部当场回读盘上产物）**：
+
+- 新单测先红后绿：红灯 `Tests 11 failed (11)` → 绿灯 `Test Files 1 passed (1) / Tests 11 passed (11)`，退出码 0（`node ./scripts/vitest-run.mjs run src-tauri/installer/__tests__/fluxfile-cross-brand.test.ts`）。
+- `npm run check` **退出码 0**：`Test Files 383 passed (383)` / `Tests 4124 passed (4124)`（较 Task 5 的 382/4113 增 1 文件 11 用例）；`verify-changelog` / `verify:readme` / `verify:changelog-language` / `verify:commit-subject-language` / `verify:sandbox`（扩展 2 个入口各 0 violations）/ `verify:tokens` / `verify:icons` / `verify:sliders` 全绿。
+- `cargo test --lib` **退出码 0**：**1912** passed / 0 failed / 6 ignored（22.24 s）。
+- `npm run tauri:build` **退出码 0**：`Finished release profile [optimized] target(s) in 14m 06s` → `Running makensis to produce ...FluxFile_5.0.0_x64-setup.exe` → `Finished 1 bundle`（44.82 MiB）⇒ **改后的 `installer.nsi` + `hooks.nsh` 真正通过 NSIS 编译**。产物已复制到 `release/`：`FluxFile_5.0.0_x64-setup.exe`，**46,998,398 B**，SHA256 `B177CBE9ACCA55BA28A21BBAB0B733B5220BE9C67D7F41E5DDA4EBFD6301CFA4`。
+- NSIS 结构静态校验（node 脚本）：`installer.nsi` 的 `${If}` / `${EndIf}` 增量 +15/+15 配平、`hooks.nsh` +2/+2；`Call FluxBackupLegacyAppData` 落在 `reinst_uninstall:` 与最后一个 `ExecWait` 之间；`ExecWait '$R1' $0` 仍为 2 处（WiX 分支 + NSIS 分支）。
+
+**未做 / 遗留（下一阶段需知）**：
+
+1. **未做真机安装验收**：本轮只到「编译通过 + 单元测试钉住源码顺序」，**没有**在装有 4.0.6 的机器上真跑一遍升级链（备份 → 旧卸载器 → 清旧键 → 新安装 → 首启迁移）。真机验收属 **Task 12**，且是破坏性操作（会动真实 `%APPDATA%` 约 518 MB）⇒ 需用户单独授权。
+2. **release 构建下 `SFM_E2E_DATA_DIR` 覆盖被编译掉**（`app_dirs.rs` 的覆盖是 `#[cfg(debug_assertions)]`）⇒ 真机验收必须「备份真实文件 → 灌夹具 → 验收 → 恢复」，且 restore 前先确认 `Get-Process alpha-file-manager` 为空。
+3. **已知的边界情形**：机器上**同时**存在 FluxFile 与 Alpha File Manager 时，`PageLeaveReinstall` 走的是当前品牌卸载路径（`$R1` 非空），旧品牌**不会**被清理 —— 本补丁只覆盖「当前品牌未装、仅旧品牌在装」这一主路径。
+4. **用户选「不卸载」时不备份、不清键**（`$FluxLegacyUninstalling` 守卫）⇒ 此时旧产品与旧数据原样保留，属用户显式选择。
+5. `hooks.nsh` 里 `com.sigma-file-manager.app` 的扩展部署路径属 Task 11 范围，本轮未动。
+
+---
+
+*交接文档生成时间：2026-12-08（初始） ｜ 最近更新：2026-12-09（追加第 11 节：Task 1–6 完成 + 发布授权 + §11.9 Task 5 迁移模块细节与第二轮修复 + §11.10 Task 6 NSIS 跨品牌升级细节） ｜ 落盘位置：`F:\soft\00selfmade\FluxFile\docs\handoff-2026-12-08-fluxfile-rebrand.md`*
