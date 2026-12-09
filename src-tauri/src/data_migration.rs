@@ -36,12 +36,15 @@
 //! 因此目标目录里只有「应用自造脚手架」时**不算占用**，迁移照常进行；
 //! 否则 Local 半边在真机必然被「目标已非空」挡掉。
 //!
-//! # 部分失败与续传（2026-12-09 评审后增补）
+//! # 部分失败与续传（2026-12-09 评审后增补；同日补硬杀续传）
 //!
-//! 复制中途失败时：目标目录会留下 `migration-v1.json`（`migrated: false` +
-//! `partial: true` + `failures`），下次启动对同一配对**续传**（只补缺失文件，
-//! 目标已存在的文件仍然不覆盖）。标记按**配对**写，不写全局聚合结果 ——
-//! legacy 原目录与安装器备份可能指向同一个目标目录，聚合结果会让续传判断失真。
+//! 复制开始前先**预写**「进行中」标记（`migrated: false` + `partial: true`）；
+//! 逐文件复制走 `.migration-part` 临时名 + 原子 rename，标记本身也先写 tmp
+//! 再 rename。因此无论复制中途失败还是进程被**硬杀**，目标目录都有可续传的
+//! 标记，下次启动对同一配对**续传**（只补缺失文件，目标已存在的文件仍然不
+//! 覆盖；part 残件会被重拷并由 rename 消费）。预写标记本身失败则立即中止，
+//! 一个文件都不复制。标记按**配对**写，不写全局聚合结果 —— legacy 原目录与
+//! 安装器备份可能指向同一个目标目录，聚合结果会让续传判断失真。
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -49,6 +52,14 @@ use std::time::Instant;
 
 /// 迁移标记文件名（固定）。标记落在**目标目录**里。
 pub const MIGRATION_MARKER_FILE: &str = "migration-v1.json";
+
+/// 逐文件复制的临时名后缀：先复制到 `<文件名>.migration-part`，再原子 rename
+/// 成正式名。复制中途进程被硬杀时最多留下 part 残件，续传会重拷并由 rename
+/// 消费掉它，绝不会留下半截的正式文件。
+const MIGRATION_PART_SUFFIX: &str = ".migration-part";
+
+/// 标记原子写的临时文件名（先写 tmp 再 rename 成 `migration-v1.json`）。
+const MIGRATION_MARKER_TMP_FILE: &str = "migration-v1.json.tmp";
 
 /// 复制时跳过的目录名（可重建缓存，见模块文档）。
 const EXCLUDED_DIR_NAMES: &[&str] = &["EBWebView", "icon-probes"];
@@ -146,6 +157,12 @@ fn target_is_occupied(path: &Path) -> bool {
         if is_log_file_name(&name) {
             continue; // 运行时日志
         }
+        if name.ends_with(MIGRATION_PART_SUFFIX) {
+            continue; // 半截复制残件：续传会重拷并由 rename 消费，不算用户数据
+        }
+        if name == MIGRATION_MARKER_TMP_FILE {
+            continue; // 标记原子写的临时文件，不算用户数据
+        }
         return true;
     }
     false
@@ -213,12 +230,23 @@ fn copy_tree(
                 }
                 *remaining -= 1;
             }
-            match fs::copy(&from, &to) {
-                Ok(_) => copied += 1,
+            // 逐文件原子化：先复制到 part 临时名，再 rename 成正式名。
+            // 中途被硬杀时最多留下 part 残件；续传时 `to` 不存在 ⇒ 重拷并消费它。
+            let part = dst.join(format!("{name}{MIGRATION_PART_SUFFIX}"));
+            match fs::copy(&from, &part) {
+                Ok(_) => match fs::rename(&part, &to) {
+                    Ok(_) => copied += 1,
+                    Err(err) => failures.push(format!(
+                        "rename {} -> {}: {}",
+                        part.display(),
+                        to.display(),
+                        err
+                    )),
+                },
                 Err(err) => failures.push(format!(
                     "copy {} -> {}: {}",
                     from.display(),
-                    to.display(),
+                    part.display(),
                     err
                 )),
             }
@@ -329,6 +357,25 @@ fn migrate_one(src: &Path, dst: &Path, budget: &mut Option<usize>) -> MigrationO
         return outcome;
     }
 
+    // 复制开始前先预写「进行中」标记：进程在复制中途被硬杀时，下次启动
+    // 能凭它续传（否则无标记的半截目标会被「目标已占用」守卫永久挡掉）。
+    // 预写本身失败则立即中止、一个文件都不复制 —— 没有标记就没有续传。
+    if !resume {
+        let in_progress = MigrationOutcome {
+            partial: true,
+            sources_used: vec![src.to_path_buf()],
+            targets: vec![dst.to_path_buf()],
+            ..MigrationOutcome::default()
+        };
+        if let Err(err) = write_marker(dst, &in_progress) {
+            outcome.failures.push(format!("write_marker(pre) {}: {}", dst.display(), err));
+            outcome.sources_used.push(src.to_path_buf());
+            outcome.targets.push(dst.to_path_buf());
+            log_pair(src, dst, &outcome, 0, started);
+            return outcome;
+        }
+    }
+
     let mut failures = Vec::new();
     let mut skipped = Vec::new();
     let copied = copy_tree(src, dst, &mut failures, &mut skipped, budget);
@@ -349,7 +396,22 @@ fn migrate_one(src: &Path, dst: &Path, budget: &mut Option<usize>) -> MigrationO
     }
 
     if copied == 0 {
+        if resume {
+            // 续传把剩余文件补完（或已无缺失）⇒ 写终态标记，不再永远停在
+            // partial。copied_files 记本次运行数（累计数拿不到，可接受）。
+            outcome.migrated = true;
+            outcome.pairs_migrated += 1;
+            outcome.sources_used.push(src.to_path_buf());
+            outcome.targets.push(dst.to_path_buf());
+            if let Err(err) = write_marker(dst, &outcome) {
+                outcome.failures.push(format!("write_marker {}: {}", dst.display(), err));
+            }
+            log_pair(src, dst, &outcome, 0, started);
+            return outcome;
+        }
         // 源里只有可重建缓存 / 运行时日志，没有可迁的用户资料。
+        // 撤掉预写标记，保持「无标记」终态（与备份兜底语义配对）。
+        let _ = fs::remove_file(dst.join(MIGRATION_MARKER_FILE));
         outcome.skipped_reason = Some("nothing-to-migrate");
         outcome.pairs_skipped += 1;
         log_pair(src, dst, &outcome, 0, started);
@@ -395,10 +457,10 @@ pub fn backup_data_dirs() -> Vec<PathBuf> {
 /// 规则：
 /// - 源不存在或为空 → 试下一个候选源（例如旧目录已被旧卸载器清空，改用安装器备份）；
 /// - 目标已有实质数据 → 不覆盖用户新数据，跳过（`target-not-empty`）；
-/// - 目标已有可续传标记（上次没做完）→ 续传，只补缺失文件；
-/// - 目标已存在的单个文件也不覆盖；
-/// - 复制完成后写 `migration-v1.json` 标记；**失败也会写**（`partial: true`），
-///   以便下次启动续传。
+/// - 目标已有可续传标记（上次没做完，含硬杀残局）→ 续传，只补缺失文件；
+/// - 目标已存在的单个文件也不覆盖；逐文件复制走 part 临时名 + 原子 rename；
+/// - 复制前**预写**「进行中」标记；完成后写终态 `migration-v1.json` 标记，
+///   **失败也会写**（`partial: true`），硬杀后下次启动也能续传。
 pub fn migrate_legacy_data(pairs: &[(PathBuf, PathBuf)]) -> MigrationOutcome {
     migrate_legacy_data_with_budget(pairs, None)
 }
@@ -467,7 +529,11 @@ pub fn write_marker(target: &Path, outcome: &MigrationOutcome) -> std::io::Resul
     });
     let bytes = serde_json::to_vec(&body)
         .map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error))?;
-    fs::write(target.join(MIGRATION_MARKER_FILE), bytes)
+    // 原子写：先写 tmp 再 rename 成正式名，硬杀不会留下半截标记
+    // （半截标记会被 read_marker 判「损坏」而失去续传能力）。
+    let tmp = target.join(MIGRATION_MARKER_TMP_FILE);
+    fs::write(&tmp, bytes)?;
+    fs::rename(&tmp, target.join(MIGRATION_MARKER_FILE))
 }
 
 /// 目标目录里是否已经有 v1 迁移标记。
@@ -743,5 +809,101 @@ mod tests {
             !outcome.skipped.is_empty(),
             "skipped entries must stay visible in the outcome"
         );
+    }
+
+    /// 预写标记失败 ⇒ 必须在复制**之前**中止该配对（硬杀续传的前提：
+    /// 任何复制发生前，目标目录里先有可续传标记；写不进标记就不许复制）。
+    #[test]
+    fn prewrite_marker_failure_aborts_before_copying() {
+        let legacy = tempdir().unwrap();
+        let newdir = tempdir().unwrap();
+        write_file(legacy.path(), "user-data/user-settings.json", "{}");
+        // 把标记路径占成目录 ⇒ write_marker 必然失败（rename 到目录上失败）。
+        fs::create_dir_all(newdir.path().join(MIGRATION_MARKER_FILE)).unwrap();
+
+        let outcome = migrate_legacy_data(&[(legacy.path().to_path_buf(), newdir.path().to_path_buf())]);
+
+        assert!(!outcome.migrated);
+        assert!(!outcome.failures.is_empty(), "pre-write marker failure must be recorded");
+        assert!(
+            !newdir.path().join("user-data/user-settings.json").exists(),
+            "must abort before copying when the in-progress marker cannot be written"
+        );
+        assert!(
+            !newdir.path().join("user-data").exists(),
+            "no copy side effects may be left behind"
+        );
+    }
+
+    /// 硬杀续传：上次复制被杀时留下半截 `*.migration-part`，
+    /// 续传必须用「part 临时名 + rename」把它消费掉，目标文件完整、无残留。
+    #[test]
+    fn resumes_killed_copy_with_leftover_part_file() {
+        let legacy = tempdir().unwrap();
+        let newdir = tempdir().unwrap();
+        write_file(legacy.path(), "a.txt", "a");
+        write_file(legacy.path(), "b.txt", "b-longer-body");
+        write_file(newdir.path(), "a.txt", "a");
+        write_file(newdir.path(), "b.txt.migration-part", "b-lo");
+        let in_progress = MigrationOutcome {
+            partial: true,
+            sources_used: vec![legacy.path().to_path_buf()],
+            targets: vec![newdir.path().to_path_buf()],
+            copied_files: 1,
+            ..MigrationOutcome::default()
+        };
+        write_marker(newdir.path(), &in_progress).unwrap();
+
+        let outcome = migrate_legacy_data(&[(legacy.path().to_path_buf(), newdir.path().to_path_buf())]);
+
+        assert!(outcome.migrated);
+        assert!(!outcome.partial);
+        assert_eq!(fs::read_to_string(newdir.path().join("a.txt")).unwrap(), "a");
+        assert_eq!(fs::read_to_string(newdir.path().join("b.txt")).unwrap(), "b-longer-body");
+        assert!(
+            !newdir.path().join("b.txt.migration-part").exists(),
+            "leftover part file must be consumed by the atomic rename"
+        );
+        let body = fs::read_to_string(newdir.path().join(MIGRATION_MARKER_FILE)).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["migrated"], serde_json::json!(true));
+        assert_eq!(parsed["partial"], serde_json::json!(false));
+    }
+
+    /// 续传时源里已无可补文件（copied == 0）⇒ 必须写终态 `migrated: true`，
+    /// 不能把标记永远留在 partial（否则每次启动都重扫整棵源树）。
+    #[test]
+    fn resume_with_nothing_left_writes_final_marker() {
+        let legacy = tempdir().unwrap();
+        let newdir = tempdir().unwrap();
+        write_file(legacy.path(), "a.txt", "a");
+        write_file(newdir.path(), "a.txt", "a");
+        let in_progress = MigrationOutcome { partial: true, ..MigrationOutcome::default() };
+        write_marker(newdir.path(), &in_progress).unwrap();
+
+        let outcome = migrate_legacy_data(&[(legacy.path().to_path_buf(), newdir.path().to_path_buf())]);
+
+        assert!(outcome.migrated);
+        let parsed: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(newdir.path().join(MIGRATION_MARKER_FILE)).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(parsed["migrated"], serde_json::json!(true));
+    }
+
+    /// 保留性守卫：全新配对且源里只有可重建缓存/日志（nothing-to-migrate）时，
+    /// 预写的 in-progress 标记必须被撤销，终态保持「无标记」。
+    #[test]
+    fn nothing_to_migrate_leaves_no_marker() {
+        let legacy = tempdir().unwrap();
+        let newdir = tempdir().unwrap();
+        write_file(legacy.path(), "EBWebView/profile.dat", "webview");
+        write_file(legacy.path(), "logs/runtime.log", "boot");
+
+        let outcome = migrate_legacy_data(&[(legacy.path().to_path_buf(), newdir.path().to_path_buf())]);
+
+        assert!(!outcome.migrated);
+        assert_eq!(outcome.skipped_reason, Some("nothing-to-migrate"));
+        assert!(!marker_exists(newdir.path()), "pre-written marker must be revoked");
     }
 }
