@@ -208,7 +208,7 @@ pub fn collect_webview_pids(
 
     for (pid, parent, is_webview) in entries {
         // 宿主进程自己不算「webview 子进程」。
-        // 生产环境宿主是 alpha-file-manager.exe，名字对不上本来也进不来，
+        // 生产环境宿主是 fluxfile.exe，名字对不上本来也进不来，
         // 但这里显式排除，契约才不依赖「宿主不可能同名」这个前提。
         if *pid == host_pid {
             continue;

@@ -364,7 +364,7 @@ mod platform {
     };
 
     /// 窗口类名。窗口不显示，类名只要在本进程内唯一即可。
-    const CLASS_NAME: &str = "AlphaFileManagerDeviceEvents";
+    const CLASS_NAME: &str = "FluxFileDeviceEvents";
     /// 窗口标题，同上，仅用于调试时辨认。
     const WINDOW_NAME: &str = "DeviceEventsWindow";
 

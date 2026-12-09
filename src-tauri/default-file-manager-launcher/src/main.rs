@@ -367,14 +367,14 @@ fn wide_string(value: &str) -> Vec<u16> {
 fn show_recovery_message(recovery_succeeded: bool) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION, MB_OK};
 
-    let title = wide_string("Sigma File Manager");
+    let title = wide_string("FluxFile");
     let message = if recovery_succeeded {
         wide_string(
-            "Sigma File Manager could not be started. File Explorer was restored and will open this location.",
+            "FluxFile could not be started. File Explorer was restored and will open this location.",
         )
     } else {
         wide_string(
-            "Sigma File Manager could not be started. This location will open in File Explorer, but the default file manager settings could not be restored. Reinstall or open Sigma File Manager to repair them.",
+            "FluxFile could not be started. This location will open in File Explorer, but the default file manager settings could not be restored. Reinstall or open FluxFile to repair them.",
         )
     };
 

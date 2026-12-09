@@ -247,13 +247,13 @@ fn ensure_current_integration(app_handle: &tauri::AppHandle) -> Result<(), Strin
         }
         snapshot_result => {
             if let Err(error) = snapshot_result {
-                eprintln!("Replacing unreadable registry snapshot after validating the active Sigma File Manager registry state: {error}");
+                eprintln!("Replacing unreadable registry snapshot after validating the active FluxFile registry state: {error}");
             }
 
             let current_keys = snapshot_registry_roots()?;
             if current_keys != expected_owned_registry_roots(LauncherRegistryOwner::Current)? {
                 return Err(
-                    "Sigma File Manager owns the file manager registry commands, but its restore snapshot is missing or unreadable and the registry contains external values. The launcher was repaired, but the restore snapshot was left unchanged.".to_string(),
+                    "FluxFile owns the file manager registry commands, but its restore snapshot is missing or unreadable and the registry contains external values. The launcher was repaired, but the restore snapshot was left unchanged.".to_string(),
                 );
             }
 
@@ -335,7 +335,7 @@ fn restore_with_rollback(
         Ok(()) => Ok(()),
         Err(restore_error) => match restore_registry_roots(rollback_keys) {
             Ok(()) => Err(format!(
-                "Failed to restore the previous default file manager: {restore_error}. Sigma File Manager registry entries were restored."
+                "Failed to restore the previous default file manager: {restore_error}. FluxFile registry entries were restored."
             )),
             Err(rollback_error) => Err(format!(
                 "Failed to restore the previous default file manager: {restore_error}; rollback also failed: {rollback_error}. The launcher was retained for recovery."
@@ -433,7 +433,7 @@ fn disable_default_file_manager(app_handle: &tauri::AppHandle) -> Result<bool, S
 
         if current_keys != snapshot.owned_keys {
             return Err(
-                "Registry entries changed after Sigma File Manager became the default file manager. Refusing to overwrite external changes. Restore the previous default file manager via its own settings, or remove the Sigma File Manager registry entries manually.".to_string(),
+                "Registry entries changed after FluxFile became the default file manager. Refusing to overwrite external changes. Restore the previous default file manager via its own settings, or remove the FluxFile registry entries manually.".to_string(),
             );
         }
 
@@ -459,7 +459,7 @@ fn disable_default_file_manager(app_handle: &tauri::AppHandle) -> Result<bool, S
     let current_keys = snapshot_registry_roots()?;
     if current_keys != expected_owned_registry_roots(registry_owner)? {
         return Err(
-            "Sigma File Manager owns the file manager registry commands, but no valid restore snapshot exists and the registry contains external values. Refusing to overwrite those values.".to_string(),
+            "FluxFile owns the file manager registry commands, but no valid restore snapshot exists and the registry contains external values. Refusing to overwrite those values.".to_string(),
         );
     }
 

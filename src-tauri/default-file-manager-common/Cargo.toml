@@ -1,6 +1,6 @@
 [package]
 name = "sfm-default-file-manager-common"
-description = "Shared state for Sigma File Manager shell integration"
+description = "Shared state for FluxFile shell integration"
 version = "5.0.0"
 license = "GPL-3.0-or-later"
 authors = ["Aleksey Hoffman"]

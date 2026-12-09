@@ -132,13 +132,13 @@ jobs:
       # --remote-debugging-port that msedgedriver passes that way never reaches
       # the app's WebView2. The HKLM policy is still honored under elevation.
       # FORK-MODIFICATION 2026-10-23：策略键名要跟本仓的二进制名一致
-      # （`alpha-file-manager`），upstream 用的是 `sigma-file-manager.exe`。
+      # （`fluxfile.exe`），upstream 用的是 `sigma-file-manager.exe`。
       - name: Allow WebDriver to attach to the app's WebView2
         shell: pwsh
         run: |
           $policyKey = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
           New-Item -Path $policyKey -Force | Out-Null
-          New-ItemProperty -Path $policyKey -Name 'alpha-file-manager.exe' -PropertyType String -Value '--remote-debugging-port=0' -Force | Out-Null
+          New-ItemProperty -Path $policyKey -Name 'fluxfile.exe' -PropertyType String -Value '--remote-debugging-port=0' -Force | Out-Null
 
       - name: Build app (debug)
         timeout-minutes: 30
@@ -155,11 +155,11 @@ jobs:
         shell: pwsh
         run: |
           $leaks = @()
-          $roamingDirectory = Join-Path $env:APPDATA 'com.sigma-file-manager.app'
+          $roamingDirectory = Join-Path $env:APPDATA 'com.fluxfile.app'
           if (Test-Path $roamingDirectory) { $leaks += $roamingDirectory }
           # Tauri creates this folder for the WebView profile before the
           # WEBVIEW2_USER_DATA_FOLDER override applies; it must stay empty.
-          $localDirectory = Join-Path $env:LOCALAPPDATA 'com.sigma-file-manager.app'
+          $localDirectory = Join-Path $env:LOCALAPPDATA 'com.fluxfile.app'
           if ((Test-Path $localDirectory) -and (Get-ChildItem -Force $localDirectory | Select-Object -First 1)) { $leaks += $localDirectory }
           $leftoverRunDirectories = Get-ChildItem -Force -Directory -Path ([System.IO.Path]::GetTempPath()) -Filter 'sfm-e2e-*' -ErrorAction SilentlyContinue
           foreach ($runDirectory in $leftoverRunDirectories) { $leaks += $runDirectory.FullName }

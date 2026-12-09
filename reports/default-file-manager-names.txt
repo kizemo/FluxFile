@@ -1,0 +1,243 @@
+# Task 4 残留品牌串扫描
+#
+# 生成方式：node .superpowers/sdd/task4-rename.cjs（替换完成后自动扫描）。
+# 扫描范围：src-tauri / .github / scripts / src / src-shared。
+#
+# 剩余命中是**有意保留**的：legacy 读路径、MSIX 应用执行别名契约、
+# 旧发布地址（站点目录名）、历史迁移常量。改动前请对照 docs/plan-2026-12-08-fluxfile-rebrand.md §1 裁决表。
+src-tauri/gen/windows/bundle.config.json:18: "alias": "sigma-file-manager.exe"
+src-tauri/installer/check-single-instance.ps1:9: # kill log (alpha-file-manager-kill.log) shows three setup.exe processes alive
+src-tauri/installer/check-single-instance.ps1:87: # keeps using %TEMP%\alpha-file-manager-installer-guard.log.
+src-tauri/installer/check-single-instance.ps1:113: Join-Path $env:TEMP 'alpha-file-manager-installer-guard.log'
+src-tauri/installer/check-single-instance.ps1:197: # version ("Alpha File Manager_3.2.11-beta_x64-setup.exe"), so two different
+src-tauri/installer/early-guard.ps1:3: # Decides whether the Alpha File Manager installer should show its wizard at
+src-tauri/installer/early-guard.ps1:9: # The Alpha File Manager setup.exe is shipped to users as a downloadable
+src-tauri/installer/early-guard.ps1:84: [string]$UninstKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\Alpha File Manager',
+src-tauri/installer/early-guard.ps1:121: Join-Path $env:TEMP 'alpha-file-manager-early-guard.log'
+src-tauri/installer/early-guard.ps1:125: Join-Path $env:TEMP 'alpha-file-manager-early-guard.last.txt'
+src-tauri/installer/early-guard.ps1:131: Join-Path $env:TEMP 'alpha-file-manager-install.log'
+src-tauri/installer/early-guard.ps1:186: # "Cannot find path 'HKLM:\Software\...\Uninstall\Alpha File Manager'",
+src-tauri/installer/kill-app-tree.ps1:3: Terminate Alpha/Sigma File Manager process trees WITHOUT touching the caller's own subtree,
+src-tauri/installer/kill-app-tree.ps1:9: The old PREINSTALL hook used `taskkill /F /IM alpha-file-manager.exe /T`.
+src-tauri/installer/kill-app-tree.ps1:13: alpha-file-manager.exe
+src-tauri/installer/kill-app-tree.ps1:14: +- Alpha File Manager_3.0.3_x64-setup.exe   <- the installer itself
+src-tauri/installer/kill-app-tree.ps1:45: 08:33:30.667  terminated PID=83836 Alpha File Manager_3.1.0_x64-setup.exe
+src-tauri/installer/kill-app-tree.ps1:54: descendant of alpha-file-manager.exe, so it landed in the VICTIM set and was
+src-tauri/installer/kill-app-tree.ps1:58: alpha-file-manager.exe itself, the app would survive, keep its exe locked, and
+src-tauri/installer/kill-app-tree.ps1:78: 10:27:20.841  terminated PID=403472 alpha-file-manager.exe
+src-tauri/installer/kill-app-tree.ps1:152: # and keep using %TEMP%\alpha-file-manager-kill.log. It exists so the
+src-tauri/installer/kill-app-tree.ps1:173: 'alpha-file-manager.exe',
+src-tauri/installer/kill-app-tree.ps1:175: 'Sigma File Manager.exe',
+src-tauri/installer/kill-app-tree.ps1:178: 'Sigma File Manager Renderer.exe',
+src-tauri/installer/kill-app-tree.ps1:179: 'Alpha File Manager.exe',
+src-tauri/installer/kill-app-tree.ps1:180: 'AlphaFileManager.exe',
+src-tauri/installer/kill-app-tree.ps1:181: 'AlphaFileManagerHelper.exe',
+src-tauri/installer/kill-app-tree.ps1:182: 'AlphaFileManagerRenderer.exe',
+src-tauri/installer/kill-app-tree.ps1:183: 'Alpha File Manager Renderer.exe'
+src-tauri/installer/kill-app-tree.ps1:204: Join-Path $env:TEMP 'alpha-file-manager-kill.log'
+src-tauri/installer/kill-app-tree.ps1:525: $toVerify += (Join-Path $InstDir 'alpha-file-manager.exe')
+src-tauri/installer/materialized-kill-app-tree.ps1:3: Terminate Alpha/Sigma File Manager process trees WITHOUT touching the caller's own subtree.
+src-tauri/installer/materialized-kill-app-tree.ps1:8: The old PREINSTALL hook used `taskkill /F /IM alpha-file-manager.exe /T`.
+src-tauri/installer/materialized-kill-app-tree.ps1:12: alpha-file-manager.exe
+src-tauri/installer/materialized-kill-app-tree.ps1:13: +- Alpha File Manager_3.0.3_x64-setup.exe   <- the installer itself
+src-tauri/installer/materialized-kill-app-tree.ps1:78: 'alpha-file-manager.exe',
+src-tauri/installer/materialized-kill-app-tree.ps1:80: 'Sigma File Manager.exe',
+src-tauri/installer/materialized-kill-app-tree.ps1:83: 'Sigma File Manager Renderer.exe',
+src-tauri/installer/materialized-kill-app-tree.ps1:84: 'Alpha File Manager.exe',
+src-tauri/installer/materialized-kill-app-tree.ps1:85: 'AlphaFileManager.exe',
+src-tauri/installer/materialized-kill-app-tree.ps1:86: 'AlphaFileManagerHelper.exe',
+src-tauri/installer/materialized-kill-app-tree.ps1:87: 'AlphaFileManagerRenderer.exe',
+src-tauri/installer/materialized-kill-app-tree.ps1:88: 'Alpha File Manager Renderer.exe'
+src-tauri/installer/materialized-kill-app-tree.ps1:108: $ScriptLogFile = Join-Path $env:TEMP 'alpha-file-manager-kill.log'
+src-tauri/installer/write-install-log.ps1:19: #     %TEMP%\alpha-file-manager-install.log
+src-tauri/installer/write-install-log.ps1:61: Join-Path $env:TEMP 'alpha-file-manager-install.log'
+src-tauri/installer/_gen_block.txt:7: FileWrite $9 "  Terminate Alpha/Sigma File Manager process trees WITHOUT touching the caller's own subtree."
+src-tauri/installer/_gen_block.txt:12: FileWrite $9 "  The old PREINSTALL hook used `taskkill /F /IM alpha-file-manager.exe /T`."
+src-tauri/installer/_gen_block.txt:16: FileWrite $9 "      alpha-file-manager.exe"
+src-tauri/installer/_gen_block.txt:17: FileWrite $9 "        +- Alpha File Manager_3.0.3_x64-setup.exe   <- the installer itself"
+src-tauri/installer/_gen_block.txt:82: FileWrite $9 "    'alpha-file-manager.exe',"
+src-tauri/installer/_gen_block.txt:84: FileWrite $9 "    'Sigma File Manager.exe',"
+src-tauri/installer/_gen_block.txt:87: FileWrite $9 "    'Sigma File Manager Renderer.exe',"
+src-tauri/installer/_gen_block.txt:88: FileWrite $9 "    'Alpha File Manager.exe',"
+src-tauri/installer/_gen_block.txt:89: FileWrite $9 "    'AlphaFileManager.exe',"
+src-tauri/installer/_gen_block.txt:90: FileWrite $9 "    'AlphaFileManagerHelper.exe',"
+src-tauri/installer/_gen_block.txt:91: FileWrite $9 "    'AlphaFileManagerRenderer.exe',"
+src-tauri/installer/_gen_block.txt:92: FileWrite $9 "    'Alpha File Manager Renderer.exe'"
+src-tauri/installer/_gen_block.txt:112: FileWrite $9 "$$ScriptLogFile = Join-Path $$env:TEMP 'alpha-file-manager-kill.log'"
+src-tauri/installer/__tests__/early-guard.test.ts:339: expect(guard).toContain('alpha-file-manager-install.log');
+src-tauri/installer/__tests__/focus-sync-standalone-installer.test.ts:9: //   侧车（focus-sync-sidecar.exe）已经改成 **Alpha File Manager 主进程的子进程** ——
+src-tauri/installer/__tests__/focus-sync-standalone-installer.test.ts:26: //   6. 进程名必须同时覆盖改名后的 alpha-file-manager 与旧名 sigma-file-manager。
+src-tauri/installer/__tests__/focus-sync-standalone-installer.test.ts:135: it('installer.nsi 的进程检测覆盖改名后的 alpha-file-manager', () => {
+src-tauri/installer/__tests__/focus-sync-standalone-installer.test.ts:136: expect(NSI).toContain('alpha-file-manager');
+src-tauri/installer/__tests__/focus-sync-standalone-installer.test.ts:137: expect(NSI).toContain('sigma-file-manager');
+src-tauri/installer/__tests__/focus-sync-standalone-installer.test.ts:174: expect(descMatch?.[1]).toContain('child process of Alpha File Manager');
+src-tauri/installer/__tests__/focus-sync-standalone-installer.test.ts:180: expect(KILL_PS1).toContain('alpha-file-manager');
+src-tauri/installer/__tests__/focus-sync-standalone-installer.test.ts:181: expect(KILL_PS1).toContain('sigma-file-manager');
+src-tauri/installer/__tests__/focus-sync-standalone-installer.test.ts:185: expect(REOPEN_PS1).toContain('Alpha File Manager');
+src-tauri/installer/__tests__/focus-sync-standalone-installer.test.ts:186: expect(REOPEN_PS1).toContain('alpha-file-manager.exe');
+src-tauri/installer/__tests__/focus-sync-standalone-installer.test.ts:189: it('installer.nsi 的用户可见文案使用 Alpha File Manager 品牌', () => {
+src-tauri/installer/__tests__/focus-sync-standalone-installer.test.ts:190: expect(NSI).toContain('Alpha File Manager');
+src-tauri/installer/__tests__/focus-sync-standalone-installer.test.ts:191: expect(NSI).not.toMatch(/Sigma File Manager/);
+src-tauri/installer/__tests__/install-log.test.ts:146: 'D:\\Program Files\\Alpha File Manager',
+src-tauri/installer/__tests__/install-log.test.ts:150: 'D:\\Program Files\\Alpha File Manager',
+src-tauri/installer/__tests__/kill-app-tree-embed.test.ts:165: const deleteAt = hooks.indexOf('Delete "$RESOLVEDAPPDATA\\com.sigma-file-manager.app');
+src-tauri/installer/__tests__/nsis-template-patch.test.ts:12: //   $INSTDIR\alpha-file-manager.exe 被占用 -> 弹「正在运行！点击确定以终止运行」
+src-tauri/src/app_updater.rs:976: "https://www.aiec.fun/alpha-file-manager/Alpha_File_Manager_4.0.1_x64-setup.exe",
+src-tauri/src/app_updater.rs:1120: "release_url": "https://www.aiec.fun/alpha-file-manager/",
+src-tauri/src/app_updater.rs:1123: "url": "https://www.aiec.fun/alpha-file-manager/Alpha_File_Manager_{}_x64-setup.exe",
+src-tauri/src/app_updater.rs:1140: assert_eq!(result.release_url, "https://www.aiec.fun/alpha-file-manager/");
+src-tauri/src/default_file_manager.rs:201: "Legacy Sigma File Manager registry commands contain changes not recorded in the restore snapshot. Refusing to migrate them automatically.".to_string(),
+src-tauri/src/default_file_manager.rs:208: "Legacy Sigma File Manager registry commands contain external values. Refusing to migrate them without a restore snapshot.".to_string(),
+src-tauri/src/default_file_manager.rs:359: eprintln!("Ignoring unreadable registry snapshot while migrating legacy Sigma File Manager registry keys: {error}");
+src-tauri/src/default_file_manager.rs:641: executable_path: "C:\\Program Files\\Sigma File Manager\\sigma-file-manager.exe"
+src-tauri/src/global_search/index_watcher.rs:693: "C:/Users/Duanyi/AppData/Roaming/com.sigma-file-manager.app".to_string(),
+src-tauri/src/global_search/index_watcher.rs:697: "C:/Users/Duanyi/AppData/Roaming/com.sigma-file-manager.app/user-data/index/0",
+src-tauri/src/global_search/index_watcher.rs:701: "C:/Users/Duanyi/AppData/Roaming/com.sigma-file-manager.appx/file",
+src-tauri/src/lan_share/types.rs:15: pub(super) const MDNS_INSTANCE_NAME: &str = "Sigma File Manager";
+src-tauri/src/legacy_paths.rs:5: //! Read-only constants of the **previous** brand (Alpha File Manager).
+src-tauri/src/legacy_paths.rs:10: //!   - New code must not contain literals such as "com.sigma-file-manager.app".
+src-tauri/src/legacy_paths.rs:18: //!   - uninstall key: HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Alpha File Manager
+src-tauri/src/legacy_paths.rs:19: //!   - MANU key: HKCU\Software\kizemo\Alpha File Manager and
+src-tauri/src/legacy_paths.rs:20: //!     HKLM\Software\kizemo\Alpha File Manager (both exist)
+src-tauri/src/legacy_paths.rs:21: //!   - install folder: D:\Program Files\Alpha File Manager (DisplayVersion 4.0.6)
+src-tauri/src/legacy_paths.rs:22: //!   - old main binary: alpha-file-manager.exe
+src-tauri/src/legacy_paths.rs:25: pub const LEGACY_IDENTIFIER: &str = "com.sigma-file-manager.app";
+src-tauri/src/legacy_paths.rs:28: pub const LEGACY_PRODUCT_NAME: &str = "Alpha File Manager";
+src-tauri/src/legacy_paths.rs:32: r"SoftwareMicrosoftWindowsCurrentVersionUninstallAlpha File Manager";
+src-tauri/src/legacy_paths.rs:35: pub const LEGACY_MANU_KEY: &str = r"SoftwarekizemoAlpha File Manager";
+src-tauri/src/legacy_paths.rs:38: pub const LEGACY_INSTALL_DIR_NAME: &str = "Alpha File Manager";
+src-tauri/src/legacy_paths.rs:41: pub const LEGACY_MAIN_BINARY: &str = "alpha-file-manager.exe";
+src-tauri/src/startup_probe.rs:9: //! 2026-10-10 的启动崩溃 `0xc0000005`（故障模块 = `alpha-file-manager.exe` 自身，
+src-tauri/src/version_json.rs:147: "release_url": "https://www.aiec.fun/alpha-file-manager/",
+src-tauri/src/version_json.rs:150: "url": "https://www.aiec.fun/alpha-file-manager/Alpha_File_Manager_2.2.0_x64-setup.exe",
+src-tauri/src/version_json.rs:156: "url": "https://www.aiec.fun/alpha-file-manager/old.exe",
+src-tauri/src/version_json.rs:170: Some("https://www.aiec.fun/alpha-file-manager/")
+src-tauri/src/windows_installation.rs:18: pub const LEGACY_DEFAULT_FILE_MANAGER_DATA_DIR_NAME: &str = "Sigma File Manager";
+src-tauri/src/windows_installation.rs:22: /// 随 FluxFile 品牌重命名：老产物叫 `sigma-file-manager-launcher.exe`，
+src-tauri/src/windows_installation.rs:29: /// 老版本（Sigma File Manager 时期）部署到 legacy 数据目录的启动器就叫这个名字。
+src-tauri/src/windows_installation.rs:34: pub const LEGACY_DEFAULT_FILE_MANAGER_LAUNCHER_FILE_NAME: &str = "sigma-file-manager-launcher.exe";
+src-tauri/src/windows_installation.rs:37: pub const APP_EXECUTION_ALIAS_FILE_NAME: &str = "sigma-file-manager.exe";
+src-tauri/src/windows_installation.rs:142: r"C:\Program Files\WindowsApps\6609AlekseyHoffman.SigmaFileManager_2.1.0.0_x64__abc123\sigma-file-manager.exe"
+src-tauri/src/windows_installation.rs:145: r"C:\Program Files\Sigma File Manager\sigma-file-manager.exe"
+.github/FUNDING.yml:1: patreon: sigma_file_manager
+.github/ISSUE_TEMPLATE/feature_request.yml:19: Patreon: [https://patreon.com/sigma_file_manager](https://patreon.com/sigma_file_manager)
+.github/workflows/ci.yml:135: # （`fluxfile.exe`），upstream 用的是 `sigma-file-manager.exe`。
+.github/workflows/ci.yml:158: $roamingDirectory = Join-Path $env:APPDATA 'com.sigma-file-manager.app'
+.github/workflows/ci.yml:162: $localDirectory = Join-Path $env:LOCALAPPDATA 'com.sigma-file-manager.app'
+.github/workflows/msix.yml:136: name: sigma-file-manager-windows-store-msix
+.github/workflows/release.yml:104: --title "Sigma File Manager v$VERSION" \
+.github/workflows/release.yml:258: binary="src-tauri/target/release/sigma-file-manager"
+.github/workflows/sign-windows.yml:41: if: github.repository == 'aleksey-hoffman/sigma-file-manager'
+.github/workflows/sign-windows.yml:143: project-slug: sigma-file-manager
+.github/workflows/winget.yml:3: # FORK-MODIFICATION (kizemo / Alpha File Manager):
+.github/workflows/winget.yml:15: #   gh api repos/kizemo/alpha-file-manager/releases/latest --jq '.assets[].name'
+.github/workflows/winget.yml:38: identifier: kizemo.AlphaFileManager
+scripts/archive-focus-sync/verify-ui.ps1:1: # Alpha File Manager GUI 验证脚本（2026-10-11）
+scripts/check-extension-gates.cjs:5: const base = process.env.APPDATA + '\\com.sigma-file-manager.app\\extensions\\kizemo.focus-sync';
+scripts/check-extension-gates.cjs:6: const reg = process.env.APPDATA + '\\com.sigma-file-manager.app\\user-data\\user-extensions.json';
+scripts/ext-market/registry.json:7: "description": "Listary-style global focus sync: push the current Alpha File Manager folder into any open file dialog (Chrome, Word, VS Code, etc.). The sidecar runs as a Windows Scheduled Task, independent of the app lifecycle.",
+scripts/ext-market/registry.json:9: "name": "Alpha File Manager",
+scripts/ext-market/registry.json:38: "description": "Do Git work directly inside Alpha File Manager: init, clone, fetch, pull, push, sync, browse branches, commits and tracked files, and hand the repository to your IDE.",
+scripts/ext-market/registry.json:40: "name": "Alpha File Manager",
+scripts/ext-market/registry.schema.json:3: "$id": "https://kizemo.github.io/alpha-file-manager/ext-market/registry.schema.json",
+scripts/ext-market/registry.schema.json:4: "title": "Alpha File Manager 自建扩展市场清单",
+scripts/ext-market/serve.mjs:11: // ⚠️ 重要限制：宿主应用（Alpha File Manager）的网络客户端使用 PublicOnlyResolver，
+scripts/read-focus-trace.ps1:33: $jsonPath = Join-Path $UserAppData 'com.sigma-file-manager.app\user-data\user-extensions.json'
+scripts/release-publish.mjs:27: *   AFM_SITE_DIR        站点源目录   默认 E:\办公文件\L1网站\alpha-file-manager
+scripts/release-publish.mjs:28: *   AFM_SITE_URL        站点基址     默认 https://www.aiec.fun/alpha-file-manager
+scripts/release-publish.mjs:30: *   AFM_GH_REPO         GitHub 兜底仓 默认 kizemo/alpha-file-manager
+scripts/release-publish.mjs:50: const SITE_DIR = process.env.AFM_SITE_DIR ?? 'E:\\办公文件\\L1网站\\alpha-file-manager';
+scripts/release-publish.mjs:51: const SITE_URL = (process.env.AFM_SITE_URL ?? 'https://www.aiec.fun/alpha-file-manager').replace(/\/+$/, '');
+scripts/release-publish.mjs:53: const GH_REPO = process.env.AFM_GH_REPO ?? 'kizemo/alpha-file-manager';
+scripts/release-publish.mjs:474: const expectedTitle = `Alpha File Manager ${tag}`;
+scripts/release-publish.mjs:488: // 标题还是旧品牌名 Sigma File Manager v4.0.4，而脚本却自报成功并返回 0。
+scripts/verify-deploy-sha.ps1:39: $extDir    = Join-Path $env:APPDATA 'com.sigma-file-manager.app\extensions\kizemo.focus-sync'
+scripts/verify-msix-store-compatibility.ps1:38: $temporaryDirectory = Join-Path ([IO.Path]::GetTempPath()) "sigma-file-manager-msix-$([Guid]::NewGuid())"
+scripts/verify-publish-bundle-quarantine.mjs:76: const sameName = 'Alpha File Manager_9.9.9_x64-setup.exe';
+scripts/verify-publish-bundle-quarantine.mjs:77: const diffName = 'Alpha File Manager_9.9.8_x64-setup.exe';
+scripts/verify-publish-bundle-quarantine.mjs:78: const newName = 'Alpha File Manager_9.9.7_x64-setup.exe';
+src/composables/__tests__/use-init.test.ts:433: args: ['sigma-file-manager.exe', 'C:/Launch'],
+src/composables/__tests__/use-init.test.ts:479: args: ['sigma-file-manager.exe', 'C:/Launch'],
+src/composables/__tests__/use-init.test.ts:650: args: ['sigma-file-manager.exe', 'C:/Launch'],
+src/composables/__tests__/use-init.test.ts:684: args: ['sigma-file-manager.exe'],
+src/composables/__tests__/use-init.test.ts:830: args: ['sigma-file-manager.exe', 'C:/Launch'],
+src/composables/__tests__/use-init.test.ts:890: args: ['sigma-file-manager.exe', devicePath],
+src/composables/__tests__/use-init.test.ts:1004: args: ['sigma-file-manager.exe'],
+src/data/external-links.ts:5: // FORK-MODIFICATION 2026-10-14：品牌化。此前全部指向上游 aleksey-hoffman/sigma-file-manager，
+src/localization/messages/ch.json:4: "description": "基于 Sigma File Manager 二次开发，新增目录树、快速切换（文件对话框路径焦点同步）、批量重命名等实用能力，对很多细节进行了优化，打造体验更完善的文件管理器。",
+src/localization/messages/de.json:4: "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
+src/localization/messages/en.json:4: "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
+src/localization/messages/es.json:4: "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
+src/localization/messages/fa.json:4: "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
+src/localization/messages/fr.json:4: "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
+src/localization/messages/he.json:4: "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
+src/localization/messages/hi.json:4: "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
+src/localization/messages/hy.json:4: "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
+src/localization/messages/it.json:4: "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
+src/localization/messages/ja.json:4: "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
+src/localization/messages/pt.json:4: "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
+src/localization/messages/ru.json:4: "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
+src/localization/messages/sl.json:4: "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
+src/localization/messages/tr.json:4: "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
+src/localization/messages/ur.json:4: "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
+src/localization/messages/vi.json:4: "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
+src/modules/app-updater/composables/__tests__/use-app-updater.test.ts:173: installerFileName: 'sigma-file-manager-setup.exe',
+src/modules/extensions/api/clipboard-read.ts:6: import type { ExtensionClipboardImagePayload, ExtensionClipboardSnapshot } from '@sigma-file-manager/api';
+src/modules/extensions/api/clipboard-source.ts:6: import type { ExtensionClipboardSourceContext } from '@sigma-file-manager/api';
+src/modules/extensions/api/create-extension-api.ts:5: import type { SigmaExtensionAPI } from '@sigma-file-manager/api';
+src/modules/extensions/api/create-view-api.ts:9: } from '@sigma-file-manager/api';
+src/modules/extensions/api/index.ts:5: export type { SigmaExtensionAPI } from '@sigma-file-manager/api';
+src/modules/extensions/runtime/__tests__/loader.test.ts:256: return '/home/alex/.local/share/com.sigma-file-manager.app/extensions/test.video';
+src/modules/extensions/runtime/__tests__/loader.test.ts:258: return '/home/alex/.local/share/com.sigma-file-manager.app/extension-storage/test.video';
+src/modules/extensions/runtime/__tests__/loader.test.ts:295: return 'C:\\Users\\aleks\\AppData\\Roaming\\com.sigma-file-manager.app\\extensions\\test.video';
+src/modules/extensions/runtime/__tests__/loader.test.ts:297: return 'C:\\Users\\aleks\\AppData\\Roaming\\com.sigma-file-manager.app\\extension-storage\\test.video';
+src/modules/extensions/utils/extension-view-settings.ts:11: } from '@sigma-file-manager/api';
+src/modules/extensions/utils/extension-view-settings.ts:91: // @sigma-file-manager/api ExtensionViewLayout union hasn't been widened
+src/modules/extensions/utils/list-detail-state.ts:5: import type { ListDetailState } from '@sigma-file-manager/api';
+src/modules/extensions/utils/resolve-manifest-media.ts:7: import type { ExtensionManifest } from '@sigma-file-manager/api';
+src/modules/icon-theme/extension-icon-themes.ts:7: import type { ExtensionIconThemeContribution } from '@sigma-file-manager/api';
+src/modules/navigator/components/file-browser/composables/use-file-browser-dir-sizes.ts:2: // Copyright (C) 2026 Sigma File Manager contributors
+src/modules/navigator/components/file-browser/composables/__tests__/use-file-browser-dir-sizes.test.ts:2: // Copyright (C) 2026 Sigma File Manager contributors
+src/modules/navigator/components/file-browser/file-browser-tree-view.vue:6: Tracking issue: aleksey-hoffman/sigma-file-manager#499
+src/modules/navigator/components/file-browser/__tests__/address-bar-editor-utils.test.ts:906: if (pathArg === 'F:/soft/00selfmade/filemanager/sigma-file-manager') {
+src/modules/navigator/components/file-browser/__tests__/address-bar-editor-utils.test.ts:907: return dirContents('F:/soft/00selfmade/filemanager/sigma-file-manager', [
+src/modules/navigator/components/file-browser/__tests__/address-bar-editor-utils.test.ts:908: entry('F:/soft/00selfmade/filemanager/sigma-file-manager/src'),
+src/modules/navigator/components/file-browser/__tests__/address-bar-editor-utils.test.ts:916: query: 'F:/soft/00selfmade/filemanager/sigma-file-manager',
+src/modules/navigator/components/file-browser/__tests__/address-bar-editor-utils.test.ts:932: expect(readDir).toHaveBeenCalledWith('F:/soft/00selfmade/filemanager/sigma-file-manager');
+src/modules/navigator/components/file-browser/__tests__/address-bar-editor-utils.test.ts:933: expect(state.directoryPath).toBe('F:/soft/00selfmade/filemanager/sigma-file-manager');
+src/modules/navigator/components/file-browser/__tests__/address-bar-editor-utils.test.ts:978: 'F:/soft/00selfmade/filemanager/sigma-file-manager/src/',
+src/modules/navigator/components/file-browser/__tests__/address-bar-editor-utils.test.ts:982: entry('F:/soft/00selfmade/filemanager/sigma-file-manager/src'),
+src/modules/navigator/components/file-browser/__tests__/address-bar-editor-utils.test.ts:989: path: 'F:/soft/00selfmade/filemanager/sigma-file-manager/src',
+src/modules/navigator/components/file-browser/__tests__/address-bar-editor-utils.test.ts:995: 'F:/soft/00selfmade/filemanager/sigma-file-manager/readme.md',
+src/modules/navigator/components/file-browser/__tests__/address-bar-editor-utils.test.ts:999: entry('F:/soft/00selfmade/filemanager/sigma-file-manager/readme.md', {
+src/modules/navigator/components/file-browser/__tests__/address-bar-editor-utils.test.ts:1009: path: 'F:/soft/00selfmade/filemanager/sigma-file-manager/readme.md',
+src/modules/navigator/components/file-browser/__tests__/file-browser-tree-view.test.ts:6: // Tracking issue: aleksey-hoffman/sigma-file-manager#499
+src/modules/navigator/composables/use-file-tree.ts:6: // Tracking issue: aleksey-hoffman/sigma-file-manager#499
+src/modules/navigator/composables/__tests__/use-file-tree.test.ts:6: // Tracking issue: aleksey-hoffman/sigma-file-manager#499
+src/modules/navigator/types/file-tree.ts:7: // Tracking issue: aleksey-hoffman/sigma-file-manager#499
+src/modules/settings/ui/header.vue:46: **FluxFile** 基于 Sigma File Manager 二次开发,……
+src/modules/settings/ui/__tests__/header.test.ts:131: 'FluxFile 基于 Sigma File Manager 二次开发，'
+src/stores/runtime/folder-tree.ts:6: // Tracking issue: aleksey-hoffman/sigma-file-manager#499
+src/stores/runtime/__tests__/folder-tree.test.ts:6: // Tracking issue: aleksey-hoffman/sigma-file-manager#499
+src/types/extension.ts:19: } from '@sigma-file-manager/api';
+src/types/extension.ts:21: export type * from '@sigma-file-manager/api';
+src/utils/module-load-recovery.constants.ts:5: export const MODULE_LOAD_RECOVERY_STORAGE_KEY = 'sigma-file-manager:module-load-recovery-at';
+src/utils/__tests__/app-dirs.test.ts:18: appDataDir: 'C:\\Users\\user\\AppData\\Roaming\\com.sigma-file-manager.app',
+src/utils/__tests__/app-dirs.test.ts:19: appConfigDir: 'C:\\Users\\user\\AppData\\Roaming\\com.sigma-file-manager.app',
+src/utils/__tests__/app-dirs.test.ts:20: appLocalDataDir: 'C:\\Users\\user\\AppData\\Local\\com.sigma-file-manager.app',
+src/utils/__tests__/app-dirs.test.ts:21: appCacheDir: 'C:\\Users\\user\\AppData\\Local\\com.sigma-file-manager.app',
+src/utils/__tests__/app-dirs.test.ts:22: appLogDir: 'C:\\Users\\user\\AppData\\Local\\com.sigma-file-manager.app\\logs',
+src/utils/__tests__/launch-directories.test.ts:39: args: ['C:/Apps/Sigma File Manager.exe'],
+src/utils/__tests__/launch-directories.test.ts:51: 'C:/Apps/Sigma File Manager.exe',
+src/utils/__tests__/launch-directories.test.ts:68: 'C:/Apps/Sigma File Manager.exe',
+src/utils/__tests__/launch-directories.test.ts:80: 'C:/Apps/Sigma File Manager.exe',
+src/utils/__tests__/launch-directories.test.ts:91: 'C:/Apps/Sigma File Manager.exe',
+src/utils/__tests__/launch-directories.test.ts:102: 'C:/Apps/Sigma File Manager.exe',
+src/utils/__tests__/launch-directories.test.ts:113: 'C:/Apps/Sigma File Manager.exe',
+src/utils/__tests__/launch-directories.test.ts:157: executableDir: 'C:/Program Files/Sigma File Manager',
+src/utils/__tests__/launch-directories.test.ts:182: 'C:/Apps/Sigma File Manager.exe',
+src/utils/__tests__/launch-directories.test.ts:229: args: ['C:/Apps/Sigma File Manager.exe', devicePath],
+src/utils/__tests__/launch-directories.test.ts:250: args: ['C:/Apps/Sigma File Manager.exe'],
+src/utils/__tests__/launch-directories.test.ts:259: args: ['C:/Apps/Sigma File Manager.exe', 'C:/Users/aleks/Documents', devicePath],
+src/utils/__tests__/readme-markdown-table.test.ts:9: // 2026-10-24 重写双语 README 后，GitHub 上「FluxFile vs Sigma File Manager
+src/utils/__tests__/view-filter.test.ts:5: // 本文件以 upstream/main 的同名测试为蓝本，并按本仓（sigma-file-manager）的真实行为校准过：

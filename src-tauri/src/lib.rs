@@ -913,14 +913,14 @@ mod tests {
     #[test]
     fn kept_shell_namespace_path_stays_in_launch_args() {
         let result = filter_shell_namespace_args(vec![
-            "sigma-file-manager.exe".to_string(),
+            "fluxfile.exe".to_string(),
             PHONE_SHELL_PATH.to_string(),
         ]);
 
         assert_eq!(
             result.filtered_args,
             vec![
-                "sigma-file-manager.exe".to_string(),
+                "fluxfile.exe".to_string(),
                 PHONE_SHELL_PATH.to_string()
             ]
         );
@@ -933,13 +933,13 @@ mod tests {
     #[test]
     fn absorbed_computer_folder_path_is_not_kept() {
         let result = filter_shell_namespace_args(vec![
-            "sigma-file-manager.exe".to_string(),
+            "fluxfile.exe".to_string(),
             "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}".to_string(),
         ]);
 
         assert_eq!(
             result.filtered_args,
-            vec!["sigma-file-manager.exe".to_string()]
+            vec!["fluxfile.exe".to_string()]
         );
         assert!(result.kept_shell_paths.is_empty());
         assert!(result.had_absorbed_paths);
@@ -949,7 +949,7 @@ mod tests {
     #[test]
     fn ordinary_filesystem_paths_are_untouched() {
         let result = filter_shell_namespace_args(vec![
-            "sigma-file-manager.exe".to_string(),
+            "fluxfile.exe".to_string(),
             "C:\\Users\\aleks\\Documents".to_string(),
             "D:\\media".to_string(),
         ]);
@@ -957,7 +957,7 @@ mod tests {
         assert_eq!(
             result.filtered_args,
             vec![
-                "sigma-file-manager.exe".to_string(),
+                "fluxfile.exe".to_string(),
                 "C:\\Users\\aleks\\Documents".to_string(),
                 "D:\\media".to_string(),
             ]
@@ -970,7 +970,7 @@ mod tests {
     #[test]
     fn kept_shell_namespace_path_is_not_delegated() {
         let result = filter_shell_namespace_args(vec![
-            "sigma-file-manager.exe".to_string(),
+            "fluxfile.exe".to_string(),
             PHONE_SHELL_PATH.to_string(),
         ]);
 

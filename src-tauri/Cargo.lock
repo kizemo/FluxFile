@@ -2293,6 +2293,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fluxfile-launcher"
+version = "5.0.0"
+dependencies = [
+ "serde_json",
+ "sfm-default-file-manager-common",
+ "windows-sys 0.59.0",
+ "winreg 0.56.0",
+]
+
+[[package]]
 name = "fnv"
 version = "1.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6525,16 +6535,6 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
-
-[[package]]
-name = "sigma-file-manager-launcher"
-version = "5.0.0"
-dependencies = [
- "serde_json",
- "sfm-default-file-manager-common",
- "windows-sys 0.59.0",
- "winreg 0.56.0",
-]
 
 [[package]]
 name = "signal-hook-registry"

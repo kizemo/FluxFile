@@ -99,7 +99,7 @@ fn belongs_to_live_app(
 /// 选出「我们自己的孤儿 WebView2 进程」。
 ///
 /// - records：当前活着的进程表快照（pid / 父 pid / 进程名 / 命令行）。
-/// - app_names：应用自身的进程名（通常是 alpha-file-manager.exe）。
+/// - app_names：应用自身的进程名（通常是 fluxfile.exe）。
 /// - markers：命令行里出现即视为「引用了我们自己的 WebView2 目录」的片段。
 pub fn collect_orphan_webview_pids(
     records: &[ProcessRecord],
@@ -164,7 +164,7 @@ fn default_webview_data_dir() -> Option<PathBuf> {
         .map(|dir| dir.join(WEBVIEW_DATA_DIR_NAME))
 }
 
-/// 应用自身的进程名（alpha-file-manager.exe）。
+/// 应用自身的进程名（fluxfile.exe）。
 fn app_process_names() -> Vec<String> {
     let mut names = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
@@ -176,7 +176,7 @@ fn app_process_names() -> Vec<String> {
         }
     }
     if names.is_empty() {
-        names.push("alpha-file-manager.exe".to_string());
+        names.push("fluxfile.exe".to_string());
     }
     names
 }
@@ -283,7 +283,7 @@ pub fn cleanup_orphan_webview_processes() -> Vec<u32> {
 mod tests {
     use super::*;
 
-    const APP: &str = "alpha-file-manager.exe";
+    const APP: &str = "fluxfile.exe";
 
     fn marker() -> String {
         format!("{APP_IDENTIFIER}\\{WEBVIEW_DATA_DIR_NAME}")
@@ -322,7 +322,7 @@ mod tests {
     #[test]
     fn live_instance_protects_its_webview_children() {
         let records = vec![
-            ProcessRecord::new(100, None, APP, "C:\\app\\alpha-file-manager.exe"),
+            ProcessRecord::new(100, None, APP, "C:\\app\\fluxfile.exe"),
             ProcessRecord::new(200, Some(100), WEBVIEW_PROCESS_NAME, &webview_cmd()),
             ProcessRecord::new(201, Some(200), WEBVIEW_PROCESS_NAME, &webview_cmd()),
         ];

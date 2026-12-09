@@ -17,8 +17,21 @@ pub use sfm_default_file_manager_common::{
 #[cfg(windows)]
 pub const LEGACY_DEFAULT_FILE_MANAGER_DATA_DIR_NAME: &str = "Sigma File Manager";
 
+/// 默认文件管理器启动器的产物名。
+///
+/// 随 FluxFile 品牌重命名：老产物叫 `sigma-file-manager-launcher.exe`，
+/// 现在叫 `fluxfile-launcher.exe`。
 #[cfg(windows)]
-pub const DEFAULT_FILE_MANAGER_LAUNCHER_FILE_NAME: &str = "sigma-file-manager-launcher.exe";
+pub const DEFAULT_FILE_MANAGER_LAUNCHER_FILE_NAME: &str = "fluxfile-launcher.exe";
+
+/// Legacy 启动器产物名（**保持不变**）。
+///
+/// 老版本（Sigma File Manager 时期）部署到 legacy 数据目录的启动器就叫这个名字。
+/// 注册表归属判定（`LauncherRegistryOwner::Legacy`）要按旧名逐字比对
+/// `Folder\shell\open` 等命令串；改了这里，老安装的归属就认不出来，
+/// 连带 legacy 迁移与「恢复原默认文件管理器」一起失效。
+#[cfg(windows)]
+pub const LEGACY_DEFAULT_FILE_MANAGER_LAUNCHER_FILE_NAME: &str = "sigma-file-manager-launcher.exe";
 
 #[cfg(windows)]
 pub const APP_EXECUTION_ALIAS_FILE_NAME: &str = "sigma-file-manager.exe";
@@ -106,7 +119,7 @@ pub fn deployed_launcher_path() -> Option<PathBuf> {
 #[cfg(windows)]
 pub fn legacy_deployed_launcher_path() -> Option<PathBuf> {
     legacy_default_file_manager_data_dir()
-        .map(|data_dir| data_dir.join(DEFAULT_FILE_MANAGER_LAUNCHER_FILE_NAME))
+        .map(|data_dir| data_dir.join(LEGACY_DEFAULT_FILE_MANAGER_LAUNCHER_FILE_NAME))
 }
 
 #[cfg(windows)]

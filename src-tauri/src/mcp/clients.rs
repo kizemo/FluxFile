@@ -31,7 +31,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// 我们写入配置时使用的服务名。刻意固定，客户端侧改名等于换了个服务。
-pub const SERVER_NAME: &str = "alpha-file-manager";
+pub const SERVER_NAME: &str = "fluxfile";
 
 /// 备份文件后缀。用户想回退就把 `.bak` 改回原名。
 pub const BACKUP_SUFFIX: &str = ".alpha-mcp.bak";
@@ -430,7 +430,7 @@ mod tests {
         let entry = json_entry("http://127.0.0.1:55100/mcp", "tok", McpClientKind::Cursor);
         let out = merge_json_entry("", &entry).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&out).unwrap();
-        assert_eq!(parsed["mcpServers"]["alpha-file-manager"]["url"], "http://127.0.0.1:55100/mcp");
+        assert_eq!(parsed["mcpServers"]["fluxfile"]["url"], "http://127.0.0.1:55100/mcp");
     }
 
     #[test]
@@ -449,7 +449,7 @@ mod tests {
 
         assert_eq!(parsed["theme"], "dark");
         assert_eq!(parsed["mcpServers"]["their-server"]["command"], "npx");
-        assert!(parsed["mcpServers"]["alpha-file-manager"].is_object());
+        assert!(parsed["mcpServers"]["fluxfile"].is_object());
     }
 
     #[test]
@@ -468,31 +468,31 @@ mod tests {
 
     #[test]
     fn json_remove_takes_only_our_entry() {
-        let existing = r#"{"mcpServers":{"theirs":{"command":"npx"},"alpha-file-manager":{"url":"x"}}}"#;
+        let existing = r#"{"mcpServers":{"theirs":{"command":"npx"},"fluxfile":{"url":"x"}}}"#;
         let parsed: serde_json::Value =
             serde_json::from_str(&remove_json_entry(existing).unwrap()).unwrap();
-        assert!(parsed["mcpServers"].get("alpha-file-manager").is_none());
+        assert!(parsed["mcpServers"].get("fluxfile").is_none());
         assert_eq!(parsed["mcpServers"]["theirs"]["command"], "npx");
     }
 
     #[test]
     fn toml_merge_appends_without_touching_existing_tables() {
         let existing = "model = \"gpt-5\"\n\n[model_providers.x]\nbase_url = \"https://x\"\n";
-        let block = "[mcp_servers.alpha-file-manager]\nurl = \"http://127.0.0.1:55100/mcp\"\n";
+        let block = "[mcp_servers.fluxfile]\nurl = \"http://127.0.0.1:55100/mcp\"\n";
         let out = merge_toml_entry(existing, block);
 
         assert!(out.contains("model = \"gpt-5\""));
         assert!(out.contains("[model_providers.x]"));
-        assert!(out.contains("[mcp_servers.alpha-file-manager]"));
+        assert!(out.contains("[mcp_servers.fluxfile]"));
     }
 
     #[test]
     fn toml_merge_replaces_our_table_instead_of_duplicating_it() {
-        let existing = "a = 1\n\n[mcp_servers.alpha-file-manager]\nurl = \"http://old\"\n";
-        let block = "[mcp_servers.alpha-file-manager]\nurl = \"http://new\"\n";
+        let existing = "a = 1\n\n[mcp_servers.fluxfile]\nurl = \"http://old\"\n";
+        let block = "[mcp_servers.fluxfile]\nurl = \"http://new\"\n";
         let out = merge_toml_entry(existing, block);
 
-        assert_eq!(out.matches("[mcp_servers.alpha-file-manager]").count(), 1);
+        assert_eq!(out.matches("[mcp_servers.fluxfile]").count(), 1);
         assert!(out.contains("http://new"));
         assert!(!out.contains("http://old"));
         assert!(out.contains("a = 1"));
@@ -501,12 +501,12 @@ mod tests {
     #[test]
     fn toml_merge_keeps_the_table_that_follows_ours() {
         let existing = concat!(
-            "[mcp_servers.alpha-file-manager]\n",
+            "[mcp_servers.fluxfile]\n",
             "url = \"http://old\"\n\n",
             "[mcp_servers.other]\n",
             "url = \"http://keep\"\n"
         );
-        let out = merge_toml_entry(existing, "[mcp_servers.alpha-file-manager]\nurl = \"http://new\"\n");
+        let out = merge_toml_entry(existing, "[mcp_servers.fluxfile]\nurl = \"http://new\"\n");
 
         assert!(out.contains("[mcp_servers.other]"));
         assert!(out.contains("http://keep"));
@@ -515,9 +515,9 @@ mod tests {
 
     #[test]
     fn toml_merge_with_empty_block_removes_the_table() {
-        let existing = "a = 1\n\n[mcp_servers.alpha-file-manager]\nurl = \"x\"\n";
+        let existing = "a = 1\n\n[mcp_servers.fluxfile]\nurl = \"x\"\n";
         let out = merge_toml_entry(existing, "");
-        assert!(!out.contains("mcp_servers.alpha-file-manager"));
+        assert!(!out.contains("mcp_servers.fluxfile"));
         assert!(out.contains("a = 1"));
     }
 

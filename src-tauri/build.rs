@@ -62,7 +62,7 @@ fn build_default_file_manager_launcher() {
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
     let launcher_target_dir = launcher_target_directory(&manifest_dir);
     let launcher_source = launcher_source_path(&launcher_target_dir, &target, &profile);
-    let launcher_destination = out_dir.join("sigma-file-manager-launcher.exe");
+    let launcher_destination = out_dir.join("fluxfile-launcher.exe");
 
     println!("cargo:rerun-if-changed=default-file-manager-common/src/lib.rs");
     println!("cargo:rerun-if-changed=default-file-manager-common/Cargo.toml");
@@ -78,7 +78,7 @@ fn build_default_file_manager_launcher() {
         .args([
             "build",
             "-p",
-            "sigma-file-manager-launcher",
+            "fluxfile-launcher",
             "--target",
             target.as_str(),
         ]);
@@ -95,10 +95,10 @@ fn build_default_file_manager_launcher() {
 
     let status = command
         .status()
-        .expect("failed to build sigma-file-manager-launcher");
+        .expect("failed to build fluxfile-launcher");
 
     if !status.success() {
-        panic!("sigma-file-manager-launcher build failed");
+        panic!("fluxfile-launcher build failed");
     }
 
     if !launcher_source.is_file() {
@@ -129,5 +129,5 @@ fn launcher_source_path(launcher_target_dir: &Path, target: &str, profile: &str)
     launcher_target_dir
         .join(target)
         .join(profile)
-        .join("sigma-file-manager-launcher.exe")
+        .join("fluxfile-launcher.exe")
 }

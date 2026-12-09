@@ -180,7 +180,7 @@ pub fn token_matches(provided: &str, expected: &str) -> bool {
 pub fn build_client_config_json(port: u16, token: &str) -> String {
     serde_json::json!({
         "mcpServers": {
-            "alpha-file-manager": {
+            "fluxfile": {
                 "url": format!("http://127.0.0.1:{port}/mcp"),
                 "headers": { "Authorization": format!("Bearer {token}") }
             }
@@ -303,7 +303,7 @@ mod tests {
         let snippet = build_client_config_json(55123, "tok-123");
         let parsed: serde_json::Value = serde_json::from_str(&snippet).unwrap();
 
-        let server = &parsed["mcpServers"]["alpha-file-manager"];
+        let server = &parsed["mcpServers"]["fluxfile"];
         assert_eq!(server["url"], "http://127.0.0.1:55123/mcp");
         assert_eq!(server["headers"]["Authorization"], "Bearer tok-123");
     }

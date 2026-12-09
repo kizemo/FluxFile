@@ -1,6 +1,6 @@
 [package]
-name = "sigma-file-manager-launcher"
-description = "Shell launcher for Sigma File Manager default file manager integration"
+name = "fluxfile-launcher"
+description = "Shell launcher for FluxFile default file manager integration"
 version = "5.0.0"
 license = "GPL-3.0-or-later"
 authors = ["Aleksey Hoffman"]
@@ -8,7 +8,7 @@ edition = "2021"
 publish = false
 
 [[bin]]
-name = "sigma-file-manager-launcher"
+name = "fluxfile-launcher"
 path = "src/main.rs"
 
 [target.'cfg(windows)'.dependencies]

@@ -1,8 +1,8 @@
 {
-  "identifier": "6609AlekseyHoffman.SigmaFileManager",
+  "identifier": "6609AlekseyHoffman.FluxFile",
   "publisher": "CN=Microsoft Store Publisher",
   "publisherDisplayName": "Aleksey Hoffman",
-  "executable": "sigma-file-manager.exe",
+  "executable": "fluxfile.exe",
   "capabilities": {
     "general": [
       "internetClient"

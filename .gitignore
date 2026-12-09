@@ -52,6 +52,8 @@ extensions/kizemo.focus-sync/installer/*.exe
 /release/Alpha File Manager_*.exe
 /release/Sigma File Manager_*.exe
 /release/Alpha-File-Manager-*.exe
+# Current brand: productName is "FluxFile" (no spaces) => "FluxFile_5.0.0_x64-setup.exe".
+/release/FluxFile_*.exe
 
 *.tsbuildinfo
 
