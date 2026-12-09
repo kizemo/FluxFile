@@ -681,11 +681,10 @@ pub fn run() {
         })
         .expect("error while building tauri application");
 
-    // FORK-MODIFICATION 2026-12-09（Task 5）：旧品牌 → FluxFile 的个人资料迁移。
-    //
-    // 放在 build() 之后、app.run() 之前：此时 app 句柄已经可用（目标目录要走
-    // app_dirs 的解析点），而业务代码还没开始读写数据目录。
-    run_legacy_data_migration(&app);
+    // FORK-MODIFICATION 2026-12-09（Task 5）：旧品牌 → FluxFile 的个人资料迁移
+    // **不在这里调用**。`setup_handler` 在 `.build()` 内部执行，前端读的是
+    // `startup_storage_bootstrap::start_preload` 生成的存储快照；迁移排在
+    // `setup_handler` 里、快照之前，才能让迁移过来的资料进得了首屏。
 
     // 这里用 `build()` + `App::run()`，而不是一把梭的 `Builder::run()`：
     // 后者拿不到 `RunEvent`，而看门狗必须知道「应用正在退出」——
@@ -740,53 +739,50 @@ fn run_legacy_data_migration(app: &tauri::App) {
     };
 
     // 配对顺序（R3 的位置契约）：legacy 原目录优先，安装器备份兜底。
+    // 下标 0 = Roaming（%APPDATA%），下标 1 = Local（%LOCALAPPDATA%）。
+    //
+    // 这里用显式的「下标 → 半边」映射，**不要**用 `.first()` / `.get(1)`：
+    // 那两个调用把「第 0 个 = Roaming、第 1 个 = Local」写死在调用点，
+    // `legacy_data_dirs()` / `backup_data_dirs()` 的顺序契约一改就会静默配错。
     let legacy = data_migration::legacy_data_dirs();
     let backup = data_migration::backup_data_dirs();
+    let targets = [data_target.clone(), local_target.clone()];
     let mut pairs: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();
-    if let Some(roaming) = legacy.first() {
-        pairs.push((roaming.clone(), data_target.clone()));
-    }
-    if let Some(local) = legacy.get(1) {
-        pairs.push((local.clone(), local_target.clone()));
-    }
-    if let Some(roaming_backup) = backup.first() {
-        pairs.push((roaming_backup.clone(), data_target.clone()));
-    }
-    if let Some(local_backup) = backup.get(1) {
-        pairs.push((local_backup.clone(), local_target.clone()));
-    }
-
-    // 已经带 v1 标记的目标目录不再重复迁移。
-    let mut pending: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();
-    for (source, target) in pairs {
-        if data_migration::marker_exists(&target) {
-            log::info!(
-                "[migration] '{}' already carries a {} marker; skipping",
-                target.display(),
-                data_migration::MIGRATION_MARKER_FILE
-            );
-            continue;
-        }
-        pending.push((source, target));
-    }
-
-    let outcome = data_migration::migrate_legacy_data(&pending);
-    if outcome.migrated {
-        for target in &outcome.targets {
-            if let Err(error) = data_migration::write_marker(target, &outcome) {
-                log::warn!(
-                    "[migration] failed to write the migration marker into '{}': {error}",
-                    target.display()
-                );
-            }
+    for (index, target) in targets.iter().enumerate() {
+        if let Some(source) = legacy.get(index) {
+            pairs.push((source.clone(), target.clone()));
         }
     }
+    for (index, target) in targets.iter().enumerate() {
+        if let Some(source) = backup.get(index) {
+            pairs.push((source.clone(), target.clone()));
+        }
+    }
+
     log::info!(
-        "[migration] FluxFile legacy data migration: migrated={} skipped={:?} failures={:?}",
-        outcome.migrated,
-        outcome.skipped_reason,
-        outcome.failures
+        "[migration] legacy data migration starting: data_target='{}' local_target='{}' pairs={}",
+        data_target.display(),
+        local_target.display(),
+        pairs.len()
     );
+
+    // 标记的读写、续传与跳过判断都在模块内部**按配对**处理：
+    // 同一个目标目录可能先后由 legacy 原目录和安装器备份写入，
+    // 用全局聚合结果判断会让续传失真（评审 Important 2）。
+    let started = std::time::Instant::now();
+    let outcome = data_migration::migrate_legacy_data(&pairs);
+    log::info!(
+        "[migration] FluxFile legacy data migration finished: migrated={} partial={} skipped={:?} failures={} elapsed_ms={}",
+        outcome.migrated,
+        outcome.partial,
+        outcome.skipped_reason,
+        outcome.failures.len(),
+        started.elapsed().as_millis()
+    );
+    // 失败必须让用户看得见（AGENTS.md：失败不许被吞掉）。
+    for failure in &outcome.failures {
+        log::error!("[migration] failure: {failure}");
+    }
 }
 
 /// FORK-MODIFICATION 2026-11-19（B25-2）：把所有文件系统 watch 一次放掉。
@@ -875,6 +871,16 @@ fn setup_handler(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
             }
         });
     }
+    // FORK-MODIFICATION 2026-12-09（Task 5）：旧品牌 → FluxFile 的个人资料迁移。
+    //
+    // 顺序契约（改这里之前先读这段）：
+    // - 必须在 `startup_storage_bootstrap::start_preload`（下面）**之前**。前端读的是
+    //   `start_preload` 生成的存储快照；迁移排在它后面 ⇒ 迁移过来的资料进不了首屏。
+    // - 排在下面两个存储整理步骤**之前**：让「文件名归一 / 损坏恢复」作用在迁移过来的
+    //   文件上。这两步都只在目标名缺失 / 文件非法时才动手，不会覆盖有效文件。
+    // - 迁移是**同步**的：后台线程化会让快照早于落盘。
+    run_legacy_data_migration(app);
+
     startup_storage_bootstrap::migrate_legacy_user_storage_filenames(app.handle());
     // FORK-MODIFICATION 2026-11-29（批次 90，上游 #660）：在**前端读到存储档之前**
     // 恢复损坏的设置/工作区。必须排在 `start_preload` 之前 —— 晚了 store plugin
