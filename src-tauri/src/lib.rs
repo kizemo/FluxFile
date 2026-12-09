@@ -18,6 +18,7 @@ mod clipboard_watcher;
 mod compare;
 mod copy_move_job;
 mod default_file_manager;
+mod data_migration;
 mod delete_job;
 mod delete_tree;
 mod device_events;
@@ -680,6 +681,12 @@ pub fn run() {
         })
         .expect("error while building tauri application");
 
+    // FORK-MODIFICATION 2026-12-09（Task 5）：旧品牌 → FluxFile 的个人资料迁移。
+    //
+    // 放在 build() 之后、app.run() 之前：此时 app 句柄已经可用（目标目录要走
+    // app_dirs 的解析点），而业务代码还没开始读写数据目录。
+    run_legacy_data_migration(&app);
+
     // 这里用 `build()` + `App::run()`，而不是一把梭的 `Builder::run()`：
     // 后者拿不到 `RunEvent`，而看门狗必须知道「应用正在退出」——
     // 退出时 WebView2 的子进程会先死，没有这个信号就会被误判成
@@ -701,6 +708,85 @@ pub fn run() {
             focus_sync_sidecar::stop(app_handle);
         }
     });
+}
+
+/// FORK-MODIFICATION 2026-12-09（Task 5）：把旧品牌的个人资料复制进新目录。
+///
+/// 语义：**只复制，不删除** —— 旧目录原地保留，可回退。
+///
+/// 目标目录一律走 `app_dirs`（唯一的数据目录解析点）：debug 构建下
+/// `SFM_E2E_DATA_DIR` 会把目录重定向到隔离根，release 构建里覆盖被编译掉。
+/// 所以隔离的 e2e 实例**整段跳过**：否则跑批会把用户真实的旧品牌资料复制进
+/// 真实的 `%APPDATA%\com.fluxfile.app`，污染真机数据且不可逆。
+fn run_legacy_data_migration(app: &tauri::App) {
+    if app_dirs::is_isolated() {
+        log::info!("[migration] isolated e2e data folder in use; skipping legacy data migration");
+        return;
+    }
+
+    let data_target = match app_dirs::app_data_dir(app) {
+        Ok(path) => path,
+        Err(error) => {
+            log::warn!("[migration] failed to resolve the app data folder: {error}");
+            return;
+        }
+    };
+    let local_target = match app_dirs::resolve(app, app_dirs::AppDir::LocalData) {
+        Ok(path) => path,
+        Err(error) => {
+            log::warn!("[migration] failed to resolve the app local data folder: {error}");
+            return;
+        }
+    };
+
+    // 配对顺序（R3 的位置契约）：legacy 原目录优先，安装器备份兜底。
+    let legacy = data_migration::legacy_data_dirs();
+    let backup = data_migration::backup_data_dirs();
+    let mut pairs: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();
+    if let Some(roaming) = legacy.first() {
+        pairs.push((roaming.clone(), data_target.clone()));
+    }
+    if let Some(local) = legacy.get(1) {
+        pairs.push((local.clone(), local_target.clone()));
+    }
+    if let Some(roaming_backup) = backup.first() {
+        pairs.push((roaming_backup.clone(), data_target.clone()));
+    }
+    if let Some(local_backup) = backup.get(1) {
+        pairs.push((local_backup.clone(), local_target.clone()));
+    }
+
+    // 已经带 v1 标记的目标目录不再重复迁移。
+    let mut pending: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();
+    for (source, target) in pairs {
+        if data_migration::marker_exists(&target) {
+            log::info!(
+                "[migration] '{}' already carries a {} marker; skipping",
+                target.display(),
+                data_migration::MIGRATION_MARKER_FILE
+            );
+            continue;
+        }
+        pending.push((source, target));
+    }
+
+    let outcome = data_migration::migrate_legacy_data(&pending);
+    if outcome.migrated {
+        for target in &outcome.targets {
+            if let Err(error) = data_migration::write_marker(target, &outcome) {
+                log::warn!(
+                    "[migration] failed to write the migration marker into '{}': {error}",
+                    target.display()
+                );
+            }
+        }
+    }
+    log::info!(
+        "[migration] FluxFile legacy data migration: migrated={} skipped={:?} failures={:?}",
+        outcome.migrated,
+        outcome.skipped_reason,
+        outcome.failures
+    );
 }
 
 /// FORK-MODIFICATION 2026-11-19（B25-2）：把所有文件系统 watch 一次放掉。
