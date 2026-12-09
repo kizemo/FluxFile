@@ -1,0 +1,8 @@
+{
+  "notes_append": [
+    "2026-12-09 FluxFile 5.0.0 release round (repo renamed from kizemo/alpha-file-manager to kizemo/FluxFile): clean-fixture cross-brand upgrade acceptance from AFM 4.0.6 PASSED (stage6 VERDICT=PASS; uninstall probe=gone, backup-report status=complete, legacy profile byte counts unchanged 2858/499542071 and 3855/489759816); legacy user-data migration compare match=34 diff=4 missing=0, the 4 diffs are .backup sidecar snapshots only (each flux-side .backup sha256 equals its flux-side main file sha256), all four main payload files byte-identical to the old brand; user data restored afterwards (RESTORE_VERDICT=PASS, Roaming 2314 files/411178847 B, Local 405/51139736 B, all moved back after killing the processes); site dual-path publish PASS (installer first, version.json last, remote md5+size identical on both paths, online verify saw version 5.0.0, manifest sha256 9c937a8e...4145, both served installers 47406038 B); git main pushed as 2a06b915 after merging the one remote-only commit 310adaaf, annotated tag v5.0.0 created and pushed, GitHub release published (name 'FluxFile v5.0.0', isDraft=false, publishedAt 2026-12-09T10:56:40Z, asset FluxFile_5.0.0_x64-setup.exe 47406038 B digest sha256:9c937a8ed1bd573c2d94607fac631384c84c184fd8940e519a897a2fd1094145); post-release three checks PASS (old repo url redirects to FluxFile, release asset digest equals the local installer, both site manifests + HEAD content-length correct). Evidence and remaining items: docs/handoff-2026-12-08-fluxfile-rebrand.md section 11.16, reports/ (gitignored) and .superpowers/sdd/post-release-check-20261209.ps1."
+  ],
+  "ledger_docs_append": [
+    "docs\\handoff-2026-12-08-fluxfile-rebrand.md"
+  ]
+}

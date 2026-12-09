@@ -713,3 +713,52 @@ Task 7 的**代码与站点源文件**已全部落地、自检通过；**对外�
 - `docs/relay\patch-dryrun-probe-20261209.json` 是干跑探针文件，**未**提交。
 
 **本轮工具坑（新增）**：① 夹具洁净化必须「移动不删除」：注册表两键先 `reg export` 再删，目录全 Move 进 `reports\clean-fixture-20261209\`，这样任何一步都能回退；② 迁移 diff 的判据要落到「sha256 相等关系」上（flux 侧 `.backup` 是否等于 flux 侧主文件），不能只数 diff 个数，否则 8 与 4 都解释不了；③ 探针正则要对着**日志里实际写的措辞**写，`stage6 trace legacy-detect=False` 是正则没匹配上，不是分支没执行，真正的判据是 `probe=gone`；④ `npm run check` 的 `verify:commit-subject-language` 会扫暂存区标题 ⇒ 提交标题必须英文。
+
+### 11.16 发布链收口：push main + tag v5.0.0 + GitHub Release + 发后三查（2026-12-09 19:00）
+
+本节是**发布链的终态记录**（§11.15 之后的全部动作）。新会话读到这里即可掌握当前状态，不必回翻 §11.15 的过程描述。
+
+**① push main 遇到的一次分歧（已解决，不是冲突）**
+- 首次 `git push origin main` 被拒：`! [rejected] main -> main (fetch first)`。**这不等于本地缺 fetch**——先 `git fetch origin main` 再看两边差异，结论是：远端 `main` 只比本地多**一个**提交 `310adaaf`（2026-12-04，Kizemo，「README: insert user-uploaded top image above the title (byte-identical .jpg)」），merge-base = `eac94e17`。
+- 该提交只做两件事：新增 `.github/media/readme-top.jpg`（96,002 B）、`README.md` 加 2 行（顶部图片）。**本地 `README.md` 自 `eac94e17` 起一个字都没改**（`git diff --stat eac94e17 HEAD -- README.md` 为空）⇒ 合并零冲突。
+- 处理方式：`git merge origin/main --no-ff` ⇒ 合并提交 `2a06b915`，标题 `merge: integrate remote main before FluxFile 5.0.0 push`（**英文**，满足提交标题语言闸门）；随后 `git push origin main` 输出 `310adaaf..2a06b915  main -> main`，**PUSH_EXIT=0**。
+- 远端现状：`refs/heads/main` = `2a06b915`，`refs/tags/v5.0.0` = `2b3de0d1`（tag 对象），`refs/tags/v5.0.0^{}` = `2a06b915`（标签指向的提交）。
+
+**② 门禁（跑了两次，都是绿）**
+- 提交态 `5b874d85`：`npm run check` → **CHECK_EXIT=0**，`Test Files 385 passed (385)` / `Tests 4133 passed (4133)`，日志 `reports\npm-check-20261209-postcommit.txt`。
+- 合并远端提交后（`2a06b915` 树）**再跑一次** → 仍 **CHECK_EXIT=0**，385/4133，日志 `reports\npm-check-20261209-merged.txt`。
+- 其它闸门读数：`TOKENS_VERIFY_OK root=81 dark=54 exempt=20 alias=6`、`ICON_AUDIT total=134 named=113 unnamed=21 known=21 new=0`、`SLIDER_NAMES_OK sliders=10 named=10`。
+
+**③ tag 与 GitHub Release（已发布）**
+- `git tag -a v5.0.0 -m "FluxFile 5.0.0"` ⇒ tag 对象 `2b3de0d1`；`git push origin v5.0.0` ⇒ `* [new tag] v5.0.0 -> v5.0.0`。
+- `node scripts/release-publish.mjs github` → **EXIT=0**。脚本取的是 `SITE_DIR` 里那份新包作资产（`E:\办公文件\L1网站\fluxfile\FluxFile_5.0.0_x64-setup.exe` = **47,406,038 B**，sha256 `9C937A8ED1BD573C2D94607FAC631384C84C184FD8940E519A897A2FD1094145`），与 `release\local-builds` 那份逐字一致（顶层 `release\` 里那份 46,998,398 B / `B177CBE9…` 是过时旧副本，**没有**被上传）。
+- 回读到的发布状态：`name="FluxFile v5.0.0"`、`isDraft=false`、`isPrerelease=false`、`publishedAt=2026-12-09T10:56:40Z`、`url=https://github.com/kizemo/FluxFile/releases/tag/v5.0.0`；资产 `FluxFile_5.0.0_x64-setup.exe` 47,406,038 B、`digest=sha256:9c937a8ed1bd573c2d94607fac631384c84c184fd8940e519a897a2fd1094145`。
+- Release 正文非空：回读 body 长度 **2,134** 字符（脚本的 `github()` 在正文文件缺失时会**静默**发空 release，所以这条是必查项）。
+
+**④ 发后三查：PASS**（`.superpowers\sdd\post-release-check-20261209.ps1`，EXIT=0，`POST_RELEASE_VERDICT=PASS`，日志 `reports\post-release-check-20261209.txt`）
+- **check1 仓库重定向**：`kizemo/alpha-file-manager` 旧地址仍可解析，返回 `name=FluxFile`、`url=https://github.com/kizemo/FluxFile`；新地址同名同简介。
+- **check2 Release 资产**：`tagName=v5.0.0`、`isDraft=false`、`publishedAt` 存在、资产名 `FluxFile_5.0.0_x64-setup.exe`、字节数 `47406038`、`digest` 与本地包 sha256 逐字一致。
+- **check3 站点 + 清单**：新旧两站 `version.json` 均 `version=5.0.0`、`sha256=9c937a8e…4145`、`platforms['windows-x86_64'].url=https://www.aiec.fun/fluxfile/FluxFile_5.0.0_x64-setup.exe`；`release_url` 新站 `https://www.aiec.fun/fluxfile/`、旧站 `https://github.com/kizemo/FluxFile/releases`；`history[]` 含 `4.0.6` 且**不含** `5.0.0`（当前版本在顶层 `version`）；两站 HEAD 安装包均 `200` 且 `content-length=47406038`。
+- git 标签：本地 `v5.0.0` 在、远端 `refs/tags/v5.0.0` 在。
+- ⚠️ **首跑三查判过 FAIL，根因是探针脚本自身的 bug，不是产品缺陷**：PowerShell 7 的 `Invoke-WebRequest.Headers` 值类型是 `String[]`，`[int64]$h.Headers['Content-Length']` 直接抛「无法将类型 System.String[] 转换为 System.Int64」。当时 check1/check2 与 check3 的清单断言**全部已过**，只有 HEAD 长度那一行没跑到，且异常被站级 `catch` 记成「request failed」。已把该行改为 `[int64](@($h.Headers['Content-Length'])[0])` 后重跑判绿；首跑日志留档 `reports\post-release-check-20261209-attempt1.txt`，通过日志 `reports\post-release-check-20261209.txt`（脚本本体 `.superpowers\sdd\post-release-check-20261209.ps1` 仍纯 ASCII，NON_ASCII=0）。
+
+**⑤ 台账（走闸门，未手工编辑）**
+- 补丁文件：`docs\relay\patch-fluxfile-5-0-0-release-20261209.json`（`notes_append` + `ledger_docs_append`）。
+- 干跑：`relay-ledger.ps1 -Action commit -DryRun` → `LEDGER_CAS_OK sha256=4EBBAB6C…`、`LEDGER_RULES_OK stages=5->5 sessions=5->5 notes=27->28`、**DRYRUN_EXIT=0**。
+- 正式执行：`-ExpectSha256 4EBBAB6C66DD269C19387A855C02A0DF3A6ED2C0950A76662F0A6366E5B4FE8B` → `LEDGER_COMMITED before=4EBBAB6C… after=79ADD4F9A6A3E3F3136C431332DFC76B6D88D09390A39022258EC7D5DBD48240 notes=27->28`，**EXIT=0**。
+- 回读 `docs\relay.json`：`status=done`、`current_stage=5/5`、`notes=28`、`ledger_docs=10`、`updated_at=2026-12-09 18:58:25`。
+- ⚠️ 台账仍属于**旧链**（`workspace_dir=F:\soft\00selfmade\filemanager\sigma-file-manager`、goal=`batch93-97 upstream roadmap`）。闸门只有追加动作、**没有**「新建链」动作 ⇒ 新链台账只能由 `docs\relay\start-relay.ps1` 起环时生成。
+
+**仍未做（下一轮起点，按优先级）**
+1. **Task 11「文档口径」整块未做 —— 发布后最高优先级遗留**：仓库已改名上线，但 GitHub 首页的 README 仍是旧品牌。实测品牌残留：`README.md` = `Alpha File Manager` **16** 处 + `alpha-file-manager` **24** 处 + `Sigma File Manager` 6 处 + `sigma-file-manager` 4 处、**`FluxFile` 0 处**；`README.zh-CN.md` 同量级（16/23/6/4，FluxFile 0）；`NOTICE.md` 1+2；`AGENTS.md` 5+16+2+12（`§0.2` 仍写「品牌名固定 Alpha File Manager」，**FluxFile 3 处**）。`CHANGELOG.md` 已有 `## [5.0.0] - December 2026` 条目（第 3 行，FluxFile 6 处），历史条目保留旧品牌属设计内（历史事实不改写）。
+   计划书 Task 11 Step 1–3 是这块的验收标准：README 标题 → `FluxFile`、仓库链接 → `kizemo/FluxFile`、下载链接 → `https://www.aiec.fun/fluxfile/`、英文版禁中文（`npm run verify:readme` 会拦）、`NOTICE.md` 只改本 fork 产品名、`docs/AGENT-RELAY.md` 与 `docs/RELAY-ADAPTATION.md` 与 `docs/relay/*.ps1` 口径同步。
+2. **Task 14「接力链自举」未做**：`docs\relay.json` 仍指向旧仓路径；`docs\relay\` 下**实测 21 个文件**仍写旧绝对路径（去重后 17 个文件名：`ACTIVATION-PROMPT.txt`、`chain-context.md`、`next-relay-prompt.txt`、`host-project.txt` 相关的 `PARENT-STATUS.md`、`stage-1..5-inventory.md`、`stage-7-inventory.md`、`b95-adjudication.md`、`batch73-stage-3-verification.md`、`chain-start-*.md`、`install-dryrun.txt`、`install-report.md` 等）。
+3. `docs\relay\patch-dryrun-probe-20261209.json` 是上一轮的干跑探针文件，**未提交**（正式补丁已提交）。
+4. §11.15 遗留未修：`fluxfile-upgrade.log` 并发覆盖（安装目录沿用旧品牌名 `Alpha File Manager`）、备份兜底源仍指向 `C:\ProgramData`、`installer.nsi` L309–454 五份重复注释块。
+
+**本轮工具坑（新增）**
+① `git push` 被拒不等于「没 fetch」：先 `git fetch origin main` + `git log --oneline HEAD..origin/main` 看差多少。本轮只差一个提交 ⇒ `git merge origin/main --no-ff` 零冲突解决（比 rebase 一百多个提交安全得多）；合并前先确认该提交改的文件本地有没有动（`git diff --stat <base> HEAD -- <file>`），没动才不会撞。
+② PowerShell 7 的 `Invoke-WebRequest.Headers` 是 `Dictionary<string,string[]>` ⇒ 取响应头要 `@($h.Headers['Content-Length'])[0]` 再转数值；而且**别用一个大 try 包住整站检查**，否则一行类型错会把已经通过的断言一起记成 FAIL（本轮就发生了）。
+③ 门禁必须**在最终推送的那棵树上**再跑一次：跑完 check 后又发生了合并远端提交这种写操作，就在合并后的树复跑了一次（两处都 `CHECK_EXIT=0`）。
+④ `relay-ledger.ps1 -Action commit` 只改 `docs\relay.json` 文件，**不代做 git 提交** ⇒ 追加完仍要自己 `git add docs/relay.json` 并用**英文标题**提交（提交标题语言闸门会扫暂存区）。
+⑤ GitHub Release 走脚本 `github` 子命令而不是手写 `gh release create`：脚本会强制 `expectedTitle='FluxFile v5.0.0'`、`--draft=false`，并回读 `isDraft/name/publishedAt` —— 上一版 4.0.4 就是因为手写命令漏了 `--draft=false` 而长期停在草稿态。
