@@ -623,3 +623,93 @@ Task 9 的发布链路现在才具备前提：先 `npm run tauri:build` 出 5.0.
 
 Task 7 的**代码与站点源文件**已全部落地、自检通过；**对外发布动作一个都没执行**。
 本节的字节数、行号、退出码均为本轮盘上回读值，不是从上文摘要转录。
+
+---
+
+## §11.14 图标修复 + 重打包 + 装机 + 运行时取证（2026-12-09，HEAD=804766f5）
+
+**触发**：用户报「软件左上角图标和任务栏图标还是 AFM，没换成新 FF」。按「明显 bug 直接修」原则全程未做选择题。
+
+**根因与修复（已坐实）**：
+- 左上角根因＝`src/assets/icons/logo-32x32.png` 漏改（`src/modules/nav-sidebar/nav-sidebar.vue:575` 引用，width=20）。用新 `logo-1024x1024.png` HighQualityBicubic 降采样覆盖：1677→1604 B，blob `d44700a0e4ad9d3bf7fbb11f2df7f7bc60c18038`。
+- `public/favicon.ico`（`index.html:6`）4286→42068 B，blob `6b99a8560e6aff6214cdbcea02a22df6efffb90f`＝`src-tauri/icons/icon.ico`。
+- 提交 `517e334c`「fix: replace legacy AFM sidebar logo and favicon with FluxFile brand」。
+- 任务栏**不是 exe 资源缺陷**：exe 图标像素哈希三重对照＝新 FF（`c6fa0529a6f6e911d2905fdccaef91e9971ba47197f86d6ebdd52c4a7986df7a`），旧观感归因 Windows 图标缓存 / 仍在 C 盘的旧 4.0.6 / 固定快捷方式。
+- `logo-copying-32x32.png`（714 B）死资产不动；logo-1024 light/dark 同 blob 未当缺陷。
+
+**门禁修复**：首跑 `npm run check` exit 1，206 errors 全来自 `reports/pre-accept-fluxfile-20261209-145118/`（验收用户数据备份含扩展源码副本），与图标无关。把 `reports/**` 加进 `eslint.config.ts` globalIgnores（附中文注释），提交 `f2b7e3ad`。复跑 `reports/check-iconfix2.log` 尾 `CHECK_EXIT=0`。
+
+**重打包**：`build-fb4.cmd` 全量构建，`BUILD_WRAPPER_EXIT=0`（`reports/build-result3-20261209.txt`）+ 日志尾 cargo release 4m54s→NSIS 45.21 MiB→publish-bundle 末步完成双信号。新包 `release/local-builds/FluxFile_5.0.0_x64-setup.exe`＝47,406,038 B @15:31:30，SHA256 `9C937A8ED1BD573C2D94607FAC631384C84C184FD8940E519A897A2FD1094145`。publish-bundle 因顶层旧副本（B177CBE9…，46,998,398 B）已存在且内容不同而改写 local-builds、不覆盖。**发布必须用 local-builds 新包，不是顶层旧副本。**
+- 修复进包证据：新 logo 1604 B<assetsInlineLimit⇒base64 内联进 `dist/assets/*.js`（`LOGO_B64_IN_DIST_JS=True`，无独立 dist 文件）；`dist/favicon.ico` blob=6b99a856… 对上。
+
+**winget 对齐**：installer YAML 的 InstallerSha256 旧 7B880F…→新 9C937A8E…，回读一致；提交 `804766f5`「feat: add winget manifests for FluxFile 5.0.0」。四件套字节 installer 651/en-US 2663/zh-CN 1807/version 263，ManifestVersion 1.12.0、PackageVersion 5.0.0；三个非 zh-CN YAML CJK=0。`npm run check:winget` 校验器硬编码 `AlphaFileManager/5.0.0/`（不存在）⇒无法直接校验新 FluxFile 清单，已用镜像模板+CJK 扫描+关键行回读替代（证据 `reports/winget-fluxfile-5.0.0-check.txt`）。上游 #467381（3.9.1 OPEN）合并前不提新 PR。
+
+**装机 + 运行时取证**：单文件备份 `user-stats.json`（fluxfile 31120 B / sigma 32031 B）到 `reports/icon-accept-backup/`。`Start-Process … '/S' -Wait` INSTALLER_EXIT=0，就地升级到 `D:\Program Files\Alpha File Manager\fluxfile.exe`＝89,182,208 B（旧 89,141,248）；`ExtractAssociatedIcon`→Get-PixHash＝`c6fa0529…` NEW_FF=True。4.0.6 仍在 C 盘（88,771,072 B，静默安装未触发跨品牌卸载）；`C/D:\Program Files\FluxFile` 仍不存在（NSIS 沿用旧目录名，观察项）。启动应用（PID=210008 HWND=102630802，DESKTOP=Default，SCREEN=3840x2160），`PrintWindow` 截主窗口→`reports/icon-runtime-app.png`（596,479 B，含左上角 logo）；屏幕 BitBlt 任务栏条→`reports/icon-runtime-taskbar.png`（267,667 B，拍于杀进程前）。`Stop-Process fluxfile`→APP_PROCS_FINAL=0；stats 启动后仍 31120 B validJSON=True（未变，无需 restore）。**本模型不能读图，最终视觉确认靠用户肉眼复核两张 PNG。**
+
+**提交链**：abced85a（迁移 TDD 修复）→517e334c（图标资产）→f2b7e3ad（eslint）→804766f5（winget）。HEAD=804766f5（main），工作区除 reports/ 未跟踪取证文件外干净。
+
+**仍未做（下一轮起点）**：
+- 跨品牌升级验收仍 INCONCLUSIVE（夹具被预装 5.0.0 污染）：需卸载现有 5.0.0（保数据）、只留 C 盘 4.0.6 的洁净夹具重跑判绿；迁移探针 match=30 diff=8 missing=0 的 diff=8 未逐一解释。
+- 发布链未执行：prepare（`--bump none --skip-build`）→upload→verify→`gh repo rename FluxFile`＋简介＋origin＋push main＋tag v5.0.0＋GitHub Release＋发后三查。**发布用 local-builds 新包 9C937A8E。** 旧站严禁 --files-only/全量，只 --only 逐文件；顺序安装包先、version.json 后。
+- 收口：handoff 追加发布结果＋docs/relay/ 台账＋回答正文一句话接力 prompt。
+- `reports/pre-accept-fluxfile-20261209-145118/` 未 gitignore，restore 需要它、不可删；将来 `git add -A` 有误提交用户数据风险（未处理）。
+
+**本轮工具坑（新增）**：① 桌面名校验 `GetUserObjectInformationW` 必须 `CharSet=CharSet.Unicode`（否则宽字节按 ANSI 读成 "D" 假 abort）；② EnumWindows 枚举放进 C# 内部（FindMainWindow）规避 PS 委托作用域/Write-Output 坑；③ 递归 robocopy 备份（动态路径/工作区外）触发硬安全门⇒改单文件 Copy-Item 字面量路径；④ 纯看图标不灌夹具⇒只单文件备份 stats 作保险、不做 restore。
+
+### 11.15 洁净夹具重跑跨品牌验收判绿 + 迁移 diff 解释 + 站点双路发布 + GitHub 改名（2026-12-09 晚）
+
+**起点**：HEAD=`804766f5`（`feat: add winget manifests for FluxFile 5.0.0`），工作区只有本文件 §11.14 的追加未提交。
+
+**① 洁净夹具**（`.superpowers/sdd/clean-fixture-20261209.ps1`，纯 ASCII，`CLEAN_FIXTURE_VERDICT=PASS`）
+- 先杀 `fluxfile` / `alpha-file-manager`（`procs-left count=0`）。
+- **只移动不删除**：`%APPDATA%\com.fluxfile.app`、`%LOCALAPPDATA%\com.fluxfile.app`、`D:\Program Files\Alpha File Manager` 全部 Move 到 `reports\clean-fixture-20261209\`；`HKLM\...\Uninstall\FluxFile` 与 `HKLM\SOFTWARE\kizemo\FluxFile` 先 `reg export` 再删（导出件 `uninstall-FluxFile.reg` / `manu-FluxFile.reg` 留档）。
+- 旧 4.0.6 原样保留：`C:\Program Files\Alpha File Manager\alpha-file-manager.exe`＝88,771,072 B，`UninstallString="C:\Program Files\Alpha File Manager\uninstall.exe"`，`DisplayVersion=4.0.6`。
+- 旧 profile 前后逐字相同：Roaming `2858 文件 / 499,542,071 B`、Local `3855 文件 / 489,759,816 B`。
+- 另存旧 profile 语义载荷 38 文件 → `reports\clean-fixture-20261209\sigma-user-data-backup\`。
+
+**② 跨品牌升级验收判绿**（`.superpowers/sdd/verify-upgrade-afm406.ps1`，EXIT=0，日志 `.superpowers\sdd\verify-upgrade-afm406.log` 37,524 B）
+- stage1：`elevated=True`、`desktop='Default'`、安装包 `release\local-builds\FluxFile_5.0.0_x64-setup.exe` 47,406,038 B @15:31:30 晚于模板 `installer.nsi` 12:25:06。
+- stage4：静默装 4.0.6 成功且 `UninstallString` 非空（否则 exit 15）——跨品牌分支的判据成立。
+- stage5：旧卸载器「Alpha File Manager Uninstall」被真实鼠标点击 `&Uninstall`（result=OK）；「删除应用数据」复选框读回**未勾选**（不删用户数据）；setup 退出码 0。
+- stage6：**VERDICT=PASS** —— `uninstall probe=gone path='C:\Program Files\Alpha File Manager\alpha-file-manager.exe'`（旧二进制真的没了）、`backup-report.txt` 两行均 `status=complete`（Roaming 2311 文件/432,148,096 B、Local 1 文件/20,734 B）、旧 profile 前后仍 2858/499,542,071 与 3855/489,759,816。
+- stage7：真窗口 `title='FluxFile'` 起来，截图 `.superpowers\sdd\verify-app-launched-20261209-183821.png`（3864×2100）。
+- **新 5.0.0 落在 `C:\Program Files\Alpha File Manager`**：这是 `installer.nsi` 的 `RestorePreviousInstallLocation` 设计（跨品牌升级就地装进旧品牌目录，避免出现第二个安装目录），不是缺陷。
+- ⚠️ `stage6 trace legacy-detect=False uninstall-called=False` 只是探针正则没匹配上升级日志那两行的措辞（该行另有编码坏字），判绿依据是 `probe=gone` + `backup-report` 两件套。
+
+**③ 迁移 diff 解释**（`reports\accept-migration-check-20261209-184134.txt`）
+- 洁净夹具下重跑：**`USERDATA_COMPARE match=34 diff=4 missing=0`**（上一轮夹具污染时是 match=30 diff=8 missing=0）。
+- **4 处 diff 全是 `.backup` 旁挂快照**，四个主文件全部 MATCH（与旧品牌逐字节相同）：`user-extensions.json`、`user-settings.json`、`user-stats.json`、`user-workspaces.json`。
+- 判据（逐条读盘，不靠摘要）：每个 diff 的 flux 侧 `.backup` 的 sha256 **等于**对应 flux 侧主文件的 sha256 —— `user-settings.json.backup`=E1A44692…＝`user-settings.json`=E1A44692…；`user-workspaces.json.backup`=4C34DCAA…＝`user-workspaces.json`=4C34DCAA…；`user-stats.json.backup`=613C5F86…＝`user-stats.json`=613C5F86…；`user-extensions.json.backup`=A8689E57…＝`user-extensions.json`=A8689E57…。⇒ 应用迁移后首次写盘把 `.backup` 刷成了「迁移后的当前内容」，旧品牌那边还留着迁移前的旧快照。**差的是旁挂快照，不是主载荷。**
+- 上一轮 diff=8 = 4 主文件 + 4 旁挂：那次应用被长时间运行过，主文件被改写（统计/工作区/扩展注册）；本轮应用只启动约 12 秒，主文件未被改写，于是回到 MATCH。**8→4 是夹具差异，不是新缺陷。**
+- 迁移标记：Roaming 741 B `copied_files=2207`、Local 496 B `copied_files=1`，两边 `failures=[]`、`partial=false`、`skipped` 只有 EBWebView×3 / icon-probes / `*.log`（设计内排除的缓存）；`MARKER_TMP_EXISTS=False`，无 `.migration-part` 残留。flux 侧 ROOT_TOTAL：Roaming 2312 文件/433,115,820 B、Local 183/7,057,558 B。**missing=0 ⇒ 迁移完整性成立。**
+
+**④ 还原用户真实数据**（`.superpowers\sdd\restore-fixture-20261209.ps1`，`RESTORE_VERDICT=PASS`）
+- 顺序：**先杀进程**（fluxfile / alpha-file-manager 均为 0）→ 迁移出来的 profile 停放到 `reports\clean-fixture-20261209\migrated-flux-Roaming|Local` → 原 profile 搬回 `%APPDATA%` / `%LOCALAPPDATA%`。
+- 回读：Roaming `2314 文件 / 411,178,847 B`、Local `405 / 51,139,736 B`，搬回前后逐字相同（基准取自盘上 stash，不抄上一轮摘要）。
+- 旧 5.0.0 安装目录仍在 `reports\clean-fixture-20261209\installD-AlphaFileManager`（**未删**）；旧 profile 与迁移 profile 都留了档，全程可逆。
+- 旧品牌数据目录 `%APPDATA%\com.sigma-file-manager.app` 与 legacy 目录一律没删（迁移只复制）。
+
+**⑤ 站点双路发布**（`scripts/release-publish.mjs`）
+- `prepare --bump none --skip-build --notes-file release/notes-5.0.0.md`：版本 5.0.0→5.0.0（不改版本号、不重新打包），安装包 **47,406,038 B / sha256 `9C937A8ED1BD573C2D94607FAC631384C84C184FD8940E519A897A2FD1094145`**（＝ local-builds 新包）；站点上的旧版本 4.0.6 已归档进 `history[]`；新站与旧站清单都写好、两站安装包都复制且 sha256 一致。
+- `prepare --write-notes release/notes-5.0.0.md` → `E:\办公文件\L1网站\fluxfile\_release-notes-v5.0.0.md`（GitHub Release 正文用）。
+- `upload`：新站 `/fluxfile` 与旧站 `/alpha-file-manager` **各**上传 安装包 → 页面文件（index.html/.htaccess/download.php/download-count.php/count-lib.php）→ version.json，**安装包先、清单最后**；每次上传都有远端 md5+size 回读，全部「md5+size 均一致」。
+- `verify`（独立再跑一次）：线上版本 5.0.0、`pub_date=2026-12-09T10:40:17Z`、清单 sha256＝本地包 sha256、源站与边缘包大小均 47,406,038 B（`CF-Cache-Status` MISS 与 HIT 各验过）→ **通过**。
+- 清单口径：新站 `version=5.0.0`、`sha256=9c937a8e…4145`、`release_url=https://www.aiec.fun/fluxfile/`、`platforms['windows-x86_64'].url=https://www.aiec.fun/fluxfile/FluxFile_5.0.0_x64-setup.exe`；旧站清单内容一致，只有 `release_url` 换成 `https://github.com/kizemo/FluxFile/releases`。
+- ⚠️ 与计划书的一处**字面差异**：plan Task 13 Step 1 写的是「`release_url`＝GitHub release 地址、history 追加 5.0.0 条目」。实际实现是：新站 `release_url`＝站点下载页、旧站＝GitHub releases 页；`history[]` 存**历史版本**（本次归档 4.0.6），当前版本在顶层 `version`，`history` 里**不应**出现 5.0.0。清单语义自洽，本轮未改脚本。
+
+**⑥ GitHub 改名与简介**（已执行）
+- `gh repo rename FluxFile --repo kizemo/alpha-file-manager --yes` → exit 0；`gh repo view kizemo/FluxFile` → `name=FluxFile`、`url=https://github.com/kizemo/FluxFile`。
+- 简介已改：`FluxFile — a fast, keyboard-driven file manager for Windows, macOS and Linux. Download: https://www.aiec.fun/fluxfile/`。
+- `git remote set-url origin https://github.com/kizemo/FluxFile.git`；**`upstream` 未动**（仍 `https://github.com/aleksey-hoffman/sigma-file-manager.git`）。
+
+**⑦ 门禁**：`npm run check` → **CHECK_EXIT=0**（ts + eslint + stylelint + 单测 + changelog / README / commit-subject / sandbox 各闸门全绿；日志 `reports\npm-check-20261209.txt`）。
+
+**⑧ 本轮其它改动**：`.gitignore` 新增 `/reports/`（本仓 `reports/` 装着验收用户数据备份，**不可删**，加忽略以防 `git add -A` 误提交真实用户数据）。
+
+**仍未做（下一轮起点）**
+- push main / tag `v5.0.0` / GitHub Release / 发后三查：本节落盘后立即执行，结果见 §11.16。
+- `docs/relay.json` 仍指向旧仓 `F:\soft\00selfmade\filemanager\sigma-file-manager`（status=done、current_stage=5/5）；`docs/relay\` 下 15 个文件（`next-relay-prompt.txt`、`ACTIVATION-PROMPT.txt`、`chain-context.md`、`host-project.txt` 等）仍写旧绝对路径 ⇒ plan Task 14「接力链自举」未做。
+- `docs/relay.json` **禁止手工编辑**（须走 `relay-ledger.ps1` 闸门）；该闸门只有 `notes_append` 一类追加动作，**没有**「新建一条链」的动作 ⇒ 新链台账应由 `docs\relay\start-relay.ps1` 起环时生成；本轮只往旧台账追加本轮记录（干跑 `LEDGER_RULES_OK notes=27->28` 已验证闸门接受）。
+- `docs/relay\patch-dryrun-probe-20261209.json` 是干跑探针文件，**未**提交。
+
+**本轮工具坑（新增）**：① 夹具洁净化必须「移动不删除」：注册表两键先 `reg export` 再删，目录全 Move 进 `reports\clean-fixture-20261209\`，这样任何一步都能回退；② 迁移 diff 的判据要落到「sha256 相等关系」上（flux 侧 `.backup` 是否等于 flux 侧主文件），不能只数 diff 个数，否则 8 与 4 都解释不了；③ 探针正则要对着**日志里实际写的措辞**写，`stage6 trace legacy-detect=False` 是正则没匹配上，不是分支没执行，真正的判据是 `probe=gone`；④ `npm run check` 的 `verify:commit-subject-language` 会扫暂存区标题 ⇒ 提交标题必须英文。

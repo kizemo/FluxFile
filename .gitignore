@@ -91,6 +91,13 @@ docs/relay/.relay.lock.stale.*
 # disposable test data, kept in-project for easy cleanup, never committed.
 /fixtures-archive/
 
+# --- Real-machine acceptance evidence (added 2026-12-09) ---
+# `reports/` collects one-off verification evidence: migrated user-data backups,
+# staged AppData copies of the previous brand's profile, uninstaller registry
+# exports and screenshots. Those contain REAL user profile data and staged
+# binaries, so the whole tree is scratch space and must never be committed.
+/reports/
+
 # --- WebDriver visual regression: transient current frames (added 2026-12-08) ---
 # The visual-baseline spec writes <id>.current.png on every run. They are local
 # diff artifacts only; the committed baselines are the <id>.png files.
