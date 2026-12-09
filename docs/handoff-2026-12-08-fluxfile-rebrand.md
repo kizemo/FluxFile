@@ -439,3 +439,187 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\FluxFile\docs\
 ---
 
 *交接文档生成时间：2026-12-08（初始） ｜ 最近更新：2026-12-09（追加第 11 节：Task 1–6 完成 + 发布授权 + §11.9 Task 5 迁移模块细节与第二轮修复 + §11.10 Task 6 NSIS 跨品牌升级细节） ｜ 落盘位置：`F:\soft\00selfmade\FluxFile\docs\handoff-2026-12-08-fluxfile-rebrand.md`*
+
+### 11.11 「Unable to uninstall」真机故障闭环（2026-12-09，用户报障）
+
+**用户症状**：在已装 AFM 4.0.6 的机器上安装 FluxFile 5.0.0，Reinstall 步骤选 `Uninstall before installing` 后弹 `Unable to uninstall`，安装中止。
+
+**三层根因（逐层实测坐实）**
+
+1. NSIS 全局错误标志误判：`reinst_uninstall` 段在 `ExecWait` 之前残留了上一段的 `SetErrors`，卸载明明成功也被判失败。修复 = `ExecWait` 前后各一个 `ClearErrors`（`installer.nsi` 现 L865 / L975）。
+2. `_?=` 立即返回假设：**实测排除**。`CHILD_EXITED_IN_9S=False`，子进程停在确认页 hwnd 3609994，说明 `_?=` 并不会让旧卸载器立即退出。`StrCpy $R1 "$R1 _?=$4"` 仍收紧为仅当 `$4 != ""` 时追加（L918–920），但这不是根因。
+3. **自家日志埋点 `FileOpen $0` 覆盖卸载退出码**（真凶）：`FileOpen` 把 `$0` 写成文件句柄、`FileClose` 不清空，模板随后按 `$0 <> 0` 判卸载失败。修复走**寄存器卫生重构**而不是删日志：所有 `Flux*` 函数只用专用 `Var Flux*`（现 18 个，L121–144），不碰 `$0`–`$9` / `$R0`–`$R9`。
+
+**判据改造**：卸载成功从「退出码决定一切」改为「被卸载安装的主二进制 `$R8` 是否消失」，退出码降级为辅助（仅 1602 WiX 取消、1 NSIS 取消、`$R8` 为空时退回旧语义，L1047–1070）。备份改为自证式（计数相等才 `status=complete`），备份源对调为 `$PROFILE\AppData\Roaming\...` 主、`$APPDATA\...` 兜底。
+
+**改动落盘**：`src-tauri/installer/installer.nsi` 66401 B → **68692 B**（`patch-installer-regs.mjs` 第二次运行 `PATCH_OK`，19 组替换全命中；该脚本刻意不幂等，勿重跑）。单测同步：`src-tauri/installer/__tests__/fluxfile-cross-brand.test.ts` L242/L244 断言 `$R8` 与 `${If} ${FileExists} "$R8"`，并新增 `it('keeps the Flux helpers out of the shared template registers', ...)`。
+
+**门禁**：`npm run check` → `CHECK_EXIT=0`，`Test Files 383 passed / Tests 4129 passed`（较上一版 +1，即新增寄存器专项断言），日志 `.superpowers\sdd\check-after-regs.log`。
+
+**产物**：`F:\soft\00selfmade\FluxFile\release\local-builds\FluxFile_5.0.0_x64-setup.exe`，**47,004,704 B，mtime 2026-12-09 12:35:03**（`[publish-bundle]` 因 `release\` 已有同名的已发布资产副本且内容不同，改写入 `local-builds\`，不覆盖原文件）。
+
+**真机复验（PASS）**：脚本 `.superpowers/sdd/verify-upgrade-afm406.ps1`（22580 B，纯 ASCII），控制台日志 `.superpowers/sdd/verify-console-3.log`。链路：
+- stage1 提权 True / 桌面 `Default` / setup mtime 12:35:03 与产物一致；stage2 基线 roaming 2858 文件 499,542,071 B、local 3855 文件 489,759,816 B；stage3 三件套移入 `.pre-verify-20261209-123835`；stage4 静默装回 AFM 4.0.6（**exit=2 但注册表键 / MANU 键 / exe 均在，exit=2 不能当失败**）。
+- stage5：Reinstall 页出现（`id=1037 'Already Installed'`、`id=1200/1201/1202`），12:38:55 **真实鼠标点击驱动旧 4.0.6 卸载器确认页** `hwnd=6298392 text='&Uninstall' result=OK`；12:39:06 `[PREINSTALL HOOK]`；12:39:24–31 安装阶段（0.5a 删 legacy 计划任务、0.5 杀 legacy sidecar、9 校验任务已删）→ `Installation Complete` → 点 `&Finish`；`setup-exitcode=0`。
+- stage6：`uninstall probe=gone path='D:\Program Files\Alpha File Manager\alpha-file-manager.exe'`；`backup-report.txt` 的 roaming 源已修正为真实路径 `C:\Users\Duanyi\AppData\Roaming\com.sigma-file-manager.app`，`src_files=2311 dst_files=2311 status=complete`（local 1/1 complete）；`after roaming 2858 / 499,542,071 B` 与 stage2 基线**逐字相同**；`new-key FluxFile 5.0.0`；**`stage6 VERDICT=PASS`**。
+- stage7：`manu-key HKLM:\SOFTWARE\kizemo\FluxFile = 'D:\Program Files\Alpha File Manager'`、`window-up hwnd=2825076 title='FluxFile'`。
+
+**证据链裁定（诚实口径，勿拔高）**
+
+- 上一轮记的 `legacy-detect=False / uninstall-called=False` **不是「走了上游模板分支」**。本轮把日志原文字节读出来看：`%TEMP%\fluxfile-upgrade.log` 共 408 B，首行就是 `uninstall probe=gone path='D:\Program Files\Alpha File Manager\alpha-file-manager.exe'`。这一行只可能由 L1020–1024 的探针写出 ⇒ **我新增的 Flux 卸载路径确实被执行过**。
+- 但 `legacy-detect ...`（L298）与 `uninstall legacy=... exit=... cmd='...'`（L997）两行**不见了**，文件里留着一段残片 `TE _?=D:\Program Files\Alpha File Manager'`（正是 L997 命令行里 `_?=` 的尾部）。⇒ 日志通道出现了**跨实例并发追加互相覆盖**：`FileOpen ... a` 每次在打开时定位 EOF，两个写入者在同一 EOF 上各写各的，后写的覆盖先写的。
+- 定性：**产品修复成立**（用户报的 `Unable to uninstall` 不再复现，卸载真实完成、探针写出、备份自证 complete、profile 前后一致、5.0.0 能起真实窗口）；**取证装置有缺陷**（日志会丢行），不影响安装行为。修法（未做）：日志文件名带进程 id，或改为「读全量+重写」；需重打包再复验一轮才有意义，故列为遗留。
+
+**遗留（已知、未修）**
+
+1. 安装目录沿用 `D:\Program Files\Alpha File Manager` 而非 `D:\Program Files\FluxFile`：`InstallDirRegKey` 读到旧 MANU 键即原地升级。对用户是「文件不用搬家」的好处，但 5.0.0 的 `uninstall.exe` 会落在带旧品牌名的路径里，属品牌残留观感。
+2. `fluxfile-upgrade.log` 并发覆盖（见上）。
+3. 复验脚本 stage5 verdict 口径：setup 正常退出时被改写为 `EXITED_$ExitCode`，不会归为 `PASS`，只能靠 stage6 `VERDICT=PASS` 兜底；属脚本口径，不是产品问题。
+4. 备份兜底源仍指向 `C:\ProgramData`（错误源），仅当 `$PROFILE` 路径不存在时触发，本轮未改。
+5. `installer.nsi` L309–454 有 5 份重复的 `FluxCountProfileFiles` 说明注释块（纯注释，不影响编译）。
+
+**Task 7（站点双路径与发布脚本）本轮未开工**：只做过只读勘察 —— 新站点目录 `E:\办公文件\L1网站\fluxfile` 尚不存在，旧目录 `E:\办公文件\L1网站\alpha-file-manager` 存在（`index.html` 6848 B、`download.php` 4848 B、`.htaccess` 1449 B、`count-lib.php` 2096 B、`download-count.php` 783 B、`version.json` 51121 B + 90 多个历史安装包与 50 多个 `_release-notes-*.md`）。下一轮从这里接。
+## §11.12 Task 7 中途落盘（2026-12-09 · 本轮工具预算耗尽，非完成态）
+
+### 已完成（本轮真正落盘的改动）
+
+- `scripts/release-publish.mjs` 的**语法损坏已修复**：此前常量块里 `GH_REPO` 被声明两次
+  （L59 `'kizemo/FluxFile'` + L61 `process.env.AFM_GH_REPO ?? 'kizemo/alpha-file-manager'`），
+  `node --check` 直接 `SyntaxError: Identifier 'GH_REPO' has already been declared`。
+  现已合并为单条：**L59 `const GH_REPO = process.env.AFM_GH_REPO ?? 'kizemo/FluxFile';`**。
+- 同文件常量块已改为双路径模型（上一轮写入、本轮复核仍在）：
+  `SITE_DIR`（默认 `E:\办公文件\L1网站\fluxfile`）、`SITE_URL`（`https://www.aiec.fun/fluxfile`）、
+  `LEGACY_SITE_DIR`、`LEGACY_SITE_URL`，各自可用 `AFM_SITE_DIR` / `AFM_SITE_URL` /
+  `LEGACY_SITE_DIR` / `LEGACY_SITE_URL` 覆盖。
+- `siteFileName()` 已改：**L138 `return `FluxFile_${version}_x64-setup.exe`;`**
+  （原 `Alpha_File_Manager_${version}_x64-setup.exe`），全文件已无 `Alpha_File_Manager_` 残留。
+- 自检命令与结果：`node --check scripts/release-publish.mjs` → **EXIT=0**。
+
+### 未做（Task 7 剩余全部）
+
+1. **Step 2 双写 version.json 未实现**：`prepare()` 仍只读写 `SITE_DIR/version.json` 一份，
+   不碰 `LEGACY_SITE_DIR`；`LEGACY_SITE_*` 两组常量目前**被声明但没有消费者**。
+2. **`upload()` 未改为两趟**：仍是单次 `run(SFTP_PYTHON, [path.join(SITE_DIR, '_upload_alpha_files.py')])`，
+   全量上传，顺序不由脚本控制（`SITE_FILES` 里 `version.json` 排第三，exe 在白名单之后追加）
+   ⇒ 仍可能「清单先于安装包上线」。
+3. **`verify()` 未增加旧路径回读**：只校验 `SITE_URL/version.json`。
+4. **Step 3 站点目录未建**：`E:\办公文件\L1网站\fluxfile` 尚不存在。
+   ⇒ 现在跑 `prepare` 会在 L266 `fail('站点源目录不存在')` **提前退出**，
+   不会写出任何半成品清单，这是当前唯一的安全兜底。
+5. **Step 4 未做**：`scripts/release/upload-one.py` 的默认 `REMOTE_BASE`
+   仍是 `/var/www/wordpress/alpha-file-manager`。
+6. **`github()` 的 `expectedTitle` 未复核、未改**：按改前摘要仍在 L482 为
+   `'Alpha File Manager ${tag}'`，与 Task 9 的 `FluxFile ${tag}` 冲突。本轮没有回读该区段，**结论待下一轮验证后再说**。
+
+### 下一轮接手要点（照此顺序，别跳）
+
+1. 先读 `scripts/release-publish.mjs` L345–605（`upload()` / `verify()` / `github()`），
+   再动 Step 2 —— 双写逻辑必须落在 `prepare()` 里，`upload()` 只负责顺序。
+2. Step 3 的复制清单**必须含 `_upload_alpha_files.py`**（plan Task 7 Step 3 漏列）：
+   漏了它 `upload()` 会直接 `fail('上传脚本不存在')`。
+3. 旧站目录**绝不能跑 `--files-only`，也绝不能全量跑**：`_upload_alpha_files.py` 在非
+   files-only 时会把目录内 90 多个历史 `*.exe` 一起上传。旧路径只用
+   `--only version.json`（必要时加 `--only <新包名>`）。
+4. `download.php` 的 `INSTALLER_PATTERN` 目前只认 `Alpha_File_Manager_*`，
+   而 `siteFileName()` 已产出 `FluxFile_*` ⇒ **Step 3 完成前不要跑真实 upload**，
+   否则新目录装好包也扫不出来。
+
+### 口径
+
+本轮**没有**执行 Task 7 的 Step 2–5，也**没有**跑门禁、没有重新打包、没有对外发布。
+本文件与 `scripts/release-publish.mjs` 当前处于「语法可跑、功能只做了一半」的中间态。
+
+## §11.13 Task 7 完成（Step 2–5 全部落地，2026-12-09）
+
+上一节「未做」六条与本轮「下一轮接手要点」四条**已全部处理完毕**。本节是终态记录，
+新会话不需要回读 §11.12 的中间态描述。
+
+### 一、`scripts/release-publish.mjs`（Step 2 + Step 5 脚本侧）
+
+行号为本轮实测（`Select-String` 读取），文件 `node --check` **EXIT=0**。
+
+1. **常量块 L55–57**：`LEGACY_SITE_DIR`（默认 `E:\办公文件\L1网站\alpha-file-manager`）、
+   `LEGACY_SITE_URL`（`https://www.aiec.fun/alpha-file-manager`，末尾斜杠已 strip）；
+   可分别用同名环境变量覆盖。`GH_REPO` 已收敛为**单条声明**（`process.env.AFM_GH_REPO ?? 'kizemo/FluxFile'`）。
+2. **L67 `SITE_PAGE_FILES`** = `['index.html', '.htaccess', 'download.php', 'download-count.php', 'count-lib.php']`
+   —— **刻意不含 `version.json`**，清单由 `upload()` 单独放在最后一步发。
+3. **L139–141 `siteFileName(version)`** 返回 `FluxFile_${version}_x64-setup.exe`。
+4. **`prepare()`**：L307 `manifest.release_url = ${SITE_URL}/`；
+   L311 `platforms[PLATFORM_KEY].url = ${SITE_URL}/${siteFileName(newVersion)}`；
+   L315 把新清单写进 `SITE_DIR/version.json`；L318–322 复制安装包到新站并校验 sha256；
+   末尾调 `publishLegacy()`。
+5. **`publishLegacy()`**（L345–373）：新清单**浅拷贝**派生旧清单（单一事实源），
+   **只覆盖** `release_url` 为 `https://github.com/${GH_REPO}/releases`（L357），写到旧站
+   `version.json`（L359）。旧站目录不存在 ⇒ L347 `console.warn` 跳过并说明「存量用户收不到更新」。
+   旧站安装包已存在且 sha256 相同 ⇒ 跳过复制；复制后校验，不一致即 `fail`。
+6. **`uploadOnly(dir, files, label)`**（L389–399）：先校验该目录下 `_upload_alpha_files.py` 存在
+   （否则 `fail('上传脚本不存在：…')`），再拼重复的 `--only <file>` 参数，**绝不 `--files-only`、绝不全量**。
+7. **`assertRemoteInstaller(url, expectedSize)`**（L402–410）：HEAD 带 `?_=Date.now()`，非 200 或
+   `content-length` 不符即 `fail`。
+8. **`upload()`**（L412–452）执行顺序（顺序本身即门禁）：
+   新站传安装包 → HEAD 校验 → 旧站传安装包（`legacyActive` 由旧站有无上传脚本决定）→ HEAD 校验 →
+   新站传 `SITE_PAGE_FILES` → 新站传 `version.json` → 旧站传 `version.json` → `await verify()`。
+9. **`verify()`**（L454–493）：先校验新路径；若旧站 `version.json` 本地存在（L473），
+   请求 `${LEGACY_SITE_URL}/version.json?_=` 并断言 version 相同、
+   `platforms[PLATFORM_KEY].url` 与**新路径逐字一致**，不符即 `fail`。
+10. **`github()`** 的 `expectedTitle` 已是 `` `FluxFile ${tag}` ``（此前待复核项，已确认）。
+11. **`status()`**（L675 起）额外打印旧路径的清单版本与安装包地址。
+
+### 二、Step 3：新站目录（不在仓库内，**不入库**）
+
+`E:\办公文件\L1网站\fluxfile` 七个文件（字节数为盘上回读）：
+
+| 文件 | 字节 | 处理方式 |
+| --- | --- | --- |
+| `_upload_alpha_files.py` | 8066 | 整体重写：`LOCAL_BASE`=`…\fluxfile`、`REMOTE_BASE`=`/var/www/wordpress/fluxfile`、`SITE_FILES` 顺序 `index.html, .htaccess, download.php, download-count.php, count-lib.php, version.json`（**清单最后**）、用法补 `--only` |
+| `.htaccess` | 1515 | 整体重写：标题 FluxFile、nginx 示例路径 `/fluxfile/version.json`、白名单补 `download.php`/`download-count.php`/`count-lib.php` |
+| `count-lib.php` | 2086 | 注释改 FluxFile（`afm_*` 函数名保留） |
+| `download-count.php` | 763 | 注释改 FluxFile（同上） |
+| `download.php` | 5335 | 新写：`INSTALLER_PATTERN = '/^(?:FluxFile\|Alpha_File_Manager)_(\d+\.\d+(?:\.\d+)?)_x64-setup\.exe$/i'`，扫描循环加**显式 tie-break**（同版本两前缀并存时保留 `FluxFile_`，用 `stripos($existing,'FluxFile_') === 0` 判断，不依赖 `scandir` 字母序）；无参 404 文案改「没有找到任何 FluxFile 安装包。」 |
+| `index.html` | 7542 | 新写：title `FluxFile 下载`、h1 `FluxFile`、sub `Windows 文件管理器 · 原名 Alpha File Manager`；`afm_download_link` → `download_link`，含 `/alpha-file-manager/` 的历史条目仍指向**旧目录** `download.php`（保计数、文件确实在旧目录），含 `/fluxfile/` 或相对路径走本目录，其余绝对 URL（GitHub Release）原样返回 |
+| `version.json` | 51121 | 从旧站**原样复制**（12-03 形成，仍是 4.0.6 内容），未手改 |
+
+行尾：两份 PHP 与 `index.html` 实测 **LF**（CRLF=0），写入亦用 LF。
+
+### 三、Step 4：`scripts/release/upload-one.py`
+
+`REMOTE_BASE` 改 `/var/www/wordpress/fluxfile`（diff 仅 1 行）。
+
+### 四、自检（本轮实际跑过，非推断）
+
+- `node --check scripts/release-publish.mjs` → **EXIT=0**。
+- 新站 `_upload_alpha_files.py` 用 `ast.parse` 语法检查 → **PY_SYNTAX_OK / EXIT=0**
+  （不用 `py_compile`，避免生成 `__pycache__`）。
+- `npm run check` → **CHECK_EXIT=0**，全绿（ts / eslint / stylelint / vitest / verify-changelog /
+  verify:readme / verify:commit-subject-language / verify:sandbox / verify:tokens / verify:icons / verify:sliders）。
+  日志：`.superpowers/sdd/check-task7-step3.log`。
+- 旧品牌残留检索（`alpha-file-manager|Alpha_File_Manager|Alpha File Manager|afm_`）：
+  只剩三类**刻意保留**项（见下）。
+
+### 五、刻意保留与已知限制
+
+- `count-lib.php` / `download-count.php` 的 `afm_*` 函数名不改：三文件共用、纯内部标识符、无用户可见影响。
+- `download.php` 保留 `Alpha_File_Manager_*` 兼容前缀：让旧包名仍可下载、升级不断链。
+- 新站 `version.json` 的 20 条 history 仍是旧绝对 URL 与旧 notes 正文：属历史数据，不篡改。
+- **已知限制**（按「只改脚本、不动旧站任何文件」的约束）：5.0.0 发布后，旧站人类下载页会 400
+  —— 旧 `download.php` 只认 `Alpha_File_Manager_*`，旧 `index.html` 会把 `/fluxfile/` 绝对 URL
+  也改写成自己的 `download.php`。**旧版应用的更新器直接用 `platforms.url` 下载，升级链路不受影响。**
+
+### 六、本轮未做
+
+- **没有**执行任何真实站点上传（`prepare` / `upload` / `verify` 未对线上跑）。
+- **没有**打包 5.0.0、**没有** `gh repo rename`、**没有**开 GitHub Release。
+- 因此新站 `version.json` 仍是复制来的 4.0.6 内容（`platforms.url` 仍指旧路径绝对 URL）；
+  这是**有意留白**，下一次 `prepare()` 会整体改写，不要手工填 5.0.0（安装包未上传，填了必 404）。
+
+### 七、下一轮起点
+
+plan 的 Task 7 已收口，后续是 **Task 8（图标重制，plan L1072–1140）** 与
+**Task 9（GitHub 仓库改名、简介与发布物，plan L1144–1208）**。
+Task 9 的发布链路现在才具备前提：先 `npm run tauri:build` 出 5.0.0 安装包 → `prepare` →
+`upload` → `verify` → 再动仓库改名/Release。
+
+### 八、口径
+
+Task 7 的**代码与站点源文件**已全部落地、自检通过；**对外发布动作一个都没执行**。
+本节的字节数、行号、退出码均为本轮盘上回读值，不是从上文摘要转录。

@@ -27,7 +27,7 @@
  *   AFM_SITE_DIR        站点源目录   默认 E:\办公文件\L1网站\alpha-file-manager
  *   AFM_SITE_URL        站点基址     默认 https://www.aiec.fun/alpha-file-manager
  *   AFM_SFTP_PYTHON     上传用的 python（含 paramiko）默认 E:\办公文件\L1网站\.venv-sftp\Scripts\python.exe
- *   AFM_GH_REPO         GitHub 兜底仓 默认 kizemo/alpha-file-manager
+ *   AFM_GH_REPO         GitHub 兜底仓 默认 kizemo/FluxFile
  *   AFM_TOOLCHAIN_BIN   Rust 工具链   默认 1.90.0（见下方说明）
  *
  * 用法示例：
@@ -47,15 +47,24 @@ import { dropHistoryEntriesForVersion } from './release-history.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-const SITE_DIR = process.env.AFM_SITE_DIR ?? 'E:\\办公文件\\L1网站\\alpha-file-manager';
-const SITE_URL = (process.env.AFM_SITE_URL ?? 'https://www.aiec.fun/alpha-file-manager').replace(/\/+$/, '');
+const SITE_DIR = process.env.AFM_SITE_DIR ?? 'E:\\办公文件\\L1网站\\fluxfile';
+const SITE_URL = (process.env.AFM_SITE_URL ?? 'https://www.aiec.fun/fluxfile').replace(/\/+$/, '');
+// 旧路径不能只当「历史」。4.0.6 及更早的安装版把更新检查地址写死成
+// https://www.aiec.fun/alpha-file-manager/version.json，它们永远不会来读新路径。
+// 所以每次发版必须把同一份清单再写一份到旧路径，老用户才看得见新版本。
+const LEGACY_SITE_DIR = process.env.LEGACY_SITE_DIR ?? 'E:\\办公文件\\L1网站\\alpha-file-manager';
+const LEGACY_SITE_URL = (process.env.LEGACY_SITE_URL ?? 'https://www.aiec.fun/alpha-file-manager').replace(/\/+$/, '');
+// 旧路径清单里的 release_url 指向新仓库：改名后旧仓库地址继续可用，
+// 但下载页与 release 说明应该落在正在维护的那一个上。
+const GH_REPO = process.env.AFM_GH_REPO ?? 'kizemo/FluxFile';
 const SFTP_PYTHON = process.env.AFM_SFTP_PYTHON ?? 'E:\\办公文件\\L1网站\\.venv-sftp\\Scripts\\python.exe';
-const GH_REPO = process.env.AFM_GH_REPO ?? 'kizemo/alpha-file-manager';
 const TOOLCHAIN_BIN = process.env.AFM_TOOLCHAIN_BIN
   ?? path.join(process.env.USERPROFILE ?? '', '.rustup', 'toolchains', '1.90.0-x86_64-pc-windows-msvc', 'bin');
 
 const PLATFORM_KEY = 'windows-x86_64';
 const MAX_HISTORY_ENTRIES = 20;
+// 站点页面文件：上传时分趟走，保证 version.json 永远最后上线。
+const SITE_PAGE_FILES = ['index.html', '.htaccess', 'download.php', 'download-count.php', 'count-lib.php'];
 
 function fail(message) {
   console.error(`\n[release] ${message}\n`);
@@ -128,7 +137,7 @@ function bumpVersion(version, kind) {
 
 /** 站点上的安装包用下划线命名，避免 URL 里的空格需要百分号编码。 */
 function siteFileName(version) {
-  return `Alpha_File_Manager_${version}_x64-setup.exe`;
+  return `FluxFile_${version}_x64-setup.exe`;
 }
 
 function latestInstaller(releaseDir) {
@@ -312,6 +321,8 @@ function prepare(flags) {
   if (copiedHash !== installerHash) fail('复制到站点源目录后 sha256 不一致');
   console.log(`[release] 已复制安装包到 ${siteInstaller}（sha256 一致）`);
 
+  publishLegacy(manifest, installer.full, installerHash);
+
   console.log('\n[release] 下一步：');
   // 这一步不能省：github 子命令只「读」_release-notes-v<版本>.md，从不生成它。
   // 唯一的生成入口是 prepare --write-notes。漏掉它不会报错，
@@ -321,6 +332,44 @@ function prepare(flags) {
   console.log(`  node scripts/release-publish.mjs upload    # 上传到 ${SITE_URL}`);
   console.log(`  node scripts/release-publish.mjs github    # 发布 GitHub 兜底 release v${newVersion}`);
   console.log('\n[release] 提醒：version.json 已改但尚未生效，需上传后用户端才能感知到该版本。');
+}
+
+/**
+ * 把同一份清单与安装包再写一份到旧路径。
+ *
+ * 为什么必须双写：4.0.6 及更早的安装版把更新检查地址写死成
+ * https://www.aiec.fun/alpha-file-manager/version.json，它们永远不会来读新路径。
+ * 只写新路径的话，新装用户一切正常，存量用户却再也看不到新版本 ——
+ * 「只坏在存量用户身上」的问题最难被发现，所以这件事不能靠人记得。
+ */
+function publishLegacy(manifest, installerPath, installerHash) {
+  if (!fs.existsSync(LEGACY_SITE_DIR)) {
+    console.warn(`[release] 警告：旧站源目录不存在，跳过双写：${LEGACY_SITE_DIR}`);
+    console.warn('  旧版本用户只认旧路径的 version.json，跳过意味着他们收不到本次更新。');
+    return;
+  }
+
+  // 内容与新清单完全一致，只有 release_url 不同：
+  // 改名后旧仓库地址仍会跳转，但发布说明应落在正在维护的那个仓库上。
+  // platforms.url 在上面的 manifest 里已经指向新路径，这里天然满足要求。
+  const legacyManifest = {
+    ...manifest,
+    release_url: `https://github.com/${GH_REPO}/releases`,
+  };
+  const legacyManifestPath = path.join(LEGACY_SITE_DIR, 'version.json');
+  writeJson(legacyManifestPath, legacyManifest);
+  console.log(`[release] 已写入旧路径清单 ${legacyManifestPath}`);
+  console.log(`[release]   安装包地址 -> ${legacyManifest.platforms[PLATFORM_KEY].url}`);
+
+  // 安装包也放一份到旧目录：旧路径的 download.php 只在 __DIR__ 里找文件。
+  // 清单虽然指向新路径，但旧目录里这份是旧路径自己的兜底。
+  const legacyInstaller = path.join(LEGACY_SITE_DIR, siteFileName(manifest.version));
+  if (!fs.existsSync(legacyInstaller) || sha256File(legacyInstaller) !== installerHash) {
+    fs.copyFileSync(installerPath, legacyInstaller);
+  }
+  const legacyHash = sha256File(legacyInstaller);
+  if (legacyHash !== installerHash) fail('复制到旧站点源目录后 sha256 不一致');
+  console.log(`[release] 已复制安装包到 ${legacyInstaller}（sha256 一致）`);
 }
 
 function writeReleaseNotes(flags, version, hash, size, sourceNotesPath) {
@@ -336,6 +385,30 @@ function writeReleaseNotes(flags, version, hash, size, sourceNotesPath) {
 
 // ---------------------------------------------------------------- upload
 
+/** 用指定站点源目录的上传脚本，只传点名的文件。 */
+function uploadOnly(dir, files, label) {
+  const uploader = path.join(dir, '_upload_alpha_files.py');
+  if (!fs.existsSync(uploader)) fail(`上传脚本不存在：${uploader}`);
+
+  const args = [uploader];
+  for (const file of files) args.push('--only', file);
+
+  console.log(`[release] ${label}`);
+  console.log(`[release]   ${files.join('  ')}`);
+  run(SFTP_PYTHON, args);
+}
+
+/** 清单上线前先确认远端安装包真的能下载、大小对得上。 */
+async function assertRemoteInstaller(url, expectedSize) {
+  const response = await fetch(`${url}?_=${Date.now()}`, { method: 'HEAD' });
+  if (!response.ok) fail(`远端安装包不可达：${url} HTTP ${response.status}`);
+  const size = Number(response.headers.get('content-length') ?? '0');
+  if (size > 0 && size !== expectedSize) {
+    fail(`远端安装包大小 ${size} 与本地 ${expectedSize} 不一致：${url}`);
+  }
+  console.log(`[release] 远端可下载：${url}（${size || '大小未知'} 字节）`);
+}
+
 async function upload() {
   if (!fs.existsSync(SFTP_PYTHON)) {
     fail(`上传用的 python 不存在：${SFTP_PYTHON}\n`
@@ -343,11 +416,38 @@ async function upload() {
       + '        E:\\办公文件\\L1网站\\.venv-sftp\\Scripts\\python.exe -m pip install paramiko');
   }
 
-  const uploader = path.join(SITE_DIR, '_upload_alpha_files.py');
-  if (!fs.existsSync(uploader)) fail(`上传脚本不存在：${uploader}`);
+  const manifestPath = path.join(SITE_DIR, 'version.json');
+  if (!fs.existsSync(manifestPath)) fail(`站点版本清单不存在：${manifestPath}`);
+  const { version } = readJson(manifestPath);
+  const installerName = siteFileName(version);
+  const installerSize = fs.statSync(path.join(SITE_DIR, installerName)).size;
 
-  console.log('[release] SFTP 上传中…');
-  run(SFTP_PYTHON, [uploader]);
+  // 旧路径是否还在维护，只看它自己的上传脚本在不在。
+  const legacyActive = fs.existsSync(path.join(LEGACY_SITE_DIR, '_upload_alpha_files.py'));
+  if (!legacyActive) {
+    console.warn(`[release] 警告：旧站上传脚本不存在，本次只发新路径：${LEGACY_SITE_DIR}`);
+  }
+
+  // 顺序是铁律：安装包 -> 页面文件 -> version.json。
+  // 清单一旦上线，用户端立刻会去下载它指向的包；包不在就是 404 或半截文件。
+  // 旧站必须逐文件 --only：那目录里躺着 90 多个历史安装包，
+  // 任何全量或 --files-only 的调用都可能把过期文件再推一遍。
+  uploadOnly(SITE_DIR, [installerName], `上传安装包 -> ${SITE_URL}`);
+  await assertRemoteInstaller(`${SITE_URL}/${installerName}`, installerSize);
+
+  if (legacyActive) {
+    uploadOnly(LEGACY_SITE_DIR, [installerName], `上传安装包 -> ${LEGACY_SITE_URL}（旧路径）`);
+    await assertRemoteInstaller(`${LEGACY_SITE_URL}/${installerName}`, installerSize);
+  }
+
+  uploadOnly(SITE_DIR, SITE_PAGE_FILES, `上传页面文件 -> ${SITE_URL}`);
+
+  // 两个路径的清单都写，且都在安装包确认可下载之后。
+  uploadOnly(SITE_DIR, ['version.json'], `上传版本清单 -> ${SITE_URL}`);
+  if (legacyActive) {
+    uploadOnly(LEGACY_SITE_DIR, ['version.json'], `上传版本清单 -> ${LEGACY_SITE_URL}（旧路径）`);
+  }
+
   await verify();
 }
 
@@ -366,6 +466,31 @@ async function verify() {
   console.log(`[verify] 线上版本  ：${manifest.version}`);
   console.log(`[verify] 发布日期  ：${manifest.pub_date ?? '(无)'}`);
   console.log(`[verify] 清单 sha256：${manifest.sha256 ?? '(无)'}`);
+
+  // 旧路径必须与新路径同版本、且指向同一个安装包。
+  // 4.0.6 及更早的应用只读这里，不同步等于存量用户收不到更新 ——
+  // 而新装用户看不出任何异常，所以这条断言不能省。
+  if (fs.existsSync(path.join(LEGACY_SITE_DIR, 'version.json'))) {
+    const legacyUrl = `${LEGACY_SITE_URL}/version.json?_=${stamp}`;
+    const legacyResponse = await fetch(legacyUrl, { cache: 'no-store', headers: { 'Accept-Encoding': 'identity' } });
+    if (!legacyResponse.ok) fail(`读取旧路径清单失败：${legacyUrl} HTTP ${legacyResponse.status}`);
+    const legacyManifest = await legacyResponse.json();
+
+    if (legacyManifest.version !== manifest.version) {
+      fail(`旧路径清单版本 ${legacyManifest.version} 与新路径 ${manifest.version} 不一致。\n`
+        + '  老版本用户只读旧路径，不同步等于他们收不到本次更新。请重新 upload。');
+    }
+    const legacyInstallerUrl = legacyManifest.platforms?.[PLATFORM_KEY]?.url;
+    if (legacyInstallerUrl !== installerUrl) {
+      fail('旧路径清单的安装包地址没有指向新路径：\n'
+        + `  实际：${legacyInstallerUrl}\n`
+        + `  期望：${installerUrl}`);
+    }
+    console.log(`[verify] 旧路径版本：${legacyManifest.version}（安装包地址指向新路径）`);
+  }
+  else {
+    console.log('[verify] 旧路径：跳过（本地旧站源不存在）');
+  }
 
   const installer = latestInstaller(path.join(repoRoot, 'release'));
   let verdict = '仅完成连通性校验';
@@ -471,7 +596,7 @@ function github(flags) {
   });
 
   // 标题是下载入口里最显眼的一行，必须统一成品牌名，不能留旧品牌或手改过的写法。
-  const expectedTitle = `Alpha File Manager ${tag}`;
+  const expectedTitle = `FluxFile ${tag}`;
 
   if (viewResult.status !== 0) {
     console.log(`[release] GitHub 上没有 ${tag}，创建 release`);
@@ -544,6 +669,17 @@ function status() {
   }
   else {
     console.log(`[status] 站点源 version.json：(不存在 ${manifestPath})`);
+  }
+
+  // 旧路径的清单决定存量用户看不看得见新版本，单独列一行便于随时核对是否同步。
+  const legacyManifestPath = path.join(LEGACY_SITE_DIR, 'version.json');
+  if (fs.existsSync(legacyManifestPath)) {
+    const legacyManifest = readJson(legacyManifestPath);
+    console.log(`[status] 旧路径 version.json：${legacyManifest.version}`);
+    console.log(`[status]   安装包地址      ：${legacyManifest.platforms?.[PLATFORM_KEY]?.url ?? '(无)'}`);
+  }
+  else {
+    console.log(`[status] 旧路径 version.json：(不存在 ${legacyManifestPath})`);
   }
 }
 

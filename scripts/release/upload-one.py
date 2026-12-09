@@ -6,7 +6,7 @@ import sys
 import paramiko
 
 CFG = r"E:\办公文件\L1网站\.vscode\sftp.json"
-REMOTE_BASE = "/var/www/wordpress/alpha-file-manager"
+REMOTE_BASE = "/var/www/wordpress/fluxfile"
 
 
 def md5_of(path):
