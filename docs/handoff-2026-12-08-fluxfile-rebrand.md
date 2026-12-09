@@ -256,13 +256,14 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\FluxFile\docs\
 
 把桌面文件管理器 **Alpha File Manager** 改名 **FluxFile**，并把改名后所有对用户可见的东西（窗口标题、任务栏、开始菜单、安装程序、任务栏图标、更新通道、仓库链接、界面文案、局域网分享页）一并换掉；同时保证三件事：① 老用户的个人资料（主题、语言、默认目录、收藏夹、批量重命名历史、搜索索引、扩展设置）不丢；② 4.0.6 能**原地升级**到 5.0.0；③ 受保护常量（mDNS 服务名、MSIX 应用执行别名、legacy 数据目录名、Tauri identifier 之外的旧身份只读档案）不被误改。计划真源：`F:\soft\00selfmade\FluxFile\docs\plan-2026-12-08-fluxfile-rebrand.md`（§3 Task 1–14）。
 
-### 11.2 已完成 Task 1–3（含验证证据）
+### 11.2 已完成 Task 1–4（含验证证据）
 
 | Task | 内容 | 提交 | 验证 |
 | --- | --- | --- | --- |
 | 1 | 改名前快照：提交 248 项改动 + 打标签 `pre-fluxfile-rebrand` | `dc363164` → 基线记录 `25cbc0fe` | `npm run check` 退出码 0；基线文档 `docs/rebrand-baseline-2026-12-08.md`（13,449 B） |
 | 2 | 仓库迁移到 `F:\soft\00selfmade\FluxFile`（旧目录改名保留为回退副本，未删除） | `d61e2685` | `npm run check` 退出码 0；`cargo test --lib` 1901 passed / 0 failed / 6 ignored；迁移记录 `docs/migration-2026-12-09-repository-relocation.md`（6,813 B） |
 | 3 | 核心身份改造（见 11.3） | `15a1458e` | `npm run check` 退出码 0（382 个测试文件 / 4113 个用例全过）；`cargo test --lib` 1901 passed / 0 failed / 6 ignored |
+| 4 | 可执行文件名、安装器产物名与默认文件管理器命名（见 11.4） | `0d1e1125` | `npm run check` 退出码 0（382 个测试文件 / 4113 个用例全过）；`cargo test --lib` 1901 passed / 0 failed / 6 ignored（退出码 0） |
 
 ### 11.3 Task 3 做了什么（细节）
 
@@ -276,26 +277,47 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\FluxFile\docs\
 - 后续补修：MCP 三处中文提示语、渲染崩溃对话框、阿里云 / OneDrive 的 UA、局域网分享页标题与页头、剪贴板临时目录名、终端哨兵名、`version_json.rs` 站点注释、MS Store 版默认文件管理器提示语。
 - 只读回退：`batch_rename/history.rs` 增加 `legacy_history_file()`，当前品牌目录没有历史文件时**只读**旧品牌目录，不删不迁。
 
-### 11.4 残留品牌串归类（Task 3 Step 8 证据）
+### 11.4 Task 4 做了什么（细节）
+
+提交 `0d1e1125 feat: rename binaries and default file manager assets`，19 files changed / 329 insertions(+) / 71 deletions(-)。
+
+- **主 exe**：`fluxfile.exe`。由 Cargo `[package] name = "fluxfile"` 决定（`tauri.conf.json` 无 `mainBinaryName`，不需要额外配置）。
+- **启动器**：`src-tauri/default-file-manager-launcher/Cargo.toml` 的 `[package] name` 与 `[[bin]] name` 改成 `fluxfile-launcher`，产物 `fluxfile-launcher.exe`；`src-tauri/build.rs` 5 处（产物名 / `-p` 参数 / panic 文案）同步改。
+- **启动器新旧名分离（本轮关键裁决）**：原代码里「当前部署路径」与「legacy 部署路径」**共用同一个启动器文件名常量**。只改共用常量会让老安装（`LauncherRegistryOwner::Legacy`）指向不存在的文件名，连带 legacy 迁移与「恢复原默认文件管理器」失效。因此**新增** `LEGACY_DEFAULT_FILE_MANAGER_LAUNCHER_FILE_NAME = "sigma-file-manager-launcher.exe"`（`src-tauri/src/windows_installation.rs`），`legacy_deployed_launcher_path()` 改用该常量，`DEFAULT_FILE_MANAGER_LAUNCHER_FILE_NAME` 改为 `"fluxfile-launcher.exe"`。
+- **默认文件管理器数据目录名**：`src-tauri/default-file-manager-common/src/lib.rs` 的 `DEFAULT_FILE_MANAGER_DATA_DIR_NAME`：`com.sigma-file-manager.default-file-manager` → `FluxFile`；`LEGACY_DEFAULT_FILE_MANAGER_DATA_DIR_NAME = "Sigma File Manager"`（legacy 读路径）**保持不变**。crate 名 `sfm-default-file-manager-common` 不改（内部 crate，改名会扩散写集），只改 description。
+- **MSIX 应用执行别名**：`src-tauri/gen/windows/bundle.config.json` 的 `appExecutionAliases[0].alias = "sigma-file-manager.exe"` **保持不变**（计划 C3 裁决：商店侧对外契约）；同文件 `executable` → `fluxfile.exe`、`identifier` → `6609AlekseyHoffman.FluxFile`。Rust 侧 `APP_EXECUTION_ALIAS_FILE_NAME` 未动。
+- **进程名 / MCP 键名**：`src-tauri/src/orphan_webview.rs` 5 处 `alpha-file-manager.exe` → `fluxfile.exe`；`src-tauri/src/lib.rs` 7 处 argv[0] 测试夹具；`src-tauri/src/webview_guard.rs` 1 处注释；`src-tauri/src/mcp/clients.rs` 14 处（`SERVER_NAME` → `fluxfile`，`BACKUP_SUFFIX = ".alpha-mcp.bak"` 保留为内部存储键）；`src-tauri/src/mcp/auth.rs` 2 处。
+- **设备事件名**：`src-tauri/src/device_events.rs` 的 `AlphaFileManagerDeviceEvents` → `FluxFileDeviceEvents`。
+- **文案**：启动器 MessageBox 4 处、`src-tauri/src/default_file_manager.rs` 6 处当前产品文案 → FluxFile。**legacy 语义文案一律保留**：`default_file_manager.rs` L201 / L208 / L359 的 "Legacy Sigma File Manager ..."、L641 的 `C:\Program Files\Sigma File Manager\sigma-file-manager.exe` 夹具、`windows_installation.rs` 的 legacy 目录名与 MSIX 路径夹具、`src-tauri/src/legacy_paths.rs` 全部旧身份只读档案、`src-tauri/src/startup_probe.rs:9` 的历史崩溃分析注释、`src-tauri/src/lan_share/types.rs` 的 `MDNS_INSTANCE_NAME`（受保护常量）。
+- **CI**：`.github/workflows/ci.yml` 2 处 exe 名 → `fluxfile.exe`；**另修 2 处 `com.sigma-file-manager.app` → `com.fluxfile.app`**（Task 3 改 identifier 后遗留的死检查，改前 e2e 泄漏检查恒空）。
+- **`.gitignore`**：新增 `/release/FluxFile_*.exe`（旧的 Alpha/Sigma 规则保留）。
+- **残留扫描产物**：`reports/default-file-manager-names.txt`（236 条命中，计划 Step 2 要求）。
+- **无需改动**：handoff 旧 §11.6 点名的 `src-tauri/src/default_file_manager/registry.rs` 实测**无任何品牌串或 exe 名引用**（启动器路径只存在于 `windows_installation.rs`），故本轮未动。
+
+### 11.5 残留品牌串归类（Task 3 Step 8 证据）
 
 - 原始扫描：`reports/rebrand-leftover-scan.txt`（996 行，git grep，排除 `docs/`、`CHANGELOG.md`、`legacy_paths.rs`）。
 - 归类表：`reports/rebrand-leftover-classification.md`，12 个桶：KEEP（上游致谢 / 受保护常量 / 历史发版说明 / 验收留证 / 内部包名与存储键）87+3+199+143+14 行；Task 4（可执行名、默认文件管理器命名）61+3 行；Task 6（NSIS 与安装器脚本）105 行；Task 7/10（站点、发布脚本、CI、winget、flatpak、snap）66 行；Task 11（文档、扩展侧车、E2E 配置）187+6+106 行；另有 16 行归入「待人工确认」桶，逐条处置已记录在 `reports/rebrand-leftover-classification.md` 的 M 段（分别是：内部存储键、MSIX 别名、Cargo.lock 子 crate 名、旧站点路径夹具、旧 identifier 路径夹具、历史崩溃分析注释、内部包名路径别名）。
 - **判定口径**：核心代码（`src/`、`src-tauri/src/`、`src-tauri/assets/`、`tauri.conf.json`、`build.rs`）中已无 `Alpha File Manager` / `AlphaFileManager` / `alpha-file-manager` 残留；剩下的都在下面这些桶里。
 
-### 11.5 对外发布授权（用户已给出）
+### 11.6 对外发布授权（用户已给出）
 
 **2026-12-09 用户在会话内明确授权**：Task 9 / Task 13 涉及的对外发布动作——`gh repo rename FluxFile`、更新仓库简介、`git push origin main` + 打 `v5.0.0` 标签、创建 GitHub Release、上传安装包到站点并双写 `version.json`——**到了就执行，无需再次询问**。授权仅覆盖上述四类动作；其它不可逆操作（删用户数据、付费、其它对外发布）仍需单独确认。
 
 当前 `origin` 仍是 `https://github.com/kizemo/alpha-file-manager.git`、`upstream` 仍是 `https://github.com/aleksey-hoffman/sigma-file-manager.git`（红线：upstream 不得改）。GitHub 改名后 origin 的 URL 会自动跟随，但本地 remote 需在 Task 9 一并核对。
 
-### 11.6 当前状态与下一步
+### 11.7 当前状态与下一步
 
-- 仓库根：`F:\soft\00selfmade\FluxFile`，HEAD = `15a1458e`（工作树干净）。
+- 仓库根：`F:\soft\00selfmade\FluxFile`，HEAD = `0d1e1125`（Task 4 提交）。
 - 旧仓回退副本：`F:\soft\00selfmade\filemanager\sigma-file-manager.pre-fluxfile`（**保留，不删**，红线第 5 条）。
-- 下一步：**Task 4 可执行文件名、安装器产物名与默认文件管理器命名**（`fluxfile.exe` / `fluxfile-launcher.exe`；MSIX 应用执行别名 `sigma-file-manager.exe` **保持不变**）。
-- Task 4 需动的点：`src-tauri/build.rs`（启动器产物名）、`src-tauri/src/default_file_manager/launcher.rs`、`src-tauri/src/default_file_manager/registry.rs`、`src-tauri/src/windows_installation.rs`、`src-tauri/src/orphan_webview.rs`（进程名 `alpha-file-manager.exe` → `fluxfile.exe`）、`src-tauri/default-file-manager-common/src/lib.rs`（数据目录名 → `FluxFile`，`LEGACY_DEFAULT_FILE_MANAGER_DATA_DIR_NAME = "Sigma File Manager"` 保持不变）、`src-tauri/default-file-manager-launcher/**`（crate 名 + 窗口标题）、`.github/workflows/ci.yml`（两处 exe 名）、`src-tauri/gen/windows/bundle.config.json`（别名项复核）、`.gitignore`（产物名）。
+- 下一步：**Task 5 个人资料自动迁移模块（Rust 侧）** —— 新建 `src-tauri/src/data_migration.rs`，产出 `MigrationOutcome` / `legacy_data_dirs()` / `backup_data_dirs()` / `migrate_legacy_data()` / `write_marker()` / `marker_exists()`，迁移标记文件名固定 `migration-v1.json`；在 `src-tauri/src/lib.rs` 加 `mod data_migration;` 并在 `run()` 早期调用；依赖 `legacy_paths::LEGACY_IDENTIFIER` 与 `app_dirs` 现有目录解析；测试用 `tempfile`（`[dev-dependencies]` 若无则加 `tempfile = "3"`）。
+- **Task 6 硬依赖（Task 4 遗留，本轮按计划未越界扩张写集）**：新 exe 名落地后，下列安装器点位仍写着旧名，**Task 6 必须处理**：
+  - `src-tauri/installer/kill-app-tree.ps1` L173 的 `$AppImages` 数组与 L525 的 `$toVerify` 都只有 `alpha-file-manager.exe`，**缺 `fluxfile.exe`** ⇒ 安装时新 exe 不会被终止、旧 exe 也不会被清理。
+  - `src-tauri/installer/hooks.nsh` L1106–1112 清理老 exe 的前置条件写的是 `$INSTDIR\alpha-file-manager.exe`，主 exe 改名后**该条件恒假** ⇒ 老 `alpha-file-manager.exe` / `sigma-file-manager.exe` 不会被清理（升级后残留双 exe）。
+  - `src-tauri/installer/__tests__/focus-sync-standalone-installer.test.ts` L186 断言 `alpha-file-manager.exe`。
+  - `src-tauri/installer/hooks.nsh` 里其余 `alpha-file-manager.exe` / `sigma-file-manager.exe` 命中（归类报告 E 桶 105 行）同属 Task 6。
 
-### 11.7 本轮新增工具坑（勿重试）
+### 11.8 本轮新增工具坑（勿重试）
 
 1. **bash 里 `Set-Location` / `cd` 之后再写文件会被权限门拦**（`write/delete targets cannot be verified safely after a command working directory change`）⇒ 一律用绝对路径、`git -C`、`npm --prefix`，不要在命令里切换工作目录。
 2. `npm run sync-version` 会把 **3 个** Cargo.toml 的版本一起同步（两个子 crate 也升到 5.0.0），不是只改主 crate。
@@ -303,7 +325,14 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\FluxFile\docs\
 4. 批量替换脚本会对「每个文件 × 每个模式」各打一行 SKIP，报告会有 3700+ 行噪声；真正要看的只有 `MISS`（文件不存在）与改完后的残留扫描结果。
 5. 改名后 `tauri.conf.json` 的 `identifier` 与 Rust 侧常量必须**逐字一致**（`orphan_webview.rs` 有单测直接比对文件内容），改任一侧都要同步改另一侧。
 6. `git commit` 前会提示 `reports/*.txt` 的 CRLF→LF 转换警告（无害），但 `reports/` 下的大扫描文件会一并进版本库（本次提交含 3 个报告文件）。
+7. **`.cmd` 里不能用括号块包住需要读 `%ERRORLEVEL%` / `%LOG%` 的命令**：cmd 块内变量在解析期展开 ⇒ 读到的永远是块外的旧值。本轮给 `.superpowers/sdd/build-fb4.cmd` 加 `cargo-test` 模式时用 `goto :cargo_test` 标签避开。
+8. **本机 `cargo` 不在 PATH**：`C:\Users\Duanyi\.cargo\bin` 里只有 `rustup.exe` 与 tauri CLI，真实 cargo 在 `C:\Users\Duanyi\.rustup\toolchains\1.90.0-x86_64-pc-windows-msvc\bin\cargo.exe`；stable 工具链的标准库是残缺桩，必须走 `build-fb4.cmd` 锁 1.90 + 注入 MSVC。
+9. **命令根本没启动时，`*>` 重定向不会留下任何输出、`$LASTEXITCODE` 也是空**（不是 0，是空）⇒ 判断「命令没跑起来」要看日志文件大小 + `Get-Command cargo` 是否为空，不要拿 `$LASTEXITCODE` 判。
+10. `read` 工具读大文件会截断（handoff 33,937 B 截断在 240 行前、plan 60,318 B 截断在 302 行前）⇒ 用 `offset` / `limit` 分段读。
+11. `grep` 工具搜整个仓库会命中大量历史文档 / README / CHANGELOG 且输出被截断 ⇒ 必须按目录 + 精确 pattern 搜。
+12. **`grep` 的命中数要逐条数**：`src-tauri/src/mcp/clients.rs` 我先数成 13、实际 14（多出的是 L492）⇒ 用带命中数断言的脚本替换，命中数不符即退出码 1 且不写文件，不要靠肉眼数。
+13. `task_output` 的 `wait_ms` 必须传 JSON 整数（上限 30000）；等长任务只查**同一个** task_id，前台等待超过 60 秒会被系统转成**新的**后台任务，越等越多、收不了尾。
 
 ---
 
-*交接文档生成时间：2026-12-08（初始） ｜ 最近更新：2026-12-09（追加第 11 节：Task 1–3 完成 + 发布授权） ｜ 落盘位置：`F:\soft\00selfmade\FluxFile\docs\handoff-2026-12-08-fluxfile-rebrand.md`*
+*交接文档生成时间：2026-12-08（初始） ｜ 最近更新：2026-12-09（追加第 11 节：Task 1–4 完成 + 发布授权 + Task 6 安装器硬依赖） ｜ 落盘位置：`F:\soft\00selfmade\FluxFile\docs\handoff-2026-12-08-fluxfile-rebrand.md`*
