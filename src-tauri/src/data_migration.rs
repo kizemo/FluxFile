@@ -69,6 +69,18 @@ pub struct MigrationOutcome {
     pub skipped_reason: Option<&'static str>,
     /// 逐条失败原因。
     pub failures: Vec<String>,
+    /// 复制成功的文件总数（汇总日志要能回答「到底复制了多少文件」）。
+    pub copied_files: usize,
+    /// 迁移成功的配对数。
+    pub pairs_migrated: usize,
+    /// 被跳过的配对数（`skipped_reason` 只是**原因**，不是计数）。
+    pub pairs_skipped: usize,
+    /// 被跳过的条目明细（可重建缓存目录、符号链接等不支持的文件类型）。
+    ///
+    /// 这些条目**不计入 `failures`**：它们不是「复制失败」，而是「本来就不复制」。
+    /// 计入 failures 会让标记永远停在 `migrated: false` ⇒ 每次启动都重扫整棵源树。
+    /// 但也**不许静默** ⇒ 写进标记的 `skipped` 字段，并出现在汇总日志里。
+    pub skipped: Vec<String>,
 }
 
 /// 文件名是不是运行时日志（`.log`）。
@@ -77,8 +89,13 @@ fn is_log_file_name(name: &str) -> bool {
 }
 
 /// 目录名是不是可重建缓存（复制时跳过，目标侧视为脚手架）。
+///
+/// 大小写不敏感：Windows 的文件系统本身大小写不敏感，旧目录里出现
+/// `ebwebview/`（小写）时也必须排除，否则会连 WebView2 profile 一起复制。
 fn is_excluded_dir_name(name: &str) -> bool {
-    EXCLUDED_DIR_NAMES.contains(&name)
+    EXCLUDED_DIR_NAMES
+        .iter()
+        .any(|excluded| excluded.eq_ignore_ascii_case(name))
 }
 
 /// 目录里有没有至少一个条目。读不动（不存在 / 没权限）一律当「空」。
@@ -139,10 +156,16 @@ fn target_is_occupied(path: &Path) -> bool {
 /// 返回实际复制的文件数。`budget` 是仅供测试使用的「复制预算」：`Some(n)` 时
 /// 第 n+1 个文件会被记一条失败并跳过，用来确定性地制造「部分失败」场景；
 /// 生产路径恒为 `None`。
+///
+/// `skipped` 记「本来就不复制」的条目（可重建缓存目录、符号链接等不支持的
+/// 文件类型）。它们**不进 `failures`** —— 不是复制失败，计入 failures 会让
+/// 标记永远停在 `migrated: false`，每次启动都重扫整棵源树；但也不许静默，
+/// 所以要写进标记的 `skipped` 字段并出现在汇总日志里。
 fn copy_tree(
     src: &Path,
     dst: &Path,
     failures: &mut Vec<String>,
+    skipped: &mut Vec<String>,
     budget: &mut Option<usize>,
 ) -> usize {
     let entries = match fs::read_dir(src) {
@@ -167,16 +190,18 @@ fn copy_tree(
         };
         if kind.is_dir() {
             if is_excluded_dir_name(&name) {
+                skipped.push(format!("excluded cache directory: {}", from.display()));
                 continue; // 可重建缓存目录，不复制
             }
             if let Err(err) = fs::create_dir_all(&to) {
                 failures.push(format!("create_dir {}: {}", to.display(), err));
                 continue;
             }
-            copied += copy_tree(&from, &to, failures, budget);
+            copied += copy_tree(&from, &to, failures, skipped, budget);
         } else if kind.is_file() {
             if is_log_file_name(&name) {
-                continue; // 运行时日志，不是用户资料
+                // 运行时日志：有意排除，不逐条记账（数量可能很大，会把标记撑爆）。
+                continue;
             }
             if to.exists() {
                 continue; // 目标已存在 → 不覆盖用户新数据
@@ -198,8 +223,8 @@ fn copy_tree(
                 )),
             }
         } else {
-            // 符号链接等特殊文件：不复制，但必须记账，不能静默吞掉。
-            failures.push(format!(
+            // 符号链接等特殊文件：不复制，但**必须记账**，不能静默吞掉。
+            skipped.push(format!(
                 "unsupported file type (symlink or special file): {}",
                 from.display()
             ));
@@ -214,14 +239,16 @@ struct MarkerState {
     migrated: bool,
 }
 
-/// 读目标目录里的迁移标记。读不到 / 解析失败 ⇒ `None`。
+/// 读目标目录里的迁移标记。读不到 / 解析失败 / 缺 `migrated` 字段 ⇒ `None`。
+///
+/// `None` 有两种含义，调用方靠 `marker_exists()` 区分：
+/// - 文件不存在 ⇒ 从没迁过；
+/// - 文件存在但**损坏** ⇒ 按「非续传」处理，绝不把旧数据合并进一个可能
+///   已经有真实用户数据的目录（评审 Minor 6）。
 fn read_marker(target: &Path) -> Option<MarkerState> {
     let raw = fs::read_to_string(target.join(MIGRATION_MARKER_FILE)).ok()?;
     let value: serde_json::Value = serde_json::from_str(&raw).ok()?;
-    let migrated = value
-        .get("migrated")
-        .and_then(|value| value.as_bool())
-        .unwrap_or(false);
+    let migrated = value.get("migrated")?.as_bool()?;
     Some(MarkerState { migrated })
 }
 
@@ -255,6 +282,7 @@ fn migrate_one(src: &Path, dst: &Path, budget: &mut Option<usize>) -> MigrationO
     // 源不存在或为空 → 试下一个候选源（旧目录已被卸载器清空时改用安装器备份）
     if !src.exists() || !dir_has_entries(src) {
         outcome.skipped_reason = Some("no-legacy-source");
+        outcome.pairs_skipped += 1;
         log_pair(src, dst, &outcome, 0, started);
         return outcome;
     }
@@ -262,23 +290,35 @@ fn migrate_one(src: &Path, dst: &Path, budget: &mut Option<usize>) -> MigrationO
     // 目标里已经有标记：
     // - `migrated: true`  ⇒ 已经迁完，不再重复迁移；
     // - `migrated: false` ⇒ 上次没做完 ⇒ 续传（只补缺失文件），
-    //   且**不受**「目标已占用」阻挡。
+    //   且**不受**「目标已占用」阻挡；
+    // - 标记存在但**损坏**（解析失败 / 缺 `migrated` 字段）⇒ 按「非续传」处理：
+    //   绝不把旧数据合并进一个可能已经有真实用户数据的目录。
     let resume = if !marker_exists(dst) {
         false
     } else {
         match read_marker(dst) {
             Some(state) if state.migrated => {
                 outcome.skipped_reason = Some("already-migrated");
+                outcome.pairs_skipped += 1;
                 log_pair(src, dst, &outcome, 0, started);
                 return outcome;
             }
-            _ => true,
+            Some(_) => true,
+            None => {
+                log::warn!(
+                    "[migration] marker '{}' is unreadable; treating it as not migrated: target='{}'",
+                    MIGRATION_MARKER_FILE,
+                    dst.display()
+                );
+                false
+            }
         }
     };
 
     // 目标已有实质数据 → 不覆盖用户新数据（续传时例外）
     if !resume && target_is_occupied(dst) {
         outcome.skipped_reason = Some("target-not-empty");
+        outcome.pairs_skipped += 1;
         log_pair(src, dst, &outcome, 0, started);
         return outcome;
     }
@@ -290,7 +330,10 @@ fn migrate_one(src: &Path, dst: &Path, budget: &mut Option<usize>) -> MigrationO
     }
 
     let mut failures = Vec::new();
-    let copied = copy_tree(src, dst, &mut failures, budget);
+    let mut skipped = Vec::new();
+    let copied = copy_tree(src, dst, &mut failures, &mut skipped, budget);
+    outcome.copied_files = copied;
+    outcome.skipped = skipped;
 
     if !failures.is_empty() {
         // 部分失败：留一个可续传的标记，下次启动接着补缺失文件。
@@ -308,11 +351,13 @@ fn migrate_one(src: &Path, dst: &Path, budget: &mut Option<usize>) -> MigrationO
     if copied == 0 {
         // 源里只有可重建缓存 / 运行时日志，没有可迁的用户资料。
         outcome.skipped_reason = Some("nothing-to-migrate");
+        outcome.pairs_skipped += 1;
         log_pair(src, dst, &outcome, 0, started);
         return outcome;
     }
 
     outcome.migrated = true;
+    outcome.pairs_migrated += 1;
     outcome.sources_used.push(src.to_path_buf());
     outcome.targets.push(dst.to_path_buf());
     if let Err(err) = write_marker(dst, &outcome) {
@@ -372,6 +417,10 @@ fn migrate_legacy_data_with_budget(
         aggregate.sources_used.extend(outcome.sources_used);
         aggregate.targets.extend(outcome.targets);
         aggregate.failures.extend(outcome.failures);
+        aggregate.skipped.extend(outcome.skipped);
+        aggregate.copied_files += outcome.copied_files;
+        aggregate.pairs_migrated += outcome.pairs_migrated;
+        aggregate.pairs_skipped += outcome.pairs_skipped;
         if outcome.migrated || outcome.partial {
             aggregate.skipped_reason = None;
         } else if aggregate.skipped_reason.is_none() {
@@ -392,7 +441,7 @@ fn migrate_legacy_data_with_budget(
 ///
 /// 用 `serde_json` 生成合法 JSON（不是拼字符串），字段：
 /// `version` / `migrated` / `partial` / `sources` / `targets` / `skipped_reason` /
-/// `failures`。
+/// `failures` / `copied_files` / `pairs_migrated` / `pairs_skipped` / `skipped`。
 pub fn write_marker(target: &Path, outcome: &MigrationOutcome) -> std::io::Result<()> {
     fs::create_dir_all(target)?;
     let body = serde_json::json!({
@@ -411,6 +460,10 @@ pub fn write_marker(target: &Path, outcome: &MigrationOutcome) -> std::io::Resul
             .collect::<Vec<String>>(),
         "skipped_reason": outcome.skipped_reason,
         "failures": outcome.failures,
+        "copied_files": outcome.copied_files,
+        "pairs_migrated": outcome.pairs_migrated,
+        "pairs_skipped": outcome.pairs_skipped,
+        "skipped": outcome.skipped,
     });
     let bytes = serde_json::to_vec(&body)
         .map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error))?;
@@ -498,6 +551,10 @@ mod tests {
         assert_eq!(parsed["targets"].as_array().unwrap().len(), 1);
         assert!(parsed["skipped_reason"].is_null());
         assert!(parsed["failures"].as_array().unwrap().is_empty());
+        assert_eq!(parsed["copied_files"], serde_json::json!(1));
+        assert_eq!(parsed["pairs_migrated"], serde_json::json!(1));
+        assert_eq!(parsed["pairs_skipped"], serde_json::json!(0));
+        assert!(parsed["skipped"].as_array().unwrap().is_empty());
     }
 
     /// 目标里只有应用自造脚手架（`icon-probes/`、`logs/` 里的 `*.log`）时不算占用。
@@ -597,29 +654,94 @@ mod tests {
     }
 
     /// 备份兜底不能被上一次的部分失败堵死：legacy 失败后，backup 仍要接手。
+    ///
+    /// 判别力要点：**必须让 legacy 源不可用**（把它改名移走）。
+    /// 否则 legacy 配对自己就能续传成功，断言在「backup 被完全堵死」的实现下
+    /// 同样成立 —— 那是假绿（评审 Important 3）。
     #[test]
     fn backup_takes_over_after_partial_failure() {
-        let legacy = tempdir().unwrap();
-        let backup = tempdir().unwrap();
+        let root = tempdir().unwrap();
+        let legacy = root.path().join("legacy");
+        let backup = root.path().join("backup");
+        fs::create_dir_all(&legacy).unwrap();
+        fs::create_dir_all(&backup).unwrap();
         let newdir = tempdir().unwrap();
-        write_file(legacy.path(), "a.txt", "a");
-        write_file(legacy.path(), "b.txt", "b");
-        write_file(backup.path(), "a.txt", "a");
-        write_file(backup.path(), "b.txt", "b");
+        write_file(&legacy, "a.txt", "a");
+        write_file(&legacy, "b.txt", "b");
+        write_file(&backup, "a.txt", "a");
+        write_file(&backup, "b.txt", "b");
 
         let first = migrate_legacy_data_with_budget(
-            &[(legacy.path().to_path_buf(), newdir.path().to_path_buf())],
+            &[(legacy.clone(), newdir.path().to_path_buf())],
             Some(1),
         );
         assert!(first.partial);
+        assert!(
+            !newdir.path().join("b.txt").exists(),
+            "the copy budget must leave one file behind"
+        );
 
-        // 第二次：legacy 继续续传（不靠 backup），结果仍是完整数据。
+        // legacy 原目录被旧卸载器清空（这里用改名模拟）⇒ 这一对没有源可用。
+        fs::rename(&legacy, root.path().join("legacy-wiped")).unwrap();
+
+        // 第二次：legacy 配对无源 ⇒ **必须**由 backup 配对接手补齐缺失文件。
         let second = migrate_legacy_data(&[
-            (legacy.path().to_path_buf(), newdir.path().to_path_buf()),
-            (backup.path().to_path_buf(), newdir.path().to_path_buf()),
+            (legacy.clone(), newdir.path().to_path_buf()),
+            (backup.clone(), newdir.path().to_path_buf()),
         ]);
 
-        assert!(second.migrated);
-        assert!(newdir.path().join("b.txt").exists());
+        assert!(second.migrated, "backup must take over the missing file");
+        assert!(
+            newdir.path().join("b.txt").exists(),
+            "backup must supply the file the legacy source failed to copy"
+        );
+        assert_eq!(fs::read_to_string(newdir.path().join("b.txt")).unwrap(), "b");
+    }
+
+    /// 标记损坏 ⇒ 按「非续传」处理：绝不把旧数据合并进已有真实用户数据的目录。
+    #[test]
+    fn corrupted_marker_is_not_treated_as_resume() {
+        let legacy = tempdir().unwrap();
+        let newdir = tempdir().unwrap();
+        write_file(legacy.path(), "old-from-legacy.json", "old");
+        write_file(newdir.path(), "real-user-data.json", "new");
+        // 标记存在但不是合法 JSON（写坏 / 手工改坏）。
+        fs::write(newdir.path().join(MIGRATION_MARKER_FILE), "{not json").unwrap();
+
+        let outcome = migrate_legacy_data(&[(legacy.path().to_path_buf(), newdir.path().to_path_buf())]);
+
+        assert!(!outcome.migrated);
+        assert_eq!(outcome.skipped_reason, Some("target-not-empty"));
+        assert!(
+            !newdir.path().join("old-from-legacy.json").exists(),
+            "a corrupted marker must not turn into merging legacy data into real user data"
+        );
+        assert_eq!(
+            fs::read_to_string(newdir.path().join("real-user-data.json")).unwrap(),
+            "new"
+        );
+    }
+
+    /// 目录名排除**大小写不敏感**：旧目录里是 `ebwebview/`（小写）时也必须排除，
+    /// 否则会连 WebView2 profile（487 MB）一起复制。
+    #[test]
+    fn excluded_dir_names_are_case_insensitive() {
+        let legacy = tempdir().unwrap();
+        let newdir = tempdir().unwrap();
+        write_file(legacy.path(), "ebwebview/profile.dat", "webview");
+        write_file(legacy.path(), "user-data/user-settings.json", "{}");
+
+        let outcome = migrate_legacy_data(&[(legacy.path().to_path_buf(), newdir.path().to_path_buf())]);
+
+        assert!(outcome.migrated);
+        assert!(
+            !newdir.path().join("ebwebview").exists(),
+            "cache directories must be excluded regardless of case"
+        );
+        assert!(newdir.path().join("user-data/user-settings.json").exists());
+        assert!(
+            !outcome.skipped.is_empty(),
+            "skipped entries must stay visible in the outcome"
+        );
     }
 }

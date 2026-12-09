@@ -765,6 +765,15 @@ fn run_legacy_data_migration(app: &tauri::App) {
         local_target.display(),
         pairs.len()
     );
+    // 开始日志必须带**源目录**：只打目标目录的话，事后无法从日志判断这次到底是从
+    // 旧品牌原目录迁的、还是从安装器备份迁的（评审 Important 2）。
+    for (source, target) in &pairs {
+        log::info!(
+            "[migration] pair planned: source='{}' target='{}'",
+            source.display(),
+            target.display()
+        );
+    }
 
     // 标记的读写、续传与跳过判断都在模块内部**按配对**处理：
     // 同一个目标目录可能先后由 legacy 原目录和安装器备份写入，
@@ -772,9 +781,13 @@ fn run_legacy_data_migration(app: &tauri::App) {
     let started = std::time::Instant::now();
     let outcome = data_migration::migrate_legacy_data(&pairs);
     log::info!(
-        "[migration] FluxFile legacy data migration finished: migrated={} partial={} skipped={:?} failures={} elapsed_ms={}",
+        "[migration] FluxFile legacy data migration finished: migrated={} partial={} pairs_migrated={} pairs_skipped={} copied_files={} skipped_items={} skipped_reason={:?} failures={} elapsed_ms={}",
         outcome.migrated,
         outcome.partial,
+        outcome.pairs_migrated,
+        outcome.pairs_skipped,
+        outcome.copied_files,
+        outcome.skipped.len(),
         outcome.skipped_reason,
         outcome.failures.len(),
         started.elapsed().as_millis()
