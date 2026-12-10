@@ -42,6 +42,22 @@ base64 = "0.22"
 png = "0.18"
 file_icon_provider = "1.0.1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp", "tiff", "ico"] }
+# JPEG 的 **IDCT 缩放解码**。image 0.25 的 JPEG 后端是 zune-jpeg，它**没有**缩放解码
+# 能力（`DecoderOptions::set_max_width/set_max_height` 的语义是「超限即报错」，
+# 不是缩放），所以 24 MP 手机照片只能整张解码 —— 内存尖峰 ~200 MB；
+# 而靠 `MAX_THUMBNAIL_SOURCE_PIXELS` 把它挡掉吧，用户的图就彻底没有缩略图
+# （2026-12-09 用户实测：5712×4284 的手机照片 23 张全部没有缩略图）。
+# jpeg-decoder 0.3.2 能在 IDCT 阶段就按 1/8、1/4、1/2 降采样，
+# 24 MP 的中间结果只有 ~6 MB，峰值内存降一个数量级。
+# 许可：MIT OR Apache-2.0；MSRV 1.61（远低于本项目的 1.90）。
+# 默认 feature 是 rayon —— 本项目**已经有** rayon 1.12 直接依赖，不新增传递依赖。
+jpeg-decoder = "0.3.2"
+# PSD（Photoshop）缩略图。crates.io 上的 `psd` 就是上游 https://github.com/chinedufn/psd
+# （`opendesigndev/psd-rs` 只是它的 fork 且已停更），许可 MIT OR Apache-2.0，
+# 运行时只依赖 thiserror，crate 体积 91 KB。
+# ⚠️ 上游对 ZIP 压缩的图像数据是 `unimplemented!()` —— **panic 而不是 Err**，
+# 调用侧必须 catch_unwind 兜住；PSB（大文件变体）不支持。
+psd = "0.3.5"
 lru = "0.18"
 once_cell = "1.21"
 dirs = "6"

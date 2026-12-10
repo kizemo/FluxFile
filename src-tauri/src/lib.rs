@@ -55,6 +55,8 @@ pub mod mcp;
 mod onedrive_oauth;
 mod open_with;
 mod process_runner;
+mod psd_thumbnails;
+mod psd_zip;
 mod quark_login;
 pub mod remote;
 pub mod startup_probe;

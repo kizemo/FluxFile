@@ -48,7 +48,17 @@ const MAX_THUMBNAIL_SOURCE_DIMENSION: u32 = 32_768;
 /// 2026-10-28 从 50 MP 收紧到 16 MP：与下面的解码分配上限精确对齐
 /// （16 MP × 4 字节 = 64 MiB），超限的图在解码之前就被挡掉，
 /// 不会先分配再失败。
+///
+/// ⚠️ 这条线只管**整图解码**。JPEG 走的是 IDCT 缩放解码（见
+/// [`MAX_THUMBNAIL_JPEG_SOURCE_PIXELS`]），峰值内存小得多，不受这条线约束。
 const MAX_THUMBNAIL_SOURCE_PIXELS: u64 = 16_777_216;
+/// 超像素预算的 JPEG 允许的最大像素数（64 MP）。
+///
+/// 16 MP 是**整图解码**的预算（`image` crate 一次要铺满整张 RGBA）。
+/// JPEG 走 `jpeg-decoder` 的 IDCT 缩放解码（1/8、1/4、1/2 降采样），
+/// 峰值内存只有八分之一，所以上限放宽到 64 MP —— 24.5 MP 的手机照片
+/// （5712×4284）当初就是被 16 MP 那条线误杀的，整张被拒、连缩略图都没有。
+const MAX_THUMBNAIL_JPEG_SOURCE_PIXELS: u64 = 67_108_864;
 /// 单张源图解码允许的最大分配字节数（64 MB）。
 ///
 /// 2026-10-28 从 192 MB 收紧到 64 MB：一张大图解码的瞬时占用
@@ -629,6 +639,201 @@ fn decode_image_thumbnail_source(source_path: &Path) -> Result<image::DynamicIma
         .map_err(|error| format!("Failed to decode image thumbnail source: {error}"))
 }
 
+/// 是不是 JPEG（按扩展名判断）。
+///
+/// 只有 JPEG 能靠 IDCT 缩放解码救回「超像素预算」的图 ——
+/// 其它格式要么解码器不支持缩放，要么没有可缩放的中间表示。
+fn is_jpeg_path(source_path: &Path) -> bool {
+    source_path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            extension.eq_ignore_ascii_case("jpg") || extension.eq_ignore_ascii_case("jpeg")
+        })
+}
+
+/// 超像素预算的 JPEG 的闸门（比整图解码宽松，因为峰值内存小得多）。
+fn validate_jpeg_scaled_thumbnail_source(
+    source_size: u64,
+    width: u32,
+    height: u32,
+) -> Result<(), String> {
+    if source_size > MAX_THUMBNAIL_SOURCE_FILE_SIZE_BYTES {
+        return Err("Image is too large to thumbnail".to_string());
+    }
+
+    if width == 0 || height == 0 {
+        return Err("Image dimensions are invalid".to_string());
+    }
+
+    if width > MAX_THUMBNAIL_SOURCE_DIMENSION || height > MAX_THUMBNAIL_SOURCE_DIMENSION {
+        return Err("Image dimensions are too large to thumbnail".to_string());
+    }
+
+    let pixel_count = u64::from(width).saturating_mul(u64::from(height));
+
+    if pixel_count > MAX_THUMBNAIL_JPEG_SOURCE_PIXELS {
+        return Err("Image dimensions are too large to thumbnail".to_string());
+    }
+
+    Ok(())
+}
+
+/// 把 JPEG 解成缩略图：大图先在 IDCT 阶段降采样，再缩到目标尺寸。
+///
+/// 这里刻意用 `jpeg-decoder` 而不是 `image` crate 的 JPEG 后端（zune-jpeg）：
+/// zune-jpeg **没有缩放解码**，`DecoderOptions::set_max_width/set_max_height`
+/// 的语义是「超限即报错」—— 24.5 MP 的照片会被整张拒掉。
+/// `jpeg-decoder` 的 `scale()` 能在 IDCT 阶段按 1/8、1/4、1/2 降采样，
+/// 峰值内存从「整图 RGBA（约 100 MB）」降到「八分之一（约 12 MB）」。
+fn decode_jpeg_thumbnail_scaled(
+    source_path: &Path,
+    max_dimension: u32,
+) -> Result<image::DynamicImage, String> {
+    let file = File::open(source_path)
+        .map_err(|error| format!("Failed to open JPEG thumbnail source: {error}"))?;
+    let mut decoder = jpeg_decoder::Decoder::new(BufReader::new(file));
+
+    decoder
+        .read_info()
+        .map_err(|error| format!("Failed to read JPEG thumbnail info: {error}"))?;
+
+    let info = decoder
+        .info()
+        .ok_or_else(|| "JPEG thumbnail info is missing".to_string())?;
+
+    let source_pixels = u64::from(info.width).saturating_mul(u64::from(info.height));
+
+    if source_pixels > MAX_THUMBNAIL_JPEG_SOURCE_PIXELS {
+        return Err("Image dimensions are too large to thumbnail".to_string());
+    }
+
+    // `scale()` 的语义是「挑一个能产出 ≥ 请求尺寸的最小缩放系数」，
+    // 所以请求目标尺寸即可，产出可能是整图的 1/1、1/2、1/4 或 1/8。
+    let requested = max_dimension.clamp(1, u32::from(u16::MAX)) as u16;
+    let (scaled_width, scaled_height) = decoder
+        .scale(requested, requested)
+        .map_err(|error| format!("Failed to scale JPEG thumbnail source: {error}"))?;
+
+    let pixels = decoder
+        .decode()
+        .map_err(|error| format!("Failed to decode JPEG thumbnail source: {error}"))?;
+
+    let width = u32::from(scaled_width);
+    let height = u32::from(scaled_height);
+    let rgba = jpeg_pixels_to_rgba(&pixels, info.pixel_format, width, height)?;
+
+    let canvas = image::RgbaImage::from_raw(width, height, rgba)
+        .ok_or_else(|| "JPEG thumbnail canvas size is invalid".to_string())?;
+
+    Ok(image::DynamicImage::ImageRgba8(canvas).resize(
+        max_dimension.max(1),
+        max_dimension.max(1),
+        IMAGE_THUMBNAIL_RESIZE_FILTER,
+    ))
+}
+
+/// 把 `jpeg-decoder` 解出来的原始像素转成 RGBA。
+fn jpeg_pixels_to_rgba(
+    pixels: &[u8],
+    pixel_format: jpeg_decoder::PixelFormat,
+    width: u32,
+    height: u32,
+) -> Result<Vec<u8>, String> {
+    let pixel_count = (width as usize).saturating_mul(height as usize);
+    let mut rgba = Vec::with_capacity(pixel_count.saturating_mul(4));
+
+    match pixel_format {
+        jpeg_decoder::PixelFormat::L8 => {
+            for pixel in pixels.iter().take(pixel_count) {
+                rgba.extend_from_slice(&[*pixel, *pixel, *pixel, 255]);
+            }
+        }
+        jpeg_decoder::PixelFormat::L16 => {
+            for pixel in pixels.chunks_exact(2).take(pixel_count) {
+                let value = pixel[0];
+                rgba.extend_from_slice(&[value, value, value, 255]);
+            }
+        }
+        jpeg_decoder::PixelFormat::RGB24 => {
+            for pixel in pixels.chunks_exact(3).take(pixel_count) {
+                rgba.extend_from_slice(&[pixel[0], pixel[1], pixel[2], 255]);
+            }
+        }
+        jpeg_decoder::PixelFormat::CMYK32 => {
+            for pixel in pixels.chunks_exact(4).take(pixel_count) {
+                let (cyan, magenta, yellow, key) = (pixel[0], pixel[1], pixel[2], pixel[3]);
+                rgba.extend_from_slice(&[
+                    ((u16::from(cyan) * u16::from(key)) / 255) as u8,
+                    ((u16::from(magenta) * u16::from(key)) / 255) as u8,
+                    ((u16::from(yellow) * u16::from(key)) / 255) as u8,
+                    255,
+                ]);
+            }
+        }
+    }
+
+    if rgba.len() != pixel_count * 4 {
+        return Err("JPEG thumbnail pixel data is incomplete".to_string());
+    }
+
+    Ok(rgba)
+}
+
+/// 解码源图并缩成缩略图。三条解码路径：
+///
+/// 1. **PSD** —— 浏览器渲染不了 PSD，只能由后端出图（见 [`crate::psd_thumbnails`]）；
+/// 2. **超像素预算的 JPEG** —— 走 IDCT 缩放解码，峰值内存降到八分之一；
+/// 3. **其它** —— 走 `image` crate 的常规解码。
+///
+/// `source_width` / `source_height` 由调用方读好后传进来（PSD 传 0，
+/// 因为 `image` crate 认不出这个格式，尺寸由 PSD 解码器自己读）。
+fn decode_and_resize_thumbnail(
+    source_path: &Path,
+    source_size: u64,
+    source_width: u32,
+    source_height: u32,
+    max_dimension: u32,
+) -> Result<image::DynamicImage, String> {
+    if crate::psd_thumbnails::is_psd_path(source_path) {
+        let _decode_slot = THUMBNAIL_DECODE_GATE.acquire();
+        return crate::psd_thumbnails::decode_psd_thumbnail(source_path, max_dimension);
+    }
+
+    if source_width == 0 || source_height == 0 {
+        return Err("Image dimensions are invalid".to_string());
+    }
+
+    let pixel_count = u64::from(source_width).saturating_mul(u64::from(source_height));
+
+    if pixel_count > MAX_THUMBNAIL_SOURCE_PIXELS {
+        // 超预算的图只有 JPEG 救得回来：IDCT 阶段就能降采样。
+        if !is_jpeg_path(source_path) {
+            return Err("Image dimensions are too large to thumbnail".to_string());
+        }
+
+        validate_jpeg_scaled_thumbnail_source(source_size, source_width, source_height)?;
+
+        let _decode_slot = THUMBNAIL_DECODE_GATE.acquire();
+        return decode_jpeg_thumbnail_scaled(source_path, max_dimension);
+    }
+
+    validate_image_thumbnail_source(source_size, source_width, source_height)?;
+
+    let image = {
+        // 解码槽是**同步**信号量（刻意用 `std::sync` 而非 tokio，见 THUMBNAIL_DECODE_GATE 定义处），
+        // `acquire()` 直接给槽、不返回 Result；槽在作用域结束时靠 Drop 归还。
+        let _decode_slot = THUMBNAIL_DECODE_GATE.acquire();
+        decode_image_thumbnail_source(source_path)?
+    };
+
+    Ok(image.resize(
+        max_dimension.max(1),
+        max_dimension.max(1),
+        IMAGE_THUMBNAIL_RESIZE_FILTER,
+    ))
+}
+
 fn write_image_thumbnail(
     thumbnail: &image::DynamicImage,
     thumbnail_path: &Path,
@@ -770,6 +975,44 @@ fn cache_video_thumbnail_file(
     Ok(thumbnail_path.to_string_lossy().to_string())
 }
 
+/// 把缩略图落盘：先写临时文件，再原子改名进缓存目录。
+///
+/// 本地与远程两条解码路径共用这一个落盘实现 —— 缓存键、临时文件命名、
+/// 并发下的「已存在就认现成那份」规则都只在这里写一遍。
+fn persist_image_thumbnail(
+    thumbnail: &image::DynamicImage,
+    thumbnail_path: &Path,
+) -> Result<String, String> {
+    let temporary_path = temporary_thumbnail_path(thumbnail_path);
+
+    if let Err(error) = write_image_thumbnail(thumbnail, &temporary_path) {
+        let _ = fs::remove_file(&temporary_path);
+        return Err(error);
+    }
+
+    {
+        let _cache_file_lock = IMAGE_THUMBNAIL_CACHE_FILE_LOCK
+            .lock()
+            .map_err(|error| format!("Failed to lock thumbnail cache files: {error}"))?;
+
+        // 到这一步可能已经有另一个并发请求把同一张图落好了：留着临时文件没用，
+        // 直接认那份已存在的，别把 rename 撞成错误。
+        if thumbnail_path.exists() {
+            let _ = fs::remove_file(&temporary_path);
+            return Ok(thumbnail_path.to_string_lossy().to_string());
+        }
+
+        if let Err(error) = fs::rename(&temporary_path, thumbnail_path) {
+            let _ = fs::remove_file(&temporary_path);
+            return Err(format!("Failed to finalize image thumbnail: {error}"));
+        }
+
+        record_generated_thumbnail()?;
+    }
+
+    Ok(thumbnail_path.to_string_lossy().to_string())
+}
+
 fn generate_image_thumbnail_file(
     cache_dir: PathBuf,
     path: String,
@@ -828,51 +1071,51 @@ fn generate_image_thumbnail_file(
         }
     }
 
-    let (source_width, source_height) = image_dimensions(source_path)?;
-    validate_image_thumbnail_source(source_metadata.len(), source_width, source_height)?;
+    // PSD 的画布尺寸由 PSD 解码器自己读；`image` crate 认不出这个格式，
+    // 所以这里不能调 `image_dimensions`。
+    let is_psd = crate::psd_thumbnails::is_psd_path(source_path);
 
-    if should_use_original_image_thumbnail(
+    let (source_width, source_height) = if is_psd {
+        (0, 0)
+    } else {
+        image_dimensions(source_path)?
+    };
+
+    if !is_psd {
+        let pixel_count = u64::from(source_width).saturating_mul(u64::from(source_height));
+
+        if source_width == 0 || source_height == 0 {
+            return Err("Image dimensions are invalid".to_string());
+        }
+
+        if pixel_count <= MAX_THUMBNAIL_SOURCE_PIXELS {
+            validate_image_thumbnail_source(source_metadata.len(), source_width, source_height)?;
+
+            if should_use_original_image_thumbnail(
+                source_path,
+                source_metadata.len(),
+                source_width,
+                source_height,
+                max_dimension,
+            ) {
+                return Ok(canonical_source_path.to_string_lossy().to_string());
+            }
+        }
+        else if !is_jpeg_path(source_path) {
+            // 非 JPEG 的超预算图救不回来（PSD 走独立通道），只能拒绝。
+            return Err("Image dimensions are too large to thumbnail".to_string());
+        }
+    }
+
+    let thumbnail = decode_and_resize_thumbnail(
         source_path,
         source_metadata.len(),
         source_width,
         source_height,
         max_dimension,
-    ) {
-        return Ok(canonical_source_path.to_string_lossy().to_string());
-    }
+    )?;
 
-    // 解码大图是内存尖峰来源，多张同时解码峰值会叠加 ⇒ 走并发闸门。
-    let image = {
-        let _decode_slot = THUMBNAIL_DECODE_GATE.acquire();
-        decode_image_thumbnail_source(source_path)?
-    };
-    let thumbnail = image.resize(max_dimension, max_dimension, IMAGE_THUMBNAIL_RESIZE_FILTER);
-    let temporary_path = temporary_thumbnail_path(&thumbnail_path);
-
-    if let Err(error) = write_image_thumbnail(&thumbnail, &temporary_path) {
-        let _ = fs::remove_file(&temporary_path);
-        return Err(error);
-    }
-
-    {
-        let _cache_file_lock = IMAGE_THUMBNAIL_CACHE_FILE_LOCK
-            .lock()
-            .map_err(|error| format!("Failed to lock thumbnail cache files: {error}"))?;
-
-        if thumbnail_path.exists() {
-            let _ = fs::remove_file(&temporary_path);
-            return Ok(thumbnail_path.to_string_lossy().to_string());
-        }
-
-        if let Err(error) = fs::rename(&temporary_path, &thumbnail_path) {
-            let _ = fs::remove_file(&temporary_path);
-            return Err(format!("Failed to finalize image thumbnail: {error}"));
-        }
-
-        record_generated_thumbnail()?;
-    }
-
-    Ok(thumbnail_path.to_string_lossy().to_string())
+    persist_image_thumbnail(&thumbnail, &thumbnail_path)
 }
 
 /// shell namespace（手机 MTP/WPD）图片的缩略图：由 shell 出图，缓存链路照旧。
@@ -1814,45 +2057,24 @@ fn stage_and_scale_remote_thumbnail(
     // 先只读文件头拿尺寸再决定要不要解码，顺序与本地管线一致：
     // 超限的图必须在分配之前被挡掉，而不是先分配 64 MiB 再失败。
     // `image_dimensions` 本来就返回 `Result<(u32, u32), String>`，错误文本已经是给用户的英文串，直接 `?`。
-    let dimensions = image_dimensions(temporary_source_path)?;
-    validate_image_thumbnail_source(source_size, dimensions.0, dimensions.1)?;
+    // PSD 走独立解码通道（`image` crate 认不出这个格式），尺寸由 PSD 解码器自己读。
+    let is_psd = crate::psd_thumbnails::is_psd_path(temporary_source_path);
 
-    let image = {
-        // 解码槽是**同步**信号量（刻意用 `std::sync` 而非 tokio，见 THUMBNAIL_DECODE_GATE 定义处），
-        // `acquire()` 直接给槽、不返回 Result；槽在作用域结束时靠 Drop 归还。
-        let _decode_slot = THUMBNAIL_DECODE_GATE.acquire();
-        decode_image_thumbnail_source(temporary_source_path)?
+    let (source_width, source_height) = if is_psd {
+        (0, 0)
+    } else {
+        image_dimensions(temporary_source_path)?
     };
 
-    let thumbnail = image.resize(max_dimension, max_dimension, IMAGE_THUMBNAIL_RESIZE_FILTER);
+    let thumbnail = decode_and_resize_thumbnail(
+        temporary_source_path,
+        source_size,
+        source_width,
+        source_height,
+        max_dimension,
+    )?;
 
-    let temporary_path = temporary_thumbnail_path(&thumbnail_path);
-    if let Err(error) = write_image_thumbnail(&thumbnail, &temporary_path) {
-        let _ = fs::remove_file(&temporary_path);
-        return Err(error);
-    }
-
-    {
-        let _cache_file_lock = IMAGE_THUMBNAIL_CACHE_FILE_LOCK
-            .lock()
-            .map_err(|error| format!("Failed to lock thumbnail cache files: {error}"))?;
-
-        // 到这一步可能已经有另一个并发请求把同一张图落好了：留着临时文件没用，
-        // 直接认那份已存在的，别把 rename 撞成错误。
-        if thumbnail_path.exists() {
-            let _ = fs::remove_file(&temporary_path);
-            return Ok(thumbnail_path.to_string_lossy().to_string());
-        }
-
-        if let Err(error) = fs::rename(&temporary_path, &thumbnail_path) {
-            let _ = fs::remove_file(&temporary_path);
-            return Err(format!("Failed to finalize image thumbnail: {error}"));
-        }
-
-        record_generated_thumbnail()?;
-    }
-
-    Ok(thumbnail_path.to_string_lossy().to_string())
+    persist_image_thumbnail(&thumbnail, &thumbnail_path)
 }
 
 #[cfg(test)]
@@ -2071,5 +2293,98 @@ mod remote_thumbnail_tests {
             assert!(!name.contains('%') && !name.contains(' '), "{hostile} -> {name}");
             assert!(name.starts_with("alphafm-remote-thumb-deadbeef-"));
         }
+    }
+}
+
+#[cfg(test)]
+mod jpeg_scaled_thumbnail_tests {
+    use super::*;
+
+    #[test]
+    fn detects_jpeg_paths() {
+        assert!(is_jpeg_path(Path::new("C:/a/b.jpg")));
+        assert!(is_jpeg_path(Path::new("C:/a/b.JPEG")));
+        assert!(!is_jpeg_path(Path::new("C:/a/b.png")));
+        assert!(!is_jpeg_path(Path::new("C:/a/b")));
+    }
+
+    #[test]
+    fn accepts_oversized_jpeg_within_the_scaled_budget() {
+        // 24.5 MP 的手机照片：5712×4284（当初就是被 16 MP 那条线误杀的）。
+        assert!(validate_jpeg_scaled_thumbnail_source(12_000_000, 5712, 4284).is_ok());
+    }
+
+    #[test]
+    fn rejects_jpeg_beyond_the_scaled_budget() {
+        let error = validate_jpeg_scaled_thumbnail_source(12_000_000, 20_000, 20_000)
+            .expect_err("400 MP must be rejected");
+
+        assert!(error.contains("too large"), "unexpected error: {error}");
+    }
+
+    #[test]
+    fn rejects_oversized_jpeg_file() {
+        let error = validate_jpeg_scaled_thumbnail_source(
+            MAX_THUMBNAIL_SOURCE_FILE_SIZE_BYTES + 1,
+            5712,
+            4284,
+        )
+        .expect_err("oversized file must be rejected");
+
+        assert!(error.contains("too large"), "unexpected error: {error}");
+    }
+
+    #[test]
+    fn rejects_zero_dimensions() {
+        assert!(validate_jpeg_scaled_thumbnail_source(1024, 0, 4284).is_err());
+        assert!(validate_jpeg_scaled_thumbnail_source(1024, 5712, 0).is_err());
+    }
+
+    #[test]
+    fn keeps_the_whole_image_budget_at_16_megapixels() {
+        // 整图解码的预算没动：超预算的非 JPEG 仍然直接被拒（PSD 走独立通道）。
+        let error = validate_image_thumbnail_source(12_000_000, 5712, 4284)
+            .expect_err("24.5 MP must stay rejected for the whole-image path");
+
+        assert!(error.contains("too large"), "unexpected error: {error}");
+    }
+
+    /// 复刻用户报的那张照片：5000×3400（17 MP）与 5712×4284（24.5 MP）同量级，
+    /// 同样被 16 MP 的整图预算挡在门外 ⇒ 修之前整张被拒、连缩略图都没有。
+    #[test]
+    fn generates_a_thumbnail_for_an_oversized_phone_photo() {
+        let width = 5000u32;
+        let height = 3400u32;
+
+        let temporary_dir = std::env::temp_dir().join("fluxfile-jpeg-scaled-thumbnail-test");
+        fs::create_dir_all(&temporary_dir).expect("create temp dir");
+        let source_path = temporary_dir.join("oversized.jpg");
+
+        let source_image = image::RgbImage::from_fn(width, height, |x, y| {
+            image::Rgb([(x % 256) as u8, (y % 256) as u8, 128])
+        });
+
+        let file = File::create(&source_path).expect("create jpeg file");
+        let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(file, 70);
+        encoder
+            .encode_image(&source_image)
+            .expect("encode jpeg source");
+
+        let source_size = fs::metadata(&source_path).expect("stat jpeg source").len();
+
+        // 整图解码那条路确实拒它（= 修之前的行为）。
+        assert!(
+            validate_image_thumbnail_source(source_size, width, height).is_err(),
+            "the whole-image budget must stay at 16 MP"
+        );
+
+        // 缩放解码这条路能出图。
+        let thumbnail =
+            decode_jpeg_thumbnail_scaled(&source_path, 384).expect("scaled jpeg decode");
+
+        assert_eq!(thumbnail.width(), 384);
+        assert!(thumbnail.height() <= 384);
+
+        let _ = fs::remove_file(&source_path);
     }
 }

@@ -60,6 +60,13 @@ describe('shouldUseImageThumbnail', () => {
   it('returns true for other image files when original preview is disabled', () => {
     expect(shouldUseImageThumbnail(createImageEntry('png'), false)).toBe(true);
   });
+
+  it('returns true for psd files even when original preview is preferred', () => {
+    // 浏览器渲染不了 PSD：把原图塞进 <img src> 只会得到一个破图图标，
+    // 所以 PSD 永远走缩略图，哪怕调用方要求「优先原图」。
+    expect(shouldUseImageThumbnail(createImageEntry('psd'), true)).toBe(true);
+    expect(shouldUseImageThumbnail(createImageEntry('PSD'), false)).toBe(true);
+  });
 });
 
 describe('resolveImageDisplaySrc', () => {
@@ -132,5 +139,21 @@ describe('resolveImageDisplaySrc', () => {
       maxDimension: 512,
       getThumbnail,
     })).toBeUndefined();
+  });
+
+  it('never returns the original source for psd files', () => {
+    // PSD 只能由后端出缩略图：原图塞进 <img src> 只会得到一个破图图标。
+    const entry = createImageEntry('psd');
+    const getThumbnail = vi.fn(() => 'asset://thumb');
+
+    expect(resolveImageDisplaySrc({
+      entry,
+      preferOriginal: true,
+      originalSrc: 'asset://original',
+      maxDimension: 512,
+      getThumbnail,
+    })).toBe('asset://thumb');
+
+    expect(getThumbnail).toHaveBeenCalledWith(entry, 512);
   });
 });
