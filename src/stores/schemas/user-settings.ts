@@ -25,7 +25,8 @@ export const USER_SETTINGS_SCHEMA_VERSION_KEY = '__schemaVersion';
 // FORK-MODIFICATION 2026-11-29：移植上游 #577/#652 时由 33 提到 34
 // （信息面板可见性默认值 + 自动预览开关与阈值）。
 // FORK-MODIFICATION 2026-12-03：由 34 提到 35（主页退出导航，启动页 home → navigator）。
-export const USER_SETTINGS_SCHEMA_VERSION = 35;
+// FORK-MODIFICATION 2026-12-10：由 35 提到 36（升级后默认不自动弹升级说明）。
+export const USER_SETTINGS_SCHEMA_VERSION = 36;
 
 /**
  * 搜索深度默认值，同时也是 `global-search` 索引与目录内递归搜索共用的层数上限。
@@ -586,6 +587,24 @@ async function migrateUserSettingsStep(storage: StorageAdapter, fromVersion: num
 
     if (existingStartupPage === 'home') {
       await storage.set('startupPage', 'navigator');
+    }
+  }
+
+  // FORK-MODIFICATION 2026-12-10: 升级后默认不再自动弹出升级说明（更新日志）。
+  //
+  // 旧默认是 showOnUpdate = true，存量装机里几乎所有人都落着 true ——
+  // 只改 DEFAULT_USER_SETTINGS 对他们无效（与 scanDepth 31→32、startupPage 34→35 同款教训）。
+  //
+  // 判定口径「当前值恰为旧默认 true」才改写为 false：
+  //  - 值为 true（含用户主动关过又打开的）⇒ 升级后不再自动弹；
+  //  - 值为 false（用户此前主动关掉）⇒ 保持关闭；
+  //  - 键缺失 ⇒ 不动，运行时回落到新默认 false。
+  // 用户想看更新日志时仍可在「设置 → 新功能」里手动打开，也能在弹窗侧栏开开关。
+  if (fromVersion === 35 && toVersion === 36) {
+    const existingShowOnUpdate = await storage.get<unknown>('changelog.showOnUpdate');
+
+    if (existingShowOnUpdate === true) {
+      await storage.set('changelog.showOnUpdate', false);
     }
   }
 

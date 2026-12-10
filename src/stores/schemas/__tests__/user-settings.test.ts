@@ -561,4 +561,44 @@ describe('migrateUserSettingsStorage', () => {
     expect(storage.values.has('startupPage')).toBe(false);
     expect(storage.values.get(USER_SETTINGS_SCHEMA_VERSION_KEY)).toBe(USER_SETTINGS_SCHEMA_VERSION);
   });
+
+  // FORK-MODIFICATION 2026-12-10: 升级后默认不再自动弹升级说明。
+  // 跟 scanDepth 31→32、startupPage 34→35 同款教训 —— 存量装机里落着
+  // showOnUpdate = true（旧默认），只改默认值对他们无效，必须递进 schema 版本。
+  it('turns off the automatic changelog popup when migrating from schema version 35', async () => {
+    const storage = createStorageAdapter({
+      [USER_SETTINGS_SCHEMA_VERSION_KEY]: 35,
+      'changelog.showOnUpdate': true,
+    });
+
+    await migrateUserSettingsStorage(storage);
+
+    expect(storage.values.get('changelog.showOnUpdate')).toBe(false);
+    expect(storage.values.get(USER_SETTINGS_SCHEMA_VERSION_KEY)).toBe(USER_SETTINGS_SCHEMA_VERSION);
+    expect(storage.save).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the changelog popup disabled when migrating from schema version 35', async () => {
+    // 用户此前主动关掉过：升级不该把它打开。
+    const storage = createStorageAdapter({
+      [USER_SETTINGS_SCHEMA_VERSION_KEY]: 35,
+      'changelog.showOnUpdate': false,
+    });
+
+    await migrateUserSettingsStorage(storage);
+
+    expect(storage.values.get('changelog.showOnUpdate')).toBe(false);
+  });
+
+  it('leaves the changelog key untouched when it is absent while migrating from schema version 35', async () => {
+    // 缺键不动：运行时回落到默认值对象（已是 false），迁移不做多余写入。
+    const storage = createStorageAdapter({
+      [USER_SETTINGS_SCHEMA_VERSION_KEY]: 35,
+    });
+
+    await migrateUserSettingsStorage(storage);
+
+    expect(storage.values.has('changelog.showOnUpdate')).toBe(false);
+    expect(storage.values.get(USER_SETTINGS_SCHEMA_VERSION_KEY)).toBe(USER_SETTINGS_SCHEMA_VERSION);
+  });
 });

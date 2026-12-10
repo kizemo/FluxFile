@@ -321,8 +321,11 @@ export const useUserSettingsStore = defineStore('userSettings', () => {
       autoCheck: true,
       lastCheckTimestamp: 0,
     },
+    // FORK-MODIFICATION 2026-12-10：升级后默认不再自动弹出升级说明（更新日志）。
+    // 存量装机靠 user-settings schema 35→36 迁移把已落盘的 true 改写掉 ——
+    // 只改这里的默认值对已装机用户无效（与 scanDepth 31→32 同款教训）。
     changelog: {
-      showOnUpdate: true,
+      showOnUpdate: false,
       lastSeenVersion: '',
     },
     terminal: createDefaultTerminalSettings(),

@@ -191,8 +191,9 @@ export function useChangelog() {
     return lastSeenVersion !== appVersion.value;
   });
 
+  // FORK-MODIFICATION 2026-12-10：与 DEFAULT_USER_SETTINGS 同步 —— 缺键时回落到「不自动弹」。
   const shouldAutoShow = computed(() => {
-    return userSettingsStore.userSettings.changelog?.showOnUpdate ?? true;
+    return userSettingsStore.userSettings.changelog?.showOnUpdate ?? false;
   });
 
   async function init() {
