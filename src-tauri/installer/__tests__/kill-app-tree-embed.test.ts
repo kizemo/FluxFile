@@ -162,7 +162,7 @@ describe('安装期执行语义的守卫（2026-10-13 事故）', () => {
 
   it('sidecar 部署必须先删旧文件 —— FileExists 只问「有没有」，不问「拷贝成了吗」', () => {
     const hooks = fs.readFileSync(path.join(INSTALLER_DIR, 'hooks.nsh'), 'utf8');
-    const deleteAt = hooks.indexOf('Delete "$RESOLVEDAPPDATA\\com.sigma-file-manager.app');
+    const deleteAt = hooks.indexOf('Delete "$RESOLVEDAPPDATA\\${CURRENTDATADIRNAME}');
     const copyAt = hooks.indexOf('CopyFiles "$INSTDIR\\tools\\focus-sync-sidecar.exe"');
 
     expect(

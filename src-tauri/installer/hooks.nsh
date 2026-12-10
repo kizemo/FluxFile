@@ -16,9 +16,21 @@
 ; (using the destination path from tauri.conf.json as a relative
 ; subpath, e.g. extensions\kizemo.focus-sync\ and bin\focus-sync-sidecar\).
 ; The POSTINSTALL hook then copies them to
-; %APPDATA%\com.sigma-file-manager.app\, which is where Sigma's
-; extension runtime expects them.
+; %APPDATA%\com.fluxfile.app\, which is where the extension runtime expects
+; them (the Rust side resolves them through the Tauri path resolver, i.e.
+; %APPDATA%\<bundle identifier>\extensions\<extension id>).
 ; ============================================================================
+
+; ---------------------------------------------------------------------------
+; Current brand's per-user data directory name (2026-12-09).
+;
+; This MUST stay in sync with the bundle identifier in
+; src-tauri/tauri.conf.json (com.fluxfile.app). The previous brand's directory
+; (com.sigma-file-manager.app) is only ever read as a migration source --
+; deploying the extension there meant the current brand could not find its
+; own extension.
+; ---------------------------------------------------------------------------
+!define CURRENTDATADIRNAME "com.fluxfile.app"
 
 ; Round 19d: Custom var to hold the resolved original user's APPDATA path.
 ; (We can't use $USERAPPDATA because NSIS 3.x reserves it as a built-in constant.)
@@ -950,23 +962,23 @@ FunctionEnd
   ; ---------------------------------------------------------------------
 
   ; 1. Extension package.json (parent dir auto-created by SetOutPath)
-  SetOutPath "$RESOLVEDAPPDATA\com.sigma-file-manager.app\extensions\kizemo.focus-sync"
+  SetOutPath "$RESOLVEDAPPDATA\${CURRENTDATADIRNAME}\extensions\kizemo.focus-sync"
   CopyFiles /SILENT "$INSTDIR\extensions\kizemo.focus-sync\package.json" \
-                    "$RESOLVEDAPPDATA\com.sigma-file-manager.app\extensions\kizemo.focus-sync\package.json"
+                    "$RESOLVEDAPPDATA\${CURRENTDATADIRNAME}\extensions\kizemo.focus-sync\package.json"
 
   ; 2. Extension dist/* (index.js + .map)
-  SetOutPath "$RESOLVEDAPPDATA\com.sigma-file-manager.app\extensions\kizemo.focus-sync\dist"
+  SetOutPath "$RESOLVEDAPPDATA\${CURRENTDATADIRNAME}\extensions\kizemo.focus-sync\dist"
   CopyFiles /SILENT "$INSTDIR\extensions\kizemo.focus-sync\dist\index.js" \
-                    "$RESOLVEDAPPDATA\com.sigma-file-manager.app\extensions\kizemo.focus-sync\dist\index.js"
+                    "$RESOLVEDAPPDATA\${CURRENTDATADIRNAME}\extensions\kizemo.focus-sync\dist\index.js"
   CopyFiles /SILENT "$INSTDIR\extensions\kizemo.focus-sync\dist\index.js.map" \
-                    "$RESOLVEDAPPDATA\com.sigma-file-manager.app\extensions\kizemo.focus-sync\dist\index.js.map"
+                    "$RESOLVEDAPPDATA\${CURRENTDATADIRNAME}\extensions\kizemo.focus-sync\dist\index.js.map"
 
   ; 3. Extension locales/*
-  SetOutPath "$RESOLVEDAPPDATA\com.sigma-file-manager.app\extensions\kizemo.focus-sync\locales"
+  SetOutPath "$RESOLVEDAPPDATA\${CURRENTDATADIRNAME}\extensions\kizemo.focus-sync\locales"
   CopyFiles /SILENT "$INSTDIR\extensions\kizemo.focus-sync\locales\en.json" \
-                    "$RESOLVEDAPPDATA\com.sigma-file-manager.app\extensions\kizemo.focus-sync\locales\en.json"
+                    "$RESOLVEDAPPDATA\${CURRENTDATADIRNAME}\extensions\kizemo.focus-sync\locales\en.json"
   CopyFiles /SILENT "$INSTDIR\extensions\kizemo.focus-sync\locales\zh-CN.json" \
-                    "$RESOLVEDAPPDATA\com.sigma-file-manager.app\extensions\kizemo.focus-sync\locales\zh-CN.json"
+                    "$RESOLVEDAPPDATA\${CURRENTDATADIRNAME}\extensions\kizemo.focus-sync\locales\zh-CN.json"
 
   ; ---------------------------------------------------------------------
   ; STAGE 4 (v0.3.0 focus-sync): STAGES 4 AND 5 (APPDA TA binary copy) REMOVED.
@@ -1009,7 +1021,7 @@ FunctionEnd
     Goto stage9_skip
   ${EndIf}
 
-  CreateDirectory "$RESOLVEDAPPDATA\com.sigma-file-manager.app\extensions\kizemo.focus-sync\bin\focus-sync-sidecar"
+  CreateDirectory "$RESOLVEDAPPDATA\${CURRENTDATADIRNAME}\extensions\kizemo.focus-sync\bin\focus-sync-sidecar"
   ;
   ; v0.5.11: 拷贝之前先把目标删掉，并且**确认真的删掉了**。
   ;
@@ -1024,8 +1036,8 @@ FunctionEnd
   ;
   ; 删不掉就是真问题（sidecar 还活着且计划任务会拉起它），必须喊出来。
   ClearErrors
-  Delete "$RESOLVEDAPPDATA\com.sigma-file-manager.app\extensions\kizemo.focus-sync\bin\focus-sync-sidecar\focus-sync-sidecar.exe"
-  ${If} ${FileExists} "$RESOLVEDAPPDATA\com.sigma-file-manager.app\extensions\kizemo.focus-sync\bin\focus-sync-sidecar\focus-sync-sidecar.exe"
+  Delete "$RESOLVEDAPPDATA\${CURRENTDATADIRNAME}\extensions\kizemo.focus-sync\bin\focus-sync-sidecar\focus-sync-sidecar.exe"
+  ${If} ${FileExists} "$RESOLVEDAPPDATA\${CURRENTDATADIRNAME}\extensions\kizemo.focus-sync\bin\focus-sync-sidecar\focus-sync-sidecar.exe"
     DetailPrint "==> ERROR: stale sidecar binary is still locked and could not be removed."
     DetailPrint "    A running focus-sync sidecar process is holding it open. The legacy"
     DetailPrint "    Scheduled Task has already been removed at this point, so this is a"
@@ -1033,8 +1045,8 @@ FunctionEnd
     DetailPrint "    again; otherwise the OLD sidecar would keep being used."
     Goto stage9_skip
   ${EndIf}
-  CopyFiles "$INSTDIR\tools\focus-sync-sidecar.exe" "$RESOLVEDAPPDATA\com.sigma-file-manager.app\extensions\kizemo.focus-sync\bin\focus-sync-sidecar\focus-sync-sidecar.exe"
-  ${IfNot} ${FileExists} "$RESOLVEDAPPDATA\com.sigma-file-manager.app\extensions\kizemo.focus-sync\bin\focus-sync-sidecar\focus-sync-sidecar.exe"
+  CopyFiles "$INSTDIR\tools\focus-sync-sidecar.exe" "$RESOLVEDAPPDATA\${CURRENTDATADIRNAME}\extensions\kizemo.focus-sync\bin\focus-sync-sidecar\focus-sync-sidecar.exe"
+  ${IfNot} ${FileExists} "$RESOLVEDAPPDATA\${CURRENTDATADIRNAME}\extensions\kizemo.focus-sync\bin\focus-sync-sidecar\focus-sync-sidecar.exe"
     DetailPrint "==> ERROR: failed to copy sidecar to the canonical path."
     Goto stage9_skip
   ${EndIf}
@@ -1046,7 +1058,7 @@ FunctionEnd
   ; "Sigma FM\FocusSync\") for cross-installer consistency.
   ; ---------------------------------------------------------------------
   DetailPrint "==> Stage 8: Writing SidecarPath registry key..."
-  WriteRegStr HKLM "SOFTWARE\kizemo\focus-sync" "SidecarPath" "$RESOLVEDAPPDATA\com.sigma-file-manager.app\extensions\kizemo.focus-sync\bin\focus-sync-sidecar\focus-sync-sidecar.exe"
+  WriteRegStr HKLM "SOFTWARE\kizemo\focus-sync" "SidecarPath" "$RESOLVEDAPPDATA\${CURRENTDATADIRNAME}\extensions\kizemo.focus-sync\bin\focus-sync-sidecar\focus-sync-sidecar.exe"
 
   ; ---------------------------------------------------------------------
   ; STAGE 9 (v0.3.0 focus-sync): Register Scheduled Task via PS helper.
@@ -1133,8 +1145,8 @@ FunctionEnd
   ${EndIf}
 
   DetailPrint "==> [POSTINSTALL HOOK END] Deployed kizemo.focus-sync v0.3.0"
-  DetailPrint "    Extension files: $RESOLVEDAPPDATA\com.sigma-file-manager.app\extensions\kizemo.focus-sync\"
-  DetailPrint "    Sidecar binary:  $RESOLVEDAPPDATA\com.sigma-file-manager.app\extensions\kizemo.focus-sync\bin\focus-sync-sidecar\focus-sync-sidecar.exe (canonical, per-user)"
+  DetailPrint "    Extension files: $RESOLVEDAPPDATA\${CURRENTDATADIRNAME}\extensions\kizemo.focus-sync\"
+  DetailPrint "    Sidecar binary:  $RESOLVEDAPPDATA\${CURRENTDATADIRNAME}\extensions\kizemo.focus-sync\bin\focus-sync-sidecar\focus-sync-sidecar.exe (canonical, per-user)"
   DetailPrint "    Registry:        HKLM\SOFTWARE\kizemo\focus-sync\SidecarPath"
   DetailPrint "    Sidecar:         started by the Alpha main process at setup, exits with Alpha (no Scheduled Task)"
 
@@ -1225,8 +1237,8 @@ FunctionEnd
     ${EndIf}
   ${EndIf}
 
-  RMDir /r "$RESOLVEDAPPDATA\com.sigma-file-manager.app\extensions\kizemo.focus-sync"
-  RMDir /r "$RESOLVEDAPPDATA\com.sigma-file-manager.app\binaries\focus-sync-sidecar"
+  RMDir /r "$RESOLVEDAPPDATA\${CURRENTDATADIRNAME}\extensions\kizemo.focus-sync"
+  RMDir /r "$RESOLVEDAPPDATA\${CURRENTDATADIRNAME}\binaries\focus-sync-sidecar"
 
   ; ---------------------------------------------------------------------
   ; STAGE 1 (v0.3.0 focus-sync): Unregister Scheduled Task + kill orphan.

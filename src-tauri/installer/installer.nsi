@@ -111,11 +111,28 @@ ${StrLoc}
 !define LEGACYMAINBINARYNAME "alpha-file-manager.exe"
 !define LEGACYBACKUPDIRNAME "FluxFileLegacyBackup"
 
+; ---------------------------------------------------------------------------
+; Preferred install location (product decision, 2026-12-09).
+;
+; The product ships with "D:\Program Files\FluxFile" as its default install
+; directory and falls back to the C: drive when D: is not present on the
+; machine. These are product decisions, NOT part of the frozen previous-brand
+; constants above, so they live in their own block and never take part in the
+; cross-brand upgrade contract.
+; ---------------------------------------------------------------------------
+!define PREFERREDINSTALLDRIVE "D:"
+!define PREFERREDINSTALLROOT "D:\Program Files"
+
 Var PassiveMode
 Var UpdateMode
 Var NoShortcutMode
 Var WixMode
 Var OldMainBinaryName
+; Preferred-install helpers (2026-12-09). Same rule as the other Flux* vars:
+; they only ever write into their own variable, never into $0-$9 / $R0-$R9.
+Var FluxPreferredDriveType
+Var FluxPreviousInstallLastSegment
+Var FluxPreferredInstallDir
 
 ; Cross-brand upgrade state (previous brand = Alpha File Manager).
 Var FluxLegacyInstalled
@@ -1217,17 +1234,13 @@ Function .onInit
   ${If} $INSTDIR == "${PLACEHOLDER_INSTALL_DIR}"
     ; Set default install location
     !if "${INSTALLMODE}" == "perMachine"
-      ${If} ${RunningX64}
-        !if "${ARCH}" == "x64"
-          StrCpy $INSTDIR "$PROGRAMFILES64\${PRODUCTNAME}"
-        !else if "${ARCH}" == "arm64"
-          StrCpy $INSTDIR "$PROGRAMFILES64\${PRODUCTNAME}"
-        !else
-          StrCpy $INSTDIR "$PROGRAMFILES\${PRODUCTNAME}"
-        !endif
-      ${Else}
-        StrCpy $INSTDIR "$PROGRAMFILES\${PRODUCTNAME}"
-      ${EndIf}
+      ; Default install directory (2026-12-09): D:\Program Files\FluxFile.
+      ; The C: drive is used when D: is not present on this machine.
+      ; The whole decision lives in FluxComputePreferredInstallDir so that
+      ; the same value can be reused when a previous-brand directory has
+      ; to be refused later on.
+      Call FluxComputePreferredInstallDir
+      StrCpy $INSTDIR $FluxPreferredInstallDir
     !else if "${INSTALLMODE}" == "currentUser"
       StrCpy $INSTDIR "$LOCALAPPDATA\${PRODUCTNAME}"
     !endif
@@ -1354,10 +1367,22 @@ Section WebView2
 SectionEnd
 
 Section Install
+  ; Refuse a previous-brand install directory before a single file is
+  ; written to disk.
+  Call FluxRejectLegacyInstallDir
+
   SetOutPath $INSTDIR
 
   !ifmacrodef NSIS_HOOK_PREINSTALL
     !insertmacro NSIS_HOOK_PREINSTALL
+    ; The PREINSTALL hook re-points $INSTDIR at the directory recorded in
+    ; the registry and re-issues SetOutPath, so the refusal above (which
+    ; runs before the hook) can be bypassed. On a machine upgraded from the
+    ; previous brand that record still points at the previous brand folder.
+    ; Refuse it again here and re-issue SetOutPath so every payload file
+    ; lands in the corrected directory.
+    Call FluxRejectLegacyInstallDir
+    SetOutPath $INSTDIR
   !endif
 
   !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
@@ -1613,26 +1638,123 @@ Section Uninstall
 SectionEnd
 
 Function RestorePreviousInstallLocation
+  ; Only the CURRENT brand's MANU key is consulted.
+  ;
+  ; The previous brand's key (Software\kizemo\Alpha File Manager) used to be
+  ; read here as a fallback, and that is exactly what put FluxFile into
+  ; "C:\Program Files\Alpha File Manager" when 5.0.0 was installed over the
+  ; previous brand: the previous brand's directory was carried over verbatim.
+  ; It is deliberately not read any more.
   ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""
   ${If} $4 == ""
-    ; Cross-brand upgrade: the previous brand stored its install directory
-    ; under its own MANU key. Read it so the upgrade stays in place instead of
-    ; creating a second install directory on another drive.
-    ; Only when a previous-brand installation is actually present -- a stale
-    ; MANU key left behind by an old uninstall must not steer a fresh install.
-    ReadRegStr $R0 HKLM "${LEGACYUNINSTKEY}" "UninstallString"
-    ${If} $R0 == ""
-      ReadRegStr $R0 HKCU "${LEGACYUNINSTKEY}" "UninstallString"
-    ${EndIf}
-    ${If} $R0 != ""
-      ReadRegStr $4 HKLM "${LEGACYMANUPRODUCTKEY}" ""
-      ${If} $4 == ""
-        ReadRegStr $4 HKCU "${LEGACYMANUPRODUCTKEY}" ""
-      ${EndIf}
-    ${EndIf}
+    Return
   ${EndIf}
-  StrCmp $4 "" +2 0
+
+  ; A directory whose last segment is the previous brand's product name is a
+  ; cross-brand leftover (the 5.0.0 upgrade wrote the current brand into the
+  ; previous brand's folder). Do not reuse it -- fall back to the default
+  ; location computed in .onInit. Every other location stays where it is,
+  ; including a custom folder the user picked by hand.
+  ; FileFunc's signature is GetFileName <path> <resultVar>: the path comes
+  ; first. Passing them the other way round silently produced an empty
+  ; result, the legacy-name check below never matched, and the old brand
+  ; directory was carried over verbatim.
+  ${GetFileName} "$4" $FluxPreviousInstallLastSegment
+  ${If} $FluxPreviousInstallLastSegment == "${LEGACYPRODUCTNAME}"
+    StrCpy $4 ""
+  ${EndIf}
+  ; Hard comparison fallback: the legacy name may also appear as a whole
+  ; path. Comparing the known legacy locations directly does not depend on
+  ; the last segment extraction alone.
+  ${If} $4 == "$PROGRAMFILES64\${LEGACYPRODUCTNAME}"
+    StrCpy $4 ""
+  ${EndIf}
+  ${If} $4 == "$PROGRAMFILES\${LEGACYPRODUCTNAME}"
+    StrCpy $4 ""
+  ${EndIf}
+  ${If} $4 == "${PREFERREDINSTALLROOT}\${LEGACYPRODUCTNAME}"
+    StrCpy $4 ""
+  ${EndIf}
+
+  ; Only reuse the recorded location when it survived the legacy check.
+  ; An explicit ${If} instead of "StrCmp $4 "" +2 0" keeps the jump
+  ; arithmetic out of the picture.
+  ${If} $4 != ""
     StrCpy $INSTDIR $4
+  ${EndIf}
+FunctionEnd
+
+Function FluxComputePreferredInstallDir
+  ; Computes the default install directory into $FluxPreferredInstallDir.
+  ; Preferred location: D:\Program Files\FluxFile. When the D drive is not
+  ; present on this machine the C drive Program Files folder is used.
+  ;
+  ; Drive detection uses IfFileExists instead of the Win32 drive-type API
+  ; reached through System::Call: measured on this machine
+  ; (probe: .superpowers/sdd/nsis-install-dir-probe.mjs) that call never
+  ; wrote its return value into $r0, so $FluxPreferredDriveType stayed
+  ; empty, IntCmp read the empty value as 0 and EVERY install fell back
+  ; to the C: drive. IfFileExists with the "*.*" wildcard was measured to
+  ; discriminate correctly (D: -> hit, Z: -> miss).
+  ;
+  ; A drive root that exists but holds no entry at all is treated as
+  ; "drive not present" and the C: drive is used.
+  !if "${INSTALLMODE}" == "currentUser"
+    StrCpy $FluxPreferredInstallDir "$LOCALAPPDATA\${PRODUCTNAME}"
+    Return
+  !endif
+
+  ; FluxPreferredDriveProbeStart
+  StrCpy $FluxPreferredDriveType 0
+  IfFileExists "${PREFERREDINSTALLDRIVE}\*.*" 0 FluxPreferredDriveProbeMiss
+  StrCpy $FluxPreferredDriveType 1
+  FluxPreferredDriveProbeMiss:
+  ; FluxPreferredDriveProbeEnd
+  IntCmp $FluxPreferredDriveType 0 FluxPreferredInstallDirFallback 0
+  StrCpy $FluxPreferredInstallDir "${PREFERREDINSTALLROOT}\${PRODUCTNAME}"
+  Return
+  FluxPreferredInstallDirFallback:
+  ${If} ${RunningX64}
+    !if "${ARCH}" == "x64"
+      StrCpy $FluxPreferredInstallDir "$PROGRAMFILES64\${PRODUCTNAME}"
+    !else if "${ARCH}" == "arm64"
+      StrCpy $FluxPreferredInstallDir "$PROGRAMFILES64\${PRODUCTNAME}"
+    !else
+      StrCpy $FluxPreferredInstallDir "$PROGRAMFILES\${PRODUCTNAME}"
+    !endif
+  ${Else}
+    StrCpy $FluxPreferredInstallDir "$PROGRAMFILES\${PRODUCTNAME}"
+  ${EndIf}
+FunctionEnd
+
+Function FluxRejectLegacyInstallDir
+  ; Last line of defense before anything is written to disk: refuse to
+  ; install into a directory that belongs to the previous brand. The
+  ; checks are deliberately redundant (last path segment plus whole path
+  ; comparison) because the single check inside
+  ; RestorePreviousInstallLocation did not stop the 5.0.0 upgrade from
+  ; reusing "C:\Program Files\Alpha File Manager".
+  ${If} $FluxPreferredInstallDir == ""
+    Call FluxComputePreferredInstallDir
+  ${EndIf}
+
+  ${GetFileName} "$INSTDIR" $FluxPreviousInstallLastSegment
+  ${If} $FluxPreviousInstallLastSegment == "${LEGACYPRODUCTNAME}"
+    StrCpy $INSTDIR $FluxPreferredInstallDir
+    Return
+  ${EndIf}
+  ${If} $INSTDIR == "$PROGRAMFILES64\${LEGACYPRODUCTNAME}"
+    StrCpy $INSTDIR $FluxPreferredInstallDir
+    Return
+  ${EndIf}
+  ${If} $INSTDIR == "$PROGRAMFILES\${LEGACYPRODUCTNAME}"
+    StrCpy $INSTDIR $FluxPreferredInstallDir
+    Return
+  ${EndIf}
+  ${If} $INSTDIR == "${PREFERREDINSTALLROOT}\${LEGACYPRODUCTNAME}"
+    StrCpy $INSTDIR $FluxPreferredInstallDir
+    Return
+  ${EndIf}
 FunctionEnd
 
 Function Skip

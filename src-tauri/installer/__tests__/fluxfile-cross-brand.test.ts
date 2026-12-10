@@ -168,12 +168,113 @@ describe('FluxFile cross-brand upgrade patch', () => {
     );
   });
 
-  it('restores the previous install location from the previous brand MANU key', () => {
+  it('defaults the install directory to D:\\Program Files\\FluxFile', () => {
+    expect(template).toContain('!define PREFERREDINSTALLDRIVE "D:"');
+    expect(template).toContain('!define PREFERREDINSTALLROOT "D:\\Program Files"');
+
+    const fnIdx = template.indexOf('Function FluxComputePreferredInstallDir');
+    const body = template.slice(fnIdx, template.indexOf('FunctionEnd', fnIdx));
+
+    expect(fnIdx).toBeGreaterThan(-1);
+    // 驱动探测只能用 IfFileExists：System::Call 的 i.r0 从不把返回值写回寄存器
+    // （真机实测），IntCmp 读到空串当成 0，于是每一次安装都回落 C 盘。
+    expect(body).not.toMatch(/kernel32::GetDriveTypeA/);
+    expect(body).toContain('IfFileExists "${PREFERREDINSTALLDRIVE}\\*.*"');
+    // D 盘存在 -> D:\Program Files\FluxFile。
+    expect(body).toContain(
+      'StrCpy $FluxPreferredInstallDir "${PREFERREDINSTALLROOT}\\${PRODUCTNAME}"',
+    );
+    // D 盘不存在 -> 回落到 C 盘的 Program Files。
+    expect(body).toContain('StrCpy $FluxPreferredInstallDir "$PROGRAMFILES64\\${PRODUCTNAME}"');
+    expect(body).toContain('StrCpy $FluxPreferredInstallDir "$PROGRAMFILES\\${PRODUCTNAME}"');
+  });
+
+  it('lets .onInit ask the shared helper for the default directory', () => {
+    // 默认目录只在一个地方算：旧品牌目录被拒绝时的回落目标必须与默认安装目录
+    // 是同一个值，否则「拒绝旧目录」会把用户送到另一个意料之外的路径。
+    const onInitIdx = template.indexOf('Function .onInit');
+    const onInitBody = template.slice(onInitIdx, template.indexOf('FunctionEnd', onInitIdx));
+
+    expect(onInitIdx).toBeGreaterThan(-1);
+    expect(onInitBody).toContain('Call FluxComputePreferredInstallDir');
+    expect(onInitBody).toContain('StrCpy $INSTDIR $FluxPreferredInstallDir');
+  });
+
+  it('refuses a previous-brand install directory before writing any file', () => {
+    // 三重复核：末段名 == 旧品牌名、三条整路径硬比较、Install 段兜底。
+    // 2026-12-09 真机实测：旧品牌目录守卫（RestorePreviousInstallLocation）
+    // 在真机上执行了却没拦住，所以不能再依赖单一机制。
+    const fnIdx = template.indexOf('Function FluxRejectLegacyInstallDir');
+    const body = template.slice(fnIdx, template.indexOf('FunctionEnd', fnIdx));
+
+    expect(fnIdx).toBeGreaterThan(-1);
+    expect(body).toContain('${GetFileName} "$INSTDIR" $FluxPreviousInstallLastSegment');
+    expect(body).toContain('${If} $FluxPreviousInstallLastSegment == "${LEGACYPRODUCTNAME}"');
+    expect(body).toContain('${If} $INSTDIR == "$PROGRAMFILES64\\${LEGACYPRODUCTNAME}"');
+    expect(body).toContain('${If} $INSTDIR == "$PROGRAMFILES\\${LEGACYPRODUCTNAME}"');
+    expect(body).toContain('${If} $INSTDIR == "${PREFERREDINSTALLROOT}\\${LEGACYPRODUCTNAME}"');
+    expect(body).toContain('StrCpy $INSTDIR $FluxPreferredInstallDir');
+
+    // 兜底必须落在写盘之前。
+    const installIdx = template.indexOf('Section Install');
+    const callIdx = template.indexOf('Call FluxRejectLegacyInstallDir', installIdx);
+    const setOutIdx = template.indexOf('SetOutPath $INSTDIR', installIdx);
+
+    expect(installIdx).toBeGreaterThan(-1);
+    expect(callIdx).toBeGreaterThan(installIdx);
+    expect(callIdx).toBeLessThan(setOutIdx);
+  });
+
+  it('refuses a previous-brand install directory again after the PREINSTALL hook', () => {
+    // 真机实测（2026-12-09）：hooks.nsh 的 NSIS_HOOK_PREINSTALL 会读注册表把
+    // $INSTDIR 改指回旧品牌目录并重新发一次 SetOutPath，于是模板层的第一道
+    // 守卫（写在钩子之前）被绕过，文件仍然写进了旧品牌目录
+    // "C:\Program Files\Alpha File Manager"。
+    // 修复：钩子之后再拒绝一次，并重新发一次 SetOutPath。
+    const installIdx = template.indexOf('Section Install');
+    const hookIdx = template.indexOf('!insertmacro NSIS_HOOK_PREINSTALL', installIdx);
+    const guardIdx = template.indexOf('Call FluxRejectLegacyInstallDir', hookIdx);
+    const setOutIdx = template.indexOf('SetOutPath $INSTDIR', guardIdx);
+
+    expect(installIdx).toBeGreaterThan(-1);
+    expect(hookIdx).toBeGreaterThan(installIdx);
+    expect(guardIdx).toBeGreaterThan(hookIdx);
+    expect(setOutIdx).toBeGreaterThan(guardIdx);
+  });
+
+  it('no longer restores the install location from the previous brand MANU key', () => {
     const fnIdx = template.indexOf('Function RestorePreviousInstallLocation');
     const body = template.slice(fnIdx, template.indexOf('FunctionEnd', fnIdx));
 
-    expect(body).toContain('${LEGACYMANUPRODUCTKEY}');
+    // 旧品牌的 MANU key 正是把 FluxFile 装进 C:\Program Files\Alpha File Manager
+    // 的真凶（5.0.0 把它整个搬了过来），现在不再读它。
+    expect(body).not.toContain('${LEGACYMANUPRODUCTKEY}');
+    expect(body).not.toContain('${LEGACYUNINSTKEY}');
     expect(body).toContain('StrCpy $INSTDIR $4');
+  });
+
+  it('rejects a previous install directory that still carries the previous brand name', () => {
+    const fnIdx = template.indexOf('Function RestorePreviousInstallLocation');
+    const body = template.slice(fnIdx, template.indexOf('FunctionEnd', fnIdx));
+
+    // 5.0.0 把当前品牌装进了旧品牌目录，这段判断把它踢回默认目录；
+    // 用户自己选的目录（最后一段不是旧品牌名）仍然原地不动。
+    // FileFunc 的签名是 GetFileName <path> <resultVar>，路径在前 —— 写反会
+    // 拿到空串，旧品牌目录守卫随之失效（5.0.0 正是这样被带进
+    // C:\Program Files\Alpha File Manager 的）。
+    expect(body).toContain('${GetFileName} "$4" $FluxPreviousInstallLastSegment');
+    expect(body).not.toContain('${GetFileName} $FluxPreviousInstallLastSegment');
+    expect(body).toContain('${If} $FluxPreviousInstallLastSegment == "${LEGACYPRODUCTNAME}"');
+  });
+
+  it('deploys the extension into the current brand data directory', () => {
+    // 扩展必须落在 %APPDATA%\com.fluxfile.app —— Rust 侧用 Tauri path resolver
+    // 解析的是同一个路径；旧品牌目录只作为迁移源读取，绝不再作为部署目标。
+    expect(hooks).toContain('!define CURRENTDATADIRNAME "com.fluxfile.app"');
+    expect(hooks).toContain(
+      '$RESOLVEDAPPDATA\\${CURRENTDATADIRNAME}\\extensions\\kizemo.focus-sync',
+    );
+    expect(hooks).not.toContain('$RESOLVEDAPPDATA\\com.sigma-file-manager.app');
   });
 
   it('kills and verifies the renamed main binary', () => {
