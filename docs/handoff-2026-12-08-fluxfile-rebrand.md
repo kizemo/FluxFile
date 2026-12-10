@@ -1225,3 +1225,55 @@ EXIT=3
 2. **PSD ZIP 通道的真机验收**：把 `C:\Users\Duanyi\fluxfile-acceptance\psd-fixture-zip.psd` 与 `…-zip-predicted.psd` 拷进验收目录，在文件浏览器里确认这两张**有缩略图**（此前 ZIP 压缩的 PSD 是「无缩略图」）。
 3. **3 个 http 网络用例的环境问题**：查清 `public.test` 在本机解析到 127.0.0.1 但连接被拒的原因（本地监听 / DNS / 代理），或给这 3 条加环境跳过标记，避免每次 `cargo test --lib` 都挂 3 条。
 4. **发布**：本轮只 commit，**未 tag、未发 Release、未推站点**；要发 5.0.1 时记得 `scripts/verify-changelog.mjs` 要求根 `CHANGELOG.md` 与 `public/changelog/<locale>/changelog.md` 同步，且两个文件都禁 CJK。
+
+### §11.21 打包落地 + 判据纠正（2026-12-10 收口）
+
+#### 一、本轮打包结果
+
+- 打包命令：`.\.superpowers\sdd\build-fb4.cmd`（受保护脚本，注入 MSVC + 锁 1.90 工具链 + 标准库残缺预检 + 日志重定向）。
+- 日志：`F:\soft\00selfmade\FluxFile\reports\build-guarded.log`（Rust release 编译 7m14s，`Finished 1 bundle`）。
+- 产物：`release\local-builds\FluxFile_5.0.0_x64-setup.exe`，**47,525,059 B**，时间戳 **2026-12-10 14:42:58**。
+  `release\FluxFile_5.0.0_x64-setup.exe`（46,998,398 B，2026-12-09 11:00:15）**是已发布资产，未被覆盖**（`publish-bundle-to-release.mjs` 检测到内容不同 ⇒ 改写入 `local-builds\`）。
+- 包内 `fluxfile.exe`：**89,779,712 B**，mtime **2026-12-10 14:42:06**，二进制内明文命中 `close_source` / `poller exit` / `close_login_window` / `cookies-unreadable` ⇒ **夸克埋点确实编进了本轮产物**。
+
+#### 二、判据纠正（重要坑位，上一轮结论的依据是无效的）
+
+⚠️ **上一轮「线上 5.0.0 安装包不含跨品牌修复」当时用的 ASCII 全字节扫描判据是无效的**，本轮已换判据重判，结论虽不变但依据换了：
+
+- NSIS-3 Unicode 安装包内部是 **LZMA:23 + Solid**（`7z l` 实测：`Method = LZMA:23, Solid = +`），脚本与字符串表在压缩块内 ⇒ **直接对 `.exe` 扫 ASCII 标记必然全 False**，扫不出 ≠ 不含。
+- NSIS-3 Unicode 的字符串表是 **UTF-16LE**，ASCII 编码搜索同样无效；即便改成 UTF-16 扫，解出来的 `uninstall.exe`（新旧两版都是）仍全 False ⇒ **对编译后的安装包做内容级标记扫描这条路整体不可用**，不要再试。
+- `7z x` 能完整解出 setup.exe 里的**文件数据流**（`fluxfile.exe` / `uninstall.exe` / `$PLUGINSDIR\*` / `extensions\*` / `tools\*`），但**不导出编译后的 `.nsi` 脚本**（完整列表里没有该条目）。
+
+#### 三、线上包 vs 本轮包：正反对照（结论坐实）
+
+| 样本 | 包内 `fluxfile.exe` mtime | `close_source` 命中 | 判定 |
+| --- | --- | --- | --- |
+| 线上 `release\FluxFile_5.0.0_x64-setup.exe` | 2026-12-09 **10:59:38** | False | **不含**跨品牌升级修复 |
+| 本轮 `release\local-builds\FluxFile_5.0.0_x64-setup.exe` | 2026-12-10 14:42:06 | True | 含埋点、含全部 8 组提交 |
+
+- 修复提交 `98102281472327db1407422c7e95285408e8ad10`（`feat: support in-place upgrade from Alpha File Manager`）时间 **2026-12-09 13:29:14 +0800**。
+- 线上包内二进制时间 **10:59:38**，**早于修复提交 2.5 小时** ⇒ 打包产物不可能包含提交后才写入的代码 ⇒ **线上包确定不含跨品牌卸载修复**（时间线是硬证据，不依赖任何字符串扫描）。
+- 旁证：新旧包 `uninstall.exe` 体积 **101,634 B → 121,084 B（+19,450 B）**，与新增的跨品牌备份/清理/日志逻辑规模相符。
+- 打包时 HEAD = `e90100b711e8589ff489c1cfadd91d3428dfea72`（`docs: record the FluxFile rebrand handoff and project rules`）。
+
+#### 四、本轮最终提交清单（8 组，全部英文标题，HEAD = e90100b7）
+
+| # | 提交 | 内容 |
+| --- | --- | --- |
+| 1 | `7be09e0c` | `feat: keep the changelog dialog closed after updates by default` |
+| 2 | `300552e1` | `feat: record which actor closes the quark login window` |
+| 3 | `5faaa0a3` | `feat: close a tab directory when the tab is double-clicked` |
+| 4 | `ba44e7b7` | `feat: harden the cross-brand upgrade installer paths` |
+| 5 | `998c3063` | `feat: refresh netdisk auth status after saving a connection` |
+| 6 | `d214d98c` | `chore: finish the FluxFile rebrand` |
+| 7 | `aef320fa` | `feat: add PSD thumbnail decoding with ZIP compression support` |
+| 8 | `e90100b7` | `docs: record the FluxFile rebrand handoff and project rules` |
+
+工作树在 `e90100b7` 之后**干净**。本轮**未 push、未 tag、未发 Release、未发站点**（用户只点名「英文提交」）。
+
+#### 五、下一轮待办（继承 §11.20 第九节）
+
+1. **夸克关闭方真机取证**（未坐实）：装 `release\local-builds\FluxFile_5.0.0_x64-setup.exe` → 设置 → 网盘 → 添加 → 夸克网盘 → 触发登录窗 → 扫码 → 关应用 → 读 `%APPDATA%\com.fluxfile.app\quark-login.log`，判定表见 §11.20 第八节。
+2. **PSD ZIP 通道真机验收**（未做）：两张夹具 `C:\Users\Duanyi\fluxfile-acceptance\psd-fixture-zip.psd`（2,165 B，comp=2）与 `psd-fixture-zip-predicted.psd`（2,014 B，comp=3）已在验收目录；装包后在文件浏览器里确认这两张**有缩略图**（此前 ZIP 压缩的 PSD 是「无缩略图」）。
+3. **3 个 http 网络用例的环境问题**：`extensions::http::remote_client_tests` 里 3 条因 `public.test` 解析到 127.0.0.1 且 `ConnectionRefused (10061)` 失败，单独复跑同样失败、`git diff HEAD --stat -- src-tauri/src/extensions/http.rs` 为空 ⇒ 环境性问题；需查清或加环境跳过标记。
+4. **发布**：要发 5.0.1 时按上面的 CHANGELOG 双文件同步要求处理。
