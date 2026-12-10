@@ -182,7 +182,7 @@ summary STATUS=restored RESTORED_ROOTS=<三个根> REMOVED_COMMAND_KEYS=SOFTWARE
 2. **下一版（5.0.2 或更高）再打包发布**，把本轮的加固脚本带进正式资产。发布前记得 `npm run tauri:build` 走一遍，且**资产 sha 会变** ⇒ 同步更新 `docs/winget/manifests/k/kizemo/FluxFile/<新版本>/` 的 `InstallerSha256`。
 3. **CI 流水线本身还没在 GitHub 上跑绿过**：本轮只修好了「构建失败」的两个根因（sidecar / git dist）与 winget 的 token 预检，**没有在 GitHub 上实际触发一次 Release workflow**（需要打 tag）。下一版发版时是第一次真正的端到端验证，重点看：sidecar job 是否产出 `focus-sync-sidecar.exe`、`extensions/kizemo.git/dist/index.js` 是否生成、Linux 二进制路径是否正确。若失败，日志在 Actions 页，直接查 `Build Tauri bundles` 步。
 4. **`npm run check:winget` 对旧版本仍失败**（5.0.0 的 sha 指向线上已发布资产、本地无对应文件；4.0.6 无本地安装包）。这是历史遗留，不在 `npm run check` 链上；下一版补齐本地资产后可单独修。
-5. **功能批次（上一份交接 §7 第 4 项）本轮未开工**，可在 `main` 上直接开工；版本号真源仍是 `package.json`，改版本只改它再 `npm run sync-version`。
+5. **功能批次（上一份交接 §7 第 4 项）本轮未开工**，可在 `main` 上直接开工；版本号真源仍是 `package.json`，改版本只改它再 `npm run sync-version`。**具体待办清单只认本仓库台账 `docs/open-items-2026-11-24.md`**（§2「OPEN —— 可推进」、§6「下批次建议顺序」、§3「BLOCKED」），下一轮开工前先读它，不要从摘要里猜。
 
 ---
 
