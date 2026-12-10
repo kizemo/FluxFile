@@ -158,7 +158,8 @@ summary STATUS=restored RESTORED_ROOTS=<三个根> REMOVED_COMMAND_KEYS=SOFTWARE
 ### 提交信息
 
 - 提交标题：`fix(release): brand CI assets as FluxFile and harden uninstall restore`
-- 改动 15 个文件、633 insertions / 45 deletions。
+- 提交哈希：`0cab4fe2`（已 push 到 `origin/main`，基线 `cd3cee99`）
+- 改动 15 个文件、640 insertions / 45 deletions。
 
 ---
 
