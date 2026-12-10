@@ -1184,6 +1184,38 @@ FunctionEnd
     DetailPrint "==> WARNING: kill-app-tree.ps1 returned $0 during uninstall"
   ${EndIf}
 
+  ; ---------------------------------------------------------------------
+  ; Give the Windows built-in File Explorer back the default shell
+  ; handler role if FluxFile still owns it.
+  ;
+  ; The takeover is a PER-USER registry override plus a launcher that the
+  ; Rust side deploys at runtime to %LOCALAPPDATA%\FluxFile (the installer
+  ; itself never copies it). The uninstaller therefore has to undo both:
+  ; removing the files alone leaves the shell pointing at a binary that no
+  ; longer exists, and Windows then silently fails to open any folder.
+  ;
+  ; The helper resolves the ORIGINAL user by SID and writes into
+  ; HKEY_USERS\<SID>, because this uninstaller runs elevated (installMode =
+  ; perMachine) and its own HKCU belongs to the administrator.
+  ;
+  ; Skipped when the uninstaller runs with /UPDATE: an in-place upgrade must
+  ; keep the launcher and the registry override in place.
+  ; ---------------------------------------------------------------------
+  ${If} $UpdateMode <> 1
+    ${If} ${FileExists} "$INSTDIR\tools\restore_default_file_manager.ps1"
+      DetailPrint "==> [PREUNINSTALL HOOK] Restoring the Windows default file manager if FluxFile owns it ..."
+      nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\tools\restore_default_file_manager.ps1" -OutFile "$INSTDIR\tools\restore_default_file_manager_uninst.txt"'
+      Pop $0
+      ${If} $0 != "0"
+        DetailPrint "==> WARNING: restore_default_file_manager.ps1 exited with code $0"
+        DetailPrint "    The Windows File Explorer may not be restored automatically."
+      ${EndIf}
+    ${Else}
+      DetailPrint "==> WARNING: $INSTDIR\tools\restore_default_file_manager.ps1 is missing."
+      DetailPrint "    The Windows File Explorer may not be restored automatically."
+    ${EndIf}
+  ${EndIf}
+
   ; NOTE: 这里原本还有一条
   ;   taskkill /F /IM msedgewebview2.exe /T 2>nul
   ; 它被删掉了，理由与 PREINSTALL 里删掉同一条一样 —— /IM 按镜像名全盘杀，
