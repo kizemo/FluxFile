@@ -52,7 +52,7 @@
 use std::collections::HashSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -317,7 +317,106 @@ fn settle() {
     SETTLED.store(true, Ordering::SeqCst);
 }
 
-fn close_login_window(app: &AppHandle) {
+/// 登录窗被关掉的来源（诊断用）。
+///
+/// 2026-12-10：真机日志里「build 后 2 秒登录窗就没了」**无法判责** ——
+/// 旧代码只在窗口消失之后补一句 `poller exit`，**没有任何地方记「谁关的」**。
+/// 这里把关闭来源编号化记进日志，下次复现就能一眼分清是：
+/// ① 自家程序化收场（用户取消 / 超时 / 读不到 cookie）；
+/// ② 页面或用户发起了关闭请求（`CloseRequested`）；
+/// ③ 窗口**没人关就没了**（`Destroyed` 直接到达）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CloseSource {
+    /// 还没人关。
+    Unknown,
+    /// 登录成功，自动收窗。
+    Success,
+    /// 用户在界面上点了取消。
+    UserCancel,
+    /// 连续读不到 cookie，放弃这一轮。
+    Unreadable,
+    /// 等待登录超时。
+    Timeout,
+    /// 页面或用户发起了关闭请求。
+    CloseRequested,
+    /// 窗口被销毁。
+    Destroyed,
+}
+
+impl CloseSource {
+    fn code(self) -> u32 {
+        match self {
+            CloseSource::Unknown => 0,
+            CloseSource::UserCancel => 1,
+            CloseSource::Unreadable => 2,
+            CloseSource::Timeout => 3,
+            CloseSource::Success => 6,
+            CloseSource::CloseRequested => 4,
+            CloseSource::Destroyed => 5,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            CloseSource::Unknown => "unknown",
+            CloseSource::UserCancel => "user-cancel",
+            CloseSource::Unreadable => "cookies-unreadable",
+            CloseSource::Timeout => "timeout",
+            CloseSource::Success => "success",
+            CloseSource::CloseRequested => "close-requested",
+            CloseSource::Destroyed => "destroyed",
+        }
+    }
+}
+
+/// 当前登录窗是被谁关掉的。`0` = 还没人关。
+static CLOSE_SOURCE: AtomicU32 = AtomicU32::new(0);
+
+/// 登录窗建成的时刻（Unix 毫秒）。用来在窗口消失时算「它活了多久」。
+static WINDOW_BUILT_AT_MS: AtomicU64 = AtomicU64::new(0);
+
+/// 当前 Unix 毫秒。
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|value| value.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// 把当前关闭来源读成可读标签（写日志用）。
+fn close_source_label() -> &'static str {
+    match CLOSE_SOURCE.load(Ordering::SeqCst) {
+        1 => CloseSource::UserCancel.label(),
+        2 => CloseSource::Unreadable.label(),
+        3 => CloseSource::Timeout.label(),
+        4 => CloseSource::CloseRequested.label(),
+        6 => CloseSource::Success.label(),
+        5 => CloseSource::Destroyed.label(),
+        _ => CloseSource::Unknown.label(),
+    }
+}
+
+/// 关掉登录窗，并把**关闭来源**记进日志。
+///
+/// 来源先落盘再关窗：这样即使关窗动作本身把进程带崩，日志里也已经留了痕。
+fn close_login_window(app: &AppHandle, source: CloseSource) {
+    CLOSE_SOURCE.store(source.code(), Ordering::SeqCst);
+
+    match app.get_webview_window(LOGIN_WINDOW_LABEL) {
+        Some(_) => {
+            log_line(
+                app,
+                &format!("close_login_window: source={}", source.label()),
+            );
+        }
+        None => {
+            log_line(
+                app,
+                &format!("close_login_window: source={}（窗口已经不在）", source.label()),
+            );
+        }
+    }
+
     if let Some(window) = app.get_webview_window(LOGIN_WINDOW_LABEL) {
         let _ = window.close();
     }
@@ -365,6 +464,9 @@ fn log_line(app: &AppHandle, message: &str) {
 pub fn remote_quark_login_start(app: AppHandle) -> Result<QuarkLoginStartPayload, RemoteError> {
     // 新一轮登录：上一轮的待认领会话与收场标记都作废。
     SETTLED.store(false, Ordering::SeqCst);
+    // 关闭来源也要归零 —— 否则上一轮的结论会被这一轮误读。
+    CLOSE_SOURCE.store(CloseSource::Unknown.code(), Ordering::SeqCst);
+    WINDOW_BUILT_AT_MS.store(0, Ordering::SeqCst);
     clear_pending();
     log_line(&app, "login_start requested");
 
@@ -428,18 +530,50 @@ fn spawn_window_builder(app: AppHandle) {
             }
         };
         log_line(&app, "login window built");
+        WINDOW_BUILT_AT_MS.store(now_ms(), Ordering::SeqCst);
         // build() 不保证抢到前台，显式聚焦一次，配合 always_on_top 才能真正可见。
         let _ = window.set_focus();
 
         let watcher = app.clone();
         window.on_window_event(move |event| {
-            if matches!(event, tauri::WindowEvent::Destroyed) && !SETTLED.swap(false, Ordering::SeqCst) {
-                emit_event(
-                    &watcher,
-                    "closed",
-                    None,
-                    Some("登录窗口已关闭。"),
-                );
+            match event {
+                // 有人**请求**关闭窗口（用户点 X、页面调 `window.close()`、
+                // 或我们自己调 `window.close()` 都会走到这里）。
+                // 只有在「还没有别的来源」时才记 —— 自家程序化收场已经先记过了，
+                // 不能被这条覆盖掉。
+                tauri::WindowEvent::CloseRequested { .. } => {
+                    if CLOSE_SOURCE
+                        .compare_exchange(
+                            CloseSource::Unknown.code(),
+                            CloseSource::CloseRequested.code(),
+                            Ordering::SeqCst,
+                            Ordering::SeqCst,
+                        )
+                        .is_ok()
+                    {
+                        log_line(&watcher, "window event: CloseRequested");
+                    }
+                }
+                tauri::WindowEvent::Destroyed => {
+                    let alive_ms = now_ms().saturating_sub(WINDOW_BUILT_AT_MS.load(Ordering::SeqCst));
+                    log_line(
+                        &watcher,
+                        &format!(
+                            "window event: Destroyed（活了 {alive_ms}ms，close_source={}）",
+                            close_source_label()
+                        ),
+                    );
+
+                    if !SETTLED.swap(true, Ordering::SeqCst) {
+                        emit_event(
+                            &watcher,
+                            "closed",
+                            None,
+                            Some("登录窗口已关闭。"),
+                        );
+                    }
+                }
+                _ => {}
             }
         });
 
@@ -505,7 +639,7 @@ pub fn remote_quark_login_claim(
 pub fn remote_quark_login_cancel(app: AppHandle) -> Result<(), RemoteError> {
     settle();
     clear_pending();
-    close_login_window(&app);
+    close_login_window(&app, CloseSource::UserCancel);
     Ok(())
 }
 
@@ -732,7 +866,7 @@ fn give_up_unreadable(app: &AppHandle) {
     log_line(app, "give up: cookies unreadable");
     settle();
     emit_event(app, "error", None, Some("读取登录状态失败，请重试。"));
-    close_login_window(app);
+    close_login_window(app, CloseSource::Unreadable);
 }
 
 fn poll_loop(app: AppHandle, window: tauri::WebviewWindow, generation: u64) {
@@ -767,10 +901,20 @@ fn poll_loop(app: AppHandle, window: tauri::WebviewWindow, generation: u64) {
             log_line(
                 &app,
                 &format!(
-                    "poller exit: 登录窗已不在（{}s）",
-                    started.elapsed().as_secs()
+                    "poller exit: 登录窗已不在（{}s，close_source={}）",
+                    started.elapsed().as_secs(),
+                    close_source_label()
                 ),
             );
+
+            // 窗口没了必须通知前端收场 —— 以前这里只写日志就 return，
+            // 前端会一直停在「等待扫码」，用户看到的是「扫完码了但状态没变」。
+            // `swap(true)` 让它与窗口的 Destroyed 事件**互斥**：
+            // 谁先抢到 false 谁发终态，另一边看到 true 就不发，避免重复弹提示。
+            if !SETTLED.swap(true, Ordering::SeqCst) {
+                emit_event(&app, "closed", None, Some("登录窗口已关闭。"));
+            }
+
             return;
         }
 
@@ -780,7 +924,7 @@ fn poll_loop(app: AppHandle, window: tauri::WebviewWindow, generation: u64) {
             log_line(&app, "give up: timeout");
             settle();
             emit_event(&app, "timeout", None, Some("登录等待超时，请重试。"));
-            close_login_window(&app);
+            close_login_window(&app, CloseSource::Timeout);
             return;
         }
 
@@ -870,7 +1014,7 @@ fn poll_loop(app: AppHandle, window: tauri::WebviewWindow, generation: u64) {
                 store_pending(PendingSession { state });
                 settle();
                 emit_event(&app, "ready", Some(summary), None);
-                close_login_window(&app);
+                close_login_window(&app, CloseSource::Success);
                 return;
             }
         }
