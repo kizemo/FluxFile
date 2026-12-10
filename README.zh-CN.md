@@ -2,31 +2,31 @@
 
 **[English](README.md)** | **[中文](README.zh-CN.md)**
 
-[![Stars](https://img.shields.io/github/stars/kizemo/alpha-file-manager?style=for-the-badge&logo=github&color=70b59d)](https://github.com/kizemo/alpha-file-manager/stargazers)
-[![Forks](https://img.shields.io/github/forks/kizemo/alpha-file-manager?style=for-the-badge&logo=github&color=70b59d)](https://github.com/kizemo/alpha-file-manager/network/members)
-[![Issues](https://img.shields.io/github/issues/kizemo/alpha-file-manager?style=for-the-badge&logo=github&color=70b59d)](https://github.com/kizemo/alpha-file-manager/issues)
-[![Latest release](https://img.shields.io/github/v/release/kizemo/alpha-file-manager?style=for-the-badge&logo=github&color=70b59d&label=release)](https://github.com/kizemo/alpha-file-manager/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/kizemo/alpha-file-manager/total?style=for-the-badge&logo=github&color=70b59d)](https://github.com/kizemo/alpha-file-manager/releases)
+[![Stars](https://img.shields.io/github/stars/kizemo/FluxFile?style=for-the-badge&logo=github&color=70b59d)](https://github.com/kizemo/FluxFile/stargazers)
+[![Forks](https://img.shields.io/github/forks/kizemo/FluxFile?style=for-the-badge&logo=github&color=70b59d)](https://github.com/kizemo/FluxFile/network/members)
+[![Issues](https://img.shields.io/github/issues/kizemo/FluxFile?style=for-the-badge&logo=github&color=70b59d)](https://github.com/kizemo/FluxFile/issues)
+[![Latest release](https://img.shields.io/github/v/release/kizemo/FluxFile?style=for-the-badge&logo=github&color=70b59d&label=release)](https://github.com/kizemo/FluxFile/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/kizemo/FluxFile/total?style=for-the-badge&logo=github&color=70b59d)](https://github.com/kizemo/FluxFile/releases)
 [![License](https://img.shields.io/badge/license-GPL--3.0-70b59d.svg)](./LICENSE.md)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-70b59d.svg)](https://github.com/kizemo/alpha-file-manager/releases)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-70b59d.svg)](https://github.com/kizemo/FluxFile/releases)
 
 <h1>
-  <img valign="middle" src="./.github/media/alpha-file-manager-logo.png" width="56px" alt="Alpha File Manager">
-  &nbsp;&nbsp;Alpha File Manager
+  <img valign="middle" src="./.github/media/fluxfile-logo.png" width="56px" alt="FluxFile">
+  &nbsp;&nbsp;FluxFile
 </h1>
 
 **最好用的资源管理器** —— 面向 Windows 与 Linux，补上 Windows 资源管理器最缺的两件事：
 一棵真正的目录树，以及会跟着你跨应用走的文件对话框。**
 
-![Alpha File Manager](docs/screenshots/afm-main-window-zh.png)
+![FluxFile](docs/screenshots/afm-main-window-zh.png)
 
-Alpha File Manager 是 [Sigma File Manager](https://github.com/aleksey-hoffman/sigma-file-manager)
+FluxFile 是 [Sigma File Manager](https://github.com/aleksey-hoffman/sigma-file-manager)
 的独立衍生版本，由 [kizemo](https://github.com/kizemo) 维护。它跟随上游同步，并在其上叠加了
 常驻目录树、跨应用的文件对话框路径同步、给 AI 助手用的内置 MCP 服务、
-SFTP/FTP/FTPS 远程服务器、目录递归比较与同步、批量改名，以及一长串日常使用中的细节修复。 **如果你一直在找一个更好用的 Windows 资源管理器，Alpha File Manager 就是它。**
+SFTP/FTP/FTPS 远程服务器、目录递归比较与同步、批量改名，以及一长串日常使用中的细节修复。 **如果你一直在找一个更好用的 Windows 资源管理器，FluxFile 就是它。**
 
 > [!IMPORTANT]
-> **Alpha File Manager 是独立的社区项目**，与 Sigma File Manager 项目无隶属关系，
+> **FluxFile 是独立的社区项目**，与 Sigma File Manager 项目无隶属关系，
 > 未获其认可或官方支持。基础应用的功能与品牌归
 > [Aleksey Hoffman](https://github.com/aleksey-hoffman) 所有。
 
@@ -118,7 +118,7 @@ SFTP/FTP/FTPS 远程服务器、目录递归比较与同步、批量改名，以
 
 在这里加网盘，上面这些一概不需要：
 
-| | 用 alist / WebDAV 挂载 | 在 Alpha File Manager 里加网盘 |
+| | 用 alist / WebDAV 挂载 | 在 FluxFile 里加网盘 |
 |---|---|---|
 | 🧩 | **要多装并常驻一个软件** —— 服务进程、容器都可能自己倒下 | **什么都不用多装** —— 网盘能力就在应用里 |
 | 🔑 | **凭据落在桥接程序里** —— Token、refresh key 要粘进别的程序的配置 | **凭据留在应用里** —— 扫码登录，登录态存在应用自己的加密凭据库 |
@@ -155,11 +155,11 @@ SFTP/FTP/FTPS 远程服务器、目录递归比较与同步、批量改名，以
 
 ---
 
-## ⚖️ Alpha File Manager vs Sigma File Manager vs Windows 资源管理器
+## ⚖️ FluxFile vs Sigma File Manager vs Windows 资源管理器
 
 三样东西，三种活法。下面是它们之间**如实**的对比。
 
-| | | Alpha File Manager | Sigma File Manager | Windows 资源管理器 |
+| | | FluxFile | Sigma File Manager | Windows 资源管理器 |
 |---|---|---|---|---|
 | 🖥️ | **跑在哪** | Windows + Linux | Windows + Linux | 只有 Windows |
 | 🌲 | **左侧目录树** | ✅ 常驻的一棵树，跟着你正在用的那一格走 —— 远程也能成树 | ➖ 没有 | ✅ 在导航窗格里 |
@@ -193,11 +193,11 @@ SFTP/FTP/FTPS 远程服务器、目录递归比较与同步、批量改名，以
 > 我们也不会假装可以。
 >
 > **你想要的是「一个窗口里，本地磁盘和远程服务器并排待着」** —— 助手还能通过一套通用接口读你的盘，
-> 目录树能跟着你走进其中任何一边，这就是 Alpha File Manager。资源管理器不带 SFTP 客户端，
+> 目录树能跟着你走进其中任何一边，这就是 FluxFile。资源管理器不带 SFTP 客户端，
 > 也不存在「让助手看见你的文件」这件事，除非你再装一个第三方桥接。
 >
 > **Sigma File Manager** 是我们构建时用的底座。想要上游项目本身、它自己的发版节奏和它的社区，
-> 就去用它。Alpha File Manager 是它的独立衍生版本，并且一直跟着上游同步。
+> 就去用它。FluxFile 是它的独立衍生版本，并且一直跟着上游同步。
 
 ---
 
@@ -320,7 +320,7 @@ SFTP/FTP/FTPS 远程服务器、目录递归比较与同步、批量改名，以
 
 | | | |
 |---|---|---|
-| 🔌 | **焦点同步助手不再开机自启** —— 它以前由一个 Windows 登录计划任务拉起，挂在后台占着端口、盯着各种对话框，即使 Alpha File Manager 没开也一样；现在由应用拉起、随应用一起结束，助手的存在时间与应用完全一致 |
+| 🔌 | **焦点同步助手不再开机自启** —— 它以前由一个 Windows 登录计划任务拉起，挂在后台占着端口、盯着各种对话框，即使 FluxFile 没开也一样；现在由应用拉起、随应用一起结束，助手的存在时间与应用完全一致 |
 | 🧹 | **升级时把旧的登录计划任务彻底清掉** —— 计划任务原先要等新助手部署成功之后才被删除，一旦部署失败它就会留在系统里，一分钟后还能把旧助手拉回来；现在它在动助手文件之前就被删除，并且安装器会等旧进程真正退出后再替换文件 |
 | 📦 | **扩展的独立安装器也遵守同一条规则** —— 单独安装 Focus Sync 扩展不再重新注册那个已经退休的计划任务，改为把它清掉，并在部署新二进制之前先结束残留的助手进程 |
 
@@ -395,17 +395,17 @@ SFTP/FTP/FTPS 远程服务器、目录递归比较与同步、批量改名，以
 
 ## 📦 下载与安装
 
-**主要下载入口：** [**www.aiec.fun/alpha-file-manager**](https://www.aiec.fun/alpha-file-manager/)
+**主要下载入口：** [**www.aiec.fun/fluxfile**](https://www.aiec.fun/fluxfile/)
 —— 应用自己检查更新的也是这个通道。当前版本是 **3.24.1**。
 
 | | 平台 | 怎么装 |
 |---|---|---|
-| 🪟 | **Windows** | 一步式安装包，见[下载页](https://www.aiec.fun/alpha-file-manager/) —— 可安装、可原地升级、可彻底卸载 |
+| 🪟 | **Windows** | 一步式安装包，见[下载页](https://www.aiec.fun/fluxfile/) —— 可安装、可原地升级、可彻底卸载 |
 | 🪟 | **Windows 便携** | 同一个安装包也支持按用户安装，全程不需要提权 |
 | 🐧 | **Linux** | 从源码构建（`.deb` / `.AppImage`），见[从源码构建](#-从源码构建) |
 
 GitHub Releases 里放的是同一个安装包，作为备用镜像：
-[releases/latest](https://github.com/kizemo/alpha-file-manager/releases/latest) —— 3.24.1 也在那里。
+[releases/latest](https://github.com/kizemo/FluxFile/releases/latest) —— 3.24.1 也在那里。
 
 > **Windows 版本未做代码签名**，所以 SmartScreen 会提示「未知发布者」——
 > 点「更多信息 → 仍要运行」。原地升级会保留你的设置、扩展与窗口布局。
@@ -447,12 +447,12 @@ GitHub Releases 里放的是同一个安装包，作为备用镜像：
 
 | | |
 |---|---|
-| 🌐 | **官网** —— [www.aiec.fun/alpha-file-manager](https://www.aiec.fun/alpha-file-manager/) |
-| 💬 | **讨论区** —— [提问、提想法](https://github.com/kizemo/alpha-file-manager/discussions) |
-| 🐛 | **问题反馈** —— [报 bug](https://github.com/kizemo/alpha-file-manager/issues) |
+| 🌐 | **官网** —— [www.aiec.fun/fluxfile](https://www.aiec.fun/fluxfile/) |
+| 💬 | **讨论区** —— [提问、提想法](https://github.com/kizemo/FluxFile/discussions) |
+| 🐛 | **问题反馈** —— [报 bug](https://github.com/kizemo/FluxFile/issues) |
 | 🧑‍💻 | **参与贡献** —— [CONTRIBUTING.md](CONTRIBUTING.md) |
 
-> **如果 Alpha File Manager 对你有用，点一个 star 能让更多人找到它。**
+> **如果 FluxFile 对你有用，点一个 star 能让更多人找到它。**
 > GitHub 只会把一个项目展示给「搜到它的人」和「看见别人分享它的人」，
 > 而 star 是让它同时被这两边看见的最省力的办法。
 
@@ -460,12 +460,12 @@ GitHub Releases 里放的是同一个安装包，作为备用镜像：
 
 ## 💻 从源码构建
 
-Alpha File Manager 是一个 [Tauri v2](https://v2.tauri.app/) 应用：
+FluxFile 是一个 [Tauri v2](https://v2.tauri.app/) 应用：
 Rust 后端（`src-tauri/`）与 Vue 3 + TypeScript 前端（`src/`）。
 
 ```bash
-git clone https://github.com/kizemo/alpha-file-manager.git
-cd alpha-file-manager
+git clone https://github.com/kizemo/FluxFile.git
+cd FluxFile
 npm ci --ignore-scripts
 npm run tauri:dev          # 开发
 npm run check              # lint + 类型检查 + 测试
@@ -489,7 +489,7 @@ npm run tauri:build        # 发布构建
   [kizemo/sfm-git-extension](https://github.com/kizemo/sfm-git-extension)。它通过我们自己的清单
   [kizemo/sfm-marketplace](https://github.com/kizemo/sfm-marketplace) 下发给应用，
   在扩展市场里作为**官方**源读取，排在上游 Sigma 清单（显示为**第三方**源）之上。
-- **我们发布的扩展，作者名统一为 Alpha File Manager：** 名称右上角标注**官方**，
+- **我们发布的扩展，作者名统一为 FluxFile：** 名称右上角标注**官方**，
   并出现在市场的**精选**一栏。
 - **本衍生版本的维护者：** [kizemo](https://github.com/kizemo)
 
@@ -509,7 +509,7 @@ npm run tauri:build        # 发布构建
 
 | 组件 | 源码 |
 |---|---|
-| Alpha File Manager（本衍生版本） | <https://github.com/kizemo/alpha-file-manager> |
+| FluxFile（本衍生版本） | <https://github.com/kizemo/FluxFile> |
 | Sigma File Manager（底座） | <https://github.com/aleksey-hoffman/sigma-file-manager> |
 | Focus Sync 扩展 + sidecar | 随本仓库分发，`extensions/kizemo.focus-sync/` |
 | Git Tools 扩展 | 随本仓库分发，`extensions/kizemo.git/` |

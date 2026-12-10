@@ -24,8 +24,8 @@
  *   status   打印本地与线上当前状态
  *
  * 可配置（环境变量）：
- *   AFM_SITE_DIR        站点源目录   默认 E:\办公文件\L1网站\alpha-file-manager
- *   AFM_SITE_URL        站点基址     默认 https://www.aiec.fun/alpha-file-manager
+ *   AFM_SITE_DIR        站点源目录   默认 E:\办公文件\L1网站\fluxfile
+ *   AFM_SITE_URL        站点基址     默认 https://www.aiec.fun/fluxfile
  *   AFM_SFTP_PYTHON     上传用的 python（含 paramiko）默认 E:\办公文件\L1网站\.venv-sftp\Scripts\python.exe
  *   AFM_GH_REPO         GitHub 兜底仓 默认 kizemo/FluxFile
  *   AFM_TOOLCHAIN_BIN   Rust 工具链   默认 1.90.0（见下方说明）

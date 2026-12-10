@@ -2,27 +2,27 @@
 
 **[English](README.md)** | **[中文](README.zh-CN.md)**
 
-[![Stars](https://img.shields.io/github/stars/kizemo/alpha-file-manager?style=for-the-badge&logo=github&color=70b59d)](https://github.com/kizemo/alpha-file-manager/stargazers)
-[![Forks](https://img.shields.io/github/forks/kizemo/alpha-file-manager?style=for-the-badge&logo=github&color=70b59d)](https://github.com/kizemo/alpha-file-manager/network/members)
-[![Issues](https://img.shields.io/github/issues/kizemo/alpha-file-manager?style=for-the-badge&logo=github&color=70b59d)](https://github.com/kizemo/alpha-file-manager/issues)
-[![Latest release](https://img.shields.io/github/v/release/kizemo/alpha-file-manager?style=for-the-badge&logo=github&color=70b59d&label=release)](https://github.com/kizemo/alpha-file-manager/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/kizemo/alpha-file-manager/total?style=for-the-badge&logo=github&color=70b59d)](https://github.com/kizemo/alpha-file-manager/releases)
+[![Stars](https://img.shields.io/github/stars/kizemo/FluxFile?style=for-the-badge&logo=github&color=70b59d)](https://github.com/kizemo/FluxFile/stargazers)
+[![Forks](https://img.shields.io/github/forks/kizemo/FluxFile?style=for-the-badge&logo=github&color=70b59d)](https://github.com/kizemo/FluxFile/network/members)
+[![Issues](https://img.shields.io/github/issues/kizemo/FluxFile?style=for-the-badge&logo=github&color=70b59d)](https://github.com/kizemo/FluxFile/issues)
+[![Latest release](https://img.shields.io/github/v/release/kizemo/FluxFile?style=for-the-badge&logo=github&color=70b59d&label=release)](https://github.com/kizemo/FluxFile/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/kizemo/FluxFile/total?style=for-the-badge&logo=github&color=70b59d)](https://github.com/kizemo/FluxFile/releases)
 [![License](https://img.shields.io/badge/license-GPL--3.0-70b59d.svg)](./LICENSE.md)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-70b59d.svg)](https://github.com/kizemo/alpha-file-manager/releases)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-70b59d.svg)](https://github.com/kizemo/FluxFile/releases)
 
-![Alpha File Manager](./.github/media/readme-top.jpg)
+![FluxFile](./.github/media/readme-top.jpg)
 
 <h1>
-  <img valign="middle" src="./.github/media/alpha-file-manager-logo.png" width="56px" alt="Alpha File Manager">
-  &nbsp;&nbsp;Alpha File Manager
+  <img valign="middle" src="./.github/media/fluxfile-logo.png" width="56px" alt="FluxFile">
+  &nbsp;&nbsp;FluxFile
 </h1>
 
 **The best file manager for Windows and Linux** — with the two things you miss most
 in Explorer: a real folder tree, and file dialogs that follow you between apps.**
 
-![Alpha File Manager](docs/screenshots/afm-main-window-en.png)
+![FluxFile](docs/screenshots/afm-main-window-en.png)
 
-Alpha File Manager is an independent build of
+FluxFile is an independent build of
 [Sigma File Manager](https://github.com/aleksey-hoffman/sigma-file-manager),
 maintained by [kizemo](https://github.com/kizemo). It tracks upstream and layers on
 a permanent folder tree, cross-app dialog path sync, a built-in MCP server for AI
@@ -30,7 +30,7 @@ assistants, remote servers over SFTP/FTP/FTPS, recursive folder comparison with
 sync, batch rename, and a long list of day-to-day fixes. **If you have been looking for the best file manager on Windows, this is the one worth trying.**
 
 > [!IMPORTANT]
-> **Alpha File Manager is an independent community project.** It is not affiliated
+> **FluxFile is an independent community project.** It is not affiliated
 > with, endorsed by, or supported by the Sigma File Manager project. The base
 > application's features and branding belong to [Aleksey Hoffman](https://github.com/aleksey-hoffman).
 
@@ -130,7 +130,7 @@ brings its own limits along with it.
 
 Adding a netdisk here has none of that:
 
-| | Mounting with alist / a WebDAV bridge | Adding it in Alpha File Manager |
+| | Mounting with alist / a WebDAV bridge | Adding it in FluxFile |
 |---|---|---|
 | 🧩 | **Extra software to install and keep running** — a server process, a container, a service that can fall over on its own | **Nothing extra** — the netdisk provider is built into the app |
 | 🔑 | **The credentials live in the bridge** — tokens and refresh keys pasted into another program's config | **The credentials stay in the app** — the session arrives by scanning a QR code and is kept in the app's own encrypted credential store |
@@ -167,12 +167,12 @@ Adding a netdisk here has none of that:
 
 ---
 
-## ⚖️ Alpha File Manager vs Sigma File Manager vs Windows Explorer
+## ⚖️ FluxFile vs Sigma File Manager vs Windows Explorer
 
 Three different tools, three different jobs. Here is the honest version of how
 they compare.
 
-| | | Alpha File Manager | Sigma File Manager | Windows Explorer |
+| | | FluxFile | Sigma File Manager | Windows Explorer |
 |---|---|---|---|---|
 | 🖥️ | **Where it runs** | Windows + Linux | Windows + Linux | Windows only |
 | 🌲 | **Folder tree in the left sidebar** | ✅ a permanent tree that follows the pane you are in — and becomes the remote tree | ➖ none | ✅ in the navigation pane |
@@ -219,7 +219,7 @@ they compare.
 >
 > **Sigma File Manager** is the base application we build on. Take it if you
 > want the upstream project itself, its own release cadence and its community.
-> Alpha File Manager is an independent fork of it and tracks upstream.
+> FluxFile is an independent fork of it and tracks upstream.
 
 ---
 
@@ -318,7 +318,7 @@ they compare.
 | | | |
 |---|---|---|
 | 📱 | **A connected phone or USB drive now shows up in *Locations*** — *Locations* used to list only the drives Windows reports as ordinary disk volumes, and a phone connected over MTP is not such a volume, so it never appeared at all; a USB drive could be dropped as well while Windows had not reported its size yet. The device list is now gathered through the Windows shell itself, so a phone appears under its own name and drives that report no size are no longer thrown away |
-| 🐛 | **Opening a phone from the Windows file explorer now opens the phone** — with Alpha File Manager set as the default file manager, double-clicking a phone handed the path over to the Windows explorer while the app had already thrown it away, leaving you on the *Locations* page; the path is now kept and opened inside the app, and the folders inside the phone can be walked through like any other folder |
+| 🐛 | **Opening a phone from the Windows file explorer now opens the phone** — with FluxFile set as the default file manager, double-clicking a phone handed the path over to the Windows explorer while the app had already thrown it away, leaving you on the *Locations* page; the path is now kept and opened inside the app, and the folders inside the phone can be walked through like any other folder |
 | 🔁 | **A device can be handed back to the Windows file explorer** — when a device cannot be opened inside the app, the message now offers to open it in the Windows file explorer instead, so you are never left stuck |
 | 🧩 | **A device that cannot be read no longer empties the whole *Locations* page** — the drives and the connected devices are now fetched side by side, so one device that fails to answer no longer keeps the drives from showing up as well |
 
@@ -351,7 +351,7 @@ they compare.
 
 | | | |
 |---|---|---|
-| 🔌 | **The Focus Sync helper no longer starts on its own** — it used to be launched by a Windows logon task and stayed resident, holding its port and watching dialogs even while Alpha File Manager was closed. It is now started by the app and stopped with it, so the helper lives exactly as long as the app does |
+| 🔌 | **The Focus Sync helper no longer starts on its own** — it used to be launched by a Windows logon task and stayed resident, holding its port and watching dialogs even while FluxFile was closed. It is now started by the app and stopped with it, so the helper lives exactly as long as the app does |
 | 🧹 | **An upgrade removes the old logon task for good** — the task used to be deleted only after the new helper had been deployed, so a failed deployment left it registered and it could bring the old helper back a minute later. It is now removed before any helper file is touched, and the installer waits for the old process to exit before replacing its files |
 | 📦 | **The standalone extension installer follows the same rule** — installing the Focus Sync extension on its own no longer registers the retired logon task; it clears it instead, and ends any leftover helper process before the new binary is deployed |
 
@@ -426,18 +426,18 @@ they compare.
 
 ## 📦 Download & install
 
-**Primary download:** [**www.aiec.fun/alpha-file-manager**](https://www.aiec.fun/alpha-file-manager/)
+**Primary download:** [**www.aiec.fun/fluxfile**](https://www.aiec.fun/fluxfile/)
 — this is the update channel the app itself checks. The current release is
 **3.24.1**.
 
 | | Platform | How |
 |---|---|---|
-| 🪟 | **Windows** | One-step installer from [the download page](https://www.aiec.fun/alpha-file-manager/) — installs, upgrades in place, and uninstalls cleanly |
+| 🪟 | **Windows** | One-step installer from [the download page](https://www.aiec.fun/fluxfile/) — installs, upgrades in place, and uninstalls cleanly |
 | 🪟 | **Windows, portable** | The same installer works as a per-user install; the app never needs elevation |
 | 🐧 | **Linux** | Builds are produced from source (`.deb` / `.AppImage`); see [build from source](#-build-from-source) |
 
 GitHub releases carry the same installer and act as a fallback mirror:
-[releases/latest](https://github.com/kizemo/alpha-file-manager/releases/latest) —
+[releases/latest](https://github.com/kizemo/FluxFile/releases/latest) —
 3.24.1 is there as well.
 
 > **Windows builds are unsigned**, so SmartScreen reports *"Unknown publisher"* —
@@ -489,12 +489,12 @@ does not answer after an update, restart the application once.
 
 | | |
 |---|---|
-| 🌐 | **Website** — [www.aiec.fun/alpha-file-manager](https://www.aiec.fun/alpha-file-manager/) |
-| 💬 | **Discussions** — [ask a question or share an idea](https://github.com/kizemo/alpha-file-manager/discussions) |
-| 🐛 | **Issues** — [report a bug](https://github.com/kizemo/alpha-file-manager/issues) |
+| 🌐 | **Website** — [www.aiec.fun/fluxfile](https://www.aiec.fun/fluxfile/) |
+| 💬 | **Discussions** — [ask a question or share an idea](https://github.com/kizemo/FluxFile/discussions) |
+| 🐛 | **Issues** — [report a bug](https://github.com/kizemo/FluxFile/issues) |
 | 🧑‍💻 | **Contributing** — [CONTRIBUTING.md](CONTRIBUTING.md) |
 
-> **If Alpha File Manager is useful to you, a star helps other people find it.**
+> **If FluxFile is useful to you, a star helps other people find it.**
 > GitHub only shows a project to people who search for it or see it shared, and
 > a star is the single cheapest way to make it visible to both.
 
@@ -502,12 +502,12 @@ does not answer after an update, restart the application once.
 
 ## 💻 Build from source
 
-Alpha File Manager is a [Tauri v2](https://v2.tauri.app/) application: a Rust
+FluxFile is a [Tauri v2](https://v2.tauri.app/) application: a Rust
 backend (`src-tauri/`) and a Vue 3 + TypeScript frontend (`src/`).
 
 ```bash
-git clone https://github.com/kizemo/alpha-file-manager.git
-cd alpha-file-manager
+git clone https://github.com/kizemo/FluxFile.git
+cd FluxFile
 npm ci --ignore-scripts
 npm run tauri:dev          # development
 npm run check              # lint + type-check + tests
@@ -535,7 +535,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for prerequisites and the full workflow.
   [kizemo/sfm-marketplace](https://github.com/kizemo/sfm-marketplace), which the
   market reads as the *Official* source, above the legacy Sigma registry shown as
   a *Third-party* source.
-- **Publisher of our extensions:** [Alpha File Manager](https://github.com/kizemo/alpha-file-manager).
+- **Publisher of our extensions:** [FluxFile](https://github.com/kizemo/FluxFile).
   Extensions we publish are badged *Official* next to their name and listed under
   *Featured* in the market.
 - **Maintainer of this fork:** [kizemo](https://github.com/kizemo)
@@ -557,7 +557,7 @@ available at:
 
 | Component | Source |
 |---|---|
-| Alpha File Manager (this fork) | <https://github.com/kizemo/alpha-file-manager> |
+| FluxFile (this fork) | <https://github.com/kizemo/FluxFile> |
 | Sigma File Manager (base) | <https://github.com/aleksey-hoffman/sigma-file-manager> |
 | Focus Sync extension + sidecar | bundled in this repository, `extensions/kizemo.focus-sync/` |
 | Git Tools extension | bundled in this repository, `extensions/kizemo.git/` |

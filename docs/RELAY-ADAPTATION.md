@@ -7,9 +7,9 @@
 
 ## 1. 项目身份
 
-- 项目名：sigma-file-manager
+- 项目名：FluxFile（原 sigma-file-manager）
 - 运行时：mcode
-- 仓库根（绝对路径，反斜杠）：F:\soft\00selfmade\filemanager\sigma-file-manager；起环用的 `session_create.workspace_dir` 必须等于 `project_list` 某一行的 workspace_dir 原文（默认即仓库根，大小写逐字相等，**禁传 `project`**）
+- 仓库根（绝对路径，反斜杠）：F:\soft\00selfmade\FluxFile；起环用的 `session_create.workspace_dir` 必须等于 `project_list` 某一行的 workspace_dir 原文（默认即仓库根，大小写逐字相等，**禁传 `project`**）
 - 计划文档（仓库相对）：docs\plan-relay.md
 - 本轮目标：relay batch
 - 计划阶段数：6

@@ -2,11 +2,11 @@
   "goal": "batch93-97 upstream roadmap",
   "plan_doc": "docs\\plan-2026-12-03-batch93-upstream-roadmap.md",
   "stage_titles": "1. batch93 guardrails: view-filter tests, flatpak tray icon, #580/#660 read-only re-review; 2. batch94 drag-cursor defect: reproduce on packaged exe, port 7f7b6e01 only if reproduced; 3. batch95 #656/#655 itemized re-review: fix only genuinely missing items; 4. batch96 real-machine and release-side closeout: one tauri:build, publishing needs user approval (blocked by design); 5. batch97 nav-sidebar capability absorption: in-panel keyboard navigation + keep selected row on panel switch",
-  "workspace_dir": "F:\\soft\\00selfmade\\filemanager\\sigma-file-manager",
-  "host_project": "F:\\soft\\00selfmade\\filemanager",
-  "host_workspace_dir": "F:\\soft\\00selfmade\\filemanager",
+  "workspace_dir": "F:\\soft\\00selfmade\\FluxFile",
+  "host_project": "F:\\soft\\00selfmade\\FluxFile",
+  "host_workspace_dir": "F:\\soft\\00selfmade\\FluxFile",
   "host_project_field": "workspace_dir",
-  "host_project_mode": "parent",
+  "host_project_mode": "root",
   "chain_id": "relay-chain-20261201-151519",
   "chain_tag": "1201-1515",
   "initiator_session": "mvs_6981f4ce58ec432d907906e82a764f70",
@@ -153,5 +153,7 @@
     "docs\\relay\\patch-stage5-close.json",
     "docs\\handoff-2026-12-08-fluxfile-rebrand.md"
   ],
-  "updated_at": "2026-12-09T18:58:25.8928012+08:00"
+  "updated_at": "2026-12-09T14:17:31.627Z",
+  "chain_closed_at": "2026-12-09T22:20:00+08:00",
+  "chain_closeout_note": "Chain relay-chain-20261201-151519 (batch93-97) finished all 5 stages and is closed. The workspace was repointed to F:\\soft\\00selfmade\\FluxFile after the FluxFile rename and the 5.0.0 release. Do NOT rewrite current_stage/max_stages to 0/13: stages 1-13 of the rebrand plan are already done and re-running them is harmful. A later chain must be started explicitly with docs/relay/start-relay.ps1 against a stage list that covers only unfinished work."
 }

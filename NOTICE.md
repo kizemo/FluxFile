@@ -1,6 +1,6 @@
 # Copyright notice
 
-Alpha File Manager is an independent fork of Sigma File Manager.
+FluxFile is an independent fork of Sigma File Manager.
 
 "Sigma File Manager" is free and open-source software licensed under the GNU GPL v3 or later.
 Copyright © 2021 - present, Aleksey Hoffman.
