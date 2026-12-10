@@ -230,6 +230,27 @@ they compare.
 | ![Dashboard quick access](docs/screenshots/afm-dashboard-hero-light-en.png) | **Quick Access** — favourites grouped by category, with thumbnails, sizes and relative times |
 | ![Dashboard cards](docs/screenshots/afm-dashboard-card-enrichment-en.png) | **Dashboard cards** — name, size and path on top, type and item count below, with drag, reorder and edit shortcuts on every card |
 
+### What changed in 5.0.1
+
+| | | |
+|---|---|---|
+| 🖼️ | **Photoshop files show a thumbnail** — a `.psd` file used to come up as a blank tile, because the browser cannot render the format and the preview was left to the operating system's own handler. FluxFile now decodes the preview stored inside the file and shows it like any other picture. The PSDs whose pixels are ZIP-compressed — a format the decoder library does not support at all — go through a decoder written for this release, and the ones that still cannot be decoded fail with a reason instead of a blank tile. PSB (Photoshop Large Document) stays unsupported |
+| 👆 | **A double-click on an open directory tab closes it** — double-clicking a tab that already shows a directory used to do nothing at all; it now closes that tab, the same as the close button |
+| 📝 | **The release notes window stays closed after an update** — the window that lists what changed used to open by itself on the next start. It is now a setting that is off by default, and can be turned on in the settings if you want to be told every time |
+| 🔑 | **Saving a netdisk connection refreshes its sign-in state** — the connection used to keep the sign-in state it had before the save, so the sidebar could show a signed-in connection as signed out (or the other way round) until the app was restarted. The state is read again as soon as the connection is saved |
+| 🔍 | **The Quark Netdisk login window remembers who closed it** — sign-in, cancel, timeout and "something outside the app closed it" used to look the same from the outside. The reason is recorded now, so a window that disappeared on its own is no longer taken for a sign-in that was cancelled on purpose |
+| 🧹 | **Uninstalling gives Windows Explorer back when FluxFile was the default file manager** — the setting was kept in your user profile and Windows Explorer was left unable to open folders. Removing FluxFile now clears that setting again, so Explorer works as it did before. A registry key that points at another file manager is left alone, and the same rule applies to an installation made under the previous name |
+| 🛠️ | **The installer copes better with an installation made under the previous name** — the folders written by the old version are checked one by one before they are used, so an upgrade across the rename no longer depends on every path matching exactly |
+
+### What changed in 5.0.0
+
+| | | |
+|---|---|---|
+| 🏷️ | **The application is now FluxFile** — the name shown by the operating system and by the installer, the internal application identifier (`com.fluxfile.app`), the installed program files (`fluxfile.exe` and `fluxfile-launcher.exe`), the update channel and the links in the interface |
+| 📦 | **Your personal data moves across on its own** — on the first start FluxFile reads the settings, the favourites, the open workspaces, the search index and the extension settings from the folder of the previous installation and keeps them in its own folder from then on; the old folder is left untouched, so nothing is lost if you go back |
+| ⬆️ | **The installer upgrades the previous version in place** — a 5.0.0 installer recognises an existing Alpha File Manager 4.0.6 installation, copies the profile data into a temporary backup before the old uninstaller is allowed to delete it, removes the old program and its two entries from the list of installed programs, and then installs FluxFile into the folder the old version used |
+| 🌐 | **The update channel follows the new name** — the update check reads the version manifest from the new site path and falls back to the releases of the renamed repository on GitHub |
+
 ### What changed in 4.0.6
 
 | | | |

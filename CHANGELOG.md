@@ -1,5 +1,25 @@
 # Changelog
 
+## [5.0.1] - December 2026
+
+**Summary:** A maintenance release that closes the loose ends of the rename and adds two things you will notice straight away: Photoshop files now show a thumbnail in the file list, and double-clicking an open directory tab closes it. The release notes window no longer opens by itself after an update, the netdisk connection form reads the sign-in state again once a connection has been saved, and the Quark Netdisk login window now remembers who closed it. The installer also hardens the paths it walks when it upgrades an installation made under the previous name, and - the most important one - removing FluxFile now gives Windows Explorer back if you had made FluxFile your default file manager.
+
+### What changed
+
+**Added** **Photoshop files show a thumbnail** - A `.psd` file used to come up as a blank tile in the file list, because the browser cannot render the format and the preview was left to the operating system's own handler. FluxFile now decodes the preview stored inside the file and shows it, like any other picture. The PSDs whose pixels are ZIP-compressed - a format the decoder library does not support at all - go through a decoder written for this release, and the ones that still cannot be decoded fail with a reason instead of a blank tile. PSB (Photoshop Large Document) stays unsupported.
+
+**Added** **A double-click on an open directory tab closes it** - Double-clicking a tab that already shows a directory used to do nothing at all. It now closes that tab, the same as the close button, so a tab you no longer need can be cleared without reaching for the little cross.
+
+**Fixed** **The release notes window stays closed after an update** - After an update, the window that lists what changed used to open by itself on the next start. It does not any more: the behaviour is now a setting that is off by default, and can be turned on in the settings if you want to be told every time.
+
+**Fixed** **Saving a netdisk connection refreshes its sign-in state** - When you added or edited a netdisk connection and pressed save, the connection kept the sign-in state it had before, so the sidebar could show a connection that was signed in as signed out (or the other way round) until the app was restarted. The state is read again as soon as the connection is saved.
+
+**Changed** **The Quark Netdisk login window remembers who closed it** - The login window could be closed by the sign-in itself, by the cancel button, by a timeout, or by something outside the app entirely, and these cases used to look the same from the outside. The reason is now recorded, so a window that disappeared on its own is no longer mistaken for a sign-in that was cancelled on purpose.
+
+**Changed** **Uninstalling gives Windows Explorer back when FluxFile was the default file manager** - If you had made FluxFile the default file manager, the setting was kept in your user profile and Windows Explorer was left unable to open folders. Removing FluxFile now clears that setting again, so Explorer works as it did before. A registry key that points at another file manager is left alone, and the same rule applies to an installation made under the previous name.
+
+**Changed** **The installer copes better with an installation made under the previous name** - Upgrading from the old name to the new one means the installer has to find folders that were written by a different version of the product. Those paths are now checked one by one before they are used, and the ones that are missing or that still carry the old name are handled instead of being taken on faith, so a cross-brand upgrade no longer depends on every path matching exactly.
+
 ## [5.0.0] - December 2026
 
 **Summary:** The file manager is now called FluxFile. The name in the window title, the task bar, the Start menu and the installer has changed, together with the internal application identifier, the installed program file names, the update channel and the links in the interface. Everything you have configured - settings, favourites, open workspaces, the search index and the extension settings - is carried over from the previous installation automatically, and the previous version can still be removed with the same installer.

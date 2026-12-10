@@ -2215,7 +2215,7 @@ dependencies = [
 
 [[package]]
 name = "fluxfile"
-version = "5.0.0"
+version = "5.0.1"
 dependencies = [
  "arboard",
  "async-trait",
@@ -2296,7 +2296,7 @@ dependencies = [
 
 [[package]]
 name = "fluxfile-launcher"
-version = "5.0.0"
+version = "5.0.1"
 dependencies = [
  "serde_json",
  "sfm-default-file-manager-common",
@@ -6490,7 +6490,7 @@ dependencies = [
 
 [[package]]
 name = "sfm-default-file-manager-common"
-version = "5.0.0"
+version = "5.0.1"
 dependencies = [
  "serde",
 ]
