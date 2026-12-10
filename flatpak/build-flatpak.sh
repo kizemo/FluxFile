@@ -13,7 +13,7 @@ app_id="com.sigmafilemanager.app"
 runtime_ref="org.gnome.Platform/x86_64/48"
 
 version="$(node -p "require('$root_directory/package.json').version")"
-bundle_path="$output_directory/Sigma-File-Manager-${version}-linux.flatpak"
+bundle_path="$output_directory/FluxFile-${version}-linux.flatpak"
 
 find_deb_package() {
   if [ ! -d "$deb_bundle_directory" ]; then

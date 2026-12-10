@@ -180,4 +180,31 @@ describe('卸载时恢复 Windows 自带的资源管理器', () => {
 
     expect(script).toContain('Remove-LauncherDeployment');
   });
+
+  it('恢复助手用 CreateSubKey 重建被删掉的根键', () => {
+    // Restore-KeySnapshot 跑在 Remove-KeyTree 之后：键已经被删掉，
+    // 这时再用 OpenSubKey 打开必然失败，快照里记录的旧状态就永远回不来。
+    const script = readText(RESTORE_SCRIPT_PATH);
+
+    expect(script).toContain('CreateSubKey');
+    expect(script).not.toContain('$parent.OpenSubKey($name, $true)');
+  });
+
+  it('恢复助手会清掉残留的命令键子树', () => {
+    // 根键删掉后命令键若还留着，空壳处理器仍会遮住 HKLM 原生的接管方式。
+    const script = readText(RESTORE_SCRIPT_PATH);
+
+    expect(script).toContain('Remove-LeftoverCommandKeys');
+    expect(script).toContain('Remove-KeyTree -Hive $Hive -Path $CommandKeyPath');
+    expect(script).toContain("REMOVED_COMMAND_KEYS");
+  });
+
+  it('恢复助手记录快照判定与删键结果，便于定位残留', () => {
+    // 上一轮的空壳键残留无法判断是「快照 existed:true 重建」还是
+    // 「Remove-KeyTree 失败」，所以把这两个判据打进日志。
+    const script = readText(RESTORE_SCRIPT_PATH);
+
+    expect(script).toContain('snapshot existed=');
+    expect(script).toContain('Remove-KeyTree=');
+  });
 });

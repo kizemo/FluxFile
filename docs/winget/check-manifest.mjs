@@ -10,7 +10,10 @@
 // docs/winget/README.md.
 //
 // Usage:
-//   node docs/winget/check-manifest.cjs [version]
+//   node docs/winget/check-manifest.mjs [version]
+//
+// Set WINGET_CHECK_SKIP_LOCAL=1 to skip the local-installer sha256
+// cross-check (the CI job has no local build to compare against).
 //
 // A YAML parse is attempted only when the `yaml` package happens to be
 // resolvable; it is not a declared dependency of this project, so the script
@@ -23,15 +26,46 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..', '..');
-const PACKAGE_ID = 'kizemo.AlphaFileManager';
 const PUBLISHER = 'kizemo';
 const MANIFEST_VERSION = '1.12.0';
-const PRODUCT_CODE = 'Alpha File Manager';
-const INSTALL_LOCATION = '%ProgramFiles%\\Alpha File Manager';
 const TAG_LIMIT = 16;
 
+// The brand moved from "Alpha File Manager" to "FluxFile" with the 5.0.0
+// rebrand, so the manifest tree carries two package ids: the current one
+// (kizemo.FluxFile) and the legacy pre-rebrand one
+// (kizemo.AlphaFileManager). Pick the directory that exists and derive the
+// expectations from it, so this checker keeps working for both.
+const BRANDS = {
+  FluxFile: {
+    packageId: 'kizemo.FluxFile',
+    productCode: 'FluxFile',
+    installLocation: '%ProgramFiles%\\FluxFile',
+    localInstaller: 'FluxFile_{version}_x64-setup.exe',
+    downloadUrl:
+      'https://github.com/kizemo/FluxFile/releases/download/v{version}/FluxFile_{version}_x64-setup.exe',
+  },
+  AlphaFileManager: {
+    packageId: 'kizemo.AlphaFileManager',
+    productCode: 'Alpha File Manager',
+    installLocation: '%ProgramFiles%\\Alpha File Manager',
+    localInstaller: 'Alpha File Manager_{version}_x64-setup.exe',
+    downloadUrl:
+      'https://github.com/kizemo/alpha-file-manager/releases/download/v{version}/Alpha_File_Manager_{version}_x64-setup.exe',
+  },
+};
+
 const version = process.argv[2] || readCurrentVersion();
-const dir = path.join(REPO, 'docs', 'winget', 'manifests', 'k', 'kizemo', 'AlphaFileManager', version);
+
+function brandDir(name, v) {
+  return path.join(REPO, 'docs', 'winget', 'manifests', 'k', 'kizemo', name, v);
+}
+
+const brandName = fs.existsSync(brandDir('FluxFile', version)) ? 'FluxFile' : 'AlphaFileManager';
+const brand = BRANDS[brandName];
+const PACKAGE_ID = brand.packageId;
+const PRODUCT_CODE = brand.productCode;
+const INSTALL_LOCATION = brand.installLocation;
+const dir = brandDir(brandName, version);
 
 const problems = [];
 const notes = [];
@@ -394,15 +428,22 @@ if (texts.installer) {
   // 但内容不同 ⇒ 改写到 release/local-builds/」。
   // 清单里的 sha256 指的是**已发布资产**的那一份，所以这里按 sha 找命中者，
   // 而不是假定某条路径下的那份一定是对的。
+  const installerName = brand.localInstaller.replace('{version}', version);
   const installerCandidates = [
-    path.join(REPO, 'release', `Alpha File Manager_${version}_x64-setup.exe`),
-    path.join(REPO, 'release', 'local-builds', `Alpha File Manager_${version}_x64-setup.exe`),
+    path.join(REPO, 'release', installerName),
+    path.join(REPO, 'release', 'local-builds', installerName),
   ];
   const shaOf = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex').toUpperCase();
   const present = installerCandidates.filter(file => fs.existsSync(file));
 
   if (present.length === 0) {
-    fail(`local installer not found: ${installerCandidates.join(' or ')}`);
+    // The CI job has no local build, so the cross-check is opt-out there.
+    if (process.env.WINGET_CHECK_SKIP_LOCAL === '1') {
+      notes.push('local installer not present; the sha256 cross-check was skipped (WINGET_CHECK_SKIP_LOCAL=1)');
+    }
+    else {
+      fail(`local installer not found: ${installerCandidates.join(' or ')}`);
+    }
   }
   else {
     const matched = present.filter(file => shaOf(file) === sha);
@@ -417,7 +458,7 @@ if (texts.installer) {
     }
   }
 
-  const expectedUrl = `https://github.com/kizemo/alpha-file-manager/releases/download/v${version}/Alpha_File_Manager_${version}_x64-setup.exe`;
+  const expectedUrl = brand.downloadUrl.replaceAll('{version}', version);
 
   if (fields.InstallerUrl !== expectedUrl) {
     fail(`installer: InstallerUrl is ${fields.InstallerUrl}, expected ${expectedUrl}`);
@@ -432,7 +473,7 @@ if (texts.installer) {
 }
 
 // ---------------------------------------------------------------- 6. report
-console.log(`=== Alpha File Manager ${version} -- winget manifest self-check ===`);
+console.log(`=== ${brand.productCode} ${version} -- winget manifest self-check ===`);
 console.log(`    ${dir}\n`);
 
 for (const note of notes) {

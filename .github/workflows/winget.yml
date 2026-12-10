@@ -1,18 +1,25 @@
 name: Publish to winget
 
-# FORK-MODIFICATION (kizemo / Alpha File Manager):
-#   1. `identifier` was inherited from upstream and still pointed at upstream's
-#      package id (`AlekseyHoffman.SigmaFileManager`). Submitting our binaries
-#      under upstream's id would overwrite upstream's winget package.
-#   2. `installers-regex` still matched upstream's asset name
-#      (`-windows-setup.exe`); our release assets are named
-#      `Alpha_File_Manager_<version>_x64-setup.exe`.
-#   3. This workflow needs a `WINGET_TOKEN` secret: a PAT with the `winget`
-#      scope. Without it every run fails on the first step, so winget
-#      publication never happened (0 runs so far).
+# FORK-MODIFICATION (kizemo / FluxFile):
+#   1. `identifier` must be OUR package id. Upstream's id
+#      (`AlekseyHoffman.SigmaFileManager`) belongs to upstream, and the
+#      pre-rebrand fork id (`kizemo.AlphaFileManager`) is the old brand --
+#      submitting under it would publish a stale package name and overwrite
+#      the pre-rebrand listing.
+#   2. `installers-regex` must match the asset name we publish:
+#      `FluxFile_<version>_x64-setup.exe`.
+#   3. This workflow needs a `WINGET_TOKEN` secret: a PAT with the
+#      `public_repo` scope. The action (komac) pushes the generated manifest
+#      to a FORK of microsoft/winget-pkgs owned by `fork-user` -- the default
+#      is the repository owner, so the fork has to live at kizemo/winget-pkgs
+#      -- and then opens a PR against microsoft/winget-pkgs. The repository
+#      currently has NO secrets at all, so every run used to die on the first
+#      step. The preflight below turns that into an actionable message
+#      instead of an opaque failure.
 #
-# Verify the asset name after renaming the bundle:
-#   gh api repos/kizemo/alpha-file-manager/releases/latest --jq '.assets[].name'
+# The local manifest set for the same version lives in
+# docs/winget/manifests/k/kizemo/FluxFile/<version>/ and is validated by
+# `npm run check:winget` before the submission.
 
 on:
   release:
@@ -20,7 +27,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing release tag to submit (e.g. v3.5.0)'
+        description: 'Existing release tag to submit (e.g. v5.0.1)'
         required: true
         type: string
 
@@ -32,10 +39,36 @@ jobs:
     name: Submit manifest to microsoft/winget-pkgs
     runs-on: windows-latest
     steps:
+      - name: Check the winget token
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::The WINGET_TOKEN secret is not set."
+            echo "Create a personal access token with the 'public_repo' scope, store it as the repository secret WINGET_TOKEN,"
+            echo "and make sure the fork kizemo/winget-pkgs of microsoft/winget-pkgs exists."
+            exit 1
+          fi
+
+      - name: Check out the release branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Validate the local manifest set
+        shell: bash
+        env:
+          WINGET_CHECK_SKIP_LOCAL: '1'
+          VERSION: ${{ github.event.inputs.tag || github.event.release.tag_name }}
+        run: |
+          version="${VERSION#v}"
+          node docs/winget/check-manifest.mjs "$version"
+
       - name: Submit to winget-pkgs
         uses: vedantmgoyal9/winget-releaser@v2
         with:
-          identifier: kizemo.AlphaFileManager
+          identifier: kizemo.FluxFile
           installers-regex: '-x64-setup\.exe$'
           release-tag: ${{ github.event.inputs.tag || github.event.release.tag_name }}
           token: ${{ secrets.WINGET_TOKEN }}

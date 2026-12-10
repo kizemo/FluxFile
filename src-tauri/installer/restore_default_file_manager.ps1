@@ -93,6 +93,7 @@ $OfflineHiveName = ''
 $OfflineHiveLoaded = $false
 $RestoredRoots = @()
 $RemovedLauncherPaths = @()
+$RemovedCommandKeys = @()
 
 function Write-Status {
     param([string]$Message)
@@ -299,6 +300,20 @@ function Get-RegistryStringValue {
     }
 }
 
+function Test-KeyExists {
+    param($Hive, [string]$Path)
+
+    $key = $null
+    try {
+        $key = $Hive.OpenSubKey($Path, $false)
+        return ($null -ne $key)
+    } catch {
+        return $false
+    } finally {
+        if ($null -ne $key) { try { $key.Close() } catch { } }
+    }
+}
+
 function Test-CommandKeyOwnedByLauncher {
     param($Hive, [string]$CommandKey)
 
@@ -476,7 +491,10 @@ function Restore-KeySnapshot {
             Write-Status "Failed to create the registry key '$parentPath'"
             return $false
         }
-        $key = $parent.OpenSubKey($name, $true)
+        # CreateSubKey, not OpenSubKey: Remove-KeyTree has just deleted this
+        # key, so opening it can only ever fail and the recorded pre-takeover
+        # state would never come back.
+        $key = $parent.CreateSubKey($name)
         if ($null -eq $key) {
             Write-Status "Failed to create the registry key '$path'"
             return $false
@@ -515,7 +533,7 @@ function Restore-KeySnapshot {
 }
 
 function Restore-RegistryRoot {
-    param($Hive, $Snapshot, [string]$RootPath)
+    param($Hive, $Snapshot, [string]$RootPath, [string]$CommandKeyPath)
 
     $original = $null
     if ($null -ne $Snapshot) {
@@ -527,12 +545,26 @@ function Restore-RegistryRoot {
         }
     }
 
+    $existed = ($null -ne $original) -and [bool]$original.existed
+
     # Always drop whatever FluxFile wrote first, then recreate the recorded
     # pre-takeover state when there was one.
-    Remove-KeyTree -Hive $Hive -Path $RootPath | Out-Null
+    $removed = Remove-KeyTree -Hive $Hive -Path $RootPath
+    Write-Status "Root '$RootPath': snapshot existed=$existed; Remove-KeyTree=$removed"
 
-    if ($null -ne $original -and [bool]$original.existed) {
+    if ($existed) {
         return Restore-KeySnapshot -Hive $Hive -KeySnapshot $original
+    }
+
+    # The root is gone. A command key that outlives it is a leftover shell
+    # that keeps shadowing the native HKLM handler, so drop it as well.
+    if ($CommandKeyPath -ne '' -and (Test-KeyExists -Hive $Hive -Path $CommandKeyPath)) {
+        if (Remove-KeyTree -Hive $Hive -Path $CommandKeyPath) {
+            Write-Status "Removed the leftover command key '$CommandKeyPath'"
+        } else {
+            Write-Status "FAILED to remove the leftover command key '$CommandKeyPath'"
+            return $false
+        }
     }
 
     return $true
@@ -572,6 +604,41 @@ function Remove-LauncherDeployment {
             }
         } catch {
             # A non-empty directory is fine: it may hold files owned by the user.
+        }
+    }
+}
+
+function Remove-LeftoverCommandKeys {
+    param($Hive)
+
+    # Windows rebuilds an empty shell command key when it re-registers the
+    # folder handlers, so a leftover command key is not by itself proof that
+    # the removal failed. Sweep the leftovers anyway: an empty command, or a
+    # command that still points at the FluxFile launcher, must not survive.
+    foreach ($commandKey in $CommandKeys) {
+        if (-not (Test-KeyExists -Hive $Hive -Path $commandKey)) {
+            continue
+        }
+
+        $value = Get-RegistryStringValue -Hive $Hive -Path $commandKey -Name ''
+        $normalized = ''
+        if ($null -ne $value) {
+            $normalized = $value.Replace('/', '\').ToLowerInvariant()
+        }
+        $isEmpty = ($null -eq $value) -or ($value.Trim() -eq '')
+        $isLauncher = $normalized.Contains($LauncherFileName.ToLowerInvariant()) -or
+            $normalized.Contains($LegacyLauncherFileName.ToLowerInvariant())
+
+        if (-not ($isEmpty -or $isLauncher)) {
+            Write-Status "Leaving the command key '$commandKey' untouched: it points at another handler"
+            continue
+        }
+
+        if (Remove-KeyTree -Hive $Hive -Path $commandKey) {
+            Write-Status "Removed the leftover command key '$commandKey'"
+            $script:RemovedCommandKeys += $commandKey
+        } else {
+            Write-Status "FAILED to remove the leftover command key '$commandKey'"
         }
     }
 }
@@ -647,7 +714,7 @@ try {
         }
 
         $ownedCount++
-        if (Restore-RegistryRoot -Hive $hive -Snapshot $snapshot -RootPath $RegistryRoots[$i]) {
+        if (Restore-RegistryRoot -Hive $hive -Snapshot $snapshot -RootPath $RegistryRoots[$i] -CommandKeyPath $CommandKeys[$i]) {
             $script:RestoredRoots += $RegistryRoots[$i]
             Write-Status "Restored '$($RegistryRoots[$i])'"
         } else {
@@ -667,6 +734,9 @@ try {
 
     if ($ownedCount -gt 0) {
         Notify-ShellAboutAssociationChange
+        # The shell notification is what makes Windows rebuild its own empty
+        # handler keys, so the sweep has to run after it.
+        Remove-LeftoverCommandKeys -Hive $hive
     }
 } catch {
     Write-Status "Unexpected error: $($_.Exception.Message)"
@@ -680,6 +750,7 @@ Write-SummaryLine -Key 'STATUS' -Value $Status
 Write-SummaryLine -Key 'USER_SID' -Value $UserSid
 Write-SummaryLine -Key 'RESTORED_ROOTS' -Value ($RestoredRoots -join ';')
 Write-SummaryLine -Key 'REMOVED_LAUNCHER_FILES' -Value ($RemovedLauncherPaths -join ';')
+Write-SummaryLine -Key 'REMOVED_COMMAND_KEYS' -Value ($RemovedCommandKeys -join ';')
 
 if ($Status -eq 'error') {
     exit 1

@@ -127,9 +127,52 @@ jobs:
             echo "Release $TAG already exists; assets will be added/replaced."
           fi
 
+  # FORK-MODIFICATION 2026-12-10: the Focus Sync sidecar is a Windows binary
+  # that is NOT tracked in git (extensions/kizemo.focus-sync/bin/ is ignored),
+  # yet tauri-build refuses to build when a bundle resource is missing. The
+  # v5.0.0 / v5.0.1 CI builds died with "resource path ... doesn't exist"
+  # before this job existed. The sidecar is built once, on Windows, and handed
+  # to both matrix jobs as an artifact.
+  sidecar:
+    name: Build the Focus Sync sidecar
+    needs: prepare
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: v1-rust
+          shared-key: sidecar
+          workspaces: extensions/kizemo.focus-sync/sidecar
+          cache-on-failure: true
+
+      - name: Build the sidecar binary
+        shell: bash
+        run: |
+          cargo build --release --manifest-path extensions/kizemo.focus-sync/sidecar/Cargo.toml
+          mkdir -p extensions/kizemo.focus-sync/bin
+          cp extensions/kizemo.focus-sync/sidecar/target/release/spike.exe \
+            extensions/kizemo.focus-sync/bin/focus-sync-sidecar.exe
+          ls -l extensions/kizemo.focus-sync/bin/focus-sync-sidecar.exe
+
+      - name: Upload the sidecar binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: focus-sync-sidecar
+          path: extensions/kizemo.focus-sync/bin/focus-sync-sidecar.exe
+          if-no-files-found: error
+          retention-days: 7
+
   build:
     name: Build (${{ matrix.platform }})
-    needs: prepare
+    needs: [prepare, sidecar]
     strategy:
       fail-fast: false
       matrix:
@@ -186,6 +229,22 @@ jobs:
       - name: Install npm dependencies
         run: npm ci
 
+      # FORK-MODIFICATION 2026-12-10: the extension bundles are build outputs
+      # too (extensions/kizemo.git/dist is ignored by the root "dist" rule),
+      # and tauri-build validates every bundle resource path. Build them here.
+      - name: Download the Focus Sync sidecar
+        uses: actions/download-artifact@v4
+        with:
+          name: focus-sync-sidecar
+          path: extensions/kizemo.focus-sync/bin
+
+      - name: Build the extension bundles
+        shell: bash
+        run: |
+          node extensions/kizemo.git/build.mjs
+          ls -l extensions/kizemo.git/dist/index.js
+          ls -l extensions/kizemo.focus-sync/bin/focus-sync-sidecar.exe
+
       - name: Sync Cargo version with package.json
         run: npm run sync-version
 
@@ -229,22 +288,32 @@ jobs:
           for bundle in "${bundles[@]}"; do
             case "$bundle" in
               *.AppImage)
-                staged_asset="staged/Sigma-File-Manager-${VERSION}-linux.AppImage"
+                staged_asset="staged/FluxFile_${VERSION}_linux.AppImage"
                 ;;
               *.deb)
-                staged_asset="staged/Sigma-File-Manager-${VERSION}-linux.deb"
+                staged_asset="staged/FluxFile_${VERSION}_linux.deb"
                 ;;
               *.exe)
-                staged_asset="staged/Sigma-File-Manager-${VERSION}-windows-setup.exe"
+                staged_asset="staged/FluxFile_${VERSION}_x64-setup.exe"
                 ;;
               *)
                 extension="${bundle##*.}"
-                staged_asset="staged/Sigma-File-Manager-${VERSION}-${PLATFORM}.${extension}"
+                staged_asset="staged/FluxFile_${VERSION}_${PLATFORM}.${extension}"
                 ;;
             esac
 
             cp "$bundle" "$staged_asset"
-            gh release upload "$TAG" "$staged_asset" --clobber
+
+            # Never replace an asset that the manual release flow already
+            # published: that copy is the verified one the site download and
+            # the winget manifest point at, and a CI rebuild has other bytes.
+            asset_name="$(basename "$staged_asset")"
+            if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -Fxq "$asset_name"; then
+              echo "::notice::$asset_name is already published on $TAG; keeping that copy."
+              continue
+            fi
+
+            gh release upload "$TAG" "$staged_asset"
           done
 
       - name: Upload Linux binary
@@ -255,16 +324,24 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         shell: bash
         run: |
-          binary="src-tauri/target/release/sigma-file-manager"
+          # FORK-MODIFICATION 2026-12-10: the crate was renamed to `fluxfile`
+          # with the rebrand, so the old `sigma-file-manager` path no longer
+          # exists and this step always failed.
+          binary="src-tauri/target/release/fluxfile"
           if [[ ! -f "$binary" ]]; then
             echo "::error::Linux binary not found at $binary"
             exit 1
           fi
           chmod +x "$binary"
           mkdir -p staged
-          staged_binary="staged/Sigma-File-Manager-${VERSION}-linux-binary"
+          staged_binary="staged/FluxFile_${VERSION}_linux-binary"
           cp "$binary" "$staged_binary"
-          gh release upload "$TAG" "$staged_binary" --clobber
+          asset_name="$(basename "$staged_binary")"
+          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -Fxq "$asset_name"; then
+            echo "::notice::$asset_name is already published on $TAG; keeping that copy."
+          else
+            gh release upload "$TAG" "$staged_binary"
+          fi
 
       - name: Install Flatpak toolchain
         if: matrix.platform == 'linux'
@@ -285,9 +362,41 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         shell: bash
         run: |
-          flatpak_bundle="flatpak/output/Sigma-File-Manager-${VERSION}-linux.flatpak"
+          flatpak_bundle="flatpak/output/FluxFile-${VERSION}-linux.flatpak"
           if [[ ! -f "$flatpak_bundle" ]]; then
             echo "::error::Flatpak bundle not found at $flatpak_bundle"
             exit 1
           fi
-          gh release upload "$TAG" "$flatpak_bundle" --clobber
+          asset_name="$(basename "$flatpak_bundle")"
+          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -Fxq "$asset_name"; then
+            echo "::notice::$asset_name is already published on $TAG; keeping that copy."
+          else
+            gh release upload "$TAG" "$flatpak_bundle"
+          fi
+
+  # FORK-MODIFICATION 2026-12-10: the release was created as a draft by the
+  # prepare job and nothing ever published it. Publishing only happens when
+  # the release is STILL a draft, i.e. when this workflow created it. A
+  # release that the manual flow already published is never touched.
+  publish:
+    name: Publish the release
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPOSITORY: ${{ github.repository }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
+    shell: bash
+    run: |
+      draft="$(gh api "repos/$REPOSITORY/releases/tags/$TAG" --jq '.draft')"
+      if [[ "$draft" != "true" ]]; then
+        echo "The release $TAG is already published; leaving it untouched."
+        exit 0
+      fi
+
+      release_id="$(gh api "repos/$REPOSITORY/releases/tags/$TAG" --jq '.id')"
+      gh api -X PATCH "repos/$REPOSITORY/releases/$release_id" \
+        -F draft=false \
+        -F prerelease="$IS_PRERELEASE" >/dev/null
+      echo "Published $TAG."
