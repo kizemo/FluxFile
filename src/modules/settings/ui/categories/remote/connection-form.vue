@@ -492,6 +492,8 @@ onMounted(async () => {
           aliyunLoginState.value = 'ready';
           aliyunLoginSummary.value = typeof payload.summary === 'string' ? payload.summary : '';
           toast({ title: t('settings.remote.aliyun.embedded.saved') });
+          // 扫码成功 ⇒ 状态卡立刻重拉一次，别让它继续显示「会话已过期」。
+          void refreshAliyunStatus();
           break;
         case 'error':
           aliyunLoginState.value = 'error';
@@ -583,6 +585,9 @@ onMounted(async () => {
           title: t('settings.remote.baidu.embedded.saved'),
           description: payload.summary || undefined,
         });
+
+        // 扫码成功 ⇒ 状态卡立刻重拉一次，别让它继续显示「会话已过期」。
+        void refreshBaiduStatus();
       }
       else if (payload.status !== previousState) {
         // closed / timeout / error：登录窗被关掉、等待超时、或读不到会话。
@@ -647,6 +652,9 @@ onMounted(async () => {
           title: t('settings.remote.quark.embedded.saved'),
           description: payload.summary || undefined,
         });
+
+        // 扫码成功 ⇒ 状态卡立刻重拉一次，别让它继续显示「会话已过期」。
+        void refreshQuarkStatus();
       }
       else if (payload.status !== previousState) {
         // closed / timeout / error：登录窗被关掉、等待超时、或读不到会话。
@@ -1295,13 +1303,24 @@ async function handleDeleteOnedriveSession() {
   }
 }
 
+/**
+ * 刷新四家网盘的授权状态卡。
+ *
+ * **保存之后必须再刷一次**：编辑既有连接时 `props.connection.id` 不变，
+ * 下面那个 watch 根本不会触发 ⇒ 状态卡会一直停在「会话已过期，需要重新登录」，
+ * 哪怕这一轮扫码刚刚成功、凭据也已经被 `saveConnection` 认领进这条连接。
+ */
+function refreshRemoteAuthStatuses() {
+  void refreshBaiduStatus();
+  void refreshQuarkStatus();
+  void refreshAliyunStatus();
+  void refreshOnedriveStatus();
+}
+
 watch(
   () => [props.connection?.id, protocol.value],
   () => {
-    void refreshBaiduStatus();
-    void refreshQuarkStatus();
-    void refreshAliyunStatus();
-    void refreshOnedriveStatus();
+    refreshRemoteAuthStatuses();
   },
   { immediate: true },
 );
@@ -1322,6 +1341,12 @@ async function handleSubmit() {
   try {
     const saved = await store.saveConnection(form);
     reset();
+
+    // 保存成功 ⇒ 重新拉一次授权状态：认领动作（`remote_*_login_claim`）
+    // 是在 `saveConnection` 里做的，不刷新的话状态卡还停在旧值上。
+    // 放在 `emit('saved')` 之前 —— 父级收到事件后可能立刻关掉这个表单。
+    refreshRemoteAuthStatuses();
+
     emit('saved', saved);
   }
   catch (error) {
