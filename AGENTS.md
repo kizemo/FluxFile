@@ -16,8 +16,8 @@
 #### 产品与品牌
 
 - 面向用户的输出一律**简体中文**（细则见 §1）。
-- 品牌名固定 **Alpha File Manager**，命名与图标已全部锁定，不再讨论。
-- **受保护常量不得改动**：mDNS 服务名、legacy 数据目录名、Tauri `identifier`。
+- 品牌名固定 **FluxFile**（2026-12-08 由 Alpha File Manager 更名，仓库 `kizemo/FluxFile`），命名与图标已全部锁定，不再讨论。
+- **受保护常量不得改动**：mDNS 服务名、legacy 数据目录名、Tauri `identifier`（已随更名定为 `com.fluxfile.app`，此后不得再改）。
 
 #### 验收与构建
 
@@ -40,7 +40,7 @@
 
 #### Agent 工作方式
 
-- 项目所有文件**只落在 `F:\soft\00selfmade\FluxFile\` 内**。外层 `F:\soft\00selfmade` 只保留 `_trash-2026-11-10` 与旧仓回退副本 `filemanager\sigma-file-manager.pre-fluxfile`（Task 12 全绿前保留，不删），不往里写新文件、不在外层另起项目。
+- 项目所有文件**只落在 `F:\soft\00selfmade\FluxFile\` 内**。外层 `F:\soft\00selfmade` 只保留 `_trash-2026-11-10` 与旧仓回退副本 `filemanager\sigma-file-manager.pre-fluxfile`（保留条件已满足：Task 12 全绿且 5.0.0 已发布，待用户确认后可删），不往里写新文件、不在外层另起项目。
 - 中间产物（长日志、截图、探针脚本、状态快照）一律落文件，对话里只留「路径 + 结论」，不要把长输出回灌。
 - 单轮工具调用控制在 10 次以内；超过 20 次立刻停止逐步试探，改为一次取齐信息。
 - 根因已坐实、修复可逆的明显 bug，**直接按推荐方案修完汇报**，不把工程判断做成选择题。只有「删/覆盖用户数据、付费或对外发布、大量耗时或改变架构方向」才必须先问。
@@ -136,8 +136,8 @@
 
 ## 2. 本项目的其他硬约束
 
-- 品牌名统一为 **Alpha File Manager**，相关决策已全部锁定，不要重新讨论命名或图标。
-- 受保护常量不得改动：mDNS 服务名、legacy 数据目录名、Tauri `identifier`。
+- 品牌名统一为 **FluxFile**，相关决策已全部锁定，不要重新讨论命名或图标。
+- 受保护常量不得改动：mDNS 服务名、legacy 数据目录名、Tauri `identifier`（已随更名定为 `com.fluxfile.app`）。
 - 验证结论前先确认观察窗口足够长（本项目扩展冷启动需 3–5 分钟）。
 - **真机验收必须用 `tauri build` 的打包产物，不能用 `tauri dev`**。`tauri dev` 构建下应用外壳正常（左侧导航、盘符、状态栏都在），但**所有路由页面的内容区都是空白**——`RouterView` 已挂载却不渲染任何子组件（Vue DevTools 里搜 `navigator` / `settings` 只命中 Pinia store，搜 `sidebar` 能命中组件，可据此判别）。2026-10-12 已归因：该现象把 `src/` 全部回退到改动前仍然复现，而同机已安装的打包版完全正常，因此是 dev 构建特有，**不是代码缺陷**。在 dev 构建上做的界面验收结论一律作废。
 - **需要装机实测就直接打包 exe，不要等用户开口**（用户 2026-10-19 明确要求）。判定条件是「**结论需要真机才能成立**」：新功能缺界面证据、缺陷修复只有截图能确认、改了安装器/打包脚本（NSIS 钩子、内嵌资源、单实例守卫）——这类不要只交代码 + 门禁数字就把「请用户装包」写成下一步。命令用 `npm run tauri:build`（末尾的 `publish-bundle-to-release.mjs` **只把安装包复制到仓库 `release/`，不上传**，可以放心跑）。`tauri build` 很慢（Rust release + 打包），所以**一旦判断出要真机验收就早启动、丢后台跑**，再做文档、补测试等不占构建锁的活。构建脚本放 `.superpowers/sdd/*.cmd` 且**必须纯 ASCII**（cmd.exe 按系统 ANSI 代码页读 `.cmd`，中文注释会变乱码并被当成命令执行）。**后台跑的时候不要挂 stdout 管道**（`Tee-Object` / `| Select-String`）：管道一断，进程树跟着死 —— 2026-10-23 就因为 `Tee-Object` 让后台任务在 Rust 主 crate 编译到一半时被标成 `Command aborted`，产物没落地、十分钟白跑。**长编译一律让 `.cmd` 内部用 `> logfile 2>&1` 重定向到文件**，再单独读文件看进度。
@@ -964,7 +964,7 @@ AFM 确实不抢前台（聊天窗口还在前面），但**文件拖不进聊�
 
 1. **症状**：v4.0.4 的 release 发完后一直是**草稿**，标题还是旧品牌名 `Sigma File Manager v4.0.4`；而 `release-publish.mjs github` 却打印「已处理」并**返回 0**。
 2. **根因**：`github` 分支在「release 已存在」时只做两件事 —— 换资产（`gh release upload --clobber`）+ 改说明（`gh release edit --notes-file`），**既不带 `--draft=false` 也不带 `--title`** ⇒ 草稿态和旧标题都被原样保留；脚本又没有回读，命令退出码为 0 就自报成功。
-3. **修法**：`gh release edit` 固定带 `--title "Alpha File Manager v<版本>" --draft=false`（`gh release create` 同理显式带 `--draft=false`）；发完**回读** `gh release view <tag> --json isDraft,name,publishedAt`，三条任一不满足就 `fail()` 退出非 0。
+3. **修法**：`gh release edit` 固定带 `--title "FluxFile v<版本>" --draft=false`（`gh release create` 同理显式带 `--draft=false`）；发完**回读** `gh release view <tag> --json isDraft,name,publishedAt`，三条任一不满足就 `fail()` 退出非 0。
 4. **`gh release view --json` 的字段名**（A5 补充）：标题字段叫 **`name`**，**没有 `title`**；`isLatest` 也不存在（A5 ①）。合法字段：`apiUrl assets author body createdAt databaseId id isDraft isImmutable isPrerelease name publishedAt tagName tarballUrl targetCommitish uploadUrl url zipballUrl`。
 5. **英文更新日志的源文件是仓库根的 `CHANGELOG.md`**：`src/modules/changelog/composables/use-changelog.ts` 里 `import changelogContentEn from '@/../CHANGELOG.md?raw'`；`public/changelog/` 下**没有 `en` 目录** ⇒ 英文用户回落到根文件，根文件里的中文会**原样出现在英文界面的应用内更新日志里**。所以「英文版文档不许有中文」这条口径必须覆盖根 `CHANGELOG.md`，而不只是 `README.md`。
 6. **新增闸门 `npm run verify:changelog-language`**：仿 `verify-readme-language.mjs`，同一条 CJK 正则，检查根 `CHANGELOG.md`，**无豁免**（README 里语言切换条的「中文」是 4.0.3 起定口径的唯一豁免项）。已接进 `npm run check`。
@@ -1219,7 +1219,7 @@ Windows 会弹「找不到」错误框，而那个错误框又会被当成新对
 <!-- BEGIN RELAY-PORT -->
 ## 自动接力（Relay）—— 硬规则
 
-本项目（sigma-file-manager）启用会话自动接力。状态机：`docs\relay.json`；通用协议：`docs\AGENT-RELAY.md`；本项目裁决：`docs\RELAY-ADAPTATION.md`（优先级高于通用协议，低于本文件其余家规）；装置：`docs\relay\start-relay.ps1`（启动器）+ `docs\relay\relay-lock.ps1`（互斥锁）+ `docs\relay\relay-spawn.ps1`（起环驱动，仅 CLI 运行时用）。
+本项目（FluxFile，原 sigma-file-manager 的独立衍生版本）启用会话自动接力。状态机：`docs\relay.json`；通用协议：`docs\AGENT-RELAY.md`；本项目裁决：`docs\RELAY-ADAPTATION.md`（优先级高于通用协议，低于本文件其余家规）；装置：`docs\relay\start-relay.ps1`（启动器）+ `docs\relay\relay-lock.ps1`（互斥锁）+ `docs\relay\relay-spawn.ps1`（起环驱动，仅 CLI 运行时用）。
 
 ### A. 启动：只在本项目内、由用户指令激活
 

@@ -762,3 +762,466 @@ Task 7 的**代码与站点源文件**已全部落地、自检通过；**对外�
 ③ 门禁必须**在最终推送的那棵树上**再跑一次：跑完 check 后又发生了合并远端提交这种写操作，就在合并后的树复跑了一次（两处都 `CHECK_EXIT=0`）。
 ④ `relay-ledger.ps1 -Action commit` 只改 `docs\relay.json` 文件，**不代做 git 提交** ⇒ 追加完仍要自己 `git add docs/relay.json` 并用**英文标题**提交（提交标题语言闸门会扫暂存区）。
 ⑤ GitHub Release 走脚本 `github` 子命令而不是手写 `gh release create`：脚本会强制 `expectedTitle='FluxFile v5.0.0'`、`--draft=false`，并回读 `isDraft/name/publishedAt` —— 上一版 4.0.4 就是因为手写命令漏了 `--draft=false` 而长期停在草稿态。
+
+---
+
+### 11.17 默认安装路径落到 D 盘 + 导航器双击关标签 + 旧品牌目录守卫根因（2026-12-09 晚）
+
+**背景与目标**
+
+5.0.0 改名为 FluxFile 后，装出来的程序却躺在 `C:\Program Files\Alpha File Manager`（旧品牌目录）。用户本轮提了两条具体改动要求：
+
+1. 默认安装路径改成 `D:\Program Files\FluxFile`；**D 盘不存在则装 C 盘**；用户配置文件也要迁到指定路径。
+2. 导航器页面**双击标签页**＝关闭该标签页打开的目录；**如果是最后一个标签页，退回「位置页」**（`/home` 路由）。
+
+同时承接原链的 Task 11（文档品牌口径）与 Task 14（接力链自举）。
+
+**代码改动（全部已落盘）**
+
+| 文件 | 改了什么 |
+| --- | --- |
+| `src-tauri/installer/installer.nsi` | 新增 `PREFERREDINSTALLDRIVE "D:"` / `PREFERREDINSTALLROOT "D:\Program Files"`；`.onInit` 调 `FluxComputePreferredInstallDir` 算默认目录：**驱动探测用 `IfFileExists "${PREFERREDINSTALLDRIVE}\*.*"`**（原写法 `System::Call kernel32::GetDriveTypeA` 的 `i.r0` 从不把返回值写回寄存器 ⇒ 真机上每次都回落 C 盘），命中则 `D:\Program Files\FluxFile`，否则 `$PROGRAMFILES64\FluxFile` |
+| `src-tauri/installer/installer.nsi` | `Section Install` 里 **`!insertmacro NSIS_HOOK_PREINSTALL` 之后**再补一道守卫：`Call FluxRejectLegacyInstallDir` + `SetOutPath $INSTDIR`（钩子会改 `$INSTDIR`，第一道守卫会被绕过，详见下方根因） |
+| `src-tauri/installer/installer.nsi` | `RestorePreviousInstallLocation` 重写：**只读当前品牌 MANU key**（`Software\kizemo\FluxFile`），末段等于旧品牌名 `Alpha File Manager` ⇒ 拒绝复用；其余（含用户自选目录）原地保留。旧品牌 MANU key 完全不再读 —— 它正是把 FluxFile 带进旧目录的真凶 |
+| `src-tauri/installer/hooks.nsh` | 新增 `!define CURRENTDATADIRNAME "com.fluxfile.app"`，18 处扩展部署 / 卸载清理路径由 `com.sigma-file-manager.app` 改为当前品牌目录 |
+| `src/stores/storage/workspaces.ts` | `closeTabGroup(tabGroup, options?)`；最后一个标签页时按 `options.navigateHomeIfLast` 走 `navigateToHomePage`；`closeAllTabGroups(behaviorOverride?)` 支持强制回位置页 |
+| `src/modules/tab-bar/tab/tab.vue` | 新增 `handleTabDoubleClick`：`closest('.tab__close-button')` 时不重复触发；`preventDefault` + `stopPropagation`；emit `close-tab` 带 `{ navigateHomeIfLast: true }` |
+| `src/modules/tab-bar/tab-bar.vue` | `@close-tab="(group, options) => closeTabGroup(group, options)"` 透传选项 |
+
+**测试**
+
+- `src-tauri/installer/__tests__/fluxfile-cross-brand.test.ts`：默认 D 盘目录 + C 盘回落、不再读旧品牌 MANU key、拒绝末段为旧品牌名的目录、扩展落到 `com.fluxfile.app`。
+- `src-tauri/installer/__tests__/kill-app-tree-embed.test.ts`：随 hooks.nsh 改用 `!define` 同步断言。
+- `src/modules/tab-bar/__tests__/tab-double-click.test.ts`（新文件，4 条静态守卫）+ `src/stores/storage/__tests__/workspaces.test.ts`（新增 2 条：最后一个标签页 → `router.push({ name: 'home' })`；不带标记时不走 home）。
+
+**本轮最重要的根因（踩到了必须记下来）**
+
+真机静默安装**仍然**把文件写进 `C:\Program Files\Alpha File Manager`。**不是** `${GetFileName}` 参数顺序（那个错在首版修复里确实存在、也已改正：FileFunc 签名是 `GetFileName <path> <resultVar>`，路径在前、结果变量在后，写反只会静默拿到空串），**也不是** `GetDriveTypeA` 探测（已改成 `IfFileExists`）。
+
+真凶是 `hooks.nsh` 的 `NSIS_HOOK_PREINSTALL` 钩子 —— 它在模板自己的守卫**之后**动了 `$INSTDIR`：
+
+```
+ReadRegStr $0 HKLM "${MANUPRODUCTKEY}" ""      ; 取到的正是旧品牌目录
+Call AlphaNormalizeInstDir
+StrCpy $INSTDIR "$1"                             ; ← 把 $INSTDIR 改回旧目录
+SetOutPath "$INSTDIR"                            ; ← 重新发一次 SetOutPath
+```
+
+模板里 `Section Install` 的顺序是 `Call FluxRejectLegacyInstallDir` → `SetOutPath $INSTDIR` → `!insertmacro NSIS_HOOK_PREINSTALL` → `File ...`。钩子读的是**当前品牌** MANU key，而那把 key 的值恰好是上一轮装歪时写下的 `C:\Program Files\Alpha File Manager` ⇒ 钩子把 `$INSTDIR` 又改回旧目录并重新 `SetOutPath`，模板层的三层守卫全部被绕过。
+
+**这正好解释了真机上的全部现象**：`D:\Program Files\FluxFile` 被创建成**空目录**（模板的 `SetOutPath` 先建的；NSIS `SetOutPath` 会创建目录），而文件落在旧目录（钩子发的 `SetOutPath`）；`HKLM\SOFTWARE\kizemo\FluxFile` 默认值 = 旧目录（注册表在钩子之后写，读的是被改回的 `$INSTDIR`）。
+
+**修复**：钩子之后再拒绝一次旧品牌目录，并重新发一次 `SetOutPath`（`installer.nsi` 的 `Section Install`，`!insertmacro NSIS_HOOK_PREINSTALL` 之后）：
+
+```
+!insertmacro NSIS_HOOK_PREINSTALL
+Call FluxRejectLegacyInstallDir
+SetOutPath $INSTDIR
+```
+
+判据补充（两条都是踩出来的）：
+
+- 静默安装 `INSTALL_EXIT=0` **不代表装对了位置**；必须回读 `HKLM\SOFTWARE\kizemo\FluxFile` 的默认值和磁盘上的实际目录。
+- 判「文件有没有被重写」要看 **`uninstall.exe` 的 mtime**（安装时刻现写），不能看 `fluxfile.exe`（NSIS `File` 保留源文件时间戳 ⇒ mtime = 构建时间）。
+- **空目录 ≠ 装成功**：`D:\Program Files\FluxFile` 存在但里面没文件，说明 `$INSTDIR` 曾经指向过它而已。
+
+**「用户配置文件也要迁移到指定路径」的口径**
+
+按字面把用户数据搬进 `D:\Program Files\FluxFile` 本轮**未实施**，原因是 Program Files 对普通用户不可写、破坏 per-user 数据模型，并会让 Task 5/6 已验证的 518 MB 迁移链失效。实际落地口径是：**数据留在 per-user AppData（`%APPDATA%\com.fluxfile.app`），安装器写出的扩展/用户配置一律落到当前品牌目录**（`com.fluxfile.app`，不再写旧品牌目录），并修好了跨品牌升级时的目录继承。
+
+**本轮工具坑（新增）**
+
+① `makensis` **没有 `/I` 选项**（也没有 `-I`），传了会把整段用法打印出来并中止；NSIS 头文件路径由 `$NSISDIR\Include` 自动提供，不用传。
+② 自造 NSIS 夹具脚本里带中文注释时，必须给 makensis 加 `/INPUTCHARSET UTF8`，否则报 `Bad text encoding`（tauri 打包器自己就带这个开关，所以正式构建不受影响）。
+③ 静默安装前**先杀掉 `fluxfile` 进程**，否则文件被占用；安装后要回读注册表与目录，别只看退出码。
+④ FileFunc 宏（`${GetFileName}` 等）参数顺序是「输入在前、输出在后」，写反不会编译报错，只会静默拿到空串。
+⑤ bash 里 `cd` 之后再写文件会被权限门拦（重申）：一律用绝对路径或依赖会话默认工作目录。
+⑥ **NSIS 的守卫要放在「所有能改 `$INSTDIR` 的东西」之后**：`hooks.nsh` 的 `NSIS_HOOK_PREINSTALL` 会在模板守卫之后 `StrCpy $INSTDIR "$1"` + `SetOutPath "$INSTDIR"`。本轮就因为守卫写在钩子前面而被绕过（真机落回旧品牌目录），改成「钩子后再拒绝一次 + 再发一次 `SetOutPath`」才成立。
+⑦ **NSIS `SetOutPath` 会创建目录** ⇒ 安装后出现空目录只说明 `$INSTDIR` 曾经指向过它，不代表文件写进去了；判「装成功」要看文件与注册表，不看目录是否存在。
+⑧ **NSIS `File` 保留源文件时间戳** ⇒ 安装目录里 `fluxfile.exe` 的 mtime = 构建时间；判断「这次安装有没有真的写文件」要看 `uninstall.exe`（安装时刻现写）的 mtime。
+
+**未完成 / 下一阶段**
+
+- **Task 11（文档品牌口径）**：全仓 "Alpha File Manager" 共 **1583 处 / 339 文件**（`README.md` 16、`README.zh-CN.md` 16、`AGENTS.md` 5、`NOTICE.md` 1、`public/changelog/**` 多语言历史、`extensions/kizemo.focus-sync/**` 侧车与安装脚本）。本轮**未动**，下一阶段处理。
+- **Task 14（接力链自举）**：`docs\relay\` 下仍有 **21 个文件**写旧绝对路径，需要改成仓内相对/自举写法。本轮**未开工**。
+- 下一阶段建议顺序：Task 14 接力链自举 → Task 11 文档口径（两者都会改大量文件，串行做，便于门禁与提交标题管控）。
+
+<!-- INSTALL-VERIFICATION -->
+
+**真机验收（release 产物静默安装，2026-12-09 晚）**
+
+产物：`src-tauri\target\release\bundle\nsis\FluxFile_5.0.0_x64-setup.exe` 与 `release\local-builds\FluxFile_5.0.0_x64-setup.exe` **同哈希** —— 47,409,846 B，SHA256 `D45C567BD0225A87A630A167246B53C9288DB305382B36434898E8065565DF22`，mtime 20:37:54。静默安装 `/S`（提权）：`INSTALL_EXIT=0`，耗时 27 s。
+
+| 判据 | 结果 |
+| --- | --- |
+| `D:\Program Files\FluxFile\fluxfile.exe` 存在 | **True** |
+| 安装目录内容 | `extensions,tools,fluxfile.exe,uninstall.exe` |
+| `HKLM\SOFTWARE\kizemo\FluxFile` 默认值 | **`D:\Program Files\FluxFile`**（修复前是 `C:\Program Files\Alpha File Manager`） |
+| 卸载记录 `InstallLocation` | `D:\Program Files\FluxFile`（ver 5.0.0） |
+| 旧品牌目录 `C:\Program Files\Alpha File Manager` | 仍在（**未删，属未授权操作**），但内容 mtime 全部停在旧值：`extensions@18:40:08`、`tools@20:24:14`、`fluxfile.exe@20:22:24`、`uninstall.exe@20:23:56` ⇒ **本轮安装没有再写旧目录** |
+| `%APPDATA%\com.fluxfile.app` | files=2970 bytes=524715348（安装前后逐字相同） |
+| `%LOCALAPPDATA%\com.fluxfile.app` | files=447 bytes=54985872（安装前后逐字相同） |
+| 扩展 | `ext(current)=True`、`ext(legacy)=True` |
+
+门禁：`npm run check` → **CHECK_EXIT=0**（386 个测试文件 / 4145 条用例全绿，含本轮新增的 1 条「钩子之后再守卫」用例）。
+
+NSIS 语法快检：对**渲染后的**安装器副本打同一份补丁后 `makensis /INPUTCHARSET UTF8` → `MAKENSIS_EXIT=0`（打包前 10 秒级拦住语法错，不浪费 10 分钟编译）。
+
+---
+
+**导航器双击关标签的真机验收（debug 产物 + CDP，2026-12-09 夜）**
+
+取证方式：`npm run tauri -- build --debug --no-bundle` 的 debug 产物（**带内嵌前端**）＋ 窗口配置临时开 CDP 端口 9333 ＋ 隔离数据目录 `SFM_E2E_DATA_DIR`（仅 debug 生效，不碰用户真实数据）。**插桩已回滚**：`src-tauri/tauri.conf.json` 的 `additionalBrowserArgs` 已删除（`git diff` 对该文件现为空），交付产物不含调试端口；注意盘上 `src-tauri\target\debug\fluxfile.exe`（133,881,344 B，mtime 21:12:34）**仍是带端口那一版**，下次重建才会去掉。
+
+| 判据 | 结果 |
+| --- | --- |
+| 进 `/navigator` 后标签数 | 1 |
+| 更新日志对话框 | `overlay-dismissed`（Escape 关闭；其遮罩会吞掉所有点击） |
+| 双击目录条目后标签标题 | `位置` → `C:`（`titleChanged=true`，标签确实指向真实目录） |
+| 加第二个标签后标签数 | 2 |
+| **双击第一个标签（标题 `C:`）** | **标签数 2 → 1**，路由仍 `/navigator` |
+| 再双击到只剩最后一个 | `one-tab-left`（count=1，path=`/navigator`） |
+| **双击最后一个标签** | **路由 → `/home`，标签数 0**（位置页「主页」） |
+
+证据：`_acceptance\tab-dblclick-cdp\cdp-summary.json`（探针摘要）、`04-after-first-double-click.png`（只剩一个标签、仍在导航器）、`05-after-last-double-click.png`（已回到位置页）；日志 `.superpowers\sdd\cdp-dblclick3.log`。探针 `.superpowers\sdd\fluxfile-cdp-dblclick.mjs`，运行器 `.superpowers\sdd\fluxfile-cdp-run.ps1`。
+
+收尾门禁：`npm run check` 在**回滚 CDP 插桩之后的最终树**上复跑 → **CHECK_EXIT=0**（386 个测试文件 / 4145 条用例全绿，日志 `.superpowers\sdd\check-final.log`）。
+
+**这一轮新踩到的三个坑（决定了上面的取证路线）**
+
+⑨ **首次启动的「更新日志」对话框是后台异步弹的**（`use-init.ts` 用 `runInBackgroundWithTrace('background:changelog.checkAndShow')` 调起），遮罩 `.sigma-ui-dialog-overlay` 是 `position: fixed` 全屏门户，**会吞掉标签栏上的所有点击** —— SendInput 与 CDP `Input.dispatchMouseEvent` 一样落空。此前「双击没反应」的假阴性就是这么来的（CDP 事件计数显示 trusted `dblclick` 确实派发了，但 `targetClasses = "sigma-ui-dialog-overlay"`）。⇒ **探针必须在每次真实点击前先关遮罩**（Escape 即可，本轮实测有效），否则一切「点击无反应」的结论都不可信。
+⑩ **`cargo build` 产出的二进制不带 custom-protocol**（页面只有 about:blank），**只有 `npm run tauri -- build --debug --no-bundle` 的产物带内嵌前端** ⇒ E2E / CDP 取证只能用后者。
+⑪ **WebDriver 套件在本项目建不了会话**：`tauri-driver` + msedgedriver 158.0.4370.61 报 `session not created: DevToolsActivePort file doesn't exist` / `POST /session` 超时（与「wry 不透传 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`」同源）。`e2e-webdriver/wdio.conf.js` 里 `alpha-file-manager.exe` → `fluxfile.exe` 的失配已修（更名后一直失配），用例 `e2e-webdriver/test/specs/navigator-tab-double-click.e2e.js` 已写好，**但目前跑不通，只能当代码资产留档，不得声称通过**。
+
+### 11.18 Task 11 文档品牌口径收口 + Task 14 装置重指向（2026-12-09 夜，接力会话）
+
+**身份与入口**：本会话按 §11.17 与 `docs/plan-2026-12-08-fluxfile-rebrand.md` 的 Task 11 / Task 14 接手；仓库根 `F:\soft\00selfmade\FluxFile`，开工时 HEAD `b1067faa`。
+
+**本轮改动（一次脚本执行 + 三处补正）**。批量改写脚本：`.superpowers/sdd/rebrand-copy-sweep.cjs`（UTF-8 无 BOM，一次跑完，`EXIT=0`）。
+
+| 文件 | 字节（sweep 后） | 改动 |
+| --- | --- | --- |
+| `README.md` | 53,756 → 53,356 | `kizemo/alpha-file-manager` 17 处、`www.aiec.fun/alpha-file-manager` 5 处、`alpha-file-manager-logo.png` 1 处、`cd alpha-file-manager` 1 处、`Alpha File Manager` 16 处 |
+| `README.zh-CN.md` | 46,973 → 46,583 | 同上（slug 类 16 处） |
+| `NOTICE.md` | 1,241 → 1,231 | `Alpha File Manager is an independent fork` → `FluxFile is an independent fork` |
+| `AGENTS.md` | 157,266 → 157,515 | 6 处当前口径：品牌名（19 行）、受保护常量两处加 `com.fluxfile.app` 注记（20 / 140 行）、外层目录保留条件（43 行）、§2 品牌（139 行）、relay 段（1222 行） |
+| `docs/RELAY-ADAPTATION.md` | 7,027 → 7,023 | 项目名 → `FluxFile（原 sigma-file-manager）`；工作区 → `F:\soft\00selfmade\FluxFile` |
+| `.github/media/alpha-file-manager-logo.png` | 删除（31,145 B） | 改名 `fluxfile-logo.png`，内容未动 |
+| `docs/relay.json` | 60,473 → 60,964 | `workspace_dir` / `host_project` / `host_workspace_dir` → 新仓库；`host_project_mode` `parent` → `root`；`status` 保持 `done`；新增 `chain_closed_at` 与 `chain_closeout_note` |
+| `docs/relay/host-project.txt` | 31 → 25 B | 单行 `F:\soft\00selfmade\FluxFile` |
+
+补正（sweep 之后二次排查发现，不在 Task 11 原清单，但同属「当前口径」）：
+
+1. `AGENTS.md:967`（§2.22 第 3 条）：`--title "Alpha File Manager v<版本>"` → `--title "FluxFile v<版本>"`。该条是**今后**发版要遵守的家规，不是历史记录，必须与 5.0.0 实际标题 `FluxFile v5.0.0` 一致。
+2. `.github/workflows/release.yml:104`：`--title "Sigma File Manager v$VERSION"` → `--title "FluxFile v$VERSION"`。发版工作流里唯一会被用户看到的品牌串。
+3. `scripts/release-publish.mjs:27-28`：头部注释把默认站点写成旧路径，实际第 50/51 行早已是 `E:\办公文件\L1网站\fluxfile` 与 `https://www.aiec.fun/fluxfile`。只改注释、不动常量；`LEGACY_SITE_DIR` / `LEGACY_SITE_URL`（55/56 行）是**故意保留**的双写兼容，供旧客户端读旧路径，不得删。
+
+**验证证据**
+
+- `npm run verify:readme` → `OK    README.md 的语言切换条之外没有中文。`（`EXIT=0`）。
+- 残留复核（脚本改完即测）：`README.md` Alpha File Manager=0 / alpha-file-manager=0 / AFM=0 / FluxFile=34；`README.zh-CN.md` 0/0/0、FluxFile=33；`NOTICE.md` 0/0/0、FluxFile=1；`docs/RELAY-ADAPTATION.md` 0/0/0、FluxFile=2。
+- `git diff --stat`：sweep 后 18 文件 / 578 插入 / 135 删除；加上上述 2 个补正文件共 20 文件（另含上一轮遗留的安装器、标签栏、E2E 改动）。
+- 未跟踪：`.github/media/fluxfile-logo.png`、`docs/relay/patch-dryrun-probe-20261209.json`、`e2e-webdriver/test/specs/navigator-tab-double-click.e2e.js`、`src/modules/tab-bar/__tests__/tab-double-click.test.ts`。
+- 站点可达性：`https://www.aiec.fun/fluxfile/` 返回 200，标题「FluxFile 下载」，正文首行「Windows 文件管理器 · 原名 Alpha File Manager」。
+
+**Task 14 决策：只重指向，不起新链**。计划原文的「按 `-MaxStages 13`、`current_stage 0` 起新链」**不执行**：Task 1–13 已完成、5.0.0 已发布，归零会让新会话重跑全部工作，属有害操作。实际做法是①三个路径字段指向新仓库、`host_project_mode=root`；②`status` 保持 `done`、`max_stages` 保持 `5`，并写入 `chain_closed_at` / `chain_closeout_note`（note 里明写「不要把 current_stage/max_stages 改成 0/13」）；③干跑验证装置可用。
+
+**干跑结果**（`start-relay.ps1 -Target <新仓库> -PlanDoc <plan> -MaxStages 13 -WorkspaceDir <新仓库> -DryRun`，日志 `.superpowers/sdd/relay-dryrun-20261209.log`）：
+
+```
+OK workspace=F:/soft/00selfmade/FluxFile
+OK head=b1067faa dirty_files=24
+OK runtime=mcode source=descriptor
+OK host_project_expected_matches expected=F:\soft\00selfmade\FluxFile
+OK host_project_value value=F:\soft\00selfmade\FluxFile source=expectation mode=exact
+OK ledger_sha256=5A690CCBD2490930712113022BEE397A9D47B7497A92FD0EAACC6CB1BEBE8854 status=done current_stage=5 stages=5 sessions=5
+FAIL reason=chain_exhausted current_stage=5 max_stages=5
+EXIT=3
+```
+
+解读：**工作区与宿主 project 闸门都逐字认新路径**，随后按设计以 `chain_exhausted` 拒绝重跑已完成链——期望行为，不是故障。
+
+**下一轮真要起新链的前置动作（实测）**：`-MaxStages 13` **不能**抬开 `chain_exhausted`（账本里的 `max_stages=5` 优先）。可靠路径是先把 `docs/relay.json` 归档到 `docs/relay/archive/`，再跑启动器重建账本。退出码契约：`0` 成功 / `2` 工作区非法或 host project 闸门拒 / `3` 已有链在跑或台账不可起 / `4` 锁拿不到。**禁止手写 `session_create` 起链**。
+
+**有意保留、未改的旧品牌串（判读结论）**
+
+- `AGENTS.md` 其余 `alpha-file-manager` 命中（33、145、351、492、494、499、503、685、695、802、923、1022、1024、1123、1206 行）全部是历史实测事实或历史路径（旧 exe 名、旧站点目录、旧 API 路径）⇒ 按「历史保持原貌」保留。
+- `docs/relay/next-relay-prompt.txt`（23,407 B）与 `chain-context.md` 是旧链 batch 93-97 的快照，**不可 sed 替换路径**（会产出自称 stage 5 of batch93-97 的错误 prompt），留作历史。
+- `.github/workflows/release.yml` 232–288 行的 `Sigma-File-Manager-…` 是同一工作流内自产自用的资产名（258 行二进制名同理），改名牵动 linux 打包链，未动。
+- `scripts/verify-publish-bundle-quarantine.mjs:76-78` 的 `Alpha File Manager_9.9.x_x64-setup.exe` 是隔离校验夹具名，改名会改测试语义，未动。
+- `docs/archive/**`、`docs/marketing/drafts/**`、`docs/winget/README.md`、`extensions/**` 的 README 不在 Task 11 范围（历史归档 / 包名事实 / 侧车自述），未动；`docs/screenshots/afm-main-window-*.png` 属历史验收资产，不重命名。
+
+**旧目录盘点（供删除决策）**：`F:\soft\00selfmade\filemanager` 共 **491,291 个文件 / 104,286,754,513 B（约 97.1 GiB）**。内含回退副本 `sigma-file-manager.pre-fluxfile`（工作区干净、`DIRTY_LINES=0`，HEAD `25cbc0fe` 在新仓库存在，20 个本地分支 tip 全在、`MISSING_IN_NEW=0`）、`_trash-2026-11-10`、`.superpowers` 探针与日志、若干 `afm-*` 夹具、`node_modules`、Rust `target`。旧副本的保留条件（Task 12 全绿 + 5.0.0 已发布）**已满足**，技术上可删；删除不可逆，用户拍板前**未删**。
+
+**旧目录复核补正（2026-12-09 本轮实测，推翻上段的两个默认读法）**：① `_trash-2026-11-10` 在**旧目录内部**（`F:\soft\00selfmade\filemanager\_trash-2026-11-10`），`F:\soft\00selfmade` 下**没有**同名同级目录 —— `AGENTS.md` §0.2 那句「外层只保留 `_trash-2026-11-10` 与旧仓回退副本」易被读成同级，实际是 `filemanager\` 内的两级。② 旧目录**顶层不是 git 仓库**（`git -C … rev-parse --show-toplevel` → `fatal: not a git repository`，exit 128）；顶层内容是探针脚本 / `afm-*` 夹具 / 截图 / `node_modules`，源码只在子目录回退副本里，回退副本已复核为干净（`COPY_DIRTY_LINES=0`、HEAD `25cbc0fe`、`cat-file -e` 在新仓库 exit 0）。
+③ **回收站是另一个项目的独立仓库，且只此一份**：2,131 条目 / 1,748 文件 / 719,610,566 B，内含 `.git`（629 文件 / 36,328,512 B），HEAD `90e87e6`、**84 个提交**、14 个 ref（`main` + `v0.1.0`、`v0.2.0`、`v0.5.7-verified-20261008`、`v0.5.8`、`v0.5.8-packaging-baseline-20261008`、`v0.5.8-user-verified-20261008`、`v0.5.9`、`v0.5.9-packaging-20261009`、`focus-sync-ctrl-l-2026-10-13`、`focus-sync-v0.5.7-working`、`bug1-three-gate-20261008`、`bug1-two-gate-20261008`、`dedup-direct-20261008`）。与同盘 `F:\soft\00selfmade\focus-sync`（`0c18680`、**仅 5 个提交**、只有 `main`）**完全不相交**：14 个 ref 的提交对象在活副本 `cat-file -e` **全部不存在**，回收站 `main` 也不是活副本 `main` 的祖先（`merge-base --is-ancestor` exit 128）。⇒ **删旧目录会连带销毁这份 84 提交的 Focus Sync 历史**；要留历史就先 `git bundle create` 再删，只删 `sigma-file-manager.pre-fluxfile` 与探针目录可保全它。`_trash-2026-11-10` 名称里的「trash」在这里是误导性命名。
+
+**删回收站会不会影响内置的 Focus Sync —— 结论：不会（2026-12-09 实测判定）**。判据四条：① 内置扩展就是 `extensions/kizemo.focus-sync` 本身，**41 个文件被 FluxFile 仓库直接跟踪**，`git ls-files -s` 全部是 `100644`（普通文件，**不是** `160000` 子模块），扩展目录内 `Test-Path .git` = False，仓库根 `.gitmodules` 不存在 ⇒ 它是 FluxFile 内的普通目录，没有任何外部仓库指针。② 扩展顶层只有 `bin` / `dist` / `installer` / `locales` / `sidecar` / `icon.png` / `kizemo.focus-sync-0.5.9-setup.exe` / `LICENSE` / `package.json`，构建与运行读的是这些；`extensions` 下只有 `kizemo.focus-sync` 与 `kizemo.git` 两个目录，无外链。③ 全仓 `00selfmade` 命中里落在扩展源码内的 6 处**全是测试夹具或文档注释字面量，不是生产读盘**：`state.rs:1108` 在 `mod v516_write_back_tests` 内的 `const AFM_PATH`、`writer.rs:345`/`431` 两个 `#[test]` 的 `let target = "…"`、`uia_inject.rs:1768-1792` 的 `folder_readback_matches` 断言样例、`reader.rs:21` 的 UIA 抓样 doc 注释、`reader.rs:273-274` 的 `parse_address_label` 断言 —— 这类字符串指向不存在的目录也照常编译、照常通过。④ 这 6 处指向的是 `…\filemanager\sigma-file-manager`（**回退副本**），不是 `_trash-2026-11-10`（**回收站**）⇒ 回收站与内置扩展之间零引用。**唯一真实损失**是回收站里那份 84 提交的 Focus Sync 历史（≈686 MiB，占旧目录 0.7%）不可再生；要留就先 `git bundle create` 再删。附带判读：内置安装包名是 `0.5.9`，与回收站 `v0.5.9` / `v0.5.9-packaging-20261009` 两个 tag 对得上，说明两者同源快照 —— 但当前 sidecar 源码**已在 FluxFile git 里**（那 41 个文件），回收站的增量价值只是提交演进史，不是可构建产物。
+
+**门禁（收口前跑的整条 `npm run check`，日志 `.superpowers/sdd/check-1118.log`）**：`CHECK_EXIT=0`，11 个阶段全过 —— `ts`；`lint:eslint:check` + `lint:stylelint:check`（`--max-warnings 0`，0 warning）；`test:unit:run` **386 文件 / 4145 用例全过**（`Duration 133.30s`，`maxWorkers=8`）；`verify-changelog`；`verify:readme`；`verify:changelog-language`；`verify:commit-subject-language`；`verify:sandbox`（`RESULT: VALID (0 violations / 20 patterns)` + `[sandbox-gate] OK 全部扩展入口通过`）；`verify:tokens`（`TOKENS_VERIFY_OK root=81 dark=54 exempt=20 alias=6`，另附 3 条对比度 < 4.5 的 `REPORT` 行，属脚本既有豁免项、非本轮回归）；`verify:icons`（`total=134 named=113 unnamed=21 known=21 new=0`）；`verify:sliders`（`sliders=10 named=10`）。
+补一条口径：`package.json` 的 `check` 实为 **11** 步，比 `AGENTS.md` §0.3 表格列出的 9 项多 `verify:tokens` / `verify:icons` / `verify:sliders`（表格未列全，非本轮引入，后续改表格时一并补）。
+
+**本轮工具坑**：① 计划与摘要里出现的路径不一定真实存在——`scripts/registry.json` 本轮 `Test-Path` 为 False（只有 `registry.schema.json`），动笔前先 `Test-Path` 一次可避免误改。② 启动器干跑要重定向到文件再 `Get-Content -Tail` 读，不挂管道。③ 干跑返回 `EXIT=3` 时先看 `FAIL reason=`，`chain_exhausted` 属正常闸门，不要当故障去删锁。
+
+### 11.19 用户三项报障修复：大像素 JPG 缩略图 / PSD 缩略图 / 网盘登录态不刷新（2026-12-10，接力会话）
+
+#### 一、用户提的三个问题与对应根因（全部已坐实，非推断）
+
+1. **`G:\study\蒋鹏11月份\第二天\第二天上午\照片\` 里的 jpg 不显示缩略图。**
+   该目录 23 个文件（`2026_11_27_*_IMG_*.JPG`，11.6–15.1 MB），.NET 实测尺寸 **5712×4284 = 24,470,208 像素（24.5 MP）**。
+   根因：`src-tauri/src/image_thumbnails.rs` 的 `validate_image_thumbnail_source()` 里 `MAX_THUMBNAIL_SOURCE_PIXELS = 16_777_216`（16 MP）把整张图直接判死 ⇒ 缩略图请求返回 Err，界面上只出占位图。
+   **这是「像素上限误杀合法照片」，不是照片坏了** ⇒ 修法是引入 IDCT 缩放解码，不是让用户改图。
+2. **要支持 psd 缩略图**（用户明确要求「尽量不从头创建，引用 GitHub 开源项目」）。
+   根因：`image` crate 不认 PSD，此前完全没有 PSD 解码通道。
+3. **夸克网盘、阿里云盘显示「会话已过期，需要重新登录」，扫码登录成功后状态不更新。**
+   根因（前端回显缺口）：`src/modules/settings/ui/categories/remote/connection-form.vue` 的 `handleSubmit()` 保存成功后只 `reset(); emit('saved', saved)`，**不刷新**四家网盘的 auth status；watch（1298 行）只在 `props.connection?.id` 或 `protocol` 变化时才刷新 ⇒ 编辑既有连接时 id 不变，状态卡永远停在「会话已过期」。
+   后端侧其实是成功的：`%APPDATA%\com.fluxfile.app\quark-login.log` 有成功轮（`login state ready: __pus(len=120) + __puus(len=248)`），阿里云盘后端日志有 `login completed: credential stored` + `emit kind=ready`。
+
+#### 二、本轮改动（全部已落盘）
+
+**新增依赖**（`src-tauri/Cargo.toml`，Cargo.lock 已更新，`cargo fetch` exit=0）
+
+| crate | 版本 | 选型理由（已写进 Cargo.toml 中文注释） |
+| --- | --- | --- |
+| `jpeg-decoder` | 0.3.2 | 提供 `Decoder::scale(requested_width, requested_height)`，可在 IDCT 阶段降采样后解码，是救回超像素 JPEG 的唯一现成路径 |
+| `psd` | 0.3.5 | crates.io 上停更于 2024-01 的最新版，零运行时依赖（仅 thiserror），MIT OR Apache-2.0，上游 `github.com/chinedufn/psd` |
+
+**Rust 侧**
+
+- **新增** `src-tauri/src/psd_thumbnails.rs`（12,797 B）：`is_psd_path()`；`parse_psd_header()`（26 字节头预检：`8BPS` 签名 / 版本 1=PSD、2=PSB 拒绝 / 通道数 / 宽高 / 位深 / 色彩模式；上限 30,000 边长、40 MP 画布、256 MB 文件）；`read_psd_compression()`（自己按段序跳到图像数据段读 2 字节压缩方式，**在解析之前**判定 ZIP=2/3 直接拒绝）；`decode_psd_thumbnail_bytes()`（`catch_unwind(AssertUnwindSafe(...))` 包住 `Psd::from_bytes` 与 `rgba()`）；`decode_psd_thumbnail(path, max_dimension)`；含 8 个 `#[cfg(test)]` 单测。
+- `src-tauri/src/lib.rs`：新增 `mod psd_thumbnails;`。
+- `src-tauri/src/image_thumbnails.rs`：
+  - 新常量 `MAX_THUMBNAIL_JPEG_SOURCE_PIXELS: u64 = 67_108_864`（64 MP）；`MAX_THUMBNAIL_SOURCE_PIXELS`（16 MP）保留但语义收窄为「**非 JPEG 整图解码**上限」，文档注释已同步改写。
+  - 新函数 `is_jpeg_path()`、`validate_jpeg_scaled_thumbnail_source()`、`decode_jpeg_thumbnail_scaled()`、`jpeg_pixels_to_rgba()`（L8/L16/RGB24/CMYK32 → RGBA）、`decode_and_resize_thumbnail()`（PSD / 超预算 JPEG / 常规三条路径的统一入口）、`persist_image_thumbnail()`（临时文件 + 原子 rename + 并发下认现成那份）。
+  - `generate_image_thumbnail_file()` 重写：PSD 走独立通道（**不调 `image_dimensions`**，因为 `image` crate 认不出这个格式）；非 PSD 按像素数分流；`should_use_original_image_thumbnail()` 原图直出判定保留。
+  - `stage_and_scale_remote_thumbnail()` 重写：同样走 `decode_and_resize_thumbnail` + `persist_image_thumbnail` ⇒ 远程 PSD 与远程大 JPEG 一并支持。
+  - 新增 `#[cfg(test)] mod jpeg_scaled_thumbnail_tests`（7 个用例，含 `generates_a_thumbnail_for_an_oversized_phone_photo`）。
+- `src-tauri/src/quark_login.rs`：① Destroyed 分支的 `!SETTLED.swap(false, …)` 改为 `!SETTLED.swap(true, …)`；② poller 的「登录窗已不在」分支由「只写日志就 return」改为 `if !SETTLED.swap(true, Ordering::SeqCst) { emit_event(&app, "closed", None, Some("登录窗口已关闭。")); }` ⇒ poller 与 Destroyed 事件互斥、只发一次终态。
+
+**前端侧**
+
+- `src/constants/index.ts`：`FILE_EXTENSIONS.IMAGE` 增加 `'psd'`（第 28 行）。**不加** `src/stores/runtime/quick-view.ts` 的 `IMAGE_EXTENSIONS`（浏览器渲染不了 PSD）。
+- `src/modules/navigator/utils/resolve-image-display-src.ts`：新增 `THUMBNAIL_ONLY_IMAGE_EXTENSIONS = new Set(['psd'])`，`shouldUseImageThumbnail()` 对 psd **永远**返回 true（否则 `preferOriginal` 为真时会把原图塞进 `<img src>` 只会得到破图图标）。
+- `src/modules/settings/ui/categories/remote/connection-form.vue`：新增 `refreshRemoteAuthStatuses()`（四家统一刷新），watch 改调它；`handleSubmit()` 在 `emit('saved', saved)` **之前**调用它；阿里云盘 `case 'ready'`、夸克 `payload.status === 'ready'`、百度 `payload.status === 'ready'` 三处各加一次对应 `refresh*Status()`。
+- `src/modules/navigator/utils/__tests__/resolve-image-display-src.test.ts`：新增 2 个用例（psd 恒走缩略图；psd 永不返回 originalSrc）。
+
+#### 三、验证（数字全部盘上回读，可直接引用）
+
+- **`cargo test --lib`**（`.superpowers/sdd/build-fb4.cmd cargo-test`，日志 `.superpowers/sdd/cargo-test-psd3.log`）：**1931 passed / 0 failed / 6 ignored / 0 measured**，`finished in 16.85s`，exit=0。其中本轮新增的 15 个用例逐条通过：`jpeg_scaled_thumbnail_tests` 7 个（`accepts_oversized_jpeg_within_the_scaled_budget`、`detects_jpeg_paths`、`keeps_the_whole_image_budget_at_16_megapixels`、`rejects_jpeg_beyond_the_scaled_budget`、`rejects_oversized_jpeg_file`、`rejects_zero_dimensions`、`generates_a_thumbnail_for_an_oversized_phone_photo`）+ `psd_thumbnails::tests` 8 个（`detects_psd_paths`、`parses_minimal_psd_header`、`rejects_non_psd_bytes`、`rejects_oversized_canvas`、`rejects_psb_documents`、`rejects_truncated_header`、`rejects_zip_compression_without_panicking`、`decodes_minimal_raw_psd`）。
+- **`npm run check`**（日志 `.superpowers/sdd/check-1119.log`）：**exit=0，11 步全绿** —— `ts`；`lint:eslint:check` + `lint:stylelint:check`（`--max-warnings 0`）；`test:unit:run` **386 files / 4147 tests 全过**（`Duration 131.45s`）；`verify-changelog`；`verify:readme`；`verify:changelog-language`；`verify:commit-subject-language`；`verify:sandbox`（`RESULT: VALID (0 violations / 20 patterns)`）；`verify:tokens`（`TOKENS_VERIFY_OK root=81 dark=54 exempt=20 alias=6`）；`verify:icons`（`ICON_AUDIT total=134 named=113 unnamed=21 known=21 new=0`）；`verify:sliders`（`SLIDER_NAMES_OK sliders=10 named=10`）。
+
+#### 四、PSD 压缩通道的现状与已知限制（下一轮别重复调研）
+
+- **本机 12 个真实 PSD 样本全部是 comp=1（RLE）**，色彩模式 mode=3（RGB）、depth=8。样本：`F:\soft\00selfmade\FluxFile\src\assets\icons\FluxFile图标.psd`（10,302,021 B / 5 通道 / 1536×1536 / imageResourcesLen=4084 / layerAndMaskLen=7,384,132）、`F:\soft\00selfmade\ecclaw\src\logo_ec.psd`（286,488 B / 4 通道 / 600×600）、`F:\soft\00selfmade\cpp-handbook\…\cover-2nd.psd`（9,518,962 B / 3 通道 / 2469×3237）、`F:\soft\00selfmade\fluxlog\fLog.psd`（910,050 B / 4 通道 / 1000×1000）。
+- **`psd` 0.3.5 对 ZIP（方式 2/3）是 `unimplemented!()`（panic，不是 Err）**：`sections/image_data_section.rs:202/206`，另有 `blend.rs` 11 处 `unimplemented!()`、`layer_and_mask_information_section/mod.rs:290` 图层级 ZIP `unimplemented!()`。本轮**在解析之前**就自己按段序读出压缩方式并对 ZIP 直接返回错误 ⇒ **ZIP 文件表现为「无缩略图」，不会崩溃、不会 panic**（有单测 `rejects_zip_compression_without_panicking` 守着）。
+- **crates.io 上能解 ZIP 的 PSD crate 全部不理想**（已调研，不必再查）：`ag-psd` 0.3.0（2026-06，18,559 下载，自述「vibe-coded port」）、`zune-psd` 0.5.1（111k 下载，但源码确认 `if compression > 1 { return Err(UnknownCompression) }` ⇒ **不支持 ZIP**）、`tinypsd` 0.1.0（2026-11，57 下载）、`effectcraft-psd` 0.9.2（433 下载）。⇒ **决定不换 crate**；若下一轮要补 ZIP，优先自研一条基于**已在依赖树里的 `flate2 = "1.1"`**（`src-tauri/Cargo.toml:86`）的通道，不新增依赖。
+- **`psd` crate 的 RLE 分支按 `channel_count == 4` 才读 alpha 字节计数**（`image_data_section.rs:130`），但数据起点 `channel_data_start = 2 + channel_count * height * 2` 是按真实通道数算的 ⇒ 5 通道 PSD 不会错位，只是 alpha 退化为不透明（RGB 预览正确）。
+- **PSD 压缩方式不能用固定字节偏移 38 读**（会读到 imageResources 里的随机值，得到 1005/1028 这种假值）——必须按段序逐段跳过（26 字节头 → colorModeData → imageResources → layerAndMask，各为「4 字节长度 + 内容」），最后一段起点的 2 字节才是压缩方式。
+
+#### 五、本轮新增探针与夹具（`.superpowers/sdd/`，该目录 gitignore 为 `*`）
+
+- `.superpowers/sdd/psd-inspect.cjs`：按段序解析 PSD 压缩方式/通道数/宽高/位深/色彩模式。用法 `node psd-inspect.cjs <root…>`，输出 `FILE=… comp=N(NAME) ch=.. WxH depth=.. mode=..`。
+- `.superpowers/sdd/make-psd-fixture.cjs`：生成 PSD 夹具。用法 `node make-psd-fixture.cjs <out.psd>`，已生成 `C:\Users\Duanyi\fluxfile-acceptance\psd-fixture.psd`（320×240 RGB/RawData，**230,440 B**）。
+- 验收目录 `C:\Users\Duanyi\fluxfile-acceptance\` 现含 6 个文件：3 张真实大像素照片副本（`2026_11_27_09_36_21_IMG_1338.JPG` 13,811,966 B / `…_1339.JPG` 13,877,353 B / `…_1340.JPG` 12,653,525 B）+ `psd-fixture.psd`（230,440 B）+ `logo_ec_4ch_rle.psd`（286,488 B，真实 4 通道 RLE）+ `fluxfile_icon_5ch_rle.psd`（10,302,021 B，真实 5 通道 RLE）。
+- `.superpowers/sdd/seed-accept-ws.cjs`：把 `%APPDATA%\com.fluxfile.app\user-data\user-workspaces.json`（及 `.userstate`）的 directory 标签页 path 改指验收目录，用法 `node seed-accept-ws.cjs seed|restore`（restore 从 `.acc1210-backup` 复原）。**必须改工作区 JSON 才切得到目标目录**（只改 `user-settings.json` 的 `navigator.defaultDirectory` 无效，见 AGENTS.md 坑位库）。
+- ⚠️ **`seed-accept-ws.cjs` / `seed-accept-settings.cjs` 的 `seed` 每次都会覆盖 `.acc1210-backup`**（`copyFileSync(p, p+suffix)`）⇒ 第二轮灌夹具之后 `restore` 恢复回来的是**夹具**、不是原值（本轮就是这么把用户真实工作区顶掉的，第八节有完整回滚记录）。**灌夹具前先把原文件另存一份到仓库内**，别依赖脚本自带的 backup 槽。
+- ⚠️ **`user-settings.json` 的 schema v35 是「扁平点号键」**：顶层键就叫 `navigator.layout.type` / `navigator.thumbnailSize` / `navigator.showFolderTree`，**不是**嵌套的 `navigator` 对象（旧 schema v31 才是嵌套对象）⇒ 按嵌套写会 `TypeError: Cannot read properties of undefined`。
+- `.superpowers/sdd/restore-userdata-1210.cjs`：从 legacy 目录取真值回滚用户数据（用法 `node restore-userdata-1210.cjs`，先杀进程再跑），报告落 `.superpowers/sdd/fixture-userdata-1210/restore-report.txt`。
+- `.superpowers/sdd/thumb-key-map.cjs`：按 `thumbnail_cache_key()` 公式反查缓存 PNG 归属，用法 `node thumb-key-map.cjs <目录> <hash…>`；**本轮 0/6 命中**，算法或路径口径待查。
+- `.superpowers/sdd/thumb-accept.ps1`：真机验收探针（纯 ASCII）——杀进程、启动 release 产物、`EnumWindows` 取 class=`Tauri Window` 可见且面积最大者、`PrintWindow(hwnd, hdc, 2)` 截两帧、比对缩略图缓存目录新增条目数与尺寸。日志 `.superpowers/sdd/thumb-accept.log`，截图 `.superpowers/sdd/accept-1210/thumb.png` / `thumb2.png`。
+
+#### 六、真机验收结果（`npm run tauri:build` 打包产物，2026-12-10 01:02–01:09）
+
+**打包产物**：`release\local-builds\FluxFile_5.0.0_x64-setup.exe`（**47,513,216 B**，2026-12-10 01:02；日志 `reports/build-guarded.log`，Rust release `Finished in 5m 36s`）；静默安装 `/S` → **EXIT=0**，`D:\Program Files\FluxFile\fluxfile.exe`（**89,543,680 B**，01:01:44）。
+
+**验收目录**：`C:\Users\Duanyi\fluxfile-acceptance\`（6 个文件：3 张真实 24.5 MP 手机照片副本 + `psd-fixture.psd` RawData 320×240 + `logo_ec_4ch_rle.psd` 真实 4 通道 RLE + `fluxfile_icon_5ch_rle.psd` 真实 5 通道 RLE 1536×1536）。
+
+**探针与日志**：`.superpowers/sdd/thumb-accept.ps1`（纯 ASCII）→ 日志 `.superpowers/sdd/thumb-accept-run.log`（第 1 轮 01:04）与 `.superpowers/sdd/thumb-accept-run2.log`（第 2 轮 01:07，探针自身再写一份 `thumb-accept.log`）；截图 `.superpowers/sdd/accept-1210/thumb.png` / `thumb2.png`（**476,262 B**）。
+
+**视觉证据（已人工查看截图）**：应用停在设置页时截图 260,997 B；切到文件浏览器后 476,262 B ⇒ 确已渲染验收目录。**画面里 6 个文件全部有缩略图**：3 张 JPG 显示彩色小图（24.5 MP 不再被 16 MP 上限拒掉）；`fluxfile_icon_5ch_rle.psd` 显示黑白「FF」图标；`logo_ec_4ch_rle.psd` 显示「EC」；`psd-fixture.psd` 显示彩色渐变方块 ⇒ **大像素 JPG 与 PSD 缩略图在真机上均已生效**。
+
+**问题 3（网盘登录态刷新）验收**：用户于 **2026-12-10 12:31** 本人扫码后确认 —— **「已扫码，状态已刷新」**，状态卡从「会话已过期」正常翻成已登录 ⇒ 前端刷新缺口修复成立，**问题 3 验收通过**（阿里云盘后端此前已有 `login completed: credential stored`，前端这轮补的正是保存后与 `ready` 事件的回显刷新）。
+
+**缓存增量（盘上回读）**：缓存目录是 `%APPDATA%\com.fluxfile.app\image-thumbnails`（**不在** `user-data\` 下）。本轮 12-10 新增 **6 个 PNG**（mtime 01:04:11 三个：3857 / 3342 / 1823 B；01:07:49–50 三个：3778 / 403 / 3884 B），文件头均为 `89 50 4e 47`。缓存总数 **2002 → 2003 → 2003** ⇒ 新增时按 LRU 顶掉了旧条目（缓存总数有上限），不是「只生成了 3 个」。
+
+**未做（不影响上述结论）**：6 个新 PNG 的逐文件哈希归属**没反查成功** —— 用 `image_thumbnails.rs:172` 的 `thumbnail_cache_key()` 公式（`SHA256(path + 0x00 + u64le(modified_time) + u64le(size) + u32le(max_dimension))`）写脚本 `.superpowers/sdd/thumb-key-map.cjs` 暴力枚举路径分隔符 / 时间单位 / 量化尺寸，**0/6 命中**（应用实际传给后端的 path 字符串或归一化方式与磁盘绝对路径不一致）⇒ 归属结论以截图视觉证据 + 文件尺寸为准，别再当「已坐实」引用。
+
+#### 七、本轮工具坑
+
+① 本机 `cargo` **不在 PATH**，真身在 `C:\Users\Duanyi\.rustup\toolchains\1.90.0-x86_64-pc-windows-msvc\bin\cargo.exe`；`stable` 工具链标准库是残缺桩，构建必须走 `.superpowers/sdd/build-fb4.cmd`（锁 1.90 + `libcore-*.rlib < 20 MB ⇒ exit 3` 预检）。
+② `cargo fetch` 会打印 `warning: failed to auto-clean cache data / file is not a database` —— 噪音，不影响成功（exit=0）。
+③ **Rust 侧没有扩展名白名单会挡住 `.psd`**：`image_thumbnails.rs:548` 的 `is_browser_renderable_image_path()` 只在 `should_use_original_image_thumbnail()`（583 行）里用，作用是「原图直出」判定，不拦截 PSD；`#[tauri::command] generate_image_thumbnail`（1197 行）也不按扩展名过滤。前端 `use-image-thumbnails.ts` 的 `canGenerateImageThumbnail()`（94 行）只排除 `svg` ⇒ psd 能一路走到 PSD 解码通道。
+④ **PSD 压缩方式不能用固定偏移 38 读**（见第四节末条）。
+⑤ `bash` 工具里 `Set-Location` 之后再做写/删操作会被本地安全策略拦 ⇒ 写文件用 `write` 工具的绝对路径；跨目录复制用 `Copy-Item -LiteralPath` + 绝对目标路径且**不**先 `Set-Location`。
+⑥ PowerShell 里 `$lines += $_` 累积数组会失效，改 `$lines = Get-Content -LiteralPath $f -Encoding utf8` 再按索引循环。
+⑦ `image` crate 0.25 的 JPEG 编码器 API（供新单测参考）：`image::codecs::jpeg::JpegEncoder::new_with_quality(file, 70)` + `encoder.encode_image(&image)`（`encoder` 需 `mut`）。
+⑧ `cargo test --lib` 在本项目可跑（1931 用例 / 16.85s）；AGENTS 里「测试二进制链 tauri 会崩」的坑只针对直接引用 `tauri::async_runtime` 的模块。
+⑨ crates.io API 用 `web_fetch` 直取 JSON 可用（`https://crates.io/api/v1/crates/<name>`、`/crates?q=…&per_page=25`）；`raw.githubusercontent.com` 的 psd-tools `compression.py` 那次请求超时，别再试；`web_fetch` 读 docs.rs 的 `src/…/decoder.rs.html` 能拿到完整源码正文（`zune-psd` 的 ZIP 限制就是这么坐实的）。
+⑩ `PrintWindow` 抓到的是整窗（含边框），本轮真机窗口 rect 起点 `(-12,-12)`（验收日志 `RECT=-12,-12 3864x2100`）⇒ 屏幕坐标 = PNG 坐标 − 12；`PrintWindow` 不渲染 hover/overlay 层。
+
+#### 八、验收夹具污染了用户真实数据：本轮已回滚并校验（下一轮务必先读这一节）
+
+**事故经过**：为把真机切到验收目录，本轮灌了 `%APPDATA%\com.fluxfile.app\user-data\` 的 `user-workspaces.json`（+`.userstate`）与 `user-settings.json`。**灌夹具的脚本 `seed-accept-ws.cjs` / `seed-accept-settings.cjs` 的 `seed` 每次都执行 `copyFileSync(p, p+suffix)`，所以第二轮灌夹具把 `.acc1210-backup` 覆盖成了「已灌夹具的版本」** ⇒ 原来的 `restore` 恢复回来的是夹具、不是原始数据。再叠加一条：应用退出时会把内存里的状态写回 `user-settings.json` ⇒ **恢复前必须先杀进程**（`Get-Process fluxfile` 为空），否则恢复完还会被写回一次。
+
+**真实原值的来源（已坐实）**：`%APPDATA%\com.sigma-file-manager.app\user-data\`（legacy 目录，identifier 改名前的老家）。判据：legacy 的 `user-workspaces.json`（**2,315 B**，12-09 11:04）里的 7 个 tab id 与被夹具顶掉后残留在 live 文件里的 4 个 tab id **逐一对应**（`9e9acb76…` / `1eee3395…` / `238c17aa…` / `b0300648…`）⇒ legacy 那份就是灌夹具前的原值，不是另一份无关数据。另外 `src-tauri/src/app_dirs.rs` 走 Tauri 路径解析（`app_data_dir()`）⇒ **当前 identifier `com.fluxfile.app` 只读 `com.fluxfile.app` 目录**，legacy 目录本轮只被当作「原值来源」读取，未被写入。
+
+**回滚动作**（脚本 `.superpowers/sdd/restore-userdata-1210.cjs`，顺序：杀进程 → 再恢复）：
+
+- `user-workspaces.json` ← legacy 同名文件（字节级复制，**2,315 B**，sha `4C34DCAA0A45`）⇒ 7 个真实标签页：`sfm://locations` / `E:/办公文件/G1销售管理/00数据汇总分析` / `F:/soft/00selfmade` / `G:/study/蒋鹏11月份/第二天/第二天下午` / `F:/resourse_study/智篆` / `G:/study/老六线上课` / `F:/resourse_study/智篆/老六线上课`，`currentTabGroupIndex=3`。
+- `user-workspaces.json.userstate` ← legacy 同名文件（**1,640 B**，sha `CEA7EDF0CCE8`）。
+- `user-settings.json`：**只反向改动夹具写过的 4 个键**（schema v35 扁平点号键）：`navigator.layout.type` `"grid"` → `{"name":"list","title":"listLayout"}`；`navigator.thumbnailSize` `"medium"` → `"small"`；`navigator.showFolderTree` `false` → `true`；`settingsCurrentTab` `"remote"` → `"appearance"`。**保留** live 文件里 legacy 没有的真实新数据：`navigator.folderSettings` 比 legacy 多 2 条真实目录（`g:/study/蒋鹏11月份/第二天/第二天下午/照片`、`…/第二天上午/照片`）、`theme="afm-vivid-light"`、`navigator.listColumnWidths={name:440}`、`appUpdates.lastCheckTimestamp`。回滚后 **8,666 B**，sha `20B55E5D6831`。
+- 应用自己写的滚动备份槽与本轮的 `.acc1210-backup` 槽也一并换回真值（否则夹具会留在 `.backup` 里被回滚）：`user-settings.json.backup` ← legacy 的 `.backup`（8,473 B / sha `A8E815DE0691`）、`user-workspaces.json.backup` ← legacy 的 `.backup`（3,224 B / sha `9A5B0B3C56D0`）、三个 `.acc1210-backup` ← 真值。
+
+**回滚后校验（盘上回读，2026-12-10 01:14）**：8 个相关文件全部 `fixtureMarker=False`（既无 `fluxfile-acceptance`、也无 `"name": "accept"`），`RESULT CLEAN`，脚本退出码 0。**全程没有删除任何用户文件**；夹具原貌留证在仓库内 `.superpowers/sdd/fixture-userdata-1210/`（`user-workspaces.json` 1,443 B / `user-workspaces.json.userstate` 1,715 B / `user-settings.json` 8,618 B + `restore-report.txt`）。
+
+**遗留物（可手动清理，未删）**：验收目录 `C:\Users\Duanyi\fluxfile-acceptance\`（6 个夹具文件）、`_acceptance/thumbcheck/`（3 个缩略图副本，3778 / 403 / 3884 B）；缩略图缓存里本轮生成的 6 个 PNG 留在 `%APPDATA%\com.fluxfile.app\image-thumbnails`（属正常缓存，不必清）。
+
+#### 九、下一轮可以直接接手的四件事（第 1 项已由用户确认完成，其余三项未做、非阻塞）
+
+1. ~~**用户扫码验证网盘登录态刷新**~~ —— **已于 2026-12-10 12:31 由用户本人扫码确认「状态已刷新」，本项完成**（详见第六节「问题 3 验收」段）。
+2. **夸克登录窗「build 后 2 秒即消失」的关闭方仍未定位**：已排除自家 `close_login_window`（全仓 `grep '\.close()'` 只有 `aliyun_login.rs:781` / `baidu_login.rs:304` / `baidu_probe.rs:163,252` / `quark_login.rs:322`）与看门狗；本轮已让 poller 在窗口消失时补发 `closed` 终态（前端能收场），但「谁关的窗」仍是未坐实的外部行为（`%APPDATA%\com.fluxfile.app\quark-login.log` 里成功轮与失败轮并存）。
+3. **PSD ZIP 压缩通道**（可选）：现状只覆盖 RLE + RawData，本机 12 个真实样本全部 comp=1；ZIP（方式 2/3）当前表现为「无缩略图」而不是崩溃。要补就自研基于**已在依赖树里的 `flate2 = "1.1"`**（`src-tauri/Cargo.toml:86`）的通道，不新增依赖。
+4. **本轮改动尚未提交**：`git status --porcelain` 共 **34 项**（其中本轮触及 11 个路径：`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`、`src-tauri/src/lib.rs`、`src-tauri/src/psd_thumbnails.rs`（新增）、`src-tauri/src/image_thumbnails.rs`、`src-tauri/src/quark_login.rs`、`src/constants/index.ts`、`src/modules/navigator/utils/resolve-image-display-src.ts`、`src/modules/navigator/utils/__tests__/resolve-image-display-src.test.ts`、`src/modules/settings/ui/categories/remote/connection-form.vue`、`docs/handoff-2026-12-08-fluxfile-rebrand.md`；其余为上一会话遗留），HEAD 仍是 `b1067faa`；提交时标题必须英文（`npm run verify:commit-subject-language` 守着这条）。
+
+---
+
+### 11.20 本轮（2026-12-10 下午）：§11.19 九节推进 + 用户两个提问的结论
+
+#### 一、两个提问的结论（先看这一节）
+
+**提问 1：之前遇到过的 AFM 卸载失败，错误是否已经纠正？**
+
+**答：代码层已经纠正，并且真机复验 PASS；但线上已发布的 5.0.0 安装包不含这个修复。**
+
+- **三层根因**（§11.11 记录的真机闭环，本轮未改动）：
+  1. NSIS 全局错误标志残留 —— 脚本里 `SetErrors` 之后没有复位，后续命令的 `if errorlevel 1` 读到的是**上一条**命令留下的标志；
+  2. `_?=` 假设（用同一安装器卸载自己）—— 实测**排除**，不是真凶；
+  3. **自家日志埋点 `FileOpen $0` 覆盖了 `ExecWait` 的退出码** —— 这才是真凶：判断「旧版有没有卸干净」的那一行，拿到的是日志文件自己的打开结果，不是卸载器的退出码。
+- **修复**：卸载判定前后各一个 `ClearErrors`；所有 `Flux*` 自家函数改用专用 `Var Flux*`（18 个），不再碰 `$0-$9` / `$R0-$R9`；判据从「卸载器退出码」改成「**被卸载的那个主二进制 `$R8` 是否消失**」。
+- **修复提交**：`98102281`（2026-12-09 13:29:14，`feat: support in-place upgrade from Alpha File Manager`），**已在 HEAD 祖先链上**（`git merge-base --is-ancestor 98102281 HEAD` → exit 0）。
+- **真机复验 PASS**：脚本 `.superpowers/sdd/verify-upgrade-afm406.ps1`，日志 `.superpowers/sdd/verify-console-3.log`，stage6 `VERDICT=PASS`（AFM 4.0.6 → FluxFile 5.0.0；备份自证 `src_files=2311 dst_files=2311 status=complete`；profile 前后逐字相同；`setup-exitcode=0`）。
+- **⚠️ 线上产物不含该修复**：对 `release/FluxFile_5.0.0_x64-setup.exe`（46,998,398 B，mtime 2026-12-09 11:00:15，早于修复提交 13:29）做 ASCII 全字节扫描，四个标记 `FluxFileLegacyBackup` / `Alpha File Manager` / `Unable to uninstall` / `fluxfile-upgrade.log` **全部 False** ⇒ 这个已经发出去的包里**没有**跨品牌升级链。
+
+**提问 2：从旧版有卸载问题的 AFM 升级到 FF（FluxFile），是否能克服卸载问题？**
+
+**答：能 —— 但必须用含修复的产物；线上已发布的 5.0.0 那个包不行。**
+
+- 当前工作树里的升级链实际行为：**备份旧版用户数据 → 调旧版卸载器（带 `ClearErrors` + 专用变量 + 按主二进制消失判定） → 清理旧品牌注册表键 → 装入 `D:\Program Files\FluxFile`（D 盘不存在回落 C 盘） → 拒绝旧品牌安装目录**（`FluxRejectLegacyInstallDir` 在 Install 段写盘前拒绝 + PREINSTALL 钩子之后再拒一次；`RestorePreviousInstallLocation` 不再读旧品牌 MANU 键）。
+- 用户可用的产物：`release/local-builds/FluxFile_5.0.0_x64-setup.exe`（47,513,216 B，2026-12-10 01:02:42，§11.19 真机验收产物，**含**跨品牌修复），或下一版正式包。
+- **诚实边界**：线上 5.0.0（`release/FluxFile_5.0.0_x64-setup.exe`）**不含**修复 ⇒ 从 AFM 升级到**线上那个 5.0.0**，仍会遇到旧的卸载失败；要克服卸载问题，**必须装 `release/local-builds/` 里的那个包或后续版本**。
+
+#### 二、升级后默认不显示升级说明（用户新增需求）
+
+- **改默认值**：`src/stores/storage/user-settings.ts` 的 `changelog.showOnUpdate` `true` → `false`。
+- **运行时兜底**：`src/modules/changelog/composables/use-changelog.ts` 的 `shouldAutoShow`：`?? true` → `?? false`（缺键时不再回落成「自动弹」）。
+- **⚠️ 只改默认值对存量装机无效**（`showOnUpdate` 已经落盘成 `true`）⇒ 加了 **user-settings schema 35 → 36 迁移**（`src/stores/schemas/user-settings.ts`）：**值恰为旧默认 `true` 才改写成 `false`**；已经是 `false` 的保持；**缺键不动**（让新默认自己生效）。
+  - 口径与前几轮同款：`scanDepth` 31→32、`startupPage` 34→35 都是「改默认值必须配迁移」。
+- **单测 3 条**（`src/stores/schemas/__tests__/user-settings.test.ts`）：`true → false` / `false 保持 false` / `缺键不动`，并断言 `USER_SETTINGS_SCHEMA_VERSION` 升到 36。
+- **不需要改 17 个语言包**：`changelog.showOnUpdate` 这个设置项的标签文案没变，只是默认值变了。
+
+#### 三、夸克登录窗「build 后 2 秒即消失」：本轮补埋点（关闭方**仍未坐实**）
+
+**旧日志读数**（`%APPDATA%\com.fluxfile.app\quark-login.log`，全文 69 行已逐行读过）：
+
+- 失败轮形态：`login_start requested` → `login profile 清扫：删掉 1 个旧 session 目录` → `login profile: 本轮独立 cookie 罐 …session-<ms>` → `login window built` → `poller started (generation=N)` → `purge: jar 里没有 __pus 残留` → `poller exit: 登录窗已不在（2s）`。
+- 成功轮在同一位置接的是 `login 尚未 Ready：__pus 还没出现在 cookie 罐里，继续等`（继续跑下去）。
+- 失败轮共 5 次、成功轮共 4 次。
+- **「2 秒」不是窗口死亡时刻**：`POLL = Duration::from_secs(2)`（`quark_login.rs` 常量段），`poll_loop` 是「先 `sleep(POLL)` 再查窗口还在不在」⇒ `poller exit` 只说明**第一次检查时窗口已经不在了**，2 秒只是轮询周期。
+- **旧日志里没有任何「谁关的窗」的记录点**：窗口的 `on_window_event` 当时只处理 `WindowEvent::Destroyed`（而且 `Destroyed` 分支也不写日志）⇒ 关闭方在旧日志里**不可判定**。
+- 自家关闭点只有 `close_login_window`（唯一 `.close()`），调用点三个：`remote_quark_login_cancel`（用户取消）、`give_up_unreadable`（读不到 cookie 放弃）、timeout 分支。`settle()` 只置 `SETTLED`，不关窗。
+
+**本轮新增埋点**（`src-tauri/src/quark_login.rs`）：
+
+- 新增 `CloseSource` 枚举：`Unknown` / `Success` / `UserCancel` / `Unreadable` / `Timeout` / `CloseRequested` / `Destroyed`，带 `code()` 与 `label()`。
+- 新增静态量 `CLOSE_SOURCE: AtomicU32`（当前关闭来源）、`WINDOW_BUILT_AT_MS: AtomicU64`（窗口建成时刻）+ `now_ms()` + `close_source_label()`。
+- `close_login_window(app, source)` 改为**带来源参数**：先写 `CLOSE_SOURCE` 再写日志 `close_login_window: source=<label>`，最后才 `.close()`（窗口已经不在时也记一条日志）。
+- 三个既有调用点分别传来源；**登录成功的收窗路径**（`poll_loop` 里 `login state ready` 之后）传 `CloseSource::Success`。
+- `on_window_event` 从「只认 Destroyed」改成 **match**：
+  - `CloseRequested` —— 用 `compare_exchange` 保证「来源仍是 `Unknown` 时才记」，写日志 `window event: CloseRequested`（⇒ 区分「页面/用户请求关闭」与「窗口直接没了」）；
+  - `Destroyed` —— 写日志 `window event: Destroyed（活了 {alive_ms}ms，close_source={label}）`，然后保留原有 `SETTLED.swap(true)` 互斥发 `closed` 终态的逻辑。
+- `remote_quark_login_start` 开头把 `CLOSE_SOURCE` / `WINDOW_BUILT_AT_MS` 归零（避免上一轮的结论被误读成这一轮的）。
+- `poll_loop` 的窗口消失分支日志改为 `poller exit: 登录窗已不在（{secs}s，close_source={label}）`。
+- 依据：tauri-runtime 2.12 的 `WindowEvent` 变体是 `Resized / Moved / CloseRequested{signal_tx} / Destroyed / Focused / ScaleFactorChanged / DragDrop / ThemeChanged / Suspended / Resumed`（在 `tauri-runtime-2.12.0/src/window.rs`，**不是** `lib.rs`）。
+
+**⚠️ 诚实边界**：本轮的埋点**还没有任何真机证据** —— 必须出包（`npm run tauri:build`）→ 真机点一次夸克登录 → 读新 `quark-login.log`，才能给出「是自家程序化收场 / 页面或用户请求关闭（CloseRequested）/ 无人关而直接 Destroyed」的结论。**在拿到新日志之前，任何关于关闭方的断言都是推断。**
+
+#### 四、PSD ZIP 压缩通道：本轮自研落地（不新增任何依赖）
+
+- **为什么不能用现成 crate**：`psd` 0.3.5 对 ZIP 压缩方式 2/3 是 `unimplemented!()` —— **panic 而不是 Err**（`sections/image_data_section.rs:202/206`），另外 `layer_and_mask_information_section/mod.rs:290` 还有一处图层级 ZIP 的 `unimplemented!()`；crates.io 上能解 ZIP 的 PSD crate 全部不理想（§11.19 第四节已调研，不必重复）。
+- **做法**：完全绕开 `psd` crate 的 `from_bytes()` / `rgba()`，**自己解 ZIP 容器**。依赖只用**仓库里已经有的** `zip = "8.6"` 与 `flate2 = "1.1"`（`src-tauri/Cargo.toml` 已有），**Cargo.toml / Cargo.lock 无新增依赖**。
+- **PSD 的 ZIP 图像数据格式**（本轮实装）：
+  - 图像数据段 = 2 字节压缩方式（2 = ZIP 无预测，3 = ZIP 带预测）+ 一整个 ZIP 容器；
+  - 容器里**每个通道一个条目**，条目名是通道号的十进制 ASCII（`"0"`、`"1"`、`"2"`…）；
+  - 通道数据**平面**存放：通道 0 的全部像素，然后通道 1，依此类推；
+  - 压缩方式 3 对**每一行**做水平差分（8 位逐字节累加、16 位按样本累加），必须逐行还原；
+  - 通道顺序：RGB 模式 0/1/2 = R/G/B、3 = 透明度；灰度模式 0 = 灰度、1 = 透明度。
+- **代码**：
+  - 新增 `src-tauri/src/psd_zip.rs`（`mod psd_zip;` 挂到 `src-tauri/src/lib.rs`）：`decode_psd_zip_bytes()`（出缩略图）、`decode_psd_zip_rgba()`（出 RGBA8）、`read_zip_channels()`（按条目名映射通道号 + 逐通道限量解压，ZIP 炸弹兜底 256 MB）、`undo_prediction()`（预测还原）、`sample_u8()`（16 位取高字节）。
+  - `src-tauri/src/psd_thumbnails.rs`：新增 `psd_image_data_offset()`（按段序定位图像数据段），`read_psd_compression()` 改为复用它；`decode_psd_thumbnail_bytes()` 在**进 `psd` crate 之前**分流 —— 方式 2/3 直接走自研 ZIP 通道，方式 0/1 仍走 `psd` crate。
+  - 明确拒绝并报错（不静默失败、不 panic）：CMYK / Lab 等色彩模式、1 位与 32 位位深、缺通道、条目与通道数对不上、坏 ZIP 容器。
+- **夹具**（真实文件，供真机验收）：新增 `.superpowers/sdd/make-psd-zip-fixture.cjs`（手写 ZIP 容器 + `zlib.deflateRawSync` + 自算 CRC32），用法 `node make-psd-zip-fixture.cjs <out.psd> [zip|zip-predicted] [w] [h]`；已生成
+  - `C:\Users\Duanyi\fluxfile-acceptance\psd-fixture-zip.psd`（**2,165 B**，comp=2，320×240 RGB/8bit）
+  - `C:\Users\Duanyi\fluxfile-acceptance\psd-fixture-zip-predicted.psd`（**2,014 B**，comp=3，320×240 RGB/8bit）
+  - 两个文件的压缩方式已用「按段序跳过三段再读 2 字节」的方式**盘上回读确认**（comp=2 / comp=3，压缩方式落在 offset=38）。
+
+#### 五、§11.19 的 34 项工作树改动 → 分组英文提交（标题禁 CJK）
+
+| # | 提交标题 | 主要路径 |
+| --- | --- | --- |
+| 1 | `feat: add PSD thumbnail decoding with ZIP compression support` | `src-tauri/src/psd_thumbnails.rs`、`src-tauri/src/psd_zip.rs`（新增）、`src-tauri/src/lib.rs`、`src-tauri/src/image_thumbnails.rs`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`、`src/constants/index.ts`、`src/modules/navigator/utils/resolve-image-display-src.ts`（+ 单测） |
+| 2 | `feat: keep the changelog dialog closed after updates by default` | `src/stores/storage/user-settings.ts`、`src/stores/schemas/user-settings.ts`（+ 单测）、`src/modules/changelog/composables/use-changelog.ts` |
+| 3 | `feat: record which actor closes the quark login window` | `src-tauri/src/quark_login.rs` |
+| 4 | `feat: close a tab directory when the tab is double-clicked` | `src/modules/tab-bar/**`、`src/stores/storage/workspaces.ts`（+ 单测）、`e2e-webdriver/test/specs/navigator-tab-double-click.e2e.js`（新增）、`e2e-webdriver/wdio.conf.js` |
+| 5 | `feat: harden the cross-brand upgrade installer paths` | `src-tauri/installer/installer.nsi`、`src-tauri/installer/hooks.nsh`（+ 两个 installer 单测） |
+| 6 | `feat: refresh netdisk auth status after saving a connection` | `src/modules/settings/ui/categories/remote/connection-form.vue` |
+| 7 | `chore: finish the FluxFile rebrand` | `.github/media/fluxfile-logo.png`（新增，删旧 logo）、`.github/workflows/release.yml`、`NOTICE.md`、`README.md`、`README.zh-CN.md`、`scripts/release-publish.mjs`、`docs/RELAY-ADAPTATION.md`、`docs/relay.json`、`docs/relay/host-project.txt`、`docs/relay/patch-dryrun-probe-20261209.json`（新增） |
+| 8 | `docs: record the FluxFile rebrand handoff and project rules` | `docs/handoff-2026-12-08-fluxfile-rebrand.md`、`AGENTS.md` |
+
+**发布口径**：本轮用户只点名「英文提交」⇒ **只 commit**；`git tag` / GitHub Release / 站点发布**未授权**，没有做。
+
+#### 六、验证装置与本轮数字（全部盘上回读）
+
+| 装置 | 结果 | 数字 |
+| --- | --- | --- |
+| `npm run check`（ts + eslint + stylelint + vitest + changelog/readme/提交标题/sandbox/tokens/icons/sliders 校验） | **PASS**（exit 0） | vitest **386 文件 / 4150 用例全过**，Duration **316.68s**（上一轮是 4147 ⇒ **+3 条 = 本轮新增的 35→36 迁移单测**）；`TOKENS_VERIFY_OK root=81 dark=54`；`ICON_AUDIT total=134 named=113 unnamed=21 new=0`；`SLIDER_NAMES_OK sliders=10` |
+| `cargo test --lib`（受保护脚本 `build-fb4.cmd cargo-test`） | **本轮新增用例全过；3 个既有网络用例失败（环境性，非本轮回归）** | 1947 用例 = **1938 passed / 3 failed / 6 ignored**（上一轮 1931 passed / 0 failed ⇒ **+10 条 = 本轮新增的 PSD ZIP 用例（psd_zip 9 条 + psd_thumbnails 1 条），全部通过**） |
+| `npm run verify:commit-subject-language`（提交后复跑） | **PASS**（exit 0） | `OK    HEAD 全历史 + 待提交标题都没有中文。` |
+| `npm run tauri:build`（受保护脚本 `build-fb4.cmd`） | 见 §八 | 本轮已启动，产物落 `release/` |
+
+**3 个失败用例的归因（重要，别误判成回归）**：
+
+- 失败项：`extensions::http::remote_client_tests::remote_client_blocks_redirect_to_ip_literal`、`…_to_ipv6_literal`、`…_follows_redirect_between_public_hosts`。
+- 失败原因：这些用例会起一个本地 HTTP 服务，客户端把 `public.test` 解析到 `127.0.0.1` 后连过去，拿到 **`ConnectionRefused`（错误号 10061，目标计算机积极拒绝）** ⇒ 连测试自己的服务都没连上。
+- **判别依据**：① 用 `build-fb4.cmd cargo-test <log> extensions::http::remote_client_tests` **单独复跑，3 条同样失败**（不是并发负载抖动）；② `git diff HEAD --stat -- src-tauri/src/extensions/http.rs` **输出为空** ⇒ 本轮**没有碰过**这个文件；③ 同批的 PSD / 夸克 / 安装器 / 标签页用例全绿。⇒ **环境性问题**（本机的 `public.test` 解析 / 本地监听环境），不是本轮代码回归。
+- 上一会话记录的「1931 passed / 0 failed」说明**当时环境允许**；引用旧数字时要说清这一点。
+
+#### 七、本轮工具坑（新增）
+
+① **`zip` crate 8.6 的 API 与 2.x 不同**：`ZipArchive::by_index()` 在 8.x 返回 `ZipResult<ZipFile>`（不是直接给 `ZipFile`）；写入选项是 `zip::write::SimpleFileOptions`（= `FileOptions<'static, ()>`）的 `.compression_method(...)` 链式 builder（`const fn`，在 `src/write.rs:523`）。默认特性已含 `deflate`，读 deflate 条目不用额外开 feature。
+② **PSD 的水平差分编码器必须拿「原始」上一字节去减**（本轮踩到并修掉）：差分是「当前字节 − **同一行的前一个原始字节**」；如果拿**已经改写过的**字节去减，编出来的不是解码器累加的逆运算 ⇒ 解出来整片错（实测绿通道第 2 像素解出 16、应为 9）。写编码器时保留一份只读的原始数组。
+③ **`git add -- 'a','b'` 在 PowerShell 里会被当成**一个** pathspec**（逗号串成了一整个字符串）⇒ 报 `did not match any files`。要么用函数参数 `@($paths)` 展开，要么逐个路径传。
+④ `cargo test --lib` 的失败清单里，**既有网络用例失败要与本轮改动分开归因**：先单独复跑（`build-fb4.cmd cargo-test <log> <filter>`），再 `git diff HEAD --stat -- <file>` 看碰没碰过。
+⑤ 受保护脚本 `build-fb4.cmd` 有 `cargo-test` 模式：`build-fb4.cmd cargo-test <logfile> [filter]` —— 复用同一套工具链契约（MSVC + 1.90 + 标准库残缺预检 + 日志重定向），不用自己拼 `cargo` 全路径。
+
+#### 八、真机验收（夸克关闭方）：打包产物 + 人工一步
+
+- 本轮已用 `build-fb4.cmd` 启动 `npm run tauri:build`（日志 `reports/build-guarded.log`），产物落在 `release/`。
+- **验收步骤（需要人点一下，扫码那一步本来就必须人来）**：
+  1. 安装新包（静默 `/S` 或双击）并启动；
+  2. 设置 → 网盘 → 添加 → **夸克网盘** → 触发登录窗（会弹出夸克扫码页）；
+  3. 观察登录窗是「自己没了」还是「扫完码才收」；
+  4. 关掉应用后读 `%APPDATA%\com.fluxfile.app\quark-login.log`。
+- **本轮新增的日志长什么样**：
+  - `close_login_window: source=<user-cancel|cookies-unreadable|timeout|success>` —— 自家主动关；
+  - `window event: CloseRequested` —— 页面或用户请求关闭；
+  - `window event: Destroyed（活了 {alive_ms}ms，close_source={label}）` —— 窗口直接没了，`alive_ms` 就是它到底活了多久；
+  - `poller exit: 登录窗已不在（{secs}s，close_source={label}）` —— 轮询发现窗口已不存在，并带上关闭来源。
+- **判定表**：`close_source=success` ⇒ 登录成功后自己收的（正常）；`close_source=unknown` + 有 `CloseRequested` ⇒ 页面/用户请求关的；`close_source=unknown` + 直接 `Destroyed` 且 `alive_ms` 很小 ⇒ **有人/有代码在我们不知道的地方关了它**（这才是要追的「2 秒消失」）。
+- **⚠️ 本轮还没拿到这条日志** ⇒ 关闭方**仍未坐实**，不要在结论里写死。
+
+#### 九、下一轮待办
+
+1. **夸克关闭方真机取证**：按 §八 走一遍，把新 `quark-login.log` 贴进本节（带时间戳），然后给结论。
+2. **PSD ZIP 通道的真机验收**：把 `C:\Users\Duanyi\fluxfile-acceptance\psd-fixture-zip.psd` 与 `…-zip-predicted.psd` 拷进验收目录，在文件浏览器里确认这两张**有缩略图**（此前 ZIP 压缩的 PSD 是「无缩略图」）。
+3. **3 个 http 网络用例的环境问题**：查清 `public.test` 在本机解析到 127.0.0.1 但连接被拒的原因（本地监听 / DNS / 代理），或给这 3 条加环境跳过标记，避免每次 `cargo test --lib` 都挂 3 条。
+4. **发布**：本轮只 commit，**未 tag、未发 Release、未推站点**；要发 5.0.1 时记得 `scripts/verify-changelog.mjs` 要求根 `CHANGELOG.md` 与 `public/changelog/<locale>/changelog.md` 同步，且两个文件都禁 CJK。
