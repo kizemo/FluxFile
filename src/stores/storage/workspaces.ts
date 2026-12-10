@@ -331,9 +331,12 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
     });
   }
 
-  async function closeTabGroup(tabGroup: Tab[]) {
+  async function closeTabGroup(tabGroup: Tab[], options?: { navigateHomeIfLast?: boolean }) {
     if (tabGroupCount.value <= 1) {
-      await closeAllTabGroups();
+      // 双击关闭最后一个标签页时要落到「位置页」（home 路由），
+      // 而不是走 lastTabCloseBehavior 的默认行为（在默认目录新建一个标签页），
+      // 所以这里允许调用方强制走 navigateToHomePage 分支。
+      await closeAllTabGroups(options?.navigateHomeIfLast ? 'navigateToHomePage' : undefined);
       return;
     }
 
@@ -357,12 +360,16 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
     }
   }
 
-  async function closeAllTabGroups() {
+  async function closeAllTabGroups(
+    behaviorOverride?: 'createDefaultTab' | 'closeWindow' | 'navigateToHomePage',
+  ) {
     if (!currentWorkspace.value) {
       return;
     }
 
-    const behavior = userSettingsStore.userSettings.navigator?.lastTabCloseBehavior ?? 'createDefaultTab';
+    const behavior = behaviorOverride
+      ?? userSettingsStore.userSettings.navigator?.lastTabCloseBehavior
+      ?? 'createDefaultTab';
 
     if (behavior === 'closeWindow') {
       getCurrentWindow().close();

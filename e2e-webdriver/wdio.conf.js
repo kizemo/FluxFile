@@ -9,8 +9,9 @@ import { resolveEdgeDriverPath } from './scripts/resolve-edge-driver.mjs';
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
 const repoRoot = path.resolve(__dirname, '..');
-// FORK-MODIFICATION 2026-10-20：本仓的二进制名是 `alpha-file-manager`（品牌名已锁定）。
-const tauriBinaryName = process.platform === 'win32' ? 'alpha-file-manager.exe' : 'alpha-file-manager';
+// FORK-MODIFICATION 2026-12-09：品牌更名后本仓的二进制名是 `fluxfile`
+// （来自 src-tauri/tauri.conf.json 的 productName = "FluxFile"）。
+const tauriBinaryName = process.platform === 'win32' ? 'fluxfile.exe' : 'fluxfile';
 const applicationPath = path.join(repoRoot, 'src-tauri', 'target', 'debug', tauriBinaryName);
 const tauriDriverName = process.platform === 'win32' ? 'tauri-driver.exe' : 'tauri-driver';
 const tauriDriverPath = path.join(os.homedir(), '.cargo', 'bin', tauriDriverName);
@@ -69,6 +70,12 @@ export const config = {
     ui: 'bdd',
     timeout: 120000,
   },
+  // FORK-MODIFICATION 2026-12-09：本项目的冷启动很慢（扩展冷启动 3-5 分钟，
+  // debug 构建更慢），WebDriver 默认 120 秒就放弃创建会话，表现为
+  // "DevToolsActivePort file doesn't exist" / POST /session 超时。
+  // 这里把会话创建超时放宽到 15 分钟。
+  connectionRetryTimeout: 900000,
+  connectionRetryCount: 3,
 
   // WebdriverIO logs errors thrown from hooks and carries on, so the isolation
   // guards exit the process instead of throwing.

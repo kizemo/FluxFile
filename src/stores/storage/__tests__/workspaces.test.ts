@@ -936,6 +936,48 @@ describe('workspaces storage duplicate tabs', () => {
   });
 });
 
+describe('workspaces storage double-click close', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    closeWindowMock.mockReset();
+    invokeMock.mockReset();
+    lazyStoreGetMock.mockReset();
+    lazyStoreSaveMock.mockReset();
+    lazyStoreSetMock.mockReset();
+    routerPushMock.mockReset();
+    toastCustomMock.mockReset();
+    updateInfoPanelMock.mockReset();
+    userSettingsMock.navigator.lastTabCloseBehavior = 'createDefaultTab';
+    userSettingsMock.navigator.defaultDirectory = {
+      kind: 'userHome',
+      customPath: '',
+    };
+  });
+
+  it('双击关闭最后一个标签页时退回位置页（home 路由）', async () => {
+    const tab = createTab('only-tab', 'C:\\Users\\aleks\\Projects');
+    const workspacesStore = useWorkspacesStore();
+
+    workspacesStore.workspaces = [createWorkspace([[tab]])];
+
+    await workspacesStore.closeTabGroup([tab], { navigateHomeIfLast: true });
+
+    expect(routerPushMock).toHaveBeenCalledWith({ name: 'home' });
+  });
+
+  it('不带双击标记时仍按用户设置里的最后标签关闭行为走', async () => {
+    const tab = createTab('only-tab', 'C:\\Users\\aleks\\Projects');
+    const workspacesStore = useWorkspacesStore();
+
+    workspacesStore.workspaces = [createWorkspace([[tab]])];
+
+    await workspacesStore.closeTabGroup([tab]);
+
+    expect(routerPushMock).not.toHaveBeenCalledWith({ name: 'home' });
+    expect(toastCustomMock).toHaveBeenCalled();
+  });
+});
+
 function createWorkspace(tabGroups: TabGroup[]): Workspace {
   return {
     id: 0,

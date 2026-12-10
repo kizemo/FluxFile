@@ -286,7 +286,7 @@ onBeforeUnmount(() => {
                 <Tab
                   :tab-group="(item as TabType[])"
                   :preview-enabled="previewEnabled"
-                  @close-tab="closeTabGroup($event)"
+                  @close-tab="(group, options) => closeTabGroup(group, options)"
                 />
               </template>
             </TabDraggable>

@@ -37,7 +37,7 @@ interface Props {
 }
 
 interface Emits {
-  (event: 'close-tab', value: Tab[]): void;
+  (event: 'close-tab', value: Tab[], options?: { navigateHomeIfLast?: boolean }): void;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -223,6 +223,25 @@ function handleTabMouseDown(event: MouseEvent) {
   }
 }
 
+/**
+ * 双击标签页 -> 关闭该标签页打开的目录（2026-12-09）。
+ *
+ * 最后一个标签页时按用户要求退回「位置页」（home 路由），而不是走
+ * lastTabCloseBehavior 的默认行为（在默认目录新建一个标签页）。
+ */
+function handleTabDoubleClick(event: MouseEvent) {
+  // 双击关闭按钮时不要再关一次：按钮自己的 click 已经关过这个标签页了。
+  const target = event.target as HTMLElement | null;
+
+  if (target?.closest('.tab__close-button')) {
+    return;
+  }
+
+  event.preventDefault();
+  event.stopPropagation();
+  emit('close-tab', props.tabGroup, { navigateHomeIfLast: true });
+}
+
 function handleTabMouseEnter() {
   if (!isFileBrowserDragActive.value || props.tabGroup.length === 0) {
     return;
@@ -309,6 +328,7 @@ onBeforeUnmount(() => {
             :is-active="isActive"
             :data-drag-over="isDragOver || undefined"
             @click.stop="tabOnClick(props.tabGroup)"
+            @dblclick="handleTabDoubleClick"
             @mousedown="handleTabMouseDown"
             @mouseup="handleTabMouseUp"
             @contextmenu="handleContextMenu"
