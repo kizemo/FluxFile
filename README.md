@@ -10,7 +10,7 @@
 [![License](https://img.shields.io/badge/license-GPL--3.0-70b59d.svg)](./LICENSE.md)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-70b59d.svg)](https://github.com/kizemo/FluxFile/releases)
 
-![FluxFile](./.github/media/readme-top.jpg)
+![FluxFile poster: Manage vast files, as naturally as breathing](./.github/media/readme-top-v2.jpg)
 
 <h1>
   <img valign="middle" src="./.github/media/fluxfile-logo.png" width="56px" alt="FluxFile">
