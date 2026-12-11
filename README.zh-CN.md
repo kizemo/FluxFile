@@ -18,7 +18,7 @@
 **最好用的资源管理器** —— 面向 Windows 与 Linux，补上 Windows 资源管理器最缺的两件事：
 一棵真正的目录树，以及会跟着你跨应用走的文件对话框。**
 
-![FluxFile](docs/screenshots/afm-main-window-zh.png)
+![FluxFile 海报：让海量资料管理，像呼吸一样自然](docs/screenshots/fluxfile-poster-zh.jpg)
 
 FluxFile 是 [Sigma File Manager](https://github.com/aleksey-hoffman/sigma-file-manager)
 的独立衍生版本，由 [kizemo](https://github.com/kizemo) 维护。它跟随上游同步，并在其上叠加了
