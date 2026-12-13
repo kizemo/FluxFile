@@ -48,7 +48,7 @@
 | 临时旗标 | `src-tauri/tauri.conf.json` 的 `app.windows[0].additionalBrowserArgs` | 取证期临时加 `--remote-debugging-port=9333 --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection`；**已回滚**（`git diff` 为空） |
 | 装置（不入库） | `.superpowers\sdd\b71-seed-env.cjs`、`.superpowers\sdd\b71-cdp-drive.mjs`、`.superpowers\sdd\b71-accept-cn.ps1` | 见 §十 |
 
-> **提交未推送**：`origin = https://github.com/kizemo/FluxFile.git`，`upstream = https://github.com/aleksey-hoffman/sigma-file-manager.git`（上游 fork 源）。推送需 `git -c http.proxy= -c https.proxy= push origin main`（全局代理 `127.0.0.1:7897` 会打断 remote-curl，见 AGENTS O-5）。**是否推送留给用户拍板。**
+> **已推送**：`origin = https://github.com/kizemo/FluxFile.git`（`upstream = https://github.com/aleksey-hoffman/sigma-file-manager.git`，上游 fork 源）；`git -c http.proxy= -c https.proxy= push origin main` → **`9829b277..4c3aaf28`**（全局代理 `127.0.0.1:7897` 会打断 remote-curl，须临时禁用，见 AGENTS O-5），远端 `git ls-remote origin main` 回读 = **`4c3aaf28c2e8f95b27a8f395fc8f2e4fe4017ea0`**。**用户拍板：只推送，不发版。**
 
 ---
 
@@ -175,7 +175,7 @@
 **未验证 / 未做**
 
 1. **阿里云盘分支未取证** —— 其凭据已过期（HTTP 400 `InvalidParameter.ClientId`），需用户重新授权（走「编辑 → 打开登录窗口 → **再点保存**」）。因此 B-2 / B-6 与阿里云盘专属分支仍开。
-2. **未推送**（`dbdf9d1a` 只在本地）、**未发版**、**未升版本号**、**未改根 CHANGELOG**。
+2. **已推送**（`9829b277..4c3aaf28`，用户拍板「只推送、不发版」）、**未发版**、**未升版本号**、**未改根 CHANGELOG**。
 3. **未做多语言包实机走查** —— 其余 15 个语言包仍是英文占位（批次 70 起的老问题，W-22）。
 4. 干净交付包重打与三处旗标复核 —— **已完成**（见 §五 5.2：`BUILD_CMD_EXIT=0`、四处 `hasFlag=false`、已发布资产未变）。
 
@@ -215,8 +215,8 @@
 ## 十一、下一阶段
 
 1. ~~收尾义务（干净包重打 + 旗标复核）~~ —— **本轮已完成**：`BUILD_CMD_EXIT=0`、四处 `hasFlag=false`、`git diff -- src-tauri/tauri.conf.json` 为空、已发布资产 sha256 未变（见 §五 5.2）。
-2. **推送 `dbdf9d1a` 到 `origin main`**（需用户拍板）：`git -c http.proxy= -c https.proxy= push origin main`。
-3. **发版（需用户拍板）**：定下一版版本号（5.0.3 补丁 / 5.1.0 功能版）+ 根 `CHANGELOG.md` 条目 → `npm run check` → `npm run tauri:build` → `npm run check:winget` → 站点 + GitHub Release 双通道 → tag。
+2. ~~推送 `dbdf9d1a` 到 `origin main`~~ —— **已完成**：`9829b277..4c3aaf28`（用户拍板「只推送、不发版」）。
+3. **发版（需用户拍板；本轮用户拍板「暂不发版」）**：定下一版版本号（5.0.3 补丁 / 5.1.0 功能版）+ 根 `CHANGELOG.md` 条目 → `npm run check` → `npm run tauri:build` → `npm run check:winget` → 站点 + GitHub Release 双通道 → tag。
 4. **阿里云盘分支取证**（需用户重新授权后）：补 B-2 / B-6 与阿里云盘专属分支的真机证据。
 5. **W-22 收尾**：其余 15 个语言包仍是英文占位（可选，低优先）。
 
@@ -231,4 +231,4 @@
 | 3 | **重启机器** | 验 4689 进程终止审计落地（策略已开，正向对照仍 `4689_COUNT=0`） |
 | 4 | **授权修本机 `stable` 工具链** | `~/.cargo/bin` 缺 `cargo.exe` shim + stable 标准库是残缺桩；打包暂借 1.90 不受影响 |
 | 5 | **阿里云盘重新授权** | 凭据过期（400 `InvalidParameter.ClientId`），用于补阿里云盘分支真机取证 |
-| 6 | **是否推送 `dbdf9d1a`** | 本轮只提交未推送 |
+| 6 | ~~是否推送 `dbdf9d1a`~~ | **已完成**（2026-12-13）：用户拍板「只推送、不发版」⇒ 已推送 `9829b277..4c3aaf28` |
