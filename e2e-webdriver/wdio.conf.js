@@ -174,6 +174,15 @@ export const config = {
   },
 
   onComplete: async (exitCode) => {
+    // FORK-MODIFICATION 2026-12-11: the session can end while the application
+    // process is still alive. A leftover `fluxfile.exe` keeps
+    // `src-tauri/target/debug/fluxfile.exe` locked, and the next cargo build
+    // then fails with `os error 32` while the real cause is reported as a
+    // panic inside build.rs. The application is stopped before the isolated
+    // data folder is removed, because the running application writes its state
+    // back to disk on exit.
+    await stopStrayApplicationProcesses();
+
     if (exitCode !== 0) {
       copyAppLogsToFailureArtifacts();
     }
@@ -192,23 +201,30 @@ function buildApplicationIfNeeded() {
     const distIndexPath = path.join(repoRoot, 'dist', 'index.html');
     if (!fs.existsSync(applicationPath)) {
       throw new Error(
-        'Missing debug SFM binary for WebDriver e2e. Run: npm run tauri -- build --debug --no-bundle',
+        'Missing debug FluxFile binary for WebDriver e2e. Run: node scripts/build-e2e-binary.mjs',
       );
     }
     if (!fs.existsSync(distIndexPath)) {
       throw new Error(
-        'Missing frontend dist for WebDriver e2e. Run: npm run tauri -- build --debug --no-bundle',
+        'Missing frontend dist for WebDriver e2e. Run: node scripts/build-e2e-binary.mjs',
       );
     }
     return;
   }
+  // FORK-MODIFICATION 2026-12-11: the Tauri CLI cannot resolve cargo on this
+  // machine - `~/.cargo/bin` holds no `cargo.exe` shim, so the CLI aborts after
+  // a second with "failed to run 'cargo metadata' command ... program not
+  // found". A plain `cargo build` would be worse: without the
+  // `custom-protocol` feature the binary runs in dev mode and loads
+  // `build.devUrl` instead of the embedded assets, which shows up as a blank
+  // page and "The app did not report its data folders". The repository script
+  // resolves the pinned toolchain itself and passes the feature explicitly.
   const buildResult = spawnSync(
-    'npm',
-    ['run', 'tauri', '--', 'build', '--debug', '--no-bundle'],
+    process.execPath,
+    [path.join(repoRoot, 'scripts', 'build-e2e-binary.mjs')],
     {
       cwd: repoRoot,
       stdio: 'inherit',
-      shell: true,
     },
   );
   if (buildResult.error) {
@@ -429,6 +445,65 @@ function closeTauriDriver() {
   tauriDriverProcess?.kill();
 }
 
+// FORK-MODIFICATION 2026-12-11: only the process that runs the binary under
+// test is stopped. The match is on the full executable path, so an installed
+// FluxFile that happens to run at the same time is left untouched.
+function applicationProcessCount() {
+  if (process.platform !== 'win32') {
+    return 0;
+  }
+  const target = path.resolve(applicationPath).replace(/'/g, "''");
+  const script = [
+    "$ErrorActionPreference='SilentlyContinue'",
+    `$target='${target}'`,
+    "$targets = Get-Process -Name 'fluxfile' -ErrorAction SilentlyContinue "
+    + "| Where-Object { $_.Path -eq $target }",
+    '@($targets).Count',
+  ].join('; ');
+  const result = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], {
+    encoding: 'utf8',
+    timeout: 30000,
+  });
+  const count = Number.parseInt((result.stdout ?? '').trim(), 10);
+  return Number.isFinite(count) ? count : 0;
+}
+
+function killStrayApplicationProcesses() {
+  if (process.platform !== 'win32') {
+    return;
+  }
+  const target = path.resolve(applicationPath).replace(/'/g, "''");
+  const script = [
+    "$ErrorActionPreference='SilentlyContinue'",
+    `$target='${target}'`,
+    "$targets = Get-Process -Name 'fluxfile' -ErrorAction SilentlyContinue "
+    + "| Where-Object { $_.Path -eq $target }",
+    '$targets | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }',
+  ].join('; ');
+  spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], {
+    stdio: 'ignore',
+    timeout: 30000,
+  });
+}
+
+async function stopStrayApplicationProcesses() {
+  if (process.platform !== 'win32') {
+    return;
+  }
+  if (applicationProcessCount() === 0) {
+    return;
+  }
+  console.log(`Stopping leftover application processes: ${applicationPath}`);
+  killStrayApplicationProcesses();
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    if (applicationProcessCount() === 0) {
+      return;
+    }
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  console.warn(`The application under test is still running: ${applicationPath}`);
+}
+
 function onShutdown(handler) {
   const cleanup = () => {
     try {
@@ -448,4 +523,8 @@ function onShutdown(handler) {
 
 onShutdown(() => {
   closeTauriDriver();
+  // FORK-MODIFICATION 2026-12-11: an interrupted run must not leave the
+  // application behind, because a running instance keeps the debug binary
+  // locked and the next build fails with `os error 32`.
+  killStrayApplicationProcesses();
 });

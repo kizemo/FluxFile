@@ -76,6 +76,7 @@
 | `npm run test:unit:run`（`node ./scripts/vitest-run.mjs run`） | Vitest 单元测试 | 全绿；脚本自动加 `--maxWorkers` 上限（`max(2, min(cpus-1, 8))`），防并行抢资源时 worker 崩溃 | 终端 |
 | `npm run check` | `ts` + `lint:check` + `test:unit:run` + `verify-changelog` + `verify:readme` + `verify:changelog-language` + `verify:commit-subject-language` + `verify:sandbox` | 全绿（本仓库默认提交前闸门） | 终端 |
 | `npm run check:win` | `check` 的真机 E2E 版（多跑 `test:e2e:webdriver`） | 全绿；首次需 `npm run test:e2e:webdriver:install-edge-driver` | 终端 |
+| `node scripts/build-e2e-binary.mjs` | 生成 e2e 专用 debug 二进制（内嵌前端资源 + `custom-protocol`），自带工具链解析 | 打印 `E2E_BINARY=` / `E2E_BINARY_BYTES=`；日志 `.superpowers/sdd/build-e2e-binary.log`（**不挂 stdout 管道**） | 终端 |
 | `npm run verify-changelog` | CHANGELOG 与版本一致性 | 无差异 | 终端 |
 | `npm run verify:readme` | 英文版 README 正文里的 CJK | 语言切换条以外 0 个 CJK | 终端 |
 | `npm run verify:changelog-language` | 根 `CHANGELOG.md` 里的 CJK（无豁免） | 0 个 CJK | 终端 |
@@ -838,6 +839,8 @@ AFM 确实不抢前台（聊天窗口还在前面），但**文件拖不进聊�
   WebView2 的规则是**应用显式设置的参数优先**，Tauri 的 `AdditionalBrowserArguments` 会盖掉同名环境变量 ⇒
   靠环境变量打开的调试端口在 Tauri 里不生效。要走 CDP 只能改 `tauri.conf.json` 注入 `additionalBrowserArgs`
   并**重打两次包**（验收包 + 回滚后的干净包），代价 ≈ 15 分钟且产物带调试端口 ⇒ 本批改走 vitest DOM 级回归测试。
+  **（2026-12-11 订正，W-23）**：现象没错，但「只能改 `tauri.conf.json` 重打包」不是唯一解 —— 根因是 **wry 0.57.0 无条件设置 `AdditionalBrowserArguments`**，
+  修法是**应用侧在 debug 构建下把环境变量转发进窗口参数**，release 零影响；「必须重打两次 release 包」这条成本已消除，见 §2.23。
 
 ### 2.14 全局索引的姓名列是「未分词 STRING」：子串检索必须打在 name_lower 上（2026-12-02 批次 57 缺陷 A）
 
@@ -969,6 +972,29 @@ AFM 确实不抢前台（聊天窗口还在前面），但**文件拖不进聊�
 5. **英文更新日志的源文件是仓库根的 `CHANGELOG.md`**：`src/modules/changelog/composables/use-changelog.ts` 里 `import changelogContentEn from '@/../CHANGELOG.md?raw'`；`public/changelog/` 下**没有 `en` 目录** ⇒ 英文用户回落到根文件，根文件里的中文会**原样出现在英文界面的应用内更新日志里**。所以「英文版文档不许有中文」这条口径必须覆盖根 `CHANGELOG.md`，而不只是 `README.md`。
 6. **新增闸门 `npm run verify:changelog-language`**：仿 `verify-readme-language.mjs`，同一条 CJK 正则，检查根 `CHANGELOG.md`，**无豁免**（README 里语言切换条的「中文」是 4.0.3 起定口径的唯一豁免项）。已接进 `npm run check`。
 7. **打包产物上的自造判据**：vite 用 `?raw` 把 `CHANGELOG.md` 整段塞进 JS chunk ⇒ 判「装出来的包里英文更新日志有没有中文」可以直接读 `dist/assets/*.js` 里含 `## [<版本>]` 的那个 chunk 的 CJK 计数；**必须带对照样本**（`dist/changelog/ch/changelog.md` 的中文 locale 应当 >0），否则「0 命中」可能只是探测器坏了。脚本见 `.superpowers/sdd/acc-405.ps1`。
+
+### 2.23 WebDriver 真机视觉层在 Windows 上打通的六个硬事实（2026-12-11 W-23 实测）
+
+1. **wry 0.57.0 让 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 永远失效**：`wry-0.57.0/src/webview2/mod.rs:300` 用 `unwrap_or_else` 先填 wry 默认参数，`:333` **无条件** `set_additional_browser_arguments(...)`；而 WebView2 只在**未**显式设置该选项时才读那个环境变量 ⇒ 变量**永远不生效** ⇒ 无 `--remote-debugging-port` ⇒ 用户数据目录里没有 `DevToolsActivePort` ⇒ msedgedriver 报 `session not created: DevToolsActivePort file doesn't exist`（msedgedriver 二进制里 `debuggingAddress` **0 命中**，只认这个文件）。
+2. **修法（已落地，debug-only）**：应用侧把环境变量并进**每个**窗口的 `additional_browser_args` —— `src-tauri/src/lib.rs` 的 `forward_webview2_browser_args()`，用 `#[cfg(debug_assertions)]` 门控 ⇒ **release 编译成空操作**。设置该字段会**整段替换** wry 的默认参数 ⇒ 默认值要原样带上（`--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required`）。
+3. **e2e 二进制必须带 `--features tauri/custom-protocol`**：`tauri-2.13.0/build.rs:258-265` 里 `let dev = !custom_protocol; println!("cargo:dev={dev}")` ⇒ dev/prod 由 **cargo feature** 决定、不是命令行参数决定；plain `cargo build` 产出 dev 模式二进制 → 加载 `build.devUrl` 空白页 → `window.__TAURI_INTERNALS__` 不存在 → e2e 报 `The app did not report its data folders`。
+4. **e2e 跑完必须杀被测应用进程**：否则 cargo 覆盖 `src-tauri/target/debug/fluxfile.exe` 报 **`os error 32`**，且伪装成 `build.rs:24` 的 `tauri_build::try_build` panic（真凶是上一轮 e2e 遗留的 `fluxfile.exe`）。定位锁文件不用 handle.exe：用 .NET 独占 `File.Open(path,'Open','ReadWrite','None')` 逐个试开，抛异常的那个就是被锁的。
+5. **Tauri 生产模式没有 SPA 深路径回退**：`tauri-utils-2.10.0/src/assets.rs` 的 `EmbeddedAssets::get` 命中即返回、**无 index.html 兜底** ⇒ `browser.url('/home')` 这类**整文档导航**必然 404 ⇒ e2e 必须做 **SPA 内路由切换**（`history.pushState` + 派发 `popstate`），不能靠改 URL。
+6. **e2e 的截图 helper 不能用 `Process.MainWindowHandle`**：它会落到 15×15 托盘窗（§2 已有记录）⇒ 用 `EnumWindows` + class `= 'Tauri Window'` + 可见 + **面积最大**取主窗口。附：`visual-baseline` spec 会**写回入库的** `docs/brand/axe-report.json`（`e2e-webdriver/test/specs/visual-baseline.e2e.js:363-366`）⇒ **跑一次 e2e 就会改这个入库证据文件**，别把它当成手改。
+
+### 2.24 仓库内构建 e2e 二进制的三个硬事实：`{...process.env}` 的 PATH 键名、`cmd.exe` 的引号规则、收进程要按全路径（2026-12-11 批次 61 实测）
+
+1. **`{ ...process.env }` 展开后 PATH 键名大小写不定**（Windows 上通常是小写的 `Path`）⇒ 在这个**普通对象**上读 `environment.PATH` 得到 `undefined` ⇒ 若直接 `environment.PATH = toolchain + delimiter + (environment.PATH ?? '')`，等于把 PATH **重写成只剩工具链一条** ⇒ 随后 `spawnSync('cmd.exe', ...)` 报 **`ENOENT`**（不是「命令失败」，是「找不到 cmd.exe」）。PATH 键必须**大小写不敏感地找**（`Object.keys(env).find(k => k.toLowerCase() === 'path')`）再原地改写。
+2. **不要把带引号的多段命令塞进 `cmd.exe /d /s /c "…"`**：cmd 有自己的引号规则（`/s` 会剥掉首尾两个引号），而 Node 用的是 C 运行时转义规则（`\"`），**两边互不相识** ⇒ 命令根本没到达 cargo，表现为**日志 0 字节 + 退出码 1**，看起来像「cargo 秒退」。正解：**把构建步骤写进一个纯 ASCII 的 `.cmd` 文件再执行**（`cmd.exe /d /c <脚本路径>`），批处理由 cmd 自己解析，引号规则一致。
+3. **e2e 收进程必须按「完整可执行路径」匹配**，不能只按进程名 `fluxfile`：按名字杀会误杀**用户已安装的 FluxFile**。口径 = `Get-Process -Name 'fluxfile' | Where-Object { $_.Path -eq '<src-tauri/target/debug/fluxfile.exe 的绝对路径>' }`；并且**先杀进程、再删隔离数据目录**（应用退出时会把内存状态写回磁盘）。
+4. 承 §2.23 第 3 条：e2e 二进制的 `custom-protocol` feature 现在在 **`src-tauri/Cargo.toml` 里以本 crate 的名字暴露**（`custom-protocol = ["tauri/custom-protocol"]`）⇒ `cargo build --features custom-protocol` 与 `tauri build --features custom-protocol` 两种写法都成立。
+
+### 2.25 判「浏览器进程是否还在」的四条硬事实（2026-12-13 批次 67 实测）
+
+1. **只认「浏览器进程的父进程 == 宿主 pid」的口径是结构性缺口**：真实进程树里浏览器进程常常挂在宿主树的**中间层**（应用 pid → 中间进程 → 浏览器 pid），判别性复现（`src-tauri/src/webview_guard_probe.rs`，拉起**真实** `fluxfile.exe` ⇒ 浏览器是**孙进程**）证明：换成宿主 pid 视角 `browser_pids=[浏览器]`、换成上一层进程视角 `browser_pids=[]` ⇒ `has_browser=false` ⇒ `browser_alive` 从第一轮起**永久 false**、界面心跳却照常新鲜 ⇒「浏览器进程消失」这条崩溃检测通道**整场运行静默失效**（2026-12-12 事故那 15 条 false 至今没坐实成因，就是因为日志里一条进程树信息都没有）。现行口径 = **webview 子树最顶层 + 父链完整**（父进程是宿主 / 宿主树里活着的非 webview 进程 ⇒ 认作浏览器；父进程已死 ⇒ 排除 ⇒ 天然排除批次 66 坐实的「父进程已死的同 marker 残留」；父进程本身是 webview ⇒ 排除，渲染/GPU 不顶替）。
+2. **别拿命令行 marker 当浏览器判据**：看门狗每 2 秒一轮，事故当天机器被压满 ⇒ 扫描必须廉价；读命令行要 `ProcessRefreshKind::everything()`（命令行进缓存）⇒ 事故那种场景下逐轮刷新命令行会把扫描成本放大到不可接受。marker 还会把「上一实例被强杀后留下的同 marker 残留」（挂起/高负载态可活 15 s 以上）误当自己的浏览器，掩盖真正的浏览器消失。
+3. **sysinfo 0.38 的 `process.cmd()` 返回 `&[OsString]`（不是 `Option<&[OsString]>`）** ⇒ 直接 `.map()` 编译不过，要 `.iter()`；且 `ProcessRefreshKind::nothing()` 只表示**不刷新** CPU/内存/命令行，进程表本身与 `name` / `parent` 仍然会刷新 ⇒ 靠进程名判定 webview 进程**不需要**刷新命令行。另外 `filter(|&(pid, parent, is_webview)| …)` 的闭包参数是 `&(&u32, &Option<u32>, &bool)`，match ergonomics 已拆一层 ⇒ 用 `*is_webview` / `*parent == Some(host_pid)`，写 `**` 报 E0614。
+4. **要证明「生产函数」的行为，就得在 crate 内部调它**：`mod webview_guard;` 是**私有**模块 ⇒ 集成测试（`tests/`）调不到 `collect_webview_pids` ⇒ 判别性探针放 crate 内部 `#[cfg(test)] mod webview_guard_probe;`（`lib.rs` 里加一行模块声明），标 `#[ignore]`（不进 `npm run check`），要跑时显式 `-- --ignored --nocapture`；探针里**同时保留旧口径参考实现**做双口径对照 ⇒ 口径被改回即红。探针跑前必须确认**没有任何 `fluxfile.exe` 在跑**（已安装版会挡住仓库 exe，单实例守卫会让新实例秒退），探针 kill 应用用 `taskkill /PID x /T /F`（连带 webview 子进程，避免留孤儿）。
 
 ### 2.3 孤儿 WebView2 进程会让下一次启动直接 panic（exit 101）
 

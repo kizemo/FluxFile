@@ -65,8 +65,15 @@ const VERDICT_FILE_NAME = 'alpha-single-instance-duplicate.flag';
  * （spawnSync + 60 秒余量，沿用作者 +60s 模式，避免 vitest 先于 spawnSync 杀测试）。
  *
  * 2026-11-29 因环境 powershell 启动劣化（同 file_lock 裁决 18 家族）再次抬窗口。
+ *
+ * FORK-MODIFICATION 2026-12-11：2026-12-11 全量门禁实测本文件两条用例假红
+ * （`spawnSync` 的 status === null = 子进程被自己的 timeout 杀掉）。
+ * 根因是它和另外 384 个文件共用同一批 worker，机器被外部进程打满时
+ * 做全机进程枚举（WMI）的守卫脚本排不上 CPU。
+ * 配套处置：这类文件在 scripts/vitest-run.mjs 里被拆成串行单独一趟；
+ * 这里再把窗口抬到 900 秒，让「跑不完」变成「跑得慢」而不是「判红」。
  */
-const HARNESS_TIMEOUT_MS = 360_000;
+const HARNESS_TIMEOUT_MS = 900_000;
 
 const isWindows = process.platform === 'win32';
 
@@ -162,7 +169,7 @@ describe.skipIf(!isWindows)('安装器单实例守卫：判定与判别力', () 
       args.push('-GuardScript', guardScript);
     }
 
-    const result = spawnSync('powershell', args, { encoding: 'utf8', timeout: 300000 });
+    const result = spawnSync('powershell', args, { encoding: 'utf8', timeout: 600_000 });
 
     return {
       status: result.status,

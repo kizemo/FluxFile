@@ -77,7 +77,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File docs\relay\start-relay.ps1 `
 ## 八、若将来要重开本链（按协议的唯一正确路径）
 
 1. **只有人能把 `status` 改回 `running`**：闸门 `set_status` 只接受 `idle`/`awaiting_user`/`blocked`/`done`，会话提交 `running` 会被判死 ⇒ 需人工改 `docs/relay.json`（或升级到 B24 闸门后再议）。
-2. 起新环：`session_create` 必须显式传 `workspace_dir=F:\soft\00selfmade\filemanager\sigma-file-manager`（反斜杠绝对路径），模型用 `custom_provider:provider-aa5659/deepseek-v4.1-flash-1017`（**`minimax/MiniMax-M3` 当天已两次撞 42212 配额上限**）；`session_create` **无 effort 字段，永不传**。
+2. 起新环：`session_create` 必须显式传 `workspace_dir=F:\soft\00selfmade\FluxFile`（反斜杠绝对路径），模型用 `custom_provider:provider-aa5659/deepseek-v4.1-flash-1017`（**`minimax/MiniMax-M3` 当天已两次撞 42212 配额上限**）；`session_create` **无 effort 字段，永不传**。
 3. 新环第 4 阶段台账回写**必须两次独立 commit**：① `append_stage`（`id=4`、`title=...`、`session_id=` 本环会话 ID 本身）⇒ ② `stage_done=4` + `stage_fields` + `notes_append` + `ledger_docs_append`。**`append_stage` 里必须显式写自己的 session_id**：闸门登记会话流水时先取 `stages[N].session_id`，取不到才退回 `next_session_id`（那会误登记成已死的 `mvs_d7ac…`）。
 4. 闸门 `-Patch` 参数收的是**纯 ASCII JSON 文件的路径**，不是内联 JSON（脚本 `:224-225` 会 `Test-Path` 校验）—— 补丁先落文件再 DryRun。
 5. 第 4 阶段完成、stages 1..4 全 done 后 ⇒ `set_status=done` 收尾（**不要**再起第 5/6 环，计划 §3 只有 4 个阶段）。

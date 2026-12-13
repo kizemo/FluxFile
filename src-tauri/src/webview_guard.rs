@@ -40,6 +40,32 @@ pub const HEARTBEAT_TIMEOUT_MS: u64 = 20_000;
 /// 也判定为「卡死」—— 因为「进程没死但页面不动了」同样需要兜底。
 pub const HUNG_TIMEOUT_MULTIPLIER: u64 = 3;
 
+/// 主机繁忙时判定「卡死」的心跳宽限期（毫秒）。
+///
+/// FORK-MODIFICATION 2026-12-12（批量删除时界面「无响应」）：
+/// 机器被压满时心跳迟到是**预期内**的 —— 2026-12-12 那次机器同时扛着
+/// 「删 10 万个文件」与「E:/ 75 万文件全盘重扫」，心跳断了 174 秒
+/// （历史正常值 5 秒、历史最大 7.4 秒），看门狗却据此判「窗口卡死」，
+/// reload 之后又弹了原生框「界面渲染进程已崩溃，是否重启应用？」——
+/// 而界面其实好好地活着（删除作业 288 秒正常跑完，`failed=false`）。
+///
+/// 繁忙时**没有旁证就不能判死**，宽限期放大到 5 分钟：
+/// 覆盖本项目已知的 3–5 分钟冷启动窗口与那趟 288 秒的删除。
+pub const BUSY_HUNG_TIMEOUT_MS: u64 = 300_000;
+
+/// 判定「卡死」用的心跳宽限期（毫秒）。
+///
+/// `host_busy` 为真 ⇒ 用宽松的 [`BUSY_HUNG_TIMEOUT_MS`]；
+/// 否则用 `HEARTBEAT_TIMEOUT_MS * HUNG_TIMEOUT_MULTIPLIER`（60 秒，原口径）。
+pub fn hung_timeout_ms(host_busy: bool) -> u64 {
+    if host_busy {
+        BUSY_HUNG_TIMEOUT_MS
+    }
+    else {
+        HEARTBEAT_TIMEOUT_MS.saturating_mul(HUNG_TIMEOUT_MULTIPLIER)
+    }
+}
+
 /// 看门狗轮询间隔（毫秒）。
 pub const WATCHDOG_POLL_INTERVAL_MS: u64 = 2_000;
 
@@ -58,10 +84,16 @@ const MAX_ANCESTOR_DEPTH: usize = 32;
 /// 一次进程扫描的结果。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WebviewProcessSnapshot {
-    /// 直接挂在宿主进程下的 `msedgewebview2.exe`（即 WebView2 **浏览器进程**）。
+    /// WebView2 **浏览器进程**：宿主进程树里 webview 子树的**最顶层**。
+    ///
+    /// 不再等同于「父进程 == 宿主 pid」—— 浏览器进程只要挂在宿主进程树里的
+    /// 任何一层都算数（见 [`collect_webview_pids`] 与 `webview_guard_probe.rs`
+    /// 里那组判别性复现）。
     pub browser_pids: Vec<u32>,
     /// 宿主进程树里所有 `msedgewebview2.exe`（含浏览器 / 渲染 / GPU / utility）。
     pub all_pids: Vec<u32>,
+    /// `all_pids` 里每个 pid 的父 pid（诊断用：能看出浏览器进程到底挂在哪一层）。
+    pub webview_parents: Vec<(u32, Option<u32>)>,
 }
 
 impl WebviewProcessSnapshot {
@@ -112,17 +144,21 @@ pub enum WebviewGuardVerdict {
 /// - `snapshot`：本次进程扫描结果。
 /// - `expect_browser`：此前是否见过浏览器进程（没见过就说明是启动初期，不算异常）。
 /// - `webview_process_vanished`：本次扫描是否发现有 WebView2 子进程消失。
+/// - `host_busy`：主机是否正被重 IO 任务压着。忙的时候心跳迟到是预期内的，
+///   没有旁证就不能判「卡死」（见 [`BUSY_HUNG_TIMEOUT_MS`]）。
 pub fn decide_health(
     now_ms: u64,
     heartbeats: &[WindowHeartbeat],
     snapshot: &WebviewProcessSnapshot,
     expect_browser: bool,
     webview_process_vanished: bool,
+    host_busy: bool,
 ) -> WebviewGuardVerdict {
     if expect_browser && !snapshot.has_browser() {
         return WebviewGuardVerdict::BrowserProcessGone;
     }
 
+    let hung_timeout = hung_timeout_ms(host_busy);
     let mut hung: Option<&WindowHeartbeat> = None;
 
     for heartbeat in heartbeats {
@@ -141,10 +177,7 @@ pub fn decide_health(
 
         // 只有「看得见的窗口」才判卡死：隐藏 / 最小化的窗口，Chromium 会限流
         // 它的定时器，心跳间隔变长是限流的产物，不是界面卡住。
-        if missed_ms >= HEARTBEAT_TIMEOUT_MS.saturating_mul(HUNG_TIMEOUT_MULTIPLIER)
-            && heartbeat.visible
-            && hung.is_none()
-        {
+        if missed_ms >= hung_timeout && heartbeat.visible && hung.is_none() {
             hung = Some(heartbeat);
         }
     }
@@ -177,6 +210,21 @@ pub fn browser_process_replaced(previous: &[u32], current: &[u32]) -> bool {
     !previous.iter().any(|pid| current_set.contains(pid))
 }
 
+/// 看门狗连续多少轮「从没见过自己的 WebView2 浏览器进程」之后必须告警。
+///
+/// 背景：`expect_browser` 取自 `browser_seen`，一次都没认到浏览器进程时
+/// 「浏览器进程消失」这条崩溃检测通道**整场运行都是静默失效**的
+/// （既不报 BrowserProcessGone，也不会有人知道它被关掉了）。
+/// 30 轮 ≈ 周期存活日志的同一节奏，足够越过「启动初期 webview 还没建起来」的窗口。
+pub const BROWSER_NEVER_SEEN_WARN_TICKS: u64 = 30;
+
+/// 「从没认到过浏览器进程」是否已经持续到必须告警的程度。
+///
+/// 拆成纯函数是为了能单测：判定不依赖看门狗线程或进程表。
+pub fn browser_never_seen_alarm(tick_count: u64, browser_seen: bool) -> bool {
+    !browser_seen && tick_count >= BROWSER_NEVER_SEEN_WARN_TICKS
+}
+
 /// 从进程表里挑出属于宿主进程树的 WebView2 子进程。
 ///
 /// `entries` 的每一项是 `(pid, parent_pid, 是否 webview 进程)`。
@@ -186,8 +234,10 @@ pub fn collect_webview_pids(
     host_pid: u32,
 ) -> WebviewProcessSnapshot {
     let mut parent_map: HashMap<u32, Option<u32>> = HashMap::with_capacity(entries.len());
-    for (pid, parent, _) in entries {
+    let mut webview_map: HashMap<u32, bool> = HashMap::with_capacity(entries.len());
+    for (pid, parent, is_webview) in entries {
         parent_map.insert(*pid, *parent);
+        webview_map.insert(*pid, *is_webview);
     }
 
     let is_descendant = |pid: u32| -> bool {
@@ -218,9 +268,42 @@ pub fn collect_webview_pids(
         }
 
         snapshot.all_pids.push(*pid);
+        snapshot.webview_parents.push((*pid, *parent));
+    }
 
-        // 直接挂在宿主进程下的那个就是 WebView2 浏览器进程。
-        if *parent == Some(host_pid) {
+    // 浏览器进程 = 宿主进程树里 **webview 子树的最顶层**：
+    //
+    // · 父进程必须**还活着**且在宿主树内（父链完整）
+    //   ⇒ 天然排除「父进程已死的同 marker 残留浏览器进程」
+    //     （批次 66 实测：强杀宿主后会留下这种残留，挂起 / 高负载态可活 15 s 以上）；
+    // · 父进程本身**不是** webview 进程
+    //   ⇒ 它就是浏览器进程，而不是浏览器进程的子进程（渲染 / GPU / utility）。
+    //
+    // 为什么不能只看「父进程 == 宿主 pid」：2026-12-13 的判别性复现
+    // （`webview_guard_probe.rs`）用**真实进程树 + 生产函数**证明，
+    // 浏览器进程只要挂在宿主树里的**任何一层**，旧口径就会让 `browser_pids` 恒空
+    // ⇒ `browser_alive` 从第一轮起永久 false、界面心跳却照常新鲜
+    // ⇒ 「浏览器进程消失」这条崩溃检测通道整场运行静默失效。
+    for (pid, parent) in &snapshot.webview_parents {
+        // 父进程已经不在进程表里 ⇒ 孤儿残留，不是自己的浏览器进程。
+        let Some(parent) = parent else {
+            continue;
+        };
+
+        // 直接挂在宿主进程下 —— 最常见的情形。
+        if *parent == host_pid {
+            snapshot.browser_pids.push(*pid);
+            continue;
+        }
+
+        // 父进程也是 webview 进程 ⇒ 它是浏览器进程的子进程（渲染 / GPU / utility）。
+        if webview_map.get(parent).copied().unwrap_or(false) {
+            continue;
+        }
+
+        // 父进程是宿主树里**活着**的其它进程（浏览器进程被挂到了中间进程下面）
+        // ⇒ 浏览器进程照样算数。
+        if is_descendant(*parent) {
             snapshot.browser_pids.push(*pid);
         }
     }
@@ -272,6 +355,7 @@ mod tests {
         WebviewProcessSnapshot {
             browser_pids: vec![100],
             all_pids: vec![100, 101],
+            webview_parents: vec![(100, Some(1)), (101, Some(100))],
         }
     }
 
@@ -282,6 +366,7 @@ mod tests {
             &[heartbeat("main", 900)],
             &snapshot_with_browser(),
             true,
+            false,
             false,
         );
 
@@ -294,13 +379,13 @@ mod tests {
 
         // 启动初期还没建出浏览器进程 ⇒ 不算异常。
         assert_eq!(
-            decide_health(1_000, &[], &empty, false, false),
+            decide_health(1_000, &[], &empty, false, false, false),
             WebviewGuardVerdict::Healthy
         );
 
         // 见过之后又没了 ⇒ 致命。
         assert_eq!(
-            decide_health(1_000, &[], &empty, true, false),
+            decide_health(1_000, &[], &empty, true, false, false),
             WebviewGuardVerdict::BrowserProcessGone
         );
     }
@@ -313,6 +398,7 @@ mod tests {
             &snapshot_with_browser(),
             true,
             true,
+            false,
         );
 
         assert_eq!(
@@ -333,6 +419,7 @@ mod tests {
                 &[heartbeat("main", 1_000)],
                 &snapshot_with_browser(),
                 true,
+                false,
                 false
             ),
             WebviewGuardVerdict::Healthy
@@ -345,6 +432,7 @@ mod tests {
                 &[heartbeat("main", 1_000)],
                 &snapshot_with_browser(),
                 true,
+                false,
                 false
             ),
             WebviewGuardVerdict::WindowHung {
@@ -364,6 +452,7 @@ mod tests {
             &snapshot_with_browser(),
             true,
             false,
+            false,
         );
 
         assert_eq!(verdict, WebviewGuardVerdict::Healthy);
@@ -377,6 +466,7 @@ mod tests {
             &snapshot_with_browser(),
             true,
             true,
+            false,
         );
 
         match verdict {
@@ -400,6 +490,89 @@ mod tests {
 
         assert_eq!(snapshot.browser_pids, vec![11]);
         assert_eq!(snapshot.all_pids, vec![11, 12, 13]);
+    }
+
+    #[test]
+    fn collect_webview_pids_accepts_a_browser_that_is_not_a_direct_child() {
+        // 浏览器进程挂在中间的宿主后代下（**不是**宿主的直接子进程）。
+        //
+        // 2026-12-13 的判别性复现（`webview_guard_probe.rs`，真实进程树 + 生产函数）
+        // 证明：旧口径在这里 `browser_pids` 恒空而 `all_pids` 非空
+        // ⇒ `has_browser()` 恒 false ⇒ 崩溃检测通道整场静默失效。
+        let entries = vec![
+            (10, None, false),     // 宿主
+            (11, Some(10), false), // 中间进程（宿主的后代）
+            (12, Some(11), true),  // 浏览器进程（不是宿主的直接子进程）
+            (13, Some(12), true),  // 渲染进程
+        ];
+
+        let snapshot = collect_webview_pids(&entries, 10);
+
+        assert_eq!(snapshot.browser_pids, vec![12]);
+        assert_eq!(snapshot.all_pids, vec![12, 13]);
+        assert!(snapshot.has_browser());
+    }
+
+    #[test]
+    fn collect_webview_pids_excludes_webview_processes_whose_parent_is_dead() {
+        // 父进程已死的同 marker 残留浏览器进程（批次 66 实测存在）：
+        // 强杀宿主后会留下这种孤儿，挂起 / 高负载态可活 15 s 以上。
+        // 它们**不能**被算作自己的浏览器进程 —— 否则真正的浏览器进程死掉也会被掩盖。
+        let entries = vec![
+            (10, None, false),     // 宿主
+            (11, Some(10), true),  // 自己的浏览器进程
+            (20, Some(99), true),  // 残留：父进程 99 已经不在进程表里
+            (21, Some(20), true),  // 残留的子进程
+        ];
+
+        let snapshot = collect_webview_pids(&entries, 10);
+
+        assert_eq!(snapshot.browser_pids, vec![11]);
+        assert_eq!(snapshot.all_pids, vec![11]);
+        assert!(!snapshot.browser_pids.contains(&20));
+        assert!(!snapshot.browser_pids.contains(&21));
+    }
+
+    #[test]
+    fn collect_webview_pids_does_not_promote_an_orphaned_renderer_to_browser() {
+        // 浏览器进程死掉之后，它的渲染进程可能还挂在进程表里，但父进程（浏览器）
+        // 已经不在 ⇒ 绝不能把渲染进程顶替成「浏览器进程」，
+        // 否则「浏览器进程消失」这条崩溃检测通道会被自己堵死。
+        let entries = vec![
+            (10, None, false),    // 宿主
+            (12, Some(11), true), // 渲染进程：父进程 11（浏览器）已经死了
+        ];
+
+        let snapshot = collect_webview_pids(&entries, 10);
+
+        assert!(snapshot.browser_pids.is_empty());
+        assert!(snapshot.all_pids.is_empty());
+        assert!(!snapshot.has_browser());
+    }
+
+    #[test]
+    fn browser_never_seen_alarm_only_fires_after_the_startup_window() {
+        // 启动初期 webview 还没建起来：不能告警。
+        assert!(!browser_never_seen_alarm(1, false));
+        assert!(!browser_never_seen_alarm(
+            BROWSER_NEVER_SEEN_WARN_TICKS - 1,
+            false
+        ));
+        // 越过阈值且一次都没认到浏览器进程：必须告警（通道已静默失效）。
+        assert!(browser_never_seen_alarm(
+            BROWSER_NEVER_SEEN_WARN_TICKS,
+            false
+        ));
+        assert!(browser_never_seen_alarm(
+            BROWSER_NEVER_SEEN_WARN_TICKS + 100,
+            false
+        ));
+        // 认到过浏览器进程：无论第几轮都不告警。
+        assert!(!browser_never_seen_alarm(
+            BROWSER_NEVER_SEEN_WARN_TICKS,
+            true
+        ));
+        assert!(!browser_never_seen_alarm(100_000, true));
     }
 
     #[test]
@@ -436,5 +609,96 @@ mod tests {
     fn browser_process_replaced_is_false_when_the_browser_disappeared_entirely() {
         // 浏览器进程整个没了是 BrowserProcessGone 那条路，不算「被换掉」。
         assert!(!browser_process_replaced(&[10], &[]));
+    }
+
+    #[test]
+    fn hung_timeout_switches_on_busy() {
+        assert_eq!(hung_timeout_ms(false), 60_000);
+        assert_eq!(hung_timeout_ms(true), BUSY_HUNG_TIMEOUT_MS);
+    }
+
+    #[test]
+    fn busy_host_defers_the_hung_verdict() {
+        // 2026-12-12 事故的复现口径：机器被重 IO 压满，心跳断了 174 秒。
+        // 这个时长在「不忙」的口径下（60 秒）会被判成卡死 ⇒ reload ⇒ 弹原生框。
+        //
+        // 不忙：61 秒 ⇒ 照旧判卡死。
+        assert_eq!(
+            decide_health(
+                61_000,
+                &[heartbeat("main", 1_000)],
+                &snapshot_with_browser(),
+                true,
+                false,
+                false
+            ),
+            WebviewGuardVerdict::WindowHung {
+                label: "main".to_string(),
+                missed_ms: 60_000,
+            }
+        );
+
+        // 忙：61 秒 ⇒ 不判（机器被压满时心跳迟到是预期内的）。
+        assert_eq!(
+            decide_health(
+                61_000,
+                &[heartbeat("main", 1_000)],
+                &snapshot_with_browser(),
+                true,
+                false,
+                true
+            ),
+            WebviewGuardVerdict::Healthy
+        );
+
+        // 忙：174 秒（事故里的真实心跳断流时长）⇒ 仍然不判。
+        assert_eq!(
+            decide_health(
+                175_000,
+                &[heartbeat("main", 1_000)],
+                &snapshot_with_browser(),
+                true,
+                false,
+                true
+            ),
+            WebviewGuardVerdict::Healthy
+        );
+
+        // 忙：超过 5 分钟 ⇒ 这才判卡死（真的不动了还是要兜底）。
+        assert_eq!(
+            decide_health(
+                301_000,
+                &[heartbeat("main", 1_000)],
+                &snapshot_with_browser(),
+                true,
+                false,
+                true
+            ),
+            WebviewGuardVerdict::WindowHung {
+                label: "main".to_string(),
+                missed_ms: 300_000,
+            }
+        );
+    }
+
+    #[test]
+    fn busy_host_does_not_weaken_the_crash_evidence_path() {
+        // 有「进程消失」旁证 ⇒ 无论忙不忙都判崩溃（旁证不会因为机器忙而出现）。
+        let verdict = decide_health(
+            61_000,
+            &[heartbeat("main", 1_000)],
+            &snapshot_with_browser(),
+            true,
+            true,
+            true,
+        );
+
+        assert_eq!(
+            verdict,
+            WebviewGuardVerdict::RendererCrashed {
+                label: "main".to_string(),
+                missed_ms: 60_000,
+            }
+        );
     }
 }

@@ -1,7 +1,7 @@
 [package]
 name = "fluxfile"
 description = "FluxFile"
-version = "5.0.1"
+version = "5.0.2"
 license = "GPL-3.0-or-later"
 authors = ["kizemo"]
 repository = "https://github.com/kizemo/FluxFile"
@@ -20,6 +20,17 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
 devtools = []
+# FORK-MODIFICATION 2026-12-11: Tauri decides "dev mode vs. embedded assets"
+# by this cargo feature, not by a command line switch:
+# `tauri-2.13.0/build.rs` prints `cargo:dev = !custom_protocol`.
+# Without it a plain `cargo build` produces a binary that loads
+# `build.devUrl` (http://localhost:1420) -> the WebDriver e2e run gets a
+# blank page and `window.__TAURI_INTERNALS__` never appears.
+# Exposing it under this crate's own name makes both spellings work:
+#   cargo build --features custom-protocol
+#   tauri build --features custom-protocol
+# The `tauri/custom-protocol` spelling stays valid for the Tauri CLI.
+custom-protocol = ["tauri/custom-protocol"]
 
 [build-dependencies]
 tauri-build = { version = "2.6", features = [] }

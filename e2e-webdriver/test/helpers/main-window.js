@@ -69,6 +69,22 @@ export async function waitForPathname(expectedPathname) {
   });
 }
 
+// FORK-MODIFICATION 2026-12-11: navigate INSIDE the single page application.
+//
+// `browser.url('/home')` performs a full document navigation. In a packaged
+// Tauri app the frontend is served from the embedded assets, and the asset
+// protocol only carries index.html - a document request for /home or
+// /extensions is not an asset and never boots the SPA (the WebDriver run
+// failed with "net::ERR_CONNECTION_REFUSED" and then "Route did not become
+// /home"). Pushing a history entry and letting the Vue Router react to
+// popstate keeps the assertion identical while staying inside the app.
+export async function navigateInApp(pathname) {
+  await browser.execute((target) => {
+    window.history.pushState({}, '', target);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, pathname);
+}
+
 export async function openNavigatorFromSidebar() {
   const navigatorButton = $('button.nav-sidebar-item[value="navigator"]');
   await navigatorButton.waitForClickable({ timeout: 30000 });

@@ -15,6 +15,13 @@
 // Set WINGET_CHECK_SKIP_LOCAL=1 to skip the local-installer sha256
 // cross-check (the CI job has no local build to compare against).
 //
+// The local cross-check is a *release* gate, so it is strict only for the
+// version that `package.json` currently points at (and for anything newer).
+// For an older, already published version the local installer is normally
+// gone, and any local build that happens to survive is a different build than
+// the published asset the manifest records -- so a miss there is reported as a
+// note, never as a failure. Structural checks stay strict for every version.
+//
 // A YAML parse is attempted only when the `yaml` package happens to be
 // resolvable; it is not a declared dependency of this project, so the script
 // degrades to structural checks instead of failing when it is absent.
@@ -55,6 +62,28 @@ const BRANDS = {
 };
 
 const version = process.argv[2] || readCurrentVersion();
+const currentVersion = readCurrentVersion();
+
+/** Compare two dotted version strings numerically; -1 / 0 / 1. */
+function compareVersions(a, b) {
+  const left = a.split('.');
+  const right = b.split('.');
+
+  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+    const l = Number.parseInt(left[i] ?? '0', 10) || 0;
+    const r = Number.parseInt(right[i] ?? '0', 10) || 0;
+
+    if (l !== r) {
+      return l < r ? -1 : 1;
+    }
+  }
+
+  return 0;
+}
+
+// Only the version being released (or a version staged ahead of it) must be
+// backed by a local installer; see the header note.
+const requiresLocalInstaller = compareVersions(version, currentVersion) >= 0;
 
 function brandDir(name, v) {
   return path.join(REPO, 'docs', 'winget', 'manifests', 'k', 'kizemo', name, v);
@@ -383,7 +412,9 @@ for (const kind of ['defaultLocale', 'locale']) {
   }
 }
 
-ok(`ShortDescription / Description / Tags within the ${MANIFEST_VERSION} schema limits`);
+if (texts.defaultLocale && texts.locale) {
+  ok(`ShortDescription / Description / Tags within the ${MANIFEST_VERSION} schema limits`);
+}
 
 // ------------------------------------------------- 5. the installer payload
 if (texts.installer) {
@@ -441,6 +472,9 @@ if (texts.installer) {
     if (process.env.WINGET_CHECK_SKIP_LOCAL === '1') {
       notes.push('local installer not present; the sha256 cross-check was skipped (WINGET_CHECK_SKIP_LOCAL=1)');
     }
+    else if (!requiresLocalInstaller) {
+      notes.push(`local installer not present for the already published ${version}; the sha256 cross-check was skipped (this version is older than package.json ${currentVersion})`);
+    }
     else {
       fail(`local installer not found: ${installerCandidates.join(' or ')}`);
     }
@@ -454,7 +488,12 @@ if (texts.installer) {
     else {
       const seen = present.map(file => `${path.relative(REPO, file)}=${shaOf(file)}`);
 
-      fail(`installer: InstallerSha256 ${sha} matches none of the local builds (${seen.join(', ')})`);
+      if (requiresLocalInstaller) {
+        fail(`installer: InstallerSha256 ${sha} matches none of the local builds (${seen.join(', ')})`);
+      }
+      else {
+        notes.push(`installer: InstallerSha256 ${sha} matches none of the local builds (${seen.join(', ')}); expected for an already published version, the manifest tracks the published asset`);
+      }
     }
   }
 

@@ -414,6 +414,15 @@ pub async fn start_delete_job(
     tokio::spawn(async move {
         let job_id_for_scan = job_id_done.clone();
         let work_result = tokio::task::spawn_blocking(move || {
+            // FORK-MODIFICATION 2026-12-12：登记「用户发起的重 IO」。
+            //
+            // 批量删除能把机器压满（2026-12-12 真机实测：10 万个文件删了 288 秒，
+            // 同窗还有一次 75 万文件的全盘重扫）。登记之后有两处会看这个信号：
+            //
+            // * 看门狗：机器忙的时候不能凭「心跳迟到」判界面卡死
+            //   （那次的误判给用户弹了「渲染进程已崩溃，是否重启应用？」的原生框）；
+            // * 全局搜索索引扫描：后台索引给用户发起的删除让路。
+            let _busy = crate::busy::BusyGuard::foreground();
             run_delete_blocking(&job_id_for_scan, paths, use_trash, cancel, phase, progress_tx)
         })
         .await;

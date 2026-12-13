@@ -1,5 +1,21 @@
 # Changelog
 
+## [5.0.2] - December 2026
+
+**Summary:** A maintenance release that stops the application from mistaking a busy machine for a crashed window. Deleting a folder with a very large number of items used to raise a "the rendering process has crashed, restart the app?" box while the window was perfectly alive - the machine was simply so busy that the heartbeat did not arrive on time. The watchdog now knows when the machine is busy, waits much longer before it complains, and the background search index steps aside for the deletion you started. Three more things come with it: the crash check recognises the browser process even when it is not a direct child, dates follow the interface language, and when the application still cannot make up its mind it writes it down instead of staying quiet.
+
+### What changed
+
+**Fixed** **Removing a very large folder no longer looks like a crash** - Deleting tens of thousands of files used to make the application declare "the rendering process has crashed, restart the app?" while the window was still perfectly alive. The machine was simply too busy for the heartbeat to arrive on time. Batch deletions and full-drive index scans now register themselves as heavy work, and the watchdog waits up to five minutes instead of one before it complains - and calls it a crash only when there is actual evidence that the renderer died.
+
+**Changed** **The background search index steps aside for a deletion you started** - The full-drive index scan is the heaviest background job in the application, and it used to compete with your own work for the same disk. It now pauses briefly whenever a batch deletion of your own is running.
+
+**Fixed** **The crash check recognises the browser process again** - The check used to look only for a browser process that was a direct child of the application. When the browser process was started by an intermediate process, the check stopped recognising it and the crash detection channel went quiet without a word. It now recognises the browser anywhere under the application's own process tree, and still ignores leftovers whose parent is already gone.
+
+**Fixed** **Dates follow the interface language** - With an English interface, the "Modified" and "Created" columns in the file list used to show Chinese month and day, because the date formatting followed the language of the operating system rather than the language of the interface. The language of a date now follows the interface; the region (day first or month first, 12- or 24-hour clock) is still what the regional setting decides, and that setting now starts out as "not specified", which means "follow the interface".
+
+**Changed** **When the application cannot make up its mind, it says so** - The periodic log now records the browser and WebView process numbers, and the application warns when it has never managed to recognise a browser process at all. A crash that cannot be explained is now written down instead of being silently ignored.
+
 ## [5.0.1] - December 2026
 
 **Summary:** A maintenance release that closes the loose ends of the rename and adds two things you will notice straight away: Photoshop files now show a thumbnail in the file list, and double-clicking an open directory tab closes it. The release notes window no longer opens by itself after an update, the netdisk connection form reads the sign-in state again once a connection has been saved, and the Quark Netdisk login window now remembers who closed it. The installer also hardens the paths it walks when it upgrades an installation made under the previous name, and - the most important one - removing FluxFile now gives Windows Explorer back if you had made FluxFile your default file manager.

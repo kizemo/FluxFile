@@ -1,16 +1,21 @@
+NOTE (2026-12-11, FluxFile rename): the repository root is now F:\soft\00selfmade\FluxFile.
+Every absolute path below has been repointed to that root (the previous repository
+location no longer exists). Start a new chain with docs\relay\start-relay.ps1, which
+regenerates docs\relay\next-relay-prompt.txt; this file belongs to the chain that
+closed on 2026-12-01 and is kept as its record.
 RELAY ACTIVATION PACKET (relay activation packet)
 =====================================
-repo        : F:\soft\00selfmade\filemanager\sigma-file-manager
+repo        : F:\soft\00selfmade\FluxFile
 runtime     : mcode
 target      : batch93-97 upstream roadmap
 plan doc    : docs\plan-2026-12-03-batch93-upstream-roadmap.md
 max stages  : 5
-workspace   : F:\soft\00selfmade\filemanager\sigma-file-manager
-ledger      : F:\soft\00selfmade\filemanager\sigma-file-manager\docs\relay.json
-launcher    : F:\soft\00selfmade\filemanager\sigma-file-manager\docs\relay\start-relay.ps1
-lock script : F:\soft\00selfmade\filemanager\sigma-file-manager\docs\relay\relay-lock.ps1
-spawn driver: F:\soft\00selfmade\filemanager\sigma-file-manager\docs\relay\relay-spawn.ps1
-prompt file : F:\soft\00selfmade\filemanager\sigma-file-manager\docs\relay\next-relay-prompt.txt
+workspace   : F:\soft\00selfmade\FluxFile
+ledger      : F:\soft\00selfmade\FluxFile\docs\relay.json
+launcher    : F:\soft\00selfmade\FluxFile\docs\relay\start-relay.ps1
+lock script : F:\soft\00selfmade\FluxFile\docs\relay\relay-lock.ps1
+spawn driver: F:\soft\00selfmade\FluxFile\docs\relay\relay-spawn.ps1
+prompt file : F:\soft\00selfmade\FluxFile\docs\relay\next-relay-prompt.txt
 
 The user only has to say this in a session whose workspace IS this repo:
 
@@ -50,7 +55,7 @@ workspace_dir of that project row, copied byte for byte, case included. The inst
 recorded it in docs\relay\host-project.txt when the kit was installed. Read that file
 and pass its content on:
 
-pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\filemanager\sigma-file-manager\docs\relay\start-relay.ps1" -Target "batch93-97 upstream roadmap" -PlanDoc "docs\plan-2026-12-03-batch93-upstream-roadmap.md" -MaxStages 5 -ExpectedHostProject "<the contents of docs\relay\host-project.txt, copied verbatim>"
+pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\FluxFile\docs\relay\start-relay.ps1" -Target "batch93-97 upstream roadmap" -PlanDoc "docs\plan-2026-12-03-batch93-upstream-roadmap.md" -MaxStages 5 -ExpectedHostProject "<the contents of docs\relay\host-project.txt, copied verbatim>"
 
 If docs\relay\host-project.txt is missing, take the value from the project list of this
 client: find the row whose workspace_dir is this repository (or the project this session
@@ -76,7 +81,7 @@ Start the next link with the built-in `session_create` tool: pass only `agent_na
 
 --- STEP 2: start the first link session (runtime = mcode) ---
 
-Read F:\soft\00selfmade\filemanager\sigma-file-manager\docs\relay\next-relay-prompt.txt in full, then:
+Read F:\soft\00selfmade\FluxFile\docs\relay\next-relay-prompt.txt in full, then:
 
 mcp_invoke(tool_name="session_create", arguments={
   agent_name   : "me",
@@ -100,7 +105,7 @@ chains stay distinguishable in the sidebar and the newest link is identifiable.
 
 --- STEP 3: hand the lock over to the new session ---
 
-pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\filemanager\sigma-file-manager\docs\relay\relay-lock.ps1" -Action verify -SessionId <new session id> -Nonce <the nonce printed by SPAWN_PERMIT>
+pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\FluxFile\docs\relay\relay-lock.ps1" -Action verify -SessionId <new session id> -Nonce <the nonce printed by SPAWN_PERMIT>
 
 --- STEP 4: read the session back and verify ---
 
@@ -124,5 +129,5 @@ once by the `-Action verify` call above.
 
 
 If STEP 1 or STEP 2 fails: run
-pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\filemanager\sigma-file-manager\docs\relay\relay-lock.ps1" -Action release
+pwsh -NoProfile -ExecutionPolicy Bypass -File "F:\soft\00selfmade\FluxFile\docs\relay\relay-lock.ps1" -Action release
 then report honestly. DO NOT retry starting a link.

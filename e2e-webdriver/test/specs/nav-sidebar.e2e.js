@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { $, browser } from '@wdio/globals';
 import {
   focusWindowThatContainsMainSidebar,
+  navigateInApp,
   NAV_SIDEBAR_ROOT_SELECTOR,
   waitForPathname,
 } from '../helpers/main-window.js';
@@ -55,7 +56,10 @@ describe('Navigation sidebar', () => {
   it('redirects /extensions to the settings extensions category', async () => {
     await focusWindowThatContainsMainSidebar();
 
-    await browser.url('/extensions');
+    // FORK-MODIFICATION 2026-12-11: an in-app route change, not a document
+    // load - the packaged app serves index.html from the embedded assets, so a
+    // document request for /extensions is not an asset and never boots the SPA.
+    await navigateInApp('/extensions');
 
     await waitForPathname('/settings');
 

@@ -27,8 +27,9 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::busy;
 use crate::webview_guard::{
-    browser_process_replaced,
+    browser_never_seen_alarm, browser_process_replaced,
     decide_health, scan_webview_processes, WebviewGuardVerdict, WindowHeartbeat,
     BROWSER_GONE_CONFIRM_TICKS, HEARTBEAT_INTERVAL_MS, HEARTBEAT_TIMEOUT_MS,
     WATCHDOG_POLL_INTERVAL_MS,
@@ -52,6 +53,20 @@ pub const WEBVIEW_GUARD_EVENT: &str = "webview-guard://status";
 /// （那条 20 秒 × 3 = 60 秒没心跳就记 ERROR 并 reload 的逻辑保持原样），
 /// 真崩了照样会升级。
 const RECOVERY_DEADLINE_MS: u64 = 60_000;
+
+/// 看门狗自己这一轮迟到超过这个毫秒数 ⇒ 主机被压满了。
+///
+/// FORK-MODIFICATION 2026-12-12：看门狗是独立线程，正常每 2 秒一轮。
+/// 2026-12-12 那次事故里，它 30 轮花了 375 秒（≈12.2 秒一轮，慢 6 倍）——
+/// 连独立线程都排不上队，说明机器被重 IO 压满了。这种时候心跳迟到是必然的，
+/// 不能据此判界面卡死。
+const WATCHDOG_OVERRUN_BUSY_MS: u64 = 5_000;
+
+/// 主线程往返探针超过这个毫秒数 ⇒ 主线程被堵住了。
+const MAIN_THREAD_STALL_MS: u64 = 5_000;
+
+/// 主线程往返探针最多等这么久（超时即判定主线程没在动）。
+const MAIN_THREAD_PROBE_TIMEOUT_MS: u64 = 2_000;
 
 /// 「有 WebView2 子进程消失过」这个旁证的保鲜时长（毫秒）。
 ///
@@ -144,6 +159,21 @@ struct GuardInner {
     native_prompt_shown: bool,
     /// 看门狗已经轮询了多少轮（用于周期存活日志）。
     tick_count: u64,
+    /// 「从没认到过浏览器进程」这条告警是否已经打过了（一次运行只打一次）。
+    ///
+    /// 没这道闩锁的话，告警会每轮刷一条；它要表达的是「崩溃检测通道已失效」，
+    /// 打一条就够，周期性存活日志里仍然带着 `browser_alive=` 供复查。
+    browser_never_seen_warned: bool,
+    /// 「有 webview 后代却认不出浏览器进程」这条告警是否已经打过了。
+    ///
+    /// 同 [`Self::browser_never_seen_warned`]：状态成立时打一条，
+    /// 状态恢复后重新武装，避免每 2 秒刷一条。
+    browser_unrecognized_warned: bool,
+    /// 上一轮 tick 的时刻（毫秒，看门狗与心跳共用同一时间基准）。
+    ///
+    /// 用来量「看门狗自己迟到了多久」—— 主机被压满的独立信号。
+    /// 0 表示还没跑过第一轮。
+    last_tick_ms: u64,
 }
 
 /// 由 Tauri 托管的看门狗状态。
@@ -320,11 +350,58 @@ fn tick(app: &AppHandle) {
     }
 
     let now = now_ms();
+
+    // 主机是否繁忙 —— 三个互相独立的信号，任何一个成立就算「繁忙」：
+    //
+    // 1) 看门狗自己这一轮迟到多久：连独立线程都排不上队 ⇒ 机器被压满了；
+    // 2) 主线程往返探针：主线程被堵 ⇒ 心跳派发不进去，迟到是必然的；
+    // 3) 显式登记的重 IO 任务：批量删除 / 全局搜索索引扫描。
+    //
+    // FORK-MODIFICATION 2026-12-12：那次事故里三者同时成立 —— 看门狗 12.2 秒一轮、
+    // 心跳断了 174 秒 —— 而界面其实好好地活着（删除作业 288 秒正常跑完）。
+    // 繁忙时不能凭心跳迟到就判死，否则 reload 之后会给用户弹一个
+    // 「界面渲染进程已崩溃，是否重启应用？」的原生框。
+    let overrun_ms = {
+        let state = app.state::<WebviewGuardState>();
+        let mut inner = lock_inner(&state);
+        let previous = inner.last_tick_ms;
+        inner.last_tick_ms = now;
+        if previous == 0 {
+            0
+        }
+        else {
+            now.saturating_sub(previous).saturating_sub(WATCHDOG_POLL_INTERVAL_MS)
+        }
+    };
+    let main_thread_stall_ms = probe_main_thread_latency(app);
+    let explicit_busy = busy::host_busy();
+    let host_busy = explicit_busy
+        || overrun_ms >= WATCHDOG_OVERRUN_BUSY_MS
+        || main_thread_stall_ms >= MAIN_THREAD_STALL_MS;
+
     let snapshot = scan_webview_processes();
     let state = app.state::<WebviewGuardState>();
 
     // 1) 进程 bookkeeping：找出消失的 WebView2 子进程。
     let mut inner = lock_inner(&state);
+
+    // 「有 webview 后代却认不出浏览器进程」= 结构性口径缺口的现场证据。
+    //
+    // 2026-12-12 那次事故在日志里完全看不出来（当时一条进程树信息都没记 ⇒ 无法回溯），
+    // 现在这种状态会直接打成 WARN，并带上 pid 与父 pid，下一次再犯就能一眼定位。
+    let unrecognized = !snapshot.all_pids.is_empty() && snapshot.browser_pids.is_empty();
+    if unrecognized && !inner.browser_unrecognized_warned {
+        inner.browser_unrecognized_warned = true;
+        log::warn!(
+            "webview guard: webview descendants exist but no browser process was recognized: webview_pids={:?} webview_parents={:?}",
+            snapshot.all_pids,
+            snapshot.webview_parents
+        );
+    }
+    else if !unrecognized && inner.browser_unrecognized_warned {
+        inner.browser_unrecognized_warned = false;
+    }
+
     let current: HashSet<u32> = snapshot.all_pids.iter().copied().collect();
     let vanished: Vec<u32> = inner.known_pids.difference(&current).copied().collect();
     inner.known_pids.retain(|pid| current.contains(pid));
@@ -395,6 +472,27 @@ fn tick(app: &AppHandle) {
         inner.tick_count = inner.tick_count.saturating_add(1);
         inner.tick_count
     };
+    // 「一次都没认到自己的浏览器进程」必须可见：否则 `expect_browser` 恒为 false，
+    // 「浏览器进程消失」这条崩溃检测通道整场运行都是静默失效的。
+    let never_seen_warn = {
+        let state = app.state::<WebviewGuardState>();
+        let mut inner = lock_inner(&state);
+        if browser_never_seen_alarm(tick_count, inner.browser_seen)
+            && !inner.browser_never_seen_warned
+        {
+            inner.browser_never_seen_warned = true;
+            true
+        }
+        else {
+            false
+        }
+    };
+    if never_seen_warn {
+        log::warn!(
+            "webview guard: never saw our WebView2 browser process in {tick_count} ticks; the BrowserProcessGone crash detection channel is DISABLED for this run"
+        );
+    }
+
     if tick_count % 30 == 0 {
         let detail = heartbeats
             .iter()
@@ -408,8 +506,11 @@ fn tick(app: &AppHandle) {
             .collect::<Vec<_>>()
             .join(",");
         log::info!(
-            "webview guard: alive, tick={tick_count}, heartbeat_interval_ms={HEARTBEAT_INTERVAL_MS}, browser_alive={}, windows=[{detail}]",
-            snapshot.has_browser()
+            "webview guard: alive, tick={tick_count}, heartbeat_interval_ms={HEARTBEAT_INTERVAL_MS}, browser_alive={}, browser_pids={:?}, webview_pids={:?}, busy={} (explicit={explicit_busy} overrun_ms={overrun_ms} main_thread_ms={main_thread_stall_ms}), windows=[{detail}]",
+            snapshot.has_browser(),
+            snapshot.browser_pids,
+            snapshot.all_pids,
+            host_busy
         );
     }
 
@@ -426,8 +527,17 @@ fn tick(app: &AppHandle) {
             emit_notice(app, "recovered", &label, "", true);
             reset_recovery(app);
         } else if now.saturating_sub(started_ms) >= RECOVERY_DEADLINE_MS {
-            escalate_to_prompt(app, &label);
-            reset_recovery(app);
+            if host_busy {
+                // FORK-MODIFICATION 2026-12-12：机器还在被压着 ⇒ 这时的「恢复失败」
+                // 多半是饥饿，不是崩溃。推迟升级：等机器闲下来再弹原生框，
+                // 免得用户正删 10 万个文件时看到一个「渲染进程已崩溃」的框。
+                // 恢复状态**不重置** ⇒ 下一轮继续判定，等空闲后再升级。
+                log::warn!("webview guard: the host is busy; defer the native prompt for {label}");
+            }
+            else {
+                escalate_to_prompt(app, &label);
+                reset_recovery(app);
+            }
         } else {
             // 还在等：这一轮不要再发起第二次 reload。
             return;
@@ -441,6 +551,7 @@ fn tick(app: &AppHandle) {
         &snapshot,
         expect_browser,
         process_evidence,
+        host_busy,
     );
 
     match verdict {
@@ -477,6 +588,32 @@ fn reset_recovery(app: &AppHandle) {
     let state = app.state::<WebviewGuardState>();
     let mut inner = lock_inner(&state);
     inner.recovery = RecoveryState::Idle;
+}
+
+/// 主线程往返探针：量一下主线程还能不能及时处理消息。
+///
+/// 心跳是**经主线程派发**的（webview 的 IPC 消息由主线程收），所以
+/// 「主线程被堵住」与「心跳迟到」是同一件事的两个侧面。这个探针把
+/// 「主线程还活着吗」变成一个可以量的数字：
+///
+/// * 返回毫秒数 ⇒ 主线程在这段时间内处理掉了排队任务；
+/// * 返回 `u64::MAX` ⇒ 主线程在这段时间里一动没动（被别的同步命令堵住了）。
+///
+/// FORK-MODIFICATION 2026-12-12：2026-12-12 那次事故的日志里没有任何一条
+/// 能直接证明「主线程被堵」，只有间接的旁证（心跳断流、看门狗自己迟到 6 倍）。
+/// 这个探针把那条间接旁证变成直接读数，下次再出同样的事就不用再猜。
+fn probe_main_thread_latency(app: &AppHandle) -> u64 {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let started = std::time::Instant::now();
+
+    app.run_on_main_thread(move || {
+        let _ = sender.send(());
+    });
+
+    match receiver.recv_timeout(Duration::from_millis(MAIN_THREAD_PROBE_TIMEOUT_MS)) {
+        Ok(()) => started.elapsed().as_millis() as u64,
+        Err(_) => u64::MAX,
+    }
 }
 
 /// 自动恢复：先 reload 窗口，等它的心跳回来。

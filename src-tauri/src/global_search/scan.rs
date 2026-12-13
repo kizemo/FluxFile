@@ -899,6 +899,16 @@ fn scan_drive(
 
     let mut items_since_last_update: u64 = 0;
 
+    // FORK-MODIFICATION 2026-12-12：登记「后台重 IO」。
+    //
+    // 全盘扫描是把机器压得最狠的后台任务（2026-12-12 真机实测：E:/ 75 万个文件
+    // 扫了 1814 秒）。登记之后，看门狗在扫描期间不会把「心跳迟到」误判成
+    // 「渲染进程崩溃」—— 那次误判给用户弹了原生框，而界面其实好好地活着。
+    let _busy = crate::busy::BusyGuard::host();
+
+    // 让路用的计数器：用户在删大批量文件时，索引扫描要定期停下来。
+    let mut yield_counter: u32 = 0;
+
     for entry_result in WalkDir::new(&root_path)
         .follow_links(false)
         .max_depth(scan_depth.max(1))
@@ -947,6 +957,16 @@ fn scan_drive(
                 state.status.scan_indexed_item_count = indexed_count.load(Ordering::Relaxed);
             }
             items_since_last_update = 0;
+        }
+
+        // FORK-MODIFICATION 2026-12-12：用户在删大批量文件时，索引扫描让路。
+        //
+        // 2026-12-12 事故：删除 10 万个文件与 E:/ 的 75 万文件全盘重扫同窗并发，
+        // 机器被压满 ⇒ 心跳断了 174 秒 ⇒ 看门狗误判成「渲染进程崩溃」，
+        // 给用户弹了原生框。后台索引是用户没在等的工作，用户发起的删除优先。
+        yield_counter = yield_counter.wrapping_add(1);
+        if yield_counter % 128 == 0 && crate::busy::foreground_io_active() {
+            std::thread::sleep(std::time::Duration::from_millis(100));
         }
     }
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { $, browser } from '@wdio/globals';
 import {
   focusWindowThatContainsMainSidebar,
+  navigateInApp,
   waitForPathname,
 } from '../helpers/main-window.js';
 
@@ -24,7 +25,13 @@ describe('Home page content', () => {
     // bookmarks, deep links and shortcuts. Clicking a sidebar button that no
     // longer exists can only fail, so navigate by URL instead - the same way
     // nav-sidebar.e2e.js reaches /extensions.
-    await browser.url('/home');
+    //
+    // FORK-MODIFICATION 2026-12-11: "by URL" means an in-app route change, not
+    // a document load. The packaged app serves index.html from the embedded
+    // assets; a document request for /home is not an asset, so it never boots
+    // the SPA ("net::ERR_CONNECTION_REFUSED", then "Route did not become
+    // /home"). The assertion below stays the same.
+    await navigateInApp('/home');
     await waitForPathname('/home');
 
     await waitUntilHomeSectionNotLoading('.user-directories-section__loading');

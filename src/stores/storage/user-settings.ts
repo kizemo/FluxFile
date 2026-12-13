@@ -117,9 +117,18 @@ export const useUserSettingsStore = defineStore('userSettings', () => {
     transparentToolbars: false,
     dateTime: {
       month: 'short',
+      // FORK-MODIFICATION 2026-12-12（用户报障：非中文界面下文件列表的时间列显示中文月日）：
+      // 区域语言**默认留空** ⇒ 日期的语言跟着界面语言走。
+      //
+      // 为什么不能默认写死 'en'：这一项是「显式指定区域格式」的出口，
+      // 默认值应该是「没指定」而不是「指定成英文」——
+      // 否则中文界面下关掉自动检测，日期会变成英文，那只是把同一个毛病掉了个头。
+      //
+      // 存量装机不受影响：这一项只有用户手动选过才会落盘，
+      // 没落盘的装机读到的就是这个空值 ⇒ 自动跟着界面语言。
       regionalFormat: {
-        code: 'en',
-        name: 'English',
+        code: '',
+        name: '',
       },
       autoDetectRegionalFormat: true,
       hour12: false,

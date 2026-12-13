@@ -50,7 +50,14 @@ const isWindows = process.platform === 'win32';
 
 // 每条判定用例都要拉起一次 PowerShell。守卫脚本只读注册表，不枚举进程，
 // 单次通常 1~2 秒；八条一起跑给足预算。
-const GUARD_TIMEOUT_MS = 180_000;
+//
+// FORK-MODIFICATION 2026-12-11：机器被外部进程打满时（CPU 100%），Windows
+// PowerShell 5.1 光冷启就要 8~15 秒（2026-12-11 实测 14515 / 8288 / 8460 ms），
+// 而这个窗口原来只有 180 秒 ⇒ 2026-12-11 全量门禁实测 4 条用例假红，
+// 症状统一是 `spawnSync` 的 `status === null`（子进程被自己的 timeout 杀掉）。
+// 配套处置：这类文件在 scripts/vitest-run.mjs 里被拆成串行单独一趟，
+// 这里再把窗口抬到 900 秒，让「跑不完」变成「跑得慢」而不是「判红」。
+const GUARD_TIMEOUT_MS = 900_000;
 
 const VERDICT_FILE_NAME = 'alpha-early-guard.verdict';
 
@@ -100,7 +107,7 @@ function writeInstallLog(logFile: string, phase: string, installerPath: string):
       '-LogFileOverride',
       logFile,
     ],
-    { encoding: 'utf8', timeout: 60_000 },
+    { encoding: 'utf8', timeout: 180_000 },
   );
 
   expect(result.status, `写日志脚本失败: ${result.stderr}`).toBe(0);
@@ -172,7 +179,7 @@ function runGuard(options: {
     logPath,
   ];
 
-  const result = spawnSync('powershell', args, { encoding: 'utf8', timeout: 120000 });
+  const result = spawnSync('powershell', args, { encoding: 'utf8', timeout: 180_000 });
 
   const verdict = fs.existsSync(verdictPath)
     ? fs.readFileSync(verdictPath, 'utf8').trim()

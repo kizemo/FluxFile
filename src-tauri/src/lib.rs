@@ -19,6 +19,7 @@ mod compare;
 mod copy_move_job;
 mod default_file_manager;
 mod data_migration;
+mod busy;
 mod delete_job;
 mod delete_tree;
 mod device_events;
@@ -71,6 +72,8 @@ mod user_storage_files_config;
 pub mod utils;
 mod version_json;
 mod webview_guard;
+#[cfg(test)]
+mod webview_guard_probe;
 mod webview_guard_runtime;
 mod windows_installation;
 #[cfg(windows)]
@@ -333,6 +336,53 @@ fn handle_second_instance(app: &tauri::AppHandle, argv: Vec<String>, cwd: String
         let launch_context = build_launch_context(argv, Some(cwd), false, false);
         let _ = app.emit("app-launch-args", launch_context);
     }
+}
+
+// FORK-MODIFICATION 2026-12-11（W-23）：把 WebDriver 注入的 WebView2 浏览器参数
+// 转交给 WebView2 自己。
+//
+// 背景：msedgedriver 启动被测应用时会设置 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`
+// （内含 `--remote-debugging-port=...`），指望应用据此打开调试端口。但 WebView2 只在
+// **没有**显式设置 `CoreWebView2EnvironmentOptions.AdditionalBrowserArguments` 时才读这个
+// 环境变量，而 wry 0.57.0 无条件设置它（wry-0.57.0/src/webview2/mod.rs:333）⇒ 端口永远
+// 开不出来，msedgedriver 报 "DevToolsActivePort file doesn't exist"，真机视觉层无法建立会话。
+//
+// 做法：在构建应用之前，把环境变量里的参数并进窗口的 `additional_browser_args`
+// （tauri-runtime-2.12.0/src/webview.rs:492 会把它搬进 WebviewAttributes）。
+// 设置这个字段会**整段替换** wry 的默认参数，所以默认参数必须原样带上。
+//
+// 只在 debug 构建生效：release 构建里这个环境变量根本不会被读，正式包既不会开调试端口，
+// 也不会被本地进程接管。
+fn forward_webview2_browser_args<R: tauri::Runtime>(context: &mut tauri::Context<R>) {
+    #[cfg(debug_assertions)]
+    {
+        let Ok(forwarded) = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") else {
+            return;
+        };
+        let forwarded = forwarded.trim();
+        if forwarded.is_empty() {
+            return;
+        }
+
+        // wry 的默认参数（wry-0.57.0/src/webview2/mod.rs:300-328）
+        const WRY_DEFAULT_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
+
+        for window in context.config_mut().app.windows.iter_mut() {
+            let mut arguments = String::from(WRY_DEFAULT_ARGS);
+            if let Some(existing) = window.additional_browser_args.as_deref() {
+                let existing = existing.trim();
+                if !existing.is_empty() {
+                    arguments.push(' ');
+                    arguments.push_str(existing);
+                }
+            }
+            arguments.push(' ');
+            arguments.push_str(forwarded);
+            window.additional_browser_args = Some(arguments);
+        }
+    }
+    #[cfg(not(debug_assertions))]
+    let _ = context;
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -679,7 +729,11 @@ pub fn run() {
             // 必须在 .run() 之前落盘：真正的窗口创建与 WebView2 加载发生在
             // .run() 内部，这条标记是「进去之前」的最后一站。
             startup_probe::mark("run: builder built, entering .run()");
-            tauri::generate_context!()
+            let mut app_context = tauri::generate_context!();
+            // FORK-MODIFICATION 2026-12-11（W-23）：把 WebDriver 注入的 WebView2
+            // 浏览器参数转交给 WebView2，详见 forward_webview2_browser_args 的说明。
+            forward_webview2_browser_args(&mut app_context);
+            app_context
         })
         .expect("error while building tauri application");
 

@@ -50,13 +50,46 @@ function toIntlLocale(appLocale: string): string {
   return intlLocaleMapping[appLocale as AppLocale] ?? appLocale;
 }
 
+/**
+ * 取语言标签的「基础语言」部分：`zh-CN` → `zh`，`en-GB` → `en`。
+ */
+function baseLanguage(tag: string): string {
+  return tag.split('-')[0]?.toLowerCase() ?? '';
+}
+
+/**
+ * 解析用于日期格式化的 Intl 语言区域标签。
+ *
+ * FORK-MODIFICATION 2026-12-12（用户报障：非中文界面下，文件列表的
+ * 「修改时间 / 创建时间」两列显示的是中文月日）：
+ *
+ * 「自动检测区域格式」承诺的是**区域**（日期先后顺序、12/24 小时制），
+ * 不是**语言**。旧实现把 `navigator.language` 原样交给 Intl，而 WebView2
+ * 的语言跟着操作系统走（本机 `zh-CN`，真机实测 WebView2 子进程带
+ * `--lang=zh-CN`）⇒ 界面切到英文，日期仍然是「2026年12月12日」。
+ *
+ * 现在：**语言永远跟着界面语言走**，自动检测只负责在「同一门语言」内
+ * 借用系统的区域变体（`en-US` / `en-GB` 的先后顺序差别）。
+ * 系统语言与界面语言不同族时（界面英文、系统中文）⇒ 直接用界面语言，
+ * 英文界面就不会再出现中文月日。
+ */
 function resolveFormattingLocale(options: DateTime, appLocale: string): string | undefined {
+  const uiTag = toIntlLocale(appLocale);
+
   if (options.autoDetectRegionalFormat) {
-    if (typeof navigator !== 'undefined' && navigator.language) {
-      return navigator.language;
+    const detected = typeof navigator !== 'undefined' ? navigator.language : undefined;
+
+    if (!detected) {
+      return uiTag;
     }
 
-    return undefined;
+    // 同一门语言 ⇒ 用系统标签（保住区域差异：en-US 与 en-GB 的先后顺序）。
+    if (baseLanguage(detected) === baseLanguage(uiTag)) {
+      return detected;
+    }
+
+    // 不同门语言 ⇒ 只用界面语言：界面是英文就不该出现中文月日。
+    return uiTag;
   }
 
   const code = options.regionalFormat?.code;
@@ -65,7 +98,7 @@ function resolveFormattingLocale(options: DateTime, appLocale: string): string |
     return toIntlLocale(code);
   }
 
-  return toIntlLocale(appLocale);
+  return uiTag;
 }
 
 function monthToIntlOption(month: DateTime['month']): Intl.DateTimeFormatOptions['month'] {

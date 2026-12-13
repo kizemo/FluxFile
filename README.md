@@ -230,6 +230,16 @@ they compare.
 | ![Dashboard quick access](docs/screenshots/afm-dashboard-hero-light-en.png) | **Quick Access** — favourites grouped by category, with thumbnails, sizes and relative times |
 | ![Dashboard cards](docs/screenshots/afm-dashboard-card-enrichment-en.png) | **Dashboard cards** — name, size and path on top, type and item count below, with drag, reorder and edit shortcuts on every card |
 
+### What changed in 5.0.2
+
+| | | |
+|---|---|---|
+| 🐢 | **Removing a very large folder no longer looks like a crash** — deleting tens of thousands of files used to raise a "the rendering process has crashed, restart the app?" box while the window was still perfectly alive. The application now knows when the machine is busy, waits up to five minutes instead of one before it complains, and calls it a crash only when there is actual evidence that the renderer died |
+| 🤝 | **The background search index steps aside for a deletion you started** — the full-drive index scan is the heaviest background job in the application; it now pauses briefly whenever you are deleting a large batch yourself, so the two no longer fight for the same disk |
+| 🔎 | **The crash check recognises the browser process again** — it used to look only for a browser process that was a direct child of the application, and stopped recognising it entirely when the browser was started by an intermediate process. It now finds the browser anywhere under the application's own process tree, while still ignoring leftovers whose parent is already gone |
+| 📅 | **Dates follow the interface language** — with an English interface, the "Modified" and "Created" columns in the file list used to show Chinese month and day, because the formatting followed the operating system's language. The language of a date now follows the interface; the region (day first or month first, 12- or 24-hour clock) is still what the regional setting decides |
+| 🧾 | **When the application cannot make up its mind, it says so** — the periodic log records the browser and WebView process numbers, and the application warns when it has never managed to recognise a browser process, so a crash that cannot be explained is written down instead of being ignored |
+
 ### What changed in 5.0.1
 
 | | | |

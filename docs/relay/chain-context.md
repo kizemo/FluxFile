@@ -1,3 +1,8 @@
+NOTE (2026-12-11, FluxFile rename): the repository root is now F:\soft\00selfmade\FluxFile.
+Every absolute path below has been repointed to that root (the previous repository
+location no longer exists). Start a new chain with docs\relay\start-relay.ps1, which
+regenerates docs\relay\next-relay-prompt.txt; this file belongs to the chain that
+closed on 2026-12-01 and is kept as its record.
 CONTEXT (added by the chain initiator on 2026-12-01; keep it when you regenerate next-relay-prompt.txt):
 
 - YOUR STAGE NUMBER: read docs\relay.json FIRST. Your stage number = current_stage. The sentence
@@ -33,11 +38,11 @@ CONTEXT (added by the chain initiator on 2026-12-01; keep it when you regenerate
   user approval: hit that checkpoint and write blocked by design, do not publish.
 - SPAWN RECIPE FOR THE NEXT LINK (MCode runtime): use the built-in session_create tool, NOT
   sessions_spawn. Pass only agent_name ("me"), title ("relay-<NN>of05-<short stage title> [<chain_tag>]"),
-  workspace_dir ("F:\soft\00selfmade\filemanager" - PARENT hosting: the launcher reports mode=parent;
+  workspace_dir ("F:\soft\00selfmade" - PARENT hosting: the launcher reports mode=parent;
   copy its OK host_project_value byte for byte), model (RELAY-ADAPTATION.md section 5 preferred
   model), content (the full text of docs\relay\next-relay-prompt.txt). Never pass project / effort /
   defer_first_turn / parent_session_id. This session runs in the parent project directory, so every
-  path must be absolute and every git call must use git -C F:\soft\00selfmade\filemanager\sigma-file-manager.
+  path must be absolute and every git call must use git -C F:\soft\00selfmade\FluxFile.
   Before session_create run docs\relay\relay-lock.ps1 -Action prespawn -Stage <n>; only a SPAWN_PERMIT
   line authorises a spawn. Then hand the lock over with relay-lock.ps1 -Action verify -SessionId
   <new session id> -Nonce <the nonce from SPAWN_PERMIT>. Never adopt the lock without a permit.

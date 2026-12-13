@@ -51,6 +51,36 @@ const LOG_SCRIPT_PATH = path.join(INSTALLER_DIR, 'write-install-log.ps1');
 
 const isWindows = process.platform === 'win32';
 
+// 2026-12-10：本文件的 Windows 用例每次都要起一次 Windows PowerShell 5.1
+// （本机满载 + 火绒 HIPS 下实测冷启 6–20s）。vitest.config.ts 的全局窗口是
+// 30s，比 spawnSync 自己的 60s 预算还小 ⇒ 满载时这些用例会假红
+// （2026-12-10 实测：`同版本重装会被标成 yes` 实耗 102416ms 后报
+// `Test timed out in 30000ms.`）。同仓既有两份同类文件已经这么处理：
+// single-instance-guard.test.ts 用 HARNESS_TIMEOUT_MS = 360_000（spawnSync
+// 300s + 60s 余量），early-guard.test.ts 用 GUARD_TIMEOUT_MS = 180_000。
+// 本文件照同一模式补齐：spawnSync 给 180s，vitest 窗口给 900s
+// （`同版本重装会被标成 yes` 一条要起两次 PowerShell ⇒ 180s x 2 + 余量）。
+//
+// FORK-MODIFICATION 2026-12-11：补齐窗口之后，全量门禁里本文件仍然假红
+// —— 因为它和另外 384 个文件共用同一批 worker，机器被外部进程打满时
+// PowerShell 根本排不上 CPU（spawnSync 的 status 被打成 null）。
+// 配套处置：这类文件在 scripts/vitest-run.mjs 里被拆成串行单独一趟。
+const PS_SPAWN_TIMEOUT_MS = 180_000;
+const WIN_LOG_TEST_TIMEOUT_MS = 900_000;
+
+const runIfWindows = it.runIf(isWindows);
+
+/**
+ * 起 Windows PowerShell 的用例统一走这里：显式给足超时窗口。
+ */
+function itWin(
+  name: string,
+  fn: () => void,
+  timeout: number = WIN_LOG_TEST_TIMEOUT_MS,
+): void {
+  runIfWindows(name, fn, timeout);
+}
+
 /**
  * 跑一次写日志脚本，返回日志文件内容。
  */
@@ -72,7 +102,7 @@ function runLogScript(args: string[]): string {
       logFile,
       ...args,
     ],
-    { encoding: 'utf8', timeout: 60_000 },
+    { encoding: 'utf8', timeout: PS_SPAWN_TIMEOUT_MS },
   );
 
   expect(result.status, `写日志脚本失败: ${result.stderr}`).toBe(0);
@@ -128,7 +158,7 @@ describe('安装器安装日志', () => {
     }
   });
 
-  it.runIf(isWindows)('同版本重装会被标成 yes', () => {
+  itWin('同版本重装会被标成 yes', () => {
     const versioned = findVersionedSystemFile();
 
     expect(versioned, '本机应当能找到带版本资源的系统文件').not.toBe('');
@@ -156,7 +186,7 @@ describe('安装器安装日志', () => {
     expect(log).toContain('detectedLocation=');
   });
 
-  it.runIf(isWindows)('版本不同会被标成 no', () => {
+  itWin('版本不同会被标成 no', () => {
     const versioned = findVersionedSystemFile();
 
     expect(versioned).not.toBe('');
@@ -175,7 +205,7 @@ describe('安装器安装日志', () => {
     expect(log).toContain('detectedVersion=0.0.1');
   });
 
-  it.runIf(isWindows)('没有既有安装时记成 none', () => {
+  itWin('没有既有安装时记成 none', () => {
     const log = runLogScript(['-Phase', 'PREUNINSTALL']);
 
     expect(log).toContain('sameVersionReinstall=unknown');
@@ -187,10 +217,10 @@ describe('安装器安装日志', () => {
     const log = runLogScript(['-Phase', 'POSTINSTALL']);
 
     expect(log).toMatch(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} \[install\]/);
-  });
+  }, WIN_LOG_TEST_TIMEOUT_MS);
 
   // 2026-10-31：守卫改判「构建身份」，日志必须记下安装包自身的哈希。
-  it.runIf(isWindows)('日志记录安装包自身的 SHA256（构建身份）', () => {
+  itWin('日志记录安装包自身的 SHA256（构建身份）', () => {
     const versioned = findVersionedSystemFile();
 
     expect(versioned, '本机应当能找到带版本资源的系统文件').not.toBe('');
@@ -211,13 +241,13 @@ describe('安装器安装日志', () => {
     expect(log).toContain(`installerSha256=${expected}`);
   });
 
-  it.runIf(isWindows)('算不出哈希时记成 none（守卫据此失败开放）', () => {
+  itWin('算不出哈希时记成 none（守卫据此失败开放）', () => {
     const log = runLogScript(['-Phase', 'PREUNINSTALL']);
 
     expect(log).toContain('installerSha256=none');
   });
 
-  it.runIf(isWindows)('安装包路径不存在时记成 none，不让日志脚本失败', () => {
+  itWin('安装包路径不存在时记成 none，不让日志脚本失败', () => {
     const missing = path.join(os.tmpdir(), 'afm-no-such-installer-setup.exe');
 
     const log = runLogScript([
@@ -239,7 +269,7 @@ function readProductVersion(filePath: string): string {
       '-Command',
       `(Get-Item -LiteralPath '${filePath}').VersionInfo.ProductVersion`,
     ],
-    { encoding: 'utf8', timeout: 60_000 },
+    { encoding: 'utf8', timeout: PS_SPAWN_TIMEOUT_MS },
   );
 
   return (result.stdout ?? '').trim();

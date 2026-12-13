@@ -60,7 +60,10 @@ async function onShowMillisecondsChange(enabled: boolean) {
 }
 
 const selectedRegionalLanguage = computed({
-  get: () => languages.find(lang => lang.locale === userSettingsStore.userSettings.dateTime.regionalFormat.code) ?? null,
+  // FORK-MODIFICATION 2026-12-12（用户报障：非中文界面下文件列表的时间列显示中文月日）：
+  // 没显式选过区域语言时（regionalFormat.code 为空串）以当前界面语言作为显示值 ——
+  // 日期的语言始终跟着界面语言走，区域（先后顺序）才由这一项决定。
+  get: () => languages.find(lang => lang.locale === (userSettingsStore.userSettings.dateTime.regionalFormat.code || locale.value)) ?? null,
   set: (language: LocalizationLanguage | null) => {
     if (!language) return;
     userSettingsStore.userSettings.dateTime.regionalFormat = {
