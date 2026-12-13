@@ -16,6 +16,7 @@ import {
   EllipsisVerticalIcon,
   BotIcon,
   TriangleAlertIcon,
+  InfoIcon,
 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
@@ -62,6 +63,10 @@ const props = withDefaults(defineProps<{
   // FORK-MODIFICATION: 批次 65（W-18）—— 递归搜索失败时的后端原文。
   // 非 null 时状态栏显示一条可见提示，而不是静默退回「只搜当前层」。
   recursiveSearchError?: string | null;
+  // FORK-MODIFICATION 批次 70（W-18）—— 本次目录内递归检索走的是「云盘索引」，
+  // 结果只覆盖已建索引的范围。为 true 时状态栏要**声明范围**，
+  // 避免用户把「搜到的」当成「该目录的全部」。
+  recursiveSearchIndexedScope?: boolean;
   // FORK-MODIFICATION: 批次 67 —— 调用方（file-browser.vue）把 `hideStatusBar`
   // 通过这个 prop 传进来，由状态栏自己决定「隐身还是露面」。
   // 为什么不在父组件用 v-if 一刀切：那样批次 65 的提示会跟着一起消失，
@@ -73,6 +78,7 @@ const props = withDefaults(defineProps<{
   isSplitView: false,
   isActivePane: false,
   recursiveSearchError: null,
+  recursiveSearchIndexedScope: false,
   hiddenByUser: false,
 });
 
@@ -343,7 +349,7 @@ async function handleExtensionAction(registration: ContextMenuItemRegistration) 
 
 <template>
   <div
-    v-if="!hiddenByUser || recursiveSearchError"
+    v-if="!hiddenByUser || recursiveSearchError || recursiveSearchIndexedScope"
     class="file-browser-status-bar"
     :class="{ 'file-browser-status-bar--active-pane': showActivePaneIndicator }"
   >
@@ -584,6 +590,26 @@ async function handleExtensionAction(registration: ContextMenuItemRegistration) 
         </TooltipContent>
       </Tooltip>
 
+      <!-- FORK-MODIFICATION: 批次 70（W-18）—— 云盘目录内检索只覆盖「已建索引的范围」。
+           这不是错误，所以用中性色 + Info 图标；但必须可见：
+           否则用户会把「搜到的」当成「该目录的全部」。 -->
+      <Tooltip v-if="recursiveSearchIndexedScope && !recursiveSearchError">
+        <TooltipTrigger as-child>
+          <span
+            class="file-browser-status-bar__recursive-scope-note"
+            data-file-browser-recursive-search-indexed-scope
+          >
+            <InfoIcon :size="12" />
+            <span class="file-browser-status-bar__recursive-scope-note-text">
+              {{ t('fileBrowser.recursiveSearchIndexedScopeNote') }}
+            </span>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>
+          {{ t('fileBrowser.recursiveSearchIndexedScopeNote') }}
+        </TooltipContent>
+      </Tooltip>
+
       <Tooltip v-if="showMcpIndicator">
         <TooltipTrigger as-child>
           <span class="file-browser-status-bar__mcp-indicator">
@@ -691,6 +717,26 @@ async function handleExtensionAction(registration: ContextMenuItemRegistration) 
   overflow: hidden;
   min-width: 0;
   color: hsl(var(--muted-foreground));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* FORK-MODIFICATION: 批次 70（W-18）—— 检索范围声明。
+   刻意用中性色（muted-foreground）而不是 destructive：
+   这是范围说明，不是错误；必须能和批次 65 的红色失败提示一眼分开。 */
+
+.file-browser-status-bar__recursive-scope-note {
+  display: flex;
+  overflow: hidden;
+  min-width: 0;
+  align-items: center;
+  color: hsl(var(--muted-foreground));
+  gap: 4px;
+}
+
+.file-browser-status-bar__recursive-scope-note-text {
+  overflow: hidden;
+  min-width: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

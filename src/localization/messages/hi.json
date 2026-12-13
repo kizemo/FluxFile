@@ -1598,7 +1598,8 @@
     "device": "डिवाइस",
     "deviceOpenFailed": "यह डिवाइस नहीं खोला जा सका",
     "deviceOpenFailedDescription": "संभव है कि डिवाइस का कनेक्ट टूट गया हो। इसे सिस्टम एक्सप्लोरर में खोलें।",
-    "openInSystemExplorer": "सिस्टम एक्सप्लोरर में खोलें"
+    "openInSystemExplorer": "सिस्टम एक्सप्लोरर में खोलें",
+    "recursiveSearchIndexedScopeNote": "Cloud search covers only the indexed scope"
   },
   "openWith": {
     "loadingPrograms": "प्रोग्राम लोड हो रहे हैं...",

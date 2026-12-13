@@ -1560,7 +1560,8 @@
     "device": "Gerät",
     "deviceOpenFailed": "Dieses Gerät konnte nicht geöffnet werden",
     "deviceOpenFailedDescription": "Das Gerät wurde möglicherweise getrennt. Öffnen Sie es stattdessen im System-Explorer.",
-    "openInSystemExplorer": "Im System-Explorer öffnen"
+    "openInSystemExplorer": "Im System-Explorer öffnen",
+    "recursiveSearchIndexedScopeNote": "Cloud search covers only the indexed scope"
   },
   "openWith": {
     "loadingPrograms": "Programme werden geladen...",

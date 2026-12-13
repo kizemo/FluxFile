@@ -74,6 +74,7 @@ export function useFileBrowserEntries(
     recursiveMatches,
     isRecursiveSearching,
     recursiveSearchError,
+    recursiveSearchIndexedScope,
   } = useFileBrowserRecursiveSearch({
     currentPath: recursiveSearchRoot,
     filterQuery,
@@ -190,6 +191,7 @@ export function useFileBrowserEntries(
     isDirectoryEmpty,
     isRecursiveSearching,
     recursiveSearchError,
+    recursiveSearchIndexedScope,
     searchOptions,
   };
 }

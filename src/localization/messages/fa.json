@@ -1553,7 +1553,8 @@
     "device": "دستگاه",
     "deviceOpenFailed": "این دستگاه باز نشد",
     "deviceOpenFailedDescription": "ممکن است دستگاه قطع شده باشد. به‌جای آن، دستگاه را در فایل‌مندوی سیستم باز کنید.",
-    "openInSystemExplorer": "باز کردن در فایل‌مندوی سیستم"
+    "openInSystemExplorer": "باز کردن در فایل‌مندوی سیستم",
+    "recursiveSearchIndexedScopeNote": "Cloud search covers only the indexed scope"
   },
   "openWith": {
     "loadingPrograms": "در حال بارگذاری برنامه‌ها...",

@@ -180,3 +180,76 @@ describe('useFileBrowserRecursiveSearch · 批次 65（W-18）', () => {
     expect(toRecursiveSearchErrorMessage({ code: 42 })).not.toBe('');
   });
 });
+
+// FORK-MODIFICATION: 批次 70（W-18）—— 云盘作用域的「范围声明」判定。
+//
+// 声明只在三个条件同时成立时出现：当前目录在云盘（`sfm://remote/...`）、
+// 用户确实在搜索、后端没有报错。
+//
+// 判别性要求：好样本（远程 + 成功）与坏样本（本地 / 空查询 / 报错）各跑一次 ——
+// 只测正面的写法，恒为 true 的实现也能骗过去。
+describe('useFileBrowserRecursiveSearch · 批次 70（W-18）云盘索引范围声明', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    invokeMock.mockReset();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('远程作用域 + 后端成功 + 有查询 ⇒ 声明成立', async () => {
+    invokeMock.mockResolvedValue([RECURSIVE_ENTRY]);
+    const { holder, filterQuery } = mountComposable('sfm://remote/conn-a/docs');
+
+    filterQuery.value = '报告';
+    await flushDebouncedSearch();
+
+    expect(holder.state!.recursiveSearchError.value).toBeNull();
+    expect(holder.state!.isRemoteScope.value).toBe(true);
+    expect(holder.state!.recursiveSearchIndexedScope.value).toBe(true);
+  });
+
+  it('本地目录即使搜索成功也不声明：本地检索覆盖的是完整目录', async () => {
+    invokeMock.mockResolvedValue([RECURSIVE_ENTRY]);
+    const { holder, filterQuery } = mountComposable('C:/tmp/afm-w18');
+
+    filterQuery.value = '报告';
+    await flushDebouncedSearch();
+
+    expect(holder.state!.isRemoteScope.value).toBe(false);
+    expect(holder.state!.recursiveSearchIndexedScope.value).toBe(false);
+  });
+
+  it('远程作用域但查询为空 ⇒ 不声明', () => {
+    const { holder } = mountComposable('sfm://remote/conn-a/docs');
+
+    expect(holder.state!.isRemoteScope.value).toBe(true);
+    expect(holder.state!.recursiveSearchIndexedScope.value).toBe(false);
+  });
+
+  it('远程作用域 + 后端报错 ⇒ 不声明：失败原因优先，两条提示不并列', async () => {
+    invokeMock.mockRejectedValue(BACKEND_ERROR);
+    const { holder, filterQuery } = mountComposable('sfm://remote/conn-a/docs');
+
+    filterQuery.value = '分析';
+    await flushDebouncedSearch();
+
+    expect(holder.state!.recursiveSearchError.value).toBe(BACKEND_ERROR);
+    expect(holder.state!.recursiveSearchIndexedScope.value).toBe(false);
+  });
+
+  it('路径切回本地后声明随之撤销', async () => {
+    invokeMock.mockResolvedValue([RECURSIVE_ENTRY]);
+    const { holder, filterQuery, currentPath } = mountComposable('sfm://remote/conn-a/docs');
+
+    filterQuery.value = '报告';
+    await flushDebouncedSearch();
+    expect(holder.state!.recursiveSearchIndexedScope.value).toBe(true);
+
+    currentPath.value = 'C:/tmp/afm-w18';
+    await nextTick();
+
+    expect(holder.state!.recursiveSearchIndexedScope.value).toBe(false);
+  });
+});

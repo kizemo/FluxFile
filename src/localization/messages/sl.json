@@ -1598,7 +1598,8 @@
     "device": "Naprava",
     "deviceOpenFailed": "Te naprave ni bilo mogoče odpreti",
     "deviceOpenFailedDescription": "Naprava je bila morda odklopljena. Odprite jo v sistemskem Raziskovalcu.",
-    "openInSystemExplorer": "Odpri v sistemskem Raziskovalcu"
+    "openInSystemExplorer": "Odpri v sistemskem Raziskovalcu",
+    "recursiveSearchIndexedScopeNote": "Cloud search covers only the indexed scope"
   },
   "openWith": {
     "loadingPrograms": "Nalagam programe...",

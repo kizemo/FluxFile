@@ -125,6 +125,9 @@ interface DataSource {
   // FORK-MODIFICATION 2026-11-26（批次 65，W-18）：递归搜索失败原因（后端原文）。
   // 为 null 表示这次没有失败过。外部模式不跑目录递归检索，恒为 null。
   recursiveSearchError: ComputedRef<string | null>;
+  // FORK-MODIFICATION 批次 70（W-18）：本次目录内递归检索走的是「云盘索引」，
+  // 结果只覆盖已建索引的范围。界面据此声明范围，避免用户把「搜到的」当成「全部」。
+  recursiveSearchIndexedScope: ComputedRef<boolean>;
 }
 
 function setupNavigationDataSource(
@@ -176,6 +179,7 @@ function setupNavigationDataSource(
     entries: filteredEntries,
     isDirectoryEmpty: filteredIsDirectoryEmpty,
     recursiveSearchError,
+    recursiveSearchIndexedScope,
   } = useFileBrowserEntries(
     navigation.dirContents,
     filter.filterQuery,
@@ -204,6 +208,9 @@ function setupNavigationDataSource(
     // FORK-MODIFICATION: 批次 65（W-18）—— 递归搜索失败的原因（后端原文）。
     // 为 null 表示这次没有失败过。
     recursiveSearchError: computed(() => recursiveSearchError.value),
+    // FORK-MODIFICATION: 批次 70（W-18）—— 本次递归检索走的是云盘索引，
+    // 结果只覆盖已建索引的范围；界面据此声明范围。
+    recursiveSearchIndexedScope: computed(() => recursiveSearchIndexedScope.value),
     dirContents: navigation.dirContents,
     // FORK-MODIFICATION 2026-10-18：主机公钥信任流（阶段 2 决策 3）。
     // 非 null 时 file-browser.vue 弹窗等用户决定。
@@ -298,6 +305,9 @@ function setupExternalDataSource(options: UseFileBrowserOptions): DataSource {
     // FORK-MODIFICATION 2026-11-26（批次 65，W-18）：外部模式不跑目录递归检索，
     // 没有失败原因可言；字段必须存在，调用方才能无分支解构。
     recursiveSearchError: computed(() => null),
+    // FORK-MODIFICATION: 批次 70（W-18）—— 外部模式不跑目录递归检索，
+    // 也就没有「走的是云盘索引」这回事；字段必须存在，调用方才能无分支解构。
+    recursiveSearchIndexedScope: computed(() => false),
     // FORK-MODIFICATION 2026-10-18：外部模式没有导航，也就不存在「为远程目录建连」
     // 这条链路，主机密钥信任流在这里只能是惰性桩。
     // 刻意不是 `undefined`：DataSource 是契约，让调用方不必分支就能安全解构。
@@ -705,6 +715,9 @@ export function useFileBrowser(options: UseFileBrowserOptions) {
     // FORK-MODIFICATION 2026-11-26（批次 65，W-18）：递归搜索失败原因上抛到界面，
     // 让用户看见后端原文，而不是只看到「只有当前层的结果」。
     recursiveSearchError: dataSource.recursiveSearchError,
+    // FORK-MODIFICATION 批次 70（W-18）—— 「本次检索走的是云盘索引」的声明上抛到界面。
+    // 状态栏据此告诉用户：结果只覆盖已建索引的范围，不是该目录的全部。
+    recursiveSearchIndexedScope: dataSource.recursiveSearchIndexedScope,
 
     pathInput: dataSource.pathInput,
     canGoBack: dataSource.canGoBack,

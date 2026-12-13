@@ -21,10 +21,11 @@
 // 所以只能搜到当前层。这是「递归」与「全谓词」之间的取舍，不是遗漏。
 
 import {
-  onUnmounted, ref, shallowRef, watch, type Ref,
+  computed, onUnmounted, ref, shallowRef, watch, type Ref,
 } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
 import type { DirEntry } from '@/types/dir-entry';
+import { isRemotePath } from '@/utils/remote-paths';
 import { clampFileBrowserSearchResultLimit } from '@/modules/navigator/components/file-browser/utils/file-browser-search-options';
 
 // 与 stores/runtime/global-search.ts 的防抖同量级：太短会在每个按键上发起一次
@@ -123,6 +124,31 @@ export function useFileBrowserRecursiveSearch(options: {
   // （当前层的过滤照常生效），只是不再假装一切正常。
   const recursiveSearchError = ref<string | null>(null);
 
+  // FORK-MODIFICATION 批次 70（W-18）：云盘作用域的**范围声明**。
+  //
+  // 批次 69 用户拍板「走云盘索引 + UI 标注『仅覆盖已建索引范围』」：
+  // 后端走索引这条已经落地（批次 59），但界面一直没有任何范围声明 ——
+  // 用户在云盘目录里看到「搜到了 12 条」，会以为这就是该目录的全部内容，
+  // 而索引只覆盖**已勾选连接**的已建索引范围（百度侧还封顶 20,000 条）。
+  //
+  // 这里只做声明，**不改变任何检索口径**：能不能搜到、搜到几条由后端决定，
+  // 这里只回答「这次结果覆盖了多大范围」。
+  /** 当前目录是否落在云盘空间（`sfm://remote/...`）。 */
+  const isRemoteScope = computed(() => isRemotePath(options.currentPath.value));
+
+  /**
+   * 本次目录内递归检索是否走的是「云盘索引」。
+   *
+   * 三个条件同时成立才为真：远程作用域 + 用户确实在搜索 + 后端没有报错。
+   * 后端报错时**不**显示范围声明 —— 那时界面给的是失败原因本身，
+   * 两条提示同时出现只会互相干扰。
+   */
+  const recursiveSearchIndexedScope = computed(() => (
+    isRemoteScope.value
+    && options.filterQuery.value.trim().length > 0
+    && recursiveSearchError.value === null
+  ));
+
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   // 单调递增的请求序号。invoke 没有 AbortController，早返回的旧响应必须被丢弃，
   // 否则「先输 a 再输 ab」会让 a 的结果覆盖 ab 的结果。
@@ -217,6 +243,8 @@ export function useFileBrowserRecursiveSearch(options: {
     recursiveMatches,
     isRecursiveSearching,
     recursiveSearchError,
+    isRemoteScope,
+    recursiveSearchIndexedScope,
     cancelPendingSearch,
   };
 }

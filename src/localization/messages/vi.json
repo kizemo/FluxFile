@@ -1560,7 +1560,8 @@
     "device": "Thiết bị",
     "deviceOpenFailed": "Không thể mở thiết bị này",
     "deviceOpenFailedDescription": "Thiết bị có thể đã bị ngắt kết nối. Hãy mở bằng File Explorer của hệ thống.",
-    "openInSystemExplorer": "Mở trong File Explorer của hệ thống"
+    "openInSystemExplorer": "Mở trong File Explorer của hệ thống",
+    "recursiveSearchIndexedScopeNote": "Cloud search covers only the indexed scope"
   },
   "openWith": {
     "loadingPrograms": "Đang tải chương trình...",

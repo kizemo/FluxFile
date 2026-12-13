@@ -1560,7 +1560,8 @@
     "device": "Cihaz",
     "deviceOpenFailed": "Bu cihaz açılamadı",
     "deviceOpenFailedDescription": "Cihazın bağlantısı kesilmiş olabilir. Bunun yerine sistem gezgininde açın.",
-    "openInSystemExplorer": "Sistem gezgininde aç"
+    "openInSystemExplorer": "Sistem gezgininde aç",
+    "recursiveSearchIndexedScopeNote": "Cloud search covers only the indexed scope"
   },
   "openWith": {
     "loadingPrograms": "Programlar yükleniyor...",

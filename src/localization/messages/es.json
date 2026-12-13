@@ -1560,7 +1560,8 @@
     "device": "Dispositivo",
     "deviceOpenFailed": "No se pudo abrir este dispositivo",
     "deviceOpenFailedDescription": "Puede que el dispositivo se haya desconectado. Ábrelo en el explorador del sistema.",
-    "openInSystemExplorer": "Abrir en el explorador del sistema"
+    "openInSystemExplorer": "Abrir en el explorador del sistema",
+    "recursiveSearchIndexedScopeNote": "Cloud search covers only the indexed scope"
   },
   "openWith": {
     "loadingPrograms": "Cargando programas...",

@@ -1598,7 +1598,8 @@
     "device": "Устройство",
     "deviceOpenFailed": "Не удалось открыть это устройство",
     "deviceOpenFailedDescription": "Возможно, устройство отключено. Откройте его в проводнике системы.",
-    "openInSystemExplorer": "Открыть в проводнике системы"
+    "openInSystemExplorer": "Открыть в проводнике системы",
+    "recursiveSearchIndexedScopeNote": "Cloud search covers only the indexed scope"
   },
   "openWith": {
     "loadingPrograms": "Загрузка программ...",

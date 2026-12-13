@@ -1598,7 +1598,8 @@
     "device": "Սարք",
     "deviceOpenFailed": "Սարքավորությունը բացել չի հաջողվել",
     "deviceOpenFailedDescription": "Սարքավորությունը կարող է հետանվել լինել։ Բացեք այն համակարգի ֆայլային դիտարկիչում։",
-    "openInSystemExplorer": "Բացել համակարգի ֆայլային դիտարկիչում"
+    "openInSystemExplorer": "Բացել համակարգի ֆայլային դիտարկիչում",
+    "recursiveSearchIndexedScopeNote": "Cloud search covers only the indexed scope"
   },
   "openWith": {
     "loadingPrograms": "Ծրագրերը բեռնվում են...",

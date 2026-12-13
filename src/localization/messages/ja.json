@@ -1560,7 +1560,8 @@
     "device": "デバイス",
     "deviceOpenFailed": "このデバイスを開けませんでした",
     "deviceOpenFailedDescription": "デバイスが接続されていない可能性があります。代わりにシステムエクスプローラーで開いてください。",
-    "openInSystemExplorer": "システムエクスプローラーで開く"
+    "openInSystemExplorer": "システムエクスプローラーで開く",
+    "recursiveSearchIndexedScopeNote": "Cloud search covers only the indexed scope"
   },
   "openWith": {
     "loadingPrograms": "プログラムを読み込み中...",

@@ -1598,7 +1598,8 @@
     "device": "מכשיר",
     "deviceOpenFailed": "לא ניתן לפתוח את המכשיר",
     "deviceOpenFailedDescription": "ייתכן שהמכשיר נותק. אפשר לפתוח אותו במנהל הקבצים של מערכת.",
-    "openInSystemExplorer": "פתיחה במנהל הקבצים של מערכת"
+    "openInSystemExplorer": "פתיחה במנהל הקבצים של מערכת",
+    "recursiveSearchIndexedScopeNote": "Cloud search covers only the indexed scope"
   },
   "openWith": {
     "loadingPrograms": "טוען תוכניות...",

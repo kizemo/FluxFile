@@ -1598,7 +1598,8 @@
     "device": "ڈیوائس",
     "deviceOpenFailed": "اس ڈیوائس کو کھولا نہیں جا سکا",
     "deviceOpenFailedDescription": "ممکن ہے ڈیوائس کا تعلق منقطع ہو گیا ہو۔ اسے سسٹم فائل ایکسپلورر میں کھولیں۔",
-    "openInSystemExplorer": "سسٹم فائل ایکسپلورر میں کھولیں"
+    "openInSystemExplorer": "سسٹم فائل ایکسپلورر میں کھولیں",
+    "recursiveSearchIndexedScopeNote": "Cloud search covers only the indexed scope"
   },
   "openWith": {
     "loadingPrograms": "پروگرامز لوڈ ہو رہے ہیں…",
