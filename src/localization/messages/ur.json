@@ -69,7 +69,15 @@
     "readOnlyEncoding": "یہ فائل محفوظ ترمیم کے لیے معاون انکوڈنگ میں نہیں۔",
     "markdownSplitGroup": "Markdown ماخذ اور رینڈ شدہ پیش نظارہ",
     "markdownSource": "Markdown ماخذ",
-    "markdownPreview": "رینڈ شدہ پیش نظارہ"
+    "markdownPreview": "رینڈ شدہ پیش نظارہ",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomReset": "Reset zoom",
+    "enterFullscreen": "Enter fullscreen",
+    "exitFullscreen": "Exit fullscreen",
+    "fullscreenFailed": "Failed to switch fullscreen mode.",
+    "psdPreviewFailed": "Failed to render the PSD preview.",
+    "psdPreviewUnsupportedRemote": "PSD preview is not available for cloud files."
   },
   "printView": {
     "unsupportedFileType": "یہ فائل کی قسم پرنٹنگ کے لیے معاون نہیں"

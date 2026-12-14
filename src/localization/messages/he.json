@@ -69,7 +69,15 @@
     "readOnlyEncoding": "קובץ זה אינו משתמש בקידוד נתמך לעריכה ולשמירה בטוחות.",
     "markdownSplitGroup": "מקור Markdown ותצוגה מקדימה מעובדת",
     "markdownSource": "מקור Markdown",
-    "markdownPreview": "תצוגה מקדימה מעובדת"
+    "markdownPreview": "תצוגה מקדימה מעובדת",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomReset": "Reset zoom",
+    "enterFullscreen": "Enter fullscreen",
+    "exitFullscreen": "Exit fullscreen",
+    "fullscreenFailed": "Failed to switch fullscreen mode.",
+    "psdPreviewFailed": "Failed to render the PSD preview.",
+    "psdPreviewUnsupportedRemote": "PSD preview is not available for cloud files."
   },
   "printView": {
     "unsupportedFileType": "סוג קובץ זה אינו נתמך להדפסה"

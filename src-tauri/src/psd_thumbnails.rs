@@ -24,10 +24,14 @@
 //!   `catch_unwind` 兜住。
 
 use std::fs;
+use std::io::Cursor;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::SystemTime;
 
 use image::{DynamicImage, RgbaImage};
+use sha2::{Digest, Sha256};
 
 use crate::psd_zip::{
     decode_psd_zip_bytes, PSD_COMPRESSION_ZIP, PSD_COMPRESSION_ZIP_PREDICTOR,
@@ -63,6 +67,24 @@ const MAX_PSD_CANVAS_PIXELS: u64 = 40_000_000;
 
 /// 单个 PSD 允许的最大字节数（256 MB）。
 const MAX_PSD_FILE_SIZE_BYTES: u64 = 256 * 1024 * 1024;
+
+/// PSD **预览图**的最长边上限（2560 px）。
+///
+/// 刻意与缩略图分开：`image_thumbnails::THUMBNAIL_MAX_DIMENSION` 把尺寸钳在
+/// 384 px，那是给网格卡片用的；把那张图铺到 1440p 全屏上会明显糊。
+/// 预览图走独立常量，避免为了这一处把全局缩略图的内存预算抬高
+/// （缩略图缓存上限 2000 张，每张变大 40 倍会直接打爆磁盘）。
+const PSD_PREVIEW_MAX_DIMENSION: u32 = 2560;
+
+/// 预览图缓存目录名（位于 app_data_dir 下）。
+const PSD_PREVIEW_CACHE_DIR: &str = "psd-previews";
+
+/// 预览图缓存的文件数上限：超了按最旧优先淘汰。
+///
+/// 单张预览图可达数 MB，比缩略图贵得多，所以上限收到 64。
+const MAX_PSD_PREVIEW_CACHE_FILES: usize = 64;
+
+static TEMPORARY_PSD_PREVIEW_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// PSD 文件头里我们真正用到的字段。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -282,6 +304,185 @@ pub(crate) fn decode_psd_thumbnail(path: &Path, max_dimension: u32) -> Result<Dy
     decode_psd_thumbnail_bytes(&bytes, max_dimension)
 }
 
+/// 把 PSD 字节流渲染成 PNG 预览图（最长边不超过 `max_dimension`）。
+///
+/// 纯函数：不碰磁盘、不碰 `AppHandle`，因此能被 `--lib` 单测直接覆盖。
+/// 解码走的是与缩略图完全相同的通道（含 ZIP 压缩绕行与 `catch_unwind` 兜底），
+/// 这里只多一步「编码成 PNG」。
+pub(crate) fn render_psd_preview_png(
+    bytes: &[u8],
+    max_dimension: u32,
+) -> Result<Vec<u8>, String> {
+    let clamped = max_dimension.clamp(1, PSD_PREVIEW_MAX_DIMENSION);
+
+    // 预览图**只缩不放**。解码通道的 `resize` 是「等比塞进给定方框」，塞的
+    // 过程不分方向 —— 4×2 的小画布会被拉到 2560 宽，既没有信息量，又凭空多出
+    // 几 MB 的 PNG。把方框收到「画布最长边」与上限的较小者，效果就是
+    // 「小图原样返回、大图缩到上限」。
+    let header = parse_psd_header(bytes)?;
+    let canvas_longest = header.width.max(header.height).max(1);
+    let image = decode_psd_thumbnail_bytes(bytes, clamped.min(canvas_longest))?;
+
+    let mut png_bytes = Vec::new();
+
+    image
+        .write_to(&mut Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+        .map_err(|error| format!("Failed to encode PSD preview: {error}"))?;
+
+    Ok(png_bytes)
+}
+
+fn psd_preview_cache_key(
+    path: &str,
+    modified_time: u64,
+    size: u64,
+    max_dimension: u32,
+) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"psd-preview");
+    hasher.update([0]);
+    hasher.update(path.as_bytes());
+    hasher.update([0]);
+    hasher.update(modified_time.to_le_bytes());
+    hasher.update(size.to_le_bytes());
+    hasher.update(max_dimension.to_le_bytes());
+
+    hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// 缓存超限时按最旧优先淘汰，直到回到上限内。
+///
+/// 淘汰失败（文件被占用等）就跳过，不让一次清理失败把整个预览请求带崩。
+fn enforce_psd_preview_cache_limits(cache_dir: &Path) {
+    let Ok(entries) = fs::read_dir(cache_dir) else {
+        return;
+    };
+
+    let mut files: Vec<(SystemTime, PathBuf)> = entries
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file())
+        .map(|path| {
+            let modified_time = fs::metadata(&path)
+                .and_then(|metadata| metadata.modified())
+                .unwrap_or(SystemTime::UNIX_EPOCH);
+
+            (modified_time, path)
+        })
+        .collect();
+
+    if files.len() <= MAX_PSD_PREVIEW_CACHE_FILES {
+        return;
+    }
+
+    files.sort_by(|left, right| left.0.cmp(&right.0));
+
+    let overflow = files.len() - MAX_PSD_PREVIEW_CACHE_FILES;
+
+    for (_, path) in files.into_iter().take(overflow) {
+        let _ = fs::remove_file(path);
+    }
+}
+
+/// 生成（或复用）预览图缓存文件，返回可以直接交给 `convertFileSrc` 的路径。
+///
+/// 与缩略图同一范式：命中缓存直接返回，未命中先写 `.tmp` 再 `rename`，
+/// 避免半张 PNG 被前端读到。
+///
+/// 修改时间与字节数**在后端自己取**，不由前端传入：快速查看页手里未必有这条
+/// 目录项的元信息（它只拿到一个路径），让前端去猜一个 `modifiedTime` 只会
+/// 让缓存键失真 —— 键失真表现为「改了 PSD 还看到旧预览」。
+fn generate_psd_preview_file(
+    cache_dir: PathBuf,
+    path: String,
+    max_dimension: u32,
+) -> Result<String, String> {
+    let source = Path::new(&path);
+
+    if !is_psd_path(source) {
+        return Err("Preview is only supported for PSD documents".to_string());
+    }
+
+    let metadata = fs::metadata(source)
+        .map_err(|error| format!("Failed to read PSD metadata: {error}"))?;
+
+    if !metadata.is_file() {
+        return Err("PSD preview source is not a file".to_string());
+    }
+
+    let size = metadata.len();
+
+    if size > MAX_PSD_FILE_SIZE_BYTES {
+        return Err("PSD file is too large to preview".to_string());
+    }
+
+    let modified_time = metadata
+        .modified()
+        .ok()
+        .and_then(|value| value.duration_since(SystemTime::UNIX_EPOCH).ok())
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0);
+
+    fs::create_dir_all(&cache_dir)
+        .map_err(|error| format!("Failed to create PSD preview cache directory: {error}"))?;
+
+    let preview_path = cache_dir.join(format!(
+        "{}.png",
+        psd_preview_cache_key(&path, modified_time, size, max_dimension)
+    ));
+
+    if preview_path.is_file() {
+        return Ok(preview_path.to_string_lossy().to_string());
+    }
+
+    let bytes = fs::read(source).map_err(|error| format!("Failed to read PSD file: {error}"))?;
+    let png_bytes = render_psd_preview_png(&bytes, max_dimension)?;
+
+    let temporary_id = TEMPORARY_PSD_PREVIEW_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let temporary_path = cache_dir.join(format!("{temporary_id}.tmp"));
+
+    fs::write(&temporary_path, &png_bytes)
+        .map_err(|error| format!("Failed to write PSD preview: {error}"))?;
+
+    if let Err(error) = fs::rename(&temporary_path, &preview_path) {
+        let _ = fs::remove_file(&temporary_path);
+        return Err(format!("Failed to finalize PSD preview: {error}"));
+    }
+
+    enforce_psd_preview_cache_limits(&cache_dir);
+
+    Ok(preview_path.to_string_lossy().to_string())
+}
+
+/// 生成 PSD 预览图并返回缓存文件路径。
+///
+/// 前端只认「一个能交给 `convertFileSrc` 的路径」，解码与缓存全部留在后端：
+/// 浏览器解不了 PSD，前端也不可能自己拼 PSD 的图层数据。
+#[tauri::command]
+pub async fn generate_psd_preview(
+    app: tauri::AppHandle,
+    path: String,
+    max_dimension: Option<u32>,
+) -> Result<String, String> {
+    let app_data_dir = crate::app_dirs::app_data_dir(&app)
+        .map_err(|error| format!("Failed to resolve app data directory: {error}"))?;
+    let cache_dir = app_data_dir.join(PSD_PREVIEW_CACHE_DIR);
+    let max_dimension = match max_dimension {
+        Some(dimension) if dimension > 0 => dimension.min(PSD_PREVIEW_MAX_DIMENSION),
+        _ => PSD_PREVIEW_MAX_DIMENSION,
+    };
+
+    tauri::async_runtime::spawn_blocking(move || {
+        generate_psd_preview_file(cache_dir, path, max_dimension)
+    })
+    .await
+    .map_err(|error| format!("Failed to generate PSD preview: {error}"))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -416,5 +617,67 @@ mod tests {
         assert!(is_psd_path(Path::new("C:/a/b.PSD")));
         assert!(!is_psd_path(Path::new("C:/a/b.jpg")));
         assert!(!is_psd_path(Path::new("C:/a/b")));
+    }
+
+    #[test]
+    fn renders_psd_preview_png_with_requested_max_dimension() {
+        let bytes = minimal_rgb_psd(4, 2, PSD_COMPRESSION_RAW);
+
+        let png_bytes = render_psd_preview_png(&bytes, 2).expect("preview should render");
+
+        let preview = image::load_from_memory(&png_bytes).expect("preview must be a valid PNG");
+
+        // 4x2 按最长边 2 等比缩放 ⇒ 2x1。
+        assert_eq!(preview.width(), 2);
+        assert_eq!(preview.height(), 1);
+    }
+
+    #[test]
+    fn renders_psd_preview_png_at_full_canvas_size_when_under_the_limit() {
+        let bytes = minimal_rgb_psd(4, 2, PSD_COMPRESSION_RAW);
+
+        let png_bytes =
+            render_psd_preview_png(&bytes, PSD_PREVIEW_MAX_DIMENSION).expect("preview should render");
+
+        let preview = image::load_from_memory(&png_bytes).expect("preview must be a valid PNG");
+
+        // 原图比上限小 ⇒ 不能被放大。
+        assert_eq!(preview.width(), 4);
+        assert_eq!(preview.height(), 2);
+    }
+
+    #[test]
+    fn rejects_non_psd_bytes_for_preview() {
+        let error = render_psd_preview_png(b"not a psd file at all............", 512)
+            .expect_err("non-PSD bytes must not render a preview");
+
+        assert!(error.contains("not a PSD"), "unexpected error: {error}");
+    }
+
+    #[test]
+    fn writes_and_reuses_psd_preview_cache_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("sample.psd");
+        fs::write(&source, minimal_rgb_psd(4, 2, PSD_COMPRESSION_RAW)).unwrap();
+
+        let cache_dir = directory.path().join(PSD_PREVIEW_CACHE_DIR);
+        let path = source.to_string_lossy().to_string();
+
+        let first = generate_psd_preview_file(cache_dir.clone(), path.clone(), 2).unwrap();
+        let second = generate_psd_preview_file(cache_dir, path, 2).unwrap();
+
+        assert_eq!(first, second, "the second call must reuse the cache file");
+        assert!(Path::new(&first).is_file());
+    }
+
+    #[test]
+    fn rejects_non_psd_paths_for_preview_generation() {
+        let directory = tempfile::tempdir().unwrap();
+        let cache_dir = directory.path().join(PSD_PREVIEW_CACHE_DIR);
+
+        let error = generate_psd_preview_file(cache_dir, "C:/a/not-a-psd.jpg".to_string(), 384)
+            .expect_err("non-PSD paths must be rejected");
+
+        assert!(error.contains("only supported for PSD"), "unexpected error: {error}");
     }
 }

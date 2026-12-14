@@ -69,6 +69,7 @@ commands.allow = [
   "focus_main_window",
   "force_delete_path",
   "generate_image_thumbnail",
+  "generate_psd_preview",
   "get_active_calculations",
   "get_app_dirs",
   "get_associated_programs",

@@ -610,6 +610,7 @@ pub fn run() {
             image_thumbnails::get_cached_video_thumbnail,
             image_thumbnails::get_thumbnail_cache_stats,
             image_edit_commands::apply_image_edit,
+            psd_thumbnails::generate_psd_preview,
             open_with::get_associated_programs,
             open_with::open_with_program,
             open_with::open_with_default,

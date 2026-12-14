@@ -8,6 +8,7 @@ import { computed, ref, watch } from 'vue';
 import type { DirEntry } from '@/types/dir-entry';
 import type { Tab } from '@/types/workspaces';
 import { getScrollRestorationKey } from '@/stores/runtime/scroll-restoration';
+import { canonicalizePath, getParentDirectory } from '@/utils/normalize-path';
 import { useFileBrowser } from './composables/use-file-browser';
 import { useForcedListLayout } from './composables/use-forced-list-layout';
 import { useOpenCopiedPath } from './composables/use-open-copied-path';
@@ -364,6 +365,29 @@ provideFileBrowserContext({
   requestArchiveOptions,
 });
 
+/**
+ * 在文件列表里定位到某个文件：必要时先切到它所在的目录，再选中并滚动到视野中央。
+ *
+ * 用途是「快速查看窗口关掉之后回到列表」——用户在查看器里可能已经左右翻到
+ * 另一张图，列表停在原地会显得什么都没发生。这里只做定位，不改动导航历史
+ * 之外的任何状态（选中走既有的 pendingFocusRequest 通道）。
+ */
+async function revealEntryByPath(path: string) {
+  const parentDirectoryPath = getParentDirectory(path);
+
+  if (!parentDirectoryPath) {
+    return;
+  }
+
+  const currentPath = fb.currentPath.value;
+
+  if (!currentPath || canonicalizePath(currentPath) !== canonicalizePath(parentDirectoryPath)) {
+    await fb.navigateToPath(parentDirectoryPath);
+  }
+
+  fb.requestFocusEntryAfterRefresh(parentDirectoryPath, path, { shouldFocus: true });
+}
+
 defineExpose({
   rootElement: fileBrowserRef,
   isFilterOpen: fb.isFilterOpen,
@@ -381,6 +405,7 @@ defineExpose({
   clearSelection: fb.clearSelection,
   selectAll: fb.selectAll,
   requestFocusEntryAfterRefresh: fb.requestFocusEntryAfterRefresh,
+  revealEntryByPath,
   armFocusRevealStaleRestoreGuard: fb.armFocusRevealStaleRestoreGuard,
   selectFirstEntry: fb.selectFirstEntry,
   navigateUp: fb.navigateUp,

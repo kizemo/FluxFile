@@ -69,7 +69,15 @@
     "readOnlyEncoding": "O arquivo não usa uma codificação suportada para edição e gravação seguras.",
     "markdownSplitGroup": "Fonte Markdown e pré-visualização renderizada",
     "markdownSource": "Fonte Markdown",
-    "markdownPreview": "Pré-visualização renderizada"
+    "markdownPreview": "Pré-visualização renderizada",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomReset": "Reset zoom",
+    "enterFullscreen": "Enter fullscreen",
+    "exitFullscreen": "Exit fullscreen",
+    "fullscreenFailed": "Failed to switch fullscreen mode.",
+    "psdPreviewFailed": "Failed to render the PSD preview.",
+    "psdPreviewUnsupportedRemote": "PSD preview is not available for cloud files."
   },
   "printView": {
     "unsupportedFileType": "Este tipo de arquivo não é compatível com impressão"

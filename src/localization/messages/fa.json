@@ -69,7 +69,15 @@
     "readOnlyEncoding": "این پرونده برای ویرایش یا ذخیرهٔ ایمن با رمزگذاری پشتیبانی‌شده نیست.",
     "markdownSplitGroup": "منبع مارک‌داون و پیش‌نمایش رندرشده",
     "markdownSource": "منبع مارک‌داون",
-    "markdownPreview": "پیش‌نمایش رندرشده"
+    "markdownPreview": "پیش‌نمایش رندرشده",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomReset": "Reset zoom",
+    "enterFullscreen": "Enter fullscreen",
+    "exitFullscreen": "Exit fullscreen",
+    "fullscreenFailed": "Failed to switch fullscreen mode.",
+    "psdPreviewFailed": "Failed to render the PSD preview.",
+    "psdPreviewUnsupportedRemote": "PSD preview is not available for cloud files."
   },
   "printView": {
     "unsupportedFileType": "این نوع فایل برای چاپ پشتیبانی نمی‌شود"

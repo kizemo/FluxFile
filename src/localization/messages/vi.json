@@ -69,7 +69,15 @@
     "readOnlyEncoding": "Tệp không dùng bảng mã được hỗ trợ để chỉnh sửa hoặc lưu an toàn.",
     "markdownSplitGroup": "Mã nguồn Markdown và bản xem trước đã kết xuất",
     "markdownSource": "Mã nguồn Markdown",
-    "markdownPreview": "Bản xem trước đã kết xuất"
+    "markdownPreview": "Bản xem trước đã kết xuất",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomReset": "Reset zoom",
+    "enterFullscreen": "Enter fullscreen",
+    "exitFullscreen": "Exit fullscreen",
+    "fullscreenFailed": "Failed to switch fullscreen mode.",
+    "psdPreviewFailed": "Failed to render the PSD preview.",
+    "psdPreviewUnsupportedRemote": "PSD preview is not available for cloud files."
   },
   "printView": {
     "unsupportedFileType": "Loại tệp này không được hỗ trợ để in"

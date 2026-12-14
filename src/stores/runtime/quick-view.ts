@@ -20,7 +20,7 @@ import {
 
 export type QuickViewFileType = 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'unsupported';
 
-const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'ico', 'tiff', 'tif', 'avif'];
+const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'ico', 'tiff', 'tif', 'avif', 'psd'];
 const VIDEO_EXTENSIONS = ['mp4', 'webm', 'ogg', 'ogv', 'mov', 'avi', 'mkv', 'm4v', 'wmv', 'flv'];
 const AUDIO_EXTENSIONS = ['mp3', 'wav', 'ogg', 'oga', 'flac', 'aac', 'm4a', 'wma', 'opus'];
 const PDF_EXTENSIONS = ['pdf'];
@@ -79,6 +79,43 @@ export function determineFileType(path: string): QuickViewFileType {
 
 export function isQuickViewSupported(path: string): boolean {
   return determineFileType(path) !== 'unsupported';
+}
+
+/**
+ * 是不是 PSD（Photoshop）文档。
+ *
+ * 浏览器渲染不了 PSD，快速查看页必须改走后端渲染出的 PNG 预览，
+ * 所以这条判断同时被「显示哪张图」和「要不要显示加载态」两处使用。
+ */
+export function isPsdPath(path: string): boolean {
+  return getFileExtension(path) === 'psd';
+}
+
+/**
+ * 左右方向键在当前语境下允许步进的兄弟路径。
+ *
+ * 用户对图片的期待是「上一张 / 下一张图片」，不是「上一个 / 下一个支持快速查看的文件」：
+ * 夹着 PDF、文本时按全量列表步进，会跳到根本没有画面的条目上。
+ * 只有当前文件是图片时才把列表收窄到图片；其它类型保持原有的全量兄弟导航行为。
+ *
+ * 收窄后如果连当前文件自己都不在列表里（调用方给的列表与当前文件不匹配），
+ * 就退回全量列表 —— 宁可多走一项，也不要让左右键变成死键。
+ */
+export function filterSiblingPathsForNavigation(
+  siblingPaths: readonly string[],
+  referencePath: string,
+): string[] {
+  if (determineFileType(referencePath) !== 'image') {
+    return [...siblingPaths];
+  }
+
+  const imagePaths = siblingPaths.filter(path => determineFileType(path) === 'image');
+
+  if (imagePaths.length === 0 || !imagePaths.includes(referencePath)) {
+    return [...siblingPaths];
+  }
+
+  return imagePaths;
 }
 
 export function quickViewSupportedPathsFromVisibleEntries(
@@ -151,6 +188,14 @@ export function getQuickViewDisplayUrl(pathOrUrl: string): string {
 export const QUICK_VIEW_DISPLAYED_PATH_CHANGED_EVENT = 'quick-view:displayed-path-changed';
 export const QUICK_VIEW_LOAD_FILE_EVENT = 'quick-view:load-file';
 export const PRINT_VIEW_LOAD_FILE_EVENT = 'quick-view:load-file:print-view';
+/**
+ * 快速查看窗口关闭时发给主窗口的事件，`path` 是「最后看的那张」。
+ *
+ * 与 `QUICK_VIEW_DISPLAYED_PATH_CHANGED_EVENT` 的区别：那个是「当前显示变成了什么」，
+ * 关闭时也会发一次 `null`，主窗口无从知道关之前停在哪；这个事件专门用于
+ * 「退出查看后回到文件列表并定位到该文件」。
+ */
+export const QUICK_VIEW_CLOSED_EVENT = 'quick-view:closed';
 
 async function runAuxiliaryWindowSteps(
   isCurrent: () => boolean,

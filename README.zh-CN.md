@@ -148,7 +148,7 @@ SFTP/FTP/FTPS 远程服务器、目录递归比较与同步、批量改名，以
 
 | | |
 |---|---|
-| ![主题选择器](docs/screenshots/afm-theme-picker-zh.png) | **主题选择器** —— 在「设置 → UI 外观」点开主题下拉，一次看全所有内置主题 |
+| ![主题选择器](docs/screenshots/afm-theme-picker-zh.png) | **主题选择器** —— 在「设置 → UI 外观」点开主题下拉，搜索并切换内置主题 |
 | ![跃动活力](docs/screenshots/afm-theme-vivid-light-zh.png) | **跃动活力** —— 浅色底上的高饱和强调色 |
 | ![冷杉](docs/screenshots/afm-theme-cool-light-zh.png) | **冷杉** —— 偏冷绿调的浅色主题 |
 | ![暖纸深色](docs/screenshots/afm-theme-warm-dark-zh.png) | **暖纸 · 深色** —— 纸感主题的夜间版本 |

@@ -25,7 +25,8 @@ import { useFolderTreeStore } from '@/stores/runtime/folder-tree';
 import { useDrives } from '@/modules/home/composables/use-drives';
 import FileBrowserTreeView from '@/modules/navigator/components/file-browser/file-browser-tree-view.vue';
 import { useGlobalSearchStore } from '@/stores/runtime/global-search';
-import { useQuickViewStore } from '@/stores/runtime/quick-view';
+import { useQuickViewStore, QUICK_VIEW_CLOSED_EVENT } from '@/stores/runtime/quick-view';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { useShortcutsStore, getSelectedTextForCopy } from '@/stores/runtime/shortcuts';
 // FORK-MODIFICATION 2026-11-06：快捷键复制目录路径也要走原生分隔符。
 import { useNativePath } from '@/composables/use-native-path';
@@ -104,6 +105,7 @@ type FileBrowserInstance = InstanceType<typeof FileBrowser> & {
   openFile?: (path: string) => Promise<void>;
   refresh?: () => void | Promise<void>;
   requestFocusEntryAfterRefresh?: (parentDirectoryPath: string, entryPath: string) => void;
+  revealEntryByPath?: (path: string) => Promise<void>;
   startRename?: (entry: DirEntry) => void;
   selectFirstEntry?: () => Promise<void>;
   navigateUp?: (extendSelection?: boolean) => void;
@@ -1052,6 +1054,58 @@ function applyPendingLaunchReveal() {
   workspacesStore.clearPendingLaunchReveal();
 }
 
+let quickViewClosedUnlisten: UnlistenFn | null = null;
+
+function findPaneShowingPath(path: string): FileBrowserInstance | undefined {
+  const parentPath = getParentPath(path);
+
+  if (!parentPath) {
+    return undefined;
+  }
+
+  for (const pane of paneRefsMap.value.values()) {
+    if (typeof pane.currentPath === 'string' && arePathsEquivalent(pane.currentPath, parentPath)) {
+      return pane;
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * 快速查看窗口关了，把文件列表定位回最后看的那张图。
+ *
+ * 关闭事件由快速查看页无差别发出（空格 / Esc / 关窗按钮都算），这里只负责
+ * 「挑对应的窗格 + 选中并居中滚动」；滚动细节复用既有的 `pendingFocusRequest`
+ * 机制，不另写一套。
+ *
+ * 云端 URL 不定位：那类文件不在本地列表里，找不到对应条目。
+ */
+async function handleQuickViewClosed(payload: { path: string | null }): Promise<void> {
+  const closedPath = payload?.path;
+
+  if (!closedPath || /^https?:\/\//i.test(closedPath)) {
+    return;
+  }
+
+  const pane = findPaneShowingPath(closedPath) ?? getNavigatorPaneRef();
+
+  if (!pane?.revealEntryByPath) {
+    return;
+  }
+
+  await pane.revealEntryByPath(closedPath);
+}
+
+async function registerQuickViewClosedListener(): Promise<void> {
+  quickViewClosedUnlisten = await listen<{ path: string | null }>(
+    QUICK_VIEW_CLOSED_EVENT,
+    (event) => {
+      void handleQuickViewClosed(event.payload);
+    },
+  );
+}
+
 function getActivePaneRef(): FileBrowserInstance | undefined {
   // FORK-MODIFICATION 批次 C1：搜索面板不再挂 FileBrowser，
   // 这里统一回落到导航格 —— 动作要作用在哪个条目上，
@@ -1752,6 +1806,9 @@ function registerShortcutHandlers() {
 onMounted(async () => {
   registerShortcutHandlers();
   dirSizesStore.recoverActiveCalculations();
+  void registerQuickViewClosedListener().catch((error: unknown) => {
+    console.warn('[navigator] 快速查看关闭事件监听注册失败', error);
+  });
 
   if (!consumeNavigatorLayoutResetPending()) {
     return;
@@ -1764,6 +1821,8 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  quickViewClosedUnlisten?.();
+  quickViewClosedUnlisten = null;
   navigatorSelectionStore.setSelectedDirEntries([]);
   clearPanelRefs();
 });

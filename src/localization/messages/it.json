@@ -69,7 +69,15 @@
     "readOnlyEncoding": "Il file non usa una codifica supportata per modifica e salvataggio sicuri.",
     "markdownSplitGroup": "Sorgente Markdown e anteprima resa",
     "markdownSource": "Sorgente Markdown",
-    "markdownPreview": "Anteprima resa"
+    "markdownPreview": "Anteprima resa",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomReset": "Reset zoom",
+    "enterFullscreen": "Enter fullscreen",
+    "exitFullscreen": "Exit fullscreen",
+    "fullscreenFailed": "Failed to switch fullscreen mode.",
+    "psdPreviewFailed": "Failed to render the PSD preview.",
+    "psdPreviewUnsupportedRemote": "PSD preview is not available for cloud files."
   },
   "printView": {
     "unsupportedFileType": "Questo tipo di file non è supportato per la stampa"

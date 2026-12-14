@@ -18,24 +18,38 @@ import {
   FileImageIcon,
   FileTextIcon,
   Music2Icon,
+  MaximizeIcon,
+  MinimizeIcon,
+  RotateCcwIcon,
   SaveIcon,
   Undo2Icon,
   VideoIcon,
+  ZoomInIcon,
+  ZoomOutIcon,
 } from '@lucide/vue';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toaster';
 import {
   determineFileType,
+  filterSiblingPathsForNavigation,
   getFileName,
   getFileExtension,
   getQuickViewDisplayUrl,
   isHttpOrHttpsUrl,
+  isPsdPath,
   fetchQuickViewSiblingPathsFromDisk,
+  QUICK_VIEW_CLOSED_EVENT,
   QUICK_VIEW_DISPLAYED_PATH_CHANGED_EVENT,
   QUICK_VIEW_LOAD_FILE_EVENT,
   type QuickViewFileType,
 } from '@/stores/runtime/quick-view';
+import {
+  clampImageZoom,
+  formatImageZoomPercent,
+  stepImageZoom,
+  wheelImageZoom,
+} from '@/modules/quick-view/utils/image-zoom';
 import {
   decodeTextFileBytesWithEncoding,
   encodeTextFileBytes,
@@ -106,6 +120,39 @@ let textPreviewRequestId = 0;
 let markdownPreviewRequestId = 0;
 let unlistenLoadFile: UnlistenFn | null = null;
 let unlistenCloseRequested: UnlistenFn | null = null;
+
+/**
+ * 图片查看器的缩放 / 平移 / 全屏状态。
+ *
+ * 只有「当前文件是图片」时才有意义；切换文件时会复位（见 `resetImageTransform`），
+ * 否则从一张放大到 400% 的图切到下一张，会看到一张只剩局部的图。
+ */
+const imageZoom = ref(1);
+const imagePan = ref({
+  x: 0,
+  y: 0,
+});
+const isImageFullscreen = ref(false);
+const imageDragState = ref<{
+  pointerId: number;
+  startX: number;
+  startY: number;
+  originX: number;
+  originY: number;
+} | null>(null);
+
+/**
+ * PSD 预览图（后端渲染出的 PNG 缓存文件，经 `convertFileSrc` 转成可显示的 URL）。
+ *
+ * 浏览器渲染不了 PSD，所以这一支永远不走 `fileAssetUrl`。
+ */
+const psdPreviewSrc = ref('');
+const psdPreviewLoading = ref(false);
+const psdPreviewError = ref<string | null>(null);
+let psdPreviewRequestId = 0;
+
+/** 最长边 2560 px：够铺满 1440p 全屏，又不至于让单张缓存涨到几十 MB。 */
+const PSD_PREVIEW_MAX_DIMENSION = 2560;
 
 watch(
   resolvedSiblingPaths,
@@ -645,7 +692,172 @@ function isEditableKeyboardTarget(target: EventTarget | null): boolean {
   return tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT';
 }
 
+const isPsdImage = computed(() => !!currentFilePath.value && isPsdPath(currentFilePath.value));
+
+/** 真正交给 `<img>` 的地址：PSD 走后端渲染的预览图，其它图片走 asset 协议。 */
+const imageViewSrc = computed(() => (isPsdImage.value ? psdPreviewSrc.value : fileAssetUrl.value));
+
+const imageZoomPercent = computed(() => formatImageZoomPercent(imageZoom.value));
+
+const imageTransformStyle = computed(() => ({
+  transform: `translate(${imagePan.value.x}px, ${imagePan.value.y}px) scale(${imageZoom.value})`,
+}));
+
+function resetImageTransform() {
+  imageZoom.value = 1;
+  imagePan.value = {
+    x: 0,
+    y: 0,
+  };
+  imageDragState.value = null;
+}
+
+function setImageZoom(nextZoom: number) {
+  imageZoom.value = clampImageZoom(nextZoom);
+
+  // 回到 1 倍（适应窗口）时把平移归零，否则「适应」之后图会停在偏心的位置。
+  if (imageZoom.value === 1) {
+    imagePan.value = {
+      x: 0,
+      y: 0,
+    };
+  }
+}
+
+function zoomImageBy(direction: number) {
+  setImageZoom(stepImageZoom(imageZoom.value, direction));
+}
+
+function onImageWheel(event: WheelEvent) {
+  if (fileType.value !== 'image') {
+    return;
+  }
+
+  setImageZoom(wheelImageZoom(imageZoom.value, event.deltaY));
+}
+
+function onImagePointerDown(event: PointerEvent) {
+  // 1 倍时图正好铺在容器里，拖动没有可看的新内容，不抢指针。
+  if (fileType.value !== 'image' || imageZoom.value === 1 || event.button !== 0) {
+    return;
+  }
+
+  imageDragState.value = {
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    originX: imagePan.value.x,
+    originY: imagePan.value.y,
+  };
+
+  (event.currentTarget as HTMLElement | null)?.setPointerCapture?.(event.pointerId);
+  event.preventDefault();
+}
+
+function onImagePointerMove(event: PointerEvent) {
+  const drag = imageDragState.value;
+
+  if (!drag || drag.pointerId !== event.pointerId) {
+    return;
+  }
+
+  imagePan.value = {
+    x: drag.originX + (event.clientX - drag.startX),
+    y: drag.originY + (event.clientY - drag.startY),
+  };
+}
+
+function onImagePointerUp(event: PointerEvent) {
+  const drag = imageDragState.value;
+
+  if (!drag || drag.pointerId !== event.pointerId) {
+    return;
+  }
+
+  imageDragState.value = null;
+  (event.currentTarget as HTMLElement | null)?.releasePointerCapture?.(event.pointerId);
+}
+
+async function syncImageFullscreenState() {
+  try {
+    isImageFullscreen.value = await getCurrentWindow().isFullscreen();
+  }
+  catch {
+    isImageFullscreen.value = false;
+  }
+}
+
+async function toggleImageFullscreen() {
+  const next = !isImageFullscreen.value;
+
+  try {
+    await getCurrentWindow().setFullscreen(next);
+    isImageFullscreen.value = next;
+  }
+  catch {
+    toast.error(t('quickView.fullscreenFailed'));
+  }
+}
+
+async function loadPsdPreview(path: string) {
+  if (isHttpOrHttpsUrl(path)) {
+    // 云端 PSD 走的是连接代理，后端没有可直接读的本地路径 —— 不假装能预览。
+    psdPreviewRequestId += 1;
+    psdPreviewLoading.value = false;
+    psdPreviewSrc.value = '';
+    psdPreviewError.value = t('quickView.psdPreviewUnsupportedRemote');
+    return;
+  }
+
+  const requestId = ++psdPreviewRequestId;
+  psdPreviewLoading.value = true;
+  psdPreviewError.value = null;
+  psdPreviewSrc.value = '';
+
+  try {
+    const previewPath = await invoke<string>('generate_psd_preview', {
+      path,
+      maxDimension: PSD_PREVIEW_MAX_DIMENSION,
+    });
+
+    if (requestId !== psdPreviewRequestId) {
+      return;
+    }
+
+    psdPreviewSrc.value = getQuickViewDisplayUrl(previewPath);
+  }
+  catch (caught) {
+    if (requestId !== psdPreviewRequestId) {
+      return;
+    }
+
+    console.warn('[quick-view] failed to render the PSD preview', caught);
+    // 临时诊断：把 invoke 的原始拒绝原因回显到界面，取证后恢复为 t('quickView.psdPreviewFailed')。
+    psdPreviewError.value = `${t('quickView.psdPreviewFailed')} [[DIAG ${String(caught)}]]`;
+  }
+  finally {
+    if (requestId === psdPreviewRequestId) {
+      psdPreviewLoading.value = false;
+    }
+  }
+}
+
+watch(currentFilePath, (path) => {
+  resetImageTransform();
+
+  psdPreviewRequestId += 1;
+  psdPreviewSrc.value = '';
+  psdPreviewError.value = null;
+  psdPreviewLoading.value = false;
+
+  if (path && isPsdPath(path)) {
+    void loadPsdPreview(path);
+  }
+});
+
 function resetQuickViewWindowState(shouldNotifyMainWindow = true) {
+  const lastViewPath = currentFilePath.value;
+
   pendingTextEdits.value = {};
   currentFilePath.value = null;
   resolvedSiblingPaths.value = [];
@@ -660,10 +872,34 @@ function resetQuickViewWindowState(shouldNotifyMainWindow = true) {
       QUICK_VIEW_DISPLAYED_PATH_CHANGED_EVENT,
       { path: null },
     );
+
+    // 关闭前把「最后看的那张」单独告诉主窗口：上面那条事件会发 null，
+    // 主窗口无法从它反推关闭时停在哪个文件，也就没法回到列表里定位。
+    if (lastViewPath) {
+      void emitTo(
+        {
+          kind: 'WebviewWindow',
+          label: 'main',
+        },
+        QUICK_VIEW_CLOSED_EVENT,
+        { path: lastViewPath },
+      );
+    }
   }
 }
 
 async function closeWindow() {
+  if (isImageFullscreen.value) {
+    try {
+      await getCurrentWindow().setFullscreen(false);
+    }
+    catch {
+      // 窗口马上要隐藏；退不出全屏只影响下一次打开的外观，不阻断关闭。
+    }
+
+    isImageFullscreen.value = false;
+  }
+
   resetQuickViewWindowState(true);
   await nextTick();
 
@@ -863,7 +1099,12 @@ async function goToSibling(offset: number) {
     return;
   }
 
-  const paths = await ensureResolvedSiblingPaths();
+  // 图片语境下只在图片之间步进：夹着 PDF / 文本时按全量列表走，
+  // 会跳到「下一个支持快速查看的文件」而不是「下一张图片」。
+  const paths = filterSiblingPathsForNavigation(
+    await ensureResolvedSiblingPaths(),
+    currentFilePath.value,
+  );
 
   if (paths.length <= 1) {
     return;
@@ -951,6 +1192,32 @@ async function handleKeydown(event: KeyboardEvent) {
         pdfInnerWindow.print();
         return;
       }
+    }
+  }
+
+  if (fileType.value === 'image' && !isEditableKeyboardTarget(event.target)) {
+    if (event.code === 'KeyF' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      await toggleImageFullscreen();
+      return;
+    }
+
+    if (event.code === 'Equal' || event.code === 'NumpadAdd') {
+      event.preventDefault();
+      zoomImageBy(1);
+      return;
+    }
+
+    if (event.code === 'Minus' || event.code === 'NumpadSubtract') {
+      event.preventDefault();
+      zoomImageBy(-1);
+      return;
+    }
+
+    if (event.code === 'Digit0' || event.code === 'Numpad0') {
+      event.preventDefault();
+      resetImageTransform();
+      return;
     }
   }
 
@@ -1058,6 +1325,7 @@ watch(currentFilePath, (path) => {
 
 onMounted(async () => {
   window.addEventListener('keydown', handleKeydown, true);
+  void syncImageFullscreenState();
   await setupEventListeners();
   void emitTo(
     {
@@ -1103,13 +1371,105 @@ onUnmounted(() => {
         class="quick-view__body"
         :class="{ 'quick-view__body--stretch': fileType === 'text' }"
       >
-        <img
+        <div
           v-if="fileType === 'image'"
           :key="`${currentFilePath}-image`"
-          :src="fileAssetUrl"
-          :alt="fileName"
-          class="quick-view__image"
+          class="quick-view__image-stage"
+          :class="{ 'quick-view__image-stage--zoomed': imageZoom !== 1 }"
+          @wheel.prevent="onImageWheel"
+          @pointerdown="onImagePointerDown"
+          @pointermove="onImagePointerMove"
+          @pointerup="onImagePointerUp"
+          @pointercancel="onImagePointerUp"
         >
+          <img
+            v-if="imageViewSrc"
+            :src="imageViewSrc"
+            :alt="fileName"
+            class="quick-view__image"
+            :style="imageTransformStyle"
+            draggable="false"
+          >
+          <div
+            v-else-if="psdPreviewLoading"
+            class="quick-view__image-status"
+          >
+            <Loader2Icon
+              :size="48"
+              class="quick-view__loading-icon"
+            />
+          </div>
+          <p
+            v-else-if="psdPreviewError"
+            class="quick-view__image-status quick-view__image-status--error"
+          >
+            {{ psdPreviewError }}
+          </p>
+
+          <div class="quick-view__image-toolbar">
+            <Button
+              size="xs"
+              variant="outline"
+              :title="t('quickView.zoomOut')"
+              :aria-label="t('quickView.zoomOut')"
+              @click="zoomImageBy(-1)"
+            >
+              <ZoomOutIcon
+                :size="16"
+                class="quick-view__toolbar-icon"
+                aria-hidden="true"
+              />
+            </Button>
+            <span class="quick-view__image-zoom-label">{{ imageZoomPercent }}</span>
+            <Button
+              size="xs"
+              variant="outline"
+              :title="t('quickView.zoomIn')"
+              :aria-label="t('quickView.zoomIn')"
+              @click="zoomImageBy(1)"
+            >
+              <ZoomInIcon
+                :size="16"
+                class="quick-view__toolbar-icon"
+                aria-hidden="true"
+              />
+            </Button>
+            <Button
+              size="xs"
+              variant="outline"
+              :title="t('quickView.zoomReset')"
+              :aria-label="t('quickView.zoomReset')"
+              @click="resetImageTransform"
+            >
+              <RotateCcwIcon
+                :size="16"
+                class="quick-view__toolbar-icon"
+                aria-hidden="true"
+              />
+            </Button>
+            <Button
+              size="xs"
+              variant="outline"
+              :title="isImageFullscreen ? t('quickView.exitFullscreen') : t('quickView.enterFullscreen')"
+              :aria-label="isImageFullscreen ? t('quickView.exitFullscreen') : t('quickView.enterFullscreen')"
+              :aria-pressed="isImageFullscreen"
+              @click="void toggleImageFullscreen()"
+            >
+              <MinimizeIcon
+                v-if="isImageFullscreen"
+                :size="16"
+                class="quick-view__toolbar-icon"
+                aria-hidden="true"
+              />
+              <MaximizeIcon
+                v-else
+                :size="16"
+                class="quick-view__toolbar-icon"
+                aria-hidden="true"
+              />
+            </Button>
+          </div>
+        </div>
 
         <video
           v-else-if="fileType === 'video'"
@@ -1412,10 +1772,67 @@ onUnmounted(() => {
   align-self: stretch;
 }
 
+.quick-view__image-stage {
+  position: relative;
+  display: flex;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+}
+
+.quick-view__image-stage--zoomed {
+  cursor: grab;
+}
+
+.quick-view__image-stage--zoomed:active {
+  cursor: grabbing;
+}
+
 .quick-view__image {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+  user-select: none;
+  will-change: transform;
+}
+
+.quick-view__image-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.quick-view__image-status--error {
+  margin: 0;
+  color: hsl(var(--destructive, 0 84% 45%));
+  font-size: 14px;
+}
+
+.quick-view__image-toolbar {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  padding: 6px 8px;
+  border: 1px solid hsl(var(--border, 0 0% 90%));
+  border-radius: 9999px;
+  background: hsl(var(--background, 0 0% 100%) / 88%);
+  gap: 6px;
+  transform: translateX(-50%);
+}
+
+.quick-view__image-zoom-label {
+  min-width: 44px;
+  color: hsl(var(--muted-foreground, 0 0% 45%));
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
 .quick-view__video {

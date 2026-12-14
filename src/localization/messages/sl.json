@@ -69,7 +69,15 @@
     "readOnlyEncoding": "Datoteka ne uporablja podprtega kodiranja za varno urejanje in shranjevanje.",
     "markdownSplitGroup": "Markdown izvorna koda in upodobljen predogled",
     "markdownSource": "Markdown izvorna koda",
-    "markdownPreview": "Upodobljen predogled"
+    "markdownPreview": "Upodobljen predogled",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomReset": "Reset zoom",
+    "enterFullscreen": "Enter fullscreen",
+    "exitFullscreen": "Exit fullscreen",
+    "fullscreenFailed": "Failed to switch fullscreen mode.",
+    "psdPreviewFailed": "Failed to render the PSD preview.",
+    "psdPreviewUnsupportedRemote": "PSD preview is not available for cloud files."
   },
   "printView": {
     "unsupportedFileType": "Ta vrsta datoteke ni podprta za tiskanje"

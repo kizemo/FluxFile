@@ -69,7 +69,15 @@
     "readOnlyEncoding": "このファイルはサポートされた文字エンコーディングではないため、安全に編集・保存できません。",
     "markdownSplitGroup": "Markdown のソースとレンダリング結果のプレビュー",
     "markdownSource": "Markdown ソース",
-    "markdownPreview": "レンダリング結果のプレビュー"
+    "markdownPreview": "レンダリング結果のプレビュー",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomReset": "Reset zoom",
+    "enterFullscreen": "Enter fullscreen",
+    "exitFullscreen": "Exit fullscreen",
+    "fullscreenFailed": "Failed to switch fullscreen mode.",
+    "psdPreviewFailed": "Failed to render the PSD preview.",
+    "psdPreviewUnsupportedRemote": "PSD preview is not available for cloud files."
   },
   "printView": {
     "unsupportedFileType": "このファイル形式は印刷に対応していません"

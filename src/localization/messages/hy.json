@@ -69,7 +69,15 @@
     "readOnlyEncoding": "Ֆայլը չունի անվտանգ փոփոխման և պահման համար անհրաժեշտ կոդավորում։",
     "markdownSplitGroup": "Markdown-ի աղբյուրը և ցուցադրված նախադիտումը",
     "markdownSource": "Markdown աղբյուր",
-    "markdownPreview": "Նախադիտում"
+    "markdownPreview": "Նախադիտում",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomReset": "Reset zoom",
+    "enterFullscreen": "Enter fullscreen",
+    "exitFullscreen": "Exit fullscreen",
+    "fullscreenFailed": "Failed to switch fullscreen mode.",
+    "psdPreviewFailed": "Failed to render the PSD preview.",
+    "psdPreviewUnsupportedRemote": "PSD preview is not available for cloud files."
   },
   "printView": {
     "unsupportedFileType": "Այս ֆայլը տպել հնարավոր չէ։"

@@ -996,6 +996,25 @@ AFM 确实不抢前台（聊天窗口还在前面），但**文件拖不进聊�
 3. **sysinfo 0.38 的 `process.cmd()` 返回 `&[OsString]`（不是 `Option<&[OsString]>`）** ⇒ 直接 `.map()` 编译不过，要 `.iter()`；且 `ProcessRefreshKind::nothing()` 只表示**不刷新** CPU/内存/命令行，进程表本身与 `name` / `parent` 仍然会刷新 ⇒ 靠进程名判定 webview 进程**不需要**刷新命令行。另外 `filter(|&(pid, parent, is_webview)| …)` 的闭包参数是 `&(&u32, &Option<u32>, &bool)`，match ergonomics 已拆一层 ⇒ 用 `*is_webview` / `*parent == Some(host_pid)`，写 `**` 报 E0614。
 4. **要证明「生产函数」的行为，就得在 crate 内部调它**：`mod webview_guard;` 是**私有**模块 ⇒ 集成测试（`tests/`）调不到 `collect_webview_pids` ⇒ 判别性探针放 crate 内部 `#[cfg(test)] mod webview_guard_probe;`（`lib.rs` 里加一行模块声明），标 `#[ignore]`（不进 `npm run check`），要跑时显式 `-- --ignored --nocapture`；探针里**同时保留旧口径参考实现**做双口径对照 ⇒ 口径被改回即红。探针跑前必须确认**没有任何 `fluxfile.exe` 在跑**（已安装版会挡住仓库 exe，单实例守卫会让新实例秒退），探针 kill 应用用 `taskkill /PID x /T /F`（连带 webview 子进程，避免留孤儿）。
 
+### 2.26 真机 UIA 取证的六条硬事实（2026-12-14 批次 72 验收脚本实测）
+
+1. **Tauri 应用不止本项目一个**：只按 `class == "Tauri Window"` 枚举会抓到别的 Tauri 应用（本轮抓到 **Clash Verge**，`MAIN TITLE=Clash Verge RECT=369,176 3033x1752`）。必须 `GetWindowThreadProcessId` 后按**进程名**过滤（`MAIN TITLE=FluxFile` 才算对）。这条与「不要用 `Process.MainWindowHandle`」（会落到 15×15 托盘窗）是两件事，两条都要做。
+2. **`FromHandle(主窗)` + `Descendants` + `TrueCondition` 拿不到 WebView 内容**：只回 **33 个空 Pane、0 个文件名**。必须先 `FromHandle(hwnd_of_Chrome_RenderWidgetHostHWND)` 强制开启 Chromium AX，之后 `TOTAL=760`、`NAMEHITS=29`。⇒ 「总数只有几十个元素」不是「页面没渲染」，是 AX 没开。
+3. **PowerShell 函数名撞内置别名会静默改行为**：`Measure` 撞 `measure`（=`Measure-Object`）报 `A positional parameter cannot be found that accepts argument 'a20.png'`；`CP` 撞 `cp`（=`Copy-Item`）直接把参数当路径去复制。函数一律取 `RowBand` 这类非内置名。
+4. **UIA 行名是整合串**：`a19.png — 240.6 KB 昨天 21:51 …`。正则带 `$` 锚点匹配不到 ⇒ 前缀匹配 + `$matches[0]` 取短名（顺带绕开非 ASCII 破折号）。
+5. **同名元素会污染度量**：右侧详情面板里也有与列表行同名的元素（列表行 `W=2497`、面板元素 `W=385 H=317`）。按**宽度**过滤比按 `ControlType` 稳（Chromium 给列表行的 ControlType 不稳定）。
+6. **「居中」的判据是滚动容器矩形，不是行带、也不是整块 render widget**：滚动容器实测 `ControlType.Group L=837 T=233 W=2567 H=1779`（中心 1122），render widget 是 `0..2078`（中心 1039）。用错口径会把 `DELTA=+32 / CENTERED=True` 算成 `+115 / False` —— **成立的结论被判成不成立**。同理虚拟列表会渲染视口外的缓冲行 ⇒ 行带中心 ≠ 视口中心。
+
+### 2.27 真机取图（README 截图刷新）的七条硬事实（2026-12-14 批次 72 实测）
+
+1. **改窗口尺寸会同时废掉 AX 树和渲染面**：缩到非最大化后 Chromium 的 AX 树停在旧布局、渲染面也不重排 ⇒ 靠 AX 判「某个面板在不在」会全线失灵。**最大化 ⇒ AX 树新鲜**。⇒ 取图路线固定为「保持最大化拍全窗（4K = 3864×2100）→ 离线 System.Drawing 裁切 + `HighQualityBicubic` 缩放」，不要在真机上缩窗。
+2. **AX 树在应用启动后是陈旧的**：目录树明明在屏幕上，AX 里按名字/结构找都返回 0 条 ⇒ 用 AX 判「树在不在」会拿到假阴性。⇒ 面板在不在一律改用**像素探针**：在面板所占带状区域每 6 px 采样，统计与主色不同的像素数（实测树开 ≈ 18,000 / 树关 ≈ 5,000，分隔线取 10,000）。
+3. **`PrintWindow` 会拍到未绘制的纯黑块**：半张图没画完时黑区被当成「非背景」，像素探针把半帧判成「面板还在」（17,250 / 20,230）。⇒ 探针**跳过纯黑 (0,0,0)**，且交互后**连拍两帧取后一帧**。
+4. **工具栏开关是「切换」不是「开/关」**：点一次关、再点又开 ⇒ 判定必须以像素为准，不能按点击次数推断。
+5. **窗口非前台时，第一次点击只用于激活窗口**：开关根本没被触发（本轮连点 3 次，像素数纹丝不动 = 18,073）。⇒ 点击前先在空白处点一下做**焦点预热**，再点目标控件。
+6. **装置的失败分支不能写「好帧可能占用的文件名」**：本轮失败分支把 `theme-<t>-tree.png` 写成「树开着」的帧，覆盖掉了上一轮那张干净的帧（137,895 B → 278,080 B），好帧不可恢复。⇒ 失败产物用独立文件名（`*-fail.png`），目标名**只在判定干净时才落盘**。
+7. **配置项灌进 `user-settings.json` 不等于界面生效**：`navigator.showFolderTree=false` 写进磁盘后启动，目录树照样在 ⇒ 这条路走不通，只能点工具栏开关。
+
 ### 2.3 孤儿 WebView2 进程会让下一次启动直接 panic（exit 101）
 
 - **症状**：应用启动即退，退出码 **101**，应用日志只到 `run: builder built, entering .run()`；
