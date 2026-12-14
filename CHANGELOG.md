@@ -1,5 +1,21 @@
 # Changelog
 
+## [5.1.0] - December 2026
+
+**Summary:** A feature release for the picture side of the application. Photoshop files can now really be opened: the picture viewer renders the preview stored inside the file, at the size of the picture it contains, instead of leaving you with an empty pane. The viewer itself grew the controls you reach for when you are actually looking at a picture - zoom in, zoom out, fit, full screen, drag to pan - and the arrow keys now walk through the pictures next to the one you are on. When you leave the viewer, the file list takes you back to the last picture you looked at, selected and scrolled into the middle of the screen.
+
+### What changed
+
+**Added** **Photoshop files open in the picture viewer** - A `.psd` file could be listed with a thumbnail but could not be opened: the picture viewer had no way to render the format and showed an empty pane. FluxFile now decodes the preview stored inside the file through a channel of its own, renders it at the size of the picture it contains (up to 2560 pixels on the long edge) and keeps the result in a small on-disk cache, so the second open is instant. The thumbnail channel in the file grid is untouched, so nothing about the grid changes. A file that cannot be decoded says so instead of staying blank, and a Photoshop file on a netdisk says plainly that it is not reachable instead of pretending.
+
+**Added** **The picture viewer zooms, pans and fits** - The viewer showed pictures at their natural size and nothing else. It now has a toolbar at the bottom - zoom out, the current percentage, zoom in, fit, full screen - and the same actions are on the keyboard: `+` zooms in, `-` zooms out, `0` puts the picture back to its original size, the mouse wheel zooms around the pointer, and a zoomed picture can be dragged around. Zoom runs from a quarter of the original size to eight times it.
+
+**Added** **Full screen for the picture viewer** - `F` or the toolbar button puts the picture full screen, and the same key leaves it again. Leaving the viewer also leaves full screen, so the window never comes back in a state that hides the picture behind it.
+
+**Added** **The arrow keys walk through the pictures next to the current one** - The left and right arrow keys in the viewer used to move through every file in the folder. They now move through the pictures only, so a folder that mixes pictures and documents no longer stops on a file that cannot be shown.
+
+**Added** **Leaving the picture viewer takes you back to the picture you were on** - Closing the viewer with the space bar, with Escape or with the close button used to drop you back into the file list at whatever scroll position it happened to be in. It now selects the last picture you looked at and scrolls it into the middle of the screen, so the viewer and the list always agree about where you are.
+
 ## [5.0.2] - December 2026
 
 **Summary:** A maintenance release that stops the application from mistaking a busy machine for a crashed window. Deleting a folder with a very large number of items used to raise a "the rendering process has crashed, restart the app?" box while the window was perfectly alive - the machine was simply so busy that the heartbeat did not arrive on time. The watchdog now knows when the machine is busy, waits much longer before it complains, and the background search index steps aside for the deletion you started. Three more things come with it: the crash check recognises the browser process even when it is not a direct child, dates follow the interface language, and when the application still cannot make up its mind it writes it down instead of staying quiet.

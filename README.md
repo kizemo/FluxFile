@@ -230,6 +230,16 @@ they compare.
 | ![Dashboard quick access](docs/screenshots/afm-dashboard-hero-light-en.png) | **Quick Access** — favourites grouped by category, with thumbnails, sizes and relative times |
 | ![Dashboard cards](docs/screenshots/afm-dashboard-card-enrichment-en.png) | **Dashboard cards** — name, size and path on top, type and item count below, with drag, reorder and edit shortcuts on every card |
 
+### What changed in 5.1.0
+
+| | | |
+|---|---|---|
+| 🖼️ | **Photoshop files open in the picture viewer** — a `.psd` file could be listed with a thumbnail but could not be opened: the viewer had no way to render the format and showed an empty pane. FluxFile now decodes the preview stored inside the file through a channel of its own, renders it at the size of the picture it contains and keeps it in a small on-disk cache, so the second open is instant |
+| 🔍 | **The picture viewer zooms, pans and fits** — a toolbar at the bottom (zoom out, percentage, zoom in, fit, full screen), the same actions on the keyboard (`+`, `-`, `0`), zooming with the mouse wheel around the pointer and dragging a zoomed picture around, from a quarter of the original size to eight times it |
+| ⛶ | **Full screen for the picture viewer** — `F` or the toolbar button puts the picture full screen and takes it back out again; leaving the viewer leaves full screen too, so the window never returns with the picture hidden behind it |
+| ⬅️ | **The arrow keys walk through the pictures next to the current one** — the left and right arrow keys used to move through every file in the folder; they now move through the pictures only, so a folder that mixes pictures and documents no longer stops on a file that cannot be shown |
+| 🎯 | **Leaving the picture viewer takes you back to the picture you were on** — closing it with the space bar, with Escape or with the close button used to drop you back into the file list at any scroll position; it now selects the last picture you looked at and scrolls it into the middle of the screen |
+
 ### What changed in 5.0.2
 
 | | | |
