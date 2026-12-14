@@ -556,5 +556,18 @@ let image = decode_psd_thumbnail_bytes(bytes, clamped.min(canvas_longest))?;
 2. **英文 README 的 6 张同款旧图（2026-11-01）本轮未刷新**（装置已具备，成本约一次采集轮）。
 3. 画面里出现的是夹具目录 `C:/Users/Public/afm-demo-390` 与假收藏数据（收藏 8 / 已标记 9 / 常用 6 / 历史 8），**不是用户真实数据**；目录树已用像素判定确认关闭。
 4. 仪表盘 hero 裁切高度由 1180 放宽到 **1350**（输出 1600×1014），第三排卡片（Photos / Music / Downloads）不再被下缘切掉。
-5. 本轮**产品源码零改动**，只动了 `README.zh-CN.md` 1 行文案 + 6 个 PNG 二进制 + 本 handoff 与台账。
+5. 本节的**截图工作产品源码零改动**，只动了 `README.zh-CN.md` 1 行文案 + 6 个 PNG 二进制 + 本 handoff 与台账；批次 72 的产品源码改动来自 §十 及更早的阶段。
+
+### 12.6 提交与推送（用户指令「提交并推送 main」）
+
+| 项 | 值 |
+| --- | --- |
+| 提交 | `bc06fe1c00052c757c6a12acce63402009c05f4c`（短号 `bc06fe1c`） |
+| 标题 | `feat: add PSD preview thumbnails and a zoomable image quick view`（**纯英文**，提交前 `npm run verify:commit-subject-language` → EXIT=0） |
+| 规模 | **39 files changed / +1682 / −27**；新增 3 个文件（本 handoff 文档、`src/modules/quick-view/utils/image-zoom.ts`、`src/modules/quick-view/utils/__tests__/image-zoom.test.ts`） |
+| 暂存方式 | **显式路径 `git add`**（`AGENTS.md` / `README.zh-CN.md` / `docs` / `src-tauri` 的 3 个文件 / `src/localization/messages` / `src/modules/navigator` / `src/modules/quick-view` / `src/stores/runtime/quick-view.ts`）⇒ `.superpowers/` 装置脚本与 `src-tauri/tauri.conf.json`（差异为空，**无 CDP 旗标**）均未入库 |
+| 推送 | `06951cc9..bc06fe1c  main -> main`，**PUSH_EXIT=0** |
+| 远端回读 | `git ls-remote origin refs/heads/main` = `bc06fe1c00052c757c6a12acce63402009c05f4c`，与本地 `git rev-parse HEAD` **逐字相同**；推送后工作区干净（`git status --porcelain` 为空） |
+| 发版 | **未发版** —— 版本号、是否改根 `CHANGELOG.md`、双通道发布均待用户明确指令 |
+
 
