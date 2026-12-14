@@ -208,6 +208,14 @@ SFTP/FTP/FTPS 远程服务器、目录递归比较与同步、批量改名，以
 | ![仪表板快速访问](docs/screenshots/afm-dashboard-hero-light-zh.png) | **快速访问** —— 收藏按分类分组，带缩略图、大小与「X 小时前」 |
 | ![仪表板卡片](docs/screenshots/afm-dashboard-card-enrichment-zh.png) | **仪表板卡片** —— 上层是名称、大小与路径，下层是类型与条目数，每张卡片自带拖动、排序与编辑快捷操作 |
 
+### 5.1.1 改了什么
+
+| | | |
+|---|---|---|
+| 🔒 | **Rust 工具链在仓库里固定下来了** —— 过去编译器取自机器上恰好装着的「stable」通道，持续集成装的也是同一条浮动通道；现在仓库用 `rust-toolchain.toml` 写明唯一一个 Rust 版本，CI 装的就是同一个版本，而那份会注入 MSVC 环境、并拒绝拿残缺标准库开构建的受控构建脚本，也从本机临时文件挪进了仓库 |
+| 📥 | **下载章节写明真正拿到的版本** —— 中英文两份都还写着当前版本是 3.24.1，比实际提供的版本落后好几轮；现在都写对了 |
+| 📦 | **关于 Windows 程序包管理器的那条说明指向了还开着的提交** —— 上游提交（microsoft/winget-pkgs#506020）描述的是 5.1.0，仍在等版主审核，`winget install` 暂时还用不了；本版的清单存放在 `docs/winget/manifests/` 下，由 `npm run check:winget` 校验 |
+
 ### 5.1.0 改了什么
 
 | | | |
@@ -255,7 +263,7 @@ SFTP/FTP/FTPS 远程服务器、目录递归比较与同步、批量改名，以
 |---|---|---|
 | 📝 | **提交标题必须用英文** —— 新增 `verify:commit-subject-language` 门禁并接进 `npm run check`，历史与暂存区里任何一条标题带中文就判失败 |
 | 📦 | **winget 清单按版本纳入仓库** —— 四份清单存放在 `docs/winget/manifests/`，`npm run check:winget` 把包标识、版本号、下载地址与 SHA-256 对照 `release/` 里真实的安装包 |
-| 📥 | **本地清单刷新到 4.0.6** —— 上游提交（microsoft/winget-pkgs#467381）描述的仍是 4.0.5、仍在等版主审核，`winget install` 暂时还用不了 |
+| 📥 | **本地清单刷新到 4.0.6** —— 当时的上游提交（microsoft/winget-pkgs#467381）描述的是 4.0.5、仍在等版主审核，`winget install` 当时还用不了 |
 
 ### 4.0.5 改了什么
 
@@ -437,7 +445,7 @@ SFTP/FTP/FTPS 远程服务器、目录递归比较与同步、批量改名，以
 ## 📦 下载与安装
 
 **主要下载入口：** [**www.aiec.fun/fluxfile**](https://www.aiec.fun/fluxfile/)
-—— 应用自己检查更新的也是这个通道。当前版本是 **3.24.1**。
+—— 应用自己检查更新的也是这个通道。当前版本是 **5.1.1**。
 
 | | 平台 | 怎么装 |
 |---|---|---|
@@ -446,7 +454,7 @@ SFTP/FTP/FTPS 远程服务器、目录递归比较与同步、批量改名，以
 | 🐧 | **Linux** | 从源码构建（`.deb` / `.AppImage`），见[从源码构建](#-从源码构建) |
 
 GitHub Releases 里放的是同一个安装包，作为备用镜像：
-[releases/latest](https://github.com/kizemo/FluxFile/releases/latest) —— 3.24.1 也在那里。
+[releases/latest](https://github.com/kizemo/FluxFile/releases/latest) —— 5.1.1 也在那里。
 
 > **Windows 版本未做代码签名**，所以 SmartScreen 会提示「未知发布者」——
 > 点「更多信息 → 仍要运行」。原地升级会保留你的设置、扩展与窗口布局。
@@ -512,6 +520,8 @@ npm run tauri:dev          # 开发
 npm run check              # lint + 类型检查 + 测试
 npm run tauri:build        # 发布构建
 ```
+
+Rust 版本由仓库根目录的 `rust-toolchain.toml` 固定，`rustup` 会装上正好那一个版本；持续集成用的也是同一个版本。
 
 环境准备与完整流程见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 

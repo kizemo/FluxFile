@@ -24,7 +24,7 @@
 - **真机验收只用 `npm run tauri:build` 的打包产物**。`tauri dev` 下所有路由页内容区空白是已知特性（`RouterView` 已挂载但不渲染子组件），**不是缺陷**；在 dev 构建上做的界面验收结论一律作废。
 - 判断「结论必须真机才能成立」就**自己打包，不等用户开口**。判定条件：新功能缺界面证据、缺陷只有截图能确认、改了安装器/打包脚本（NSIS 钩子、内嵌资源、单实例守卫）。`tauri build` 很慢（Rust release + 打包）⇒ **早启动、丢后台**，同时做不占构建锁的活。
 - 后台构建**不许挂 stdout 管道**（`Tee-Object` / `| Select-String`）：管道一断，进程树跟着死，编译到一半被标 `Command aborted`、产物没落地。一律让 `.cmd` 内部 `> logfile 2>&1` 重定向到文件，再单独读文件看进度。
-- **打包只用 `.superpowers/sdd/build-fb4.cmd`**：它负责注入 MSVC、锁定 1.90 工具链、**预检标准库是否残缺**、把日志重定向到文件。**不要手搓 PATH 注入**（本机默认工具链是 stable，其标准库是残缺桩，见 §2.17）。
+- **打包只用 `scripts/build-release.cmd`**（已入库；`.superpowers/sdd/build-fb4.cmd` 是本机工作副本）：它负责注入 MSVC、锁定 1.90 工具链、**预检标准库是否残缺**、把日志重定向到文件。**不要手搓 PATH 注入**（本机默认工具链是 stable，其标准库是残缺桩，见 §2.17）。
 - **门禁跑成一条命令**：`npm run check` 一条跑完 ts + eslint + stylelint + 单测 + changelog 校验。**不要把它拆成多个后台任务** —— 拆开会让后台任务数膨胀，而且「等一个」变成「等一堆」。
 - **等长任务只能查同一个任务号**：反复用 `task_output`（同一个 task_id）看进度，**不要每等一次就新开一条"等待"命令**；前台等待超过 60 秒会被系统自动转成**新的**后台任务，越等越多、收不了尾。
 - **有后台任务没到终态就不许收工这一轮**（真要挂长任务，先按运行时的 ack 机制登记 task_id 与截止时间）。
@@ -35,6 +35,7 @@
 
 #### 工具与环境
 
+- **Rust 版本三处同源**：仓库根 `rust-toolchain.toml`、`.github/workflows/*.yml` 里的 `dtolnay/rust-toolchain@1.90.0`、`src-tauri/Cargo.toml` 的 `rust-version = "1.90.0"`。**三处必须同步**；CI 一律用固定版本号，不许回退成浮动 `stable`（stable 的标准库在本机是残缺桩，见 §2.17）。
 - 不得用 PowerShell `Get-Content -Raw` / `Set-Content` 改带中文注释的源文件：无 BOM 的 UTF-8 会被按 ANSI 读坏。批量改 JSON 用 node 写脚本。
 - 拿不到 webview console 是本项目常态（wry 不透传 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`，CDP 连不上）。可用取证手段：`PrintWindow(hwnd, hdc, 2)` 截图、UIA 树枚举（Tauri 窗口 class 为 `Tauri Window`）、页面内 Vue DevTools 组件搜索（UIA `ValuePattern` 写入）。
 
@@ -90,7 +91,7 @@
 
 | 装置 | 用途 | 关键约束 |
 | --- | --- | --- |
-| `build-fb4.cmd` | 注入 MSVC / Rust 环境后打包 | 纯 ASCII；内部 `> log` 重定向，不挂管道；**锁定 1.90 工具链 + 标准库残缺预检**（`libcore-*.rlib` < 20 MB ⇒ 退出码 3）；先跑 `build-fb4.cmd preflight` 秒级验工具链，详见 §2.17 |
+| `scripts/build-release.cmd` | 注入 MSVC / Rust 环境后打包（已入库，纯 ASCII） | 内部 `> log` 重定向，不挂管道；**锁定 1.90 工具链 + 标准库残缺预检**（`libcore-*.rlib` < 20 MB ⇒ 退出码 3）；先跑 `build-release.cmd preflight` 秒级验工具链，详见 §2.17 |
 | `app-key.ps1` | `SendInput` 键鼠注入 | `INPUT` 必须 `[StructLayout(LayoutKind.Explicit, Size = 40)]`，否则 `SendInput` 静默返回 0；文本一律 `KEYEVENTF_UNICODE` 逐字符键入 |
 | `dash-accept-data.cjs backup\|seed\|restore` | release 验收的用户数据备份 / 灌入 / 恢复 | `backup` 语义是「文件不存在才建」，**不覆盖旧备份** ⇒ 必须看它打印的字节数 |
 | `afm-capture-only.ps1` | 只截主窗口 | 先 `SetProcessDPIAware()`；主窗口用 `EnumWindows` 取 class=`Tauri Window` 中可见且面积最大者，**不要**用 `Process.MainWindowHandle` |
@@ -194,7 +195,7 @@
 - **单文件 `eslint --fix` 通过 ≠ 回到基线**（2026-10-15 实测）：`--fix` 会把该文件里**基线本来就有的**违规一起修掉，单文件复验会显示 0 个问题，但总数可能已经低于或高于基线。必须再跑一次全量对照才算数。
 - `$ErrorActionPreference = 'Stop'` 会把**原生命令的 stderr**变成终止错误（`NativeCommandError`），门禁脚本在调 `npm` / `npx` 前后必须显式切回 `Continue`，否则第一条 warning 输出的 stderr 就让脚本带 exit 1 退出，看起来像门禁挂了。
 - `vitest --reporter=basic` 在本仓库这版不存在，会 `Failed to load custom Reporter from basic` 直接中止。跑全量单测用默认 reporter，再按 `Test Files` / `Tests` 两行抓结果。
-- **打包的 MSVC/Rust 注入**（每次 bash 调用都要重来）：`cargo` 不在 PATH，在 `C:\Users\Duanyi\.rustup\toolchains\1.90.0-x86_64-pc-windows-msvc\bin`。⚠️ toolchain 目录名里的 `pc-` 不能省（`1.90.0-x86_64-pc-windows-msvc`）；写成 `1.90.0-x86_64-windows-msvc` 时 `cargo metadata` 会报 `program not found`，`tauri build` 在 3 秒内失败退出（exit 1）——复用旧 `.cmd` 前先核对这一段；MSVC 环境靠 `call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"`（该路径存在，MSVC 工具版本 `14.44.35207`）。可直接复用 `.superpowers/sdd/build-fb4.cmd`。
+- **打包的 MSVC/Rust 注入**（每次 bash 调用都要重来）：`cargo` 不在 PATH，在 `C:\Users\Duanyi\.rustup\toolchains\1.90.0-x86_64-pc-windows-msvc\bin`。⚠️ toolchain 目录名里的 `pc-` 不能省（`1.90.0-x86_64-pc-windows-msvc`）；写成 `1.90.0-x86_64-windows-msvc` 时 `cargo metadata` 会报 `program not found`，`tauri build` 在 3 秒内失败退出（exit 1）——复用旧 `.cmd` 前先核对这一段；MSVC 环境靠 `call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"`（该路径存在，MSVC 工具版本 `14.44.35207`）。可直接复用 `scripts/build-release.cmd`（本机工作副本 `.superpowers/sdd/build-fb4.cmd`）。
 - **绝不要用 PowerShell 的 `Get-Content -Raw` / `Set-Content` 改带中文注释的源文件**（2026-10-15 踩到，代价是一个文件的中文全变 mojibake）：PowerShell 5.1 的 `Get-Content` 默认按 **ANSI** 读无 BOM 的 UTF-8，中文注释读进来就是乱码，再写回去就把文件毁了。`Set-Content -Encoding UTF8` 还会额外写 BOM。
   要改仓库里的 `.vue` / `.ts` / `.json`，一律用**编辑工具**，或 `git checkout -- <file>` 恢复后重做；批量改 JSON 用 `node` 的 `fs.readFileSync/writeFileSync(..., 'utf8')`。
   改完立刻用 node 验一遍：`s.includes('某个中文注释')` 且 `s.match(/\uFFFD/g)` 为空，再往下走。
@@ -917,7 +918,7 @@ AFM 确实不抢前台（聊天窗口还在前面），但**文件拖不进聊�
 - **`Get-ChildItem toolchains | Sort-Object Name -Descending` 会骗人**：降序把 `stable-x86_64-pc-windows-msvc` 排在 `1.90.0-...` **前面**，本意「挑版本最高的」恰好挑中了坏的那个。正确做法是用 rustup override 指定的 1.90 路径。
 - **`.cargo\bin` 里没有 `cargo.exe`**（只有 `cargo-tauri.exe` / `rustup.exe` / `tauri.exe`）⇒「cargo 不在 PATH」不是没装，而是要用 rustup shim 路径。
 - **工具链目录名后缀不能写漏**：正确是 `1.90.0-x86_64-pc-windows-msvc`；写成 `1.90.0-x86_64-pc-windows`（少 `-msvc`）路径不存在 ⇒ **静默回退到默认工具链**（stable，残缺桩），于是「明明指定了 1.90 却还是报 std 找不到」。
-- **正解**：打包只走 `.superpowers/sdd/build-fb4.cmd`（锁定工具链 + 残缺预检 + 日志重定向），先跑 `build-fb4.cmd preflight` 秒级验工具链，**不要手搓 PATH 注入**。预检判据：`libcore-*.rlib` 体积 < 20 MB ⇒ 判为残缺桩，退出码 3 直接退出（不浪费十分钟编译）。
+- **正解**：打包只走 `scripts/build-release.cmd`（已入库；锁定工具链 + 残缺预检 + 日志重定向），先跑 `build-release.cmd preflight` 秒级验工具链，**不要手搓 PATH 注入**。预检判据：`libcore-*.rlib` 体积 < 20 MB ⇒ 判为残缺桩，退出码 3 直接退出（不浪费十分钟编译）。
 - 完整复盘：`docs\postmortem-2026-12-02-interruption.md`。
 
 

@@ -230,6 +230,14 @@ they compare.
 | ![Dashboard quick access](docs/screenshots/afm-dashboard-hero-light-en.png) | **Quick Access** — favourites grouped by category, with thumbnails, sizes and relative times |
 | ![Dashboard cards](docs/screenshots/afm-dashboard-card-enrichment-en.png) | **Dashboard cards** — name, size and path on top, type and item count below, with drag, reorder and edit shortcuts on every card |
 
+### What changed in 5.1.1
+
+| | | |
+|---|---|---|
+| 🔒 | **The Rust toolchain is pinned in the repository** — the compiler used to come from whatever "stable" channel a machine happened to carry, and the continuous integration jobs installed the same floating channel. The repository now names one exact Rust release in `rust-toolchain.toml`, the CI jobs install that same release, and the guarded build script that injects the MSVC environment and refuses to build with a broken standard library is part of the repository instead of a local scratch file |
+| 📥 | **The download section names the release you actually get** — it still said the current release was 3.24.1, several releases behind, in both the English and the Chinese README; both now name the current release |
+| 📦 | **The note about the Windows package manager points at the pull request that is open** — the upstream pull request (microsoft/winget-pkgs#506020) describes 5.1.0 and still waits for a moderator, so `winget install` is not available yet; the manifests for this release are tracked under `docs/winget/manifests/` and checked by `npm run check:winget` |
+
 ### What changed in 5.1.0
 
 | | | |
@@ -277,7 +285,7 @@ they compare.
 |---|---|---|
 | 📝 | **Commit subjects must be English** — a new `verify:commit-subject-language` gate in `npm run check` reads every subject in the history and in the staged commit, and fails on Chinese text |
 | 📦 | **winget manifests are tracked per version** — the four manifests live under `docs/winget/manifests/`, and `npm run check:winget` verifies the identifier, version, download URL and SHA-256 against the installer in `release/` |
-| 📥 | **Local manifests refreshed to 4.0.6** — the upstream pull request (microsoft/winget-pkgs#467381) still describes 4.0.5 and awaits moderator review, so `winget install` is not available yet |
+| 📥 | **Local manifests refreshed to 4.0.6** — the upstream pull request at the time (microsoft/winget-pkgs#467381) described 4.0.5 and awaited moderator review, so `winget install` was not available yet |
 
 ### What changed in 4.0.5
 
@@ -469,7 +477,7 @@ they compare.
 
 **Primary download:** [**www.aiec.fun/fluxfile**](https://www.aiec.fun/fluxfile/)
 — this is the update channel the app itself checks. The current release is
-**3.24.1**.
+**5.1.1**.
 
 | | Platform | How |
 |---|---|---|
@@ -479,7 +487,7 @@ they compare.
 
 GitHub releases carry the same installer and act as a fallback mirror:
 [releases/latest](https://github.com/kizemo/FluxFile/releases/latest) —
-3.24.1 is there as well.
+5.1.1 is there as well.
 
 > **Windows builds are unsigned**, so SmartScreen reports *"Unknown publisher"* —
 > click **More info → Run anyway**. Upgrading in place keeps your settings,
@@ -554,6 +562,9 @@ npm run tauri:dev          # development
 npm run check              # lint + type-check + tests
 npm run tauri:build        # release build
 ```
+
+The Rust version is pinned by `rust-toolchain.toml` in the repository root, so `rustup`
+installs exactly that release; the continuous integration jobs use the same one.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for prerequisites and the full workflow.
 

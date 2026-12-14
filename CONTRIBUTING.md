@@ -11,6 +11,7 @@ If you want to contribute, or you just want to run the app in dev mode, see the 
 - Install Node.js version specified in the package.json > `engines.node`
 
 - Install Rust and other required libs for your platform: https://v2.tauri.app/start/prerequisites
+- The Rust version is pinned by `rust-toolchain.toml` in the repository root: `rustup` installs exactly that release (`1.90.0`), and the continuous integration jobs use the same one
 
 ### Steps
 

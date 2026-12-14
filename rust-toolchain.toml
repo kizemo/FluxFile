@@ -1,0 +1,21 @@
+# FluxFile Rust toolchain pin.
+#
+# The Rust release is fixed to one exact version so that a build on a
+# workstation, in CI, or on a fresh clone lands on the same compiler.
+# Do not switch this to a floating channel ("stable"): on some machines the
+# default stable toolchain carries a metadata-only standard library, and
+# every crate then fails late with "can't find crate for 'std'" after
+# minutes of compiling.
+#
+# Keep the three places on the same Rust release:
+#   - this file (repository root)
+#   - the "Rust toolchain" steps in .github/workflows/*.yml
+#   - the rust-version field in src-tauri/Cargo.toml
+#
+# components: rustfmt and clippy are the ones the repository gates use
+# (cargo fmt --check and cargo clippy); rustup installs them on demand.
+
+[toolchain]
+channel = "1.90.0"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

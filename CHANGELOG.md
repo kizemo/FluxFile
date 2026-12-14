@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.1.1] - December 2026
+
+**Summary:** A maintenance release that pins the build toolchain and repairs two stale statements in the documentation. The Rust compiler is now named in the repository, so a build on a workstation, in continuous integration or on a fresh clone lands on the same compiler instead of on whatever "stable" happened to be that day. The README no longer offers an old release as the current one, and the note about the Windows package manager now points at the pull request that is actually open.
+
+### What changed
+
+**Changed** **The Rust toolchain is pinned in the repository** - The compiler used to be taken from whatever "stable" channel a machine happened to carry, and the continuous integration jobs installed the same floating channel. On a machine whose stable toolchain carries a metadata-only standard library, the build failed minutes in with "can't find crate for 'std'". The repository now names one exact Rust release in `rust-toolchain.toml`, the continuous integration jobs install that same release, and the guarded build script - the one that injects the MSVC environment and refuses to build with a broken standard library - is part of the repository instead of a local scratch file.
+
+**Fixed** **The README offered an old release as the current one** - The download section still said the current release was 3.24.1, several releases behind the one you actually get, and the Chinese README said the same. Both now name the release that is being offered.
+
+**Fixed** **The note about the Windows package manager described a pull request from long ago** - The 4.0.6 entry said that the upstream pull request describes 4.0.5 and that `winget install` is not available yet. The pull request that is open upstream describes 5.1.0 and still waits for a moderator; the entry now says what was true at the time, and this entry carries the state of today: the manifests for 5.1.1 are tracked under `docs/winget/manifests/` and checked by `npm run check:winget`.
+
 ## [5.1.0] - December 2026
 
 **Summary:** A feature release for the picture side of the application. Photoshop files can now really be opened: the picture viewer renders the preview stored inside the file, at the size of the picture it contains, instead of leaving you with an empty pane. The viewer itself grew the controls you reach for when you are actually looking at a picture - zoom in, zoom out, fit, full screen, drag to pan - and the arrow keys now walk through the pictures next to the one you are on. When you leave the viewer, the file list takes you back to the last picture you looked at, selected and scrolled into the middle of the screen.

@@ -38,7 +38,7 @@ jobs:
         uses: volta-cli/action@v4
 
       - name: Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@1.90.0
 
       - name: Install Windows Rust targets
         run: rustup target add x86_64-pc-windows-msvc aarch64-pc-windows-msvc
