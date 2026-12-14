@@ -1261,6 +1261,27 @@ Windows 会弹「找不到」错误框，而那个错误框又会被当成新对
   比对公网 sha256 与本地 sha256。
 
 
+### A9 批次 73 坐实的两个硬事实：rustup 代理缺失的正解、4689 子类别 GUID 记错且**不需要重启**（2026-12-14 实测）
+
+- **`~/.cargo\bin` 缺 `cargo.exe` / `rustc.exe` shim ⇒ 两条打包路径全废，但正解是「补回代理」而不是「重装工具链」**：
+  rustup 的代理本来就**是 `rustup.exe` 的副本**（同一文件、同一大小 12,814,336 B），按名复制即可 ——
+  `Copy-Item "$env:USERPROFILE\.cargo\bin\rustup.exe" "$env:USERPROFILE\.cargo\bin\cargo.exe" -Force`（`rustc.exe` 同理）。
+  补完后**在仓库根**（rustup override 锁 1.90.0）`cargo --version` = 1.90.0 / `rustc --version` = 1.90.0 /
+  `cargo metadata` **EXIT=0** ⇒ `npm run tauri:build` 与 `npm run tauri -- build` **两条路同时恢复**；
+  仓库外仍走默认 stable（1.97.1），这是正常的。
+  ⚠️ **补完代理不要因此去重装 stable**：本项目在 `F:\soft\00selfmade\FluxFile` 与 `...\src-tauri` 两处目录 override 锁 1.90.0，
+  **stable 的残缺标准库对本项目零影响**；重装要下数百 MB，修的是一条**用不到的**工具链。
+  ⚠️ 验证 `cargo --version` **必须在仓库根跑**：在别处跑命中默认 stable，看起来像「没修好」。
+- **4689 不落地不是「要重启」，是**子类别 GUID 记错了** —— 本机真实 GUID 映射**只有 `auditpol /backup` 转储能给全**：
+  `Process Creation = {0CCE922B-69AE-11D9-BED3-505054503030}` / `Process Termination = {0CCE922C-69AE-11D9-BED3-505054503030}`；
+  批次 69 按记忆开的是 `{0CCE923B-…}` / `{0CCE923C-…}`，那**两个是「目录服务访问 / 目录服务更改」**
+  （4719 事件里写明「类别: DS 访问」坐实）⇒ 事件永不落地。改正后**启用即生效、无需重启**
+  （实测：启用后 4689 立刻 737 → 898，最新事件时间 = 阳性对照时刻）。
+  ⚠️ 取 GUID **不要**用 `auditpol /get /subcategory:{GUID} /v`（报 `0x57`）或 `auditpol /list /subcategory /v`（同样报 87）
+  —— 一律 `auditpol /backup /file:<path>` 转储后读文件。
+  ⚠️ 改审核策略要**正反成对**做（开进程创建/终止 ⇒ 关掉误开的目录服务两项），别在用户机器上留无关的高频审计。
+
+
 <!-- BEGIN RELAY-PORT -->
 ## 自动接力（Relay）—— 硬规则
 
