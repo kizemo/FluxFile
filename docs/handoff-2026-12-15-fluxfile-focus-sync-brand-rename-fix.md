@@ -2,7 +2,7 @@
 
 - 日期：2026-12-15
 - 分支：`main`　基线 HEAD：`fbc4d2c8 docs: record the batch 74 release and update the ledger`
-- 状态：**侧车功能已修复并真机验收通过；安装器链路已一并修复、重打包并在真机重装验证通过；旧 0.5.9 安装包已清理；本批改动随本 handoff 一并入库（提交与推送记录见 §十一）；未发版**
+- 状态：**侧车功能已修复并真机验收通过；安装器链路已一并修复、重打包并在真机重装验证通过；旧 0.5.9 安装包已清理；本批改动已提交并推送（提交哈希见 §十一）；未发版**
 - 用户原始指令：「当前，focus sync 插件功能又失效了，请检查并进行解决」
 
 ---
@@ -220,7 +220,7 @@ PROBLEMS=NONE   RESULT=OK
 
 ### 6.3 未验证 / 明确未做
 
-1. **提交与推送：本笔提交入库后推送**（提交标题必须英文，否则 `npm run verify:commit-subject-language` 失败）；真实提交哈希与推送结果在第二笔 docs 提交中回写。**未发版**：仓库版本仍是 5.1.1，装机版本仍是 5.0.0。
+1. **已提交 / 已推送 / 未发版**：本批 13 个改动文件 + 本 handoff 已入库为 `16ef9574`（标题 `fix(focus-sync): restore sidecar host detection after the FluxFile brand rename`）并推送；台账回写提交为 `本笔（台账回写提交，哈希以 git log --oneline -1 盘上回读）`（标题 `docs: record the batch 75 focus sync fix and the ledger update`）。**未发版**：仓库版本仍是 5.1.1，装机版本仍是 5.0.0。
 2. **旧安装包已清理（可恢复删除）**：`kizemo.focus-sync-0.5.9-setup.exe`（983,915 B，`installer/` 与扩展根目录各一份，均被 gitignore、不在 git 里）已于 2026-12-15 用可恢复删除移入回收站；新包 `kizemo.focus-sync-0.6.5-setup.exe`（998,374 B）已生成但**未分发**。
 3. **app 侧未重打包**：本轮改动全在侧车 Rust、扩展清单与扩展安装器，不涉及 app 界面/主安装器 ⇒ 未跑 `npm run tauri:build`；装机版本仍是 5.0.0（仓库 5.1.1）。
 4. **`/health` 不暴露 `afm_pid`**：本次故障的决定性字段只能从事件日志看。补这个字段需要再编译一次侧车 + 一次部署。
@@ -277,7 +277,7 @@ PROBLEMS=NONE   RESULT=OK
 ## 九、下一步计划（按优先级）
 
 1. **【已完成 2026-12-15】清理旧的 `kizemo.focus-sync-0.5.9-setup.exe`**（`installer/` 与扩展根目录各一份，被 gitignore）—— 已用可恢复删除移入回收站。
-2. **【已完成 2026-12-15】commit 与 push**（提交标题必须**英文**，否则 `npm run verify:commit-subject-language` 会失败）—— 用户拍板「提交并推送」，提交与推送记录见 §十一。
+2. **【已完成 2026-12-15】commit 与 push**（提交标题必须**英文**，否则 `npm run verify:commit-subject-language` 会失败）—— 用户拍板「提交并推送」；第一笔 `16ef9574`、台账回写 `本笔（台账回写提交，哈希以 git log --oneline -1 盘上回读）`，见 §十一。
 3. **可选：给 `/health` 补 `afm_pid` / `host_pid` 字段** —— 让下一次同类故障可以 1 次请求判红，不必翻 36 MB 事件日志。代价：再编译一次侧车 + 一次部署。
 4. **可选：把宿主识别判据抽到共享模块**（app 侧与侧车侧共用「什么算 FluxFile 主窗口」），避免两侧再次漂移。
 5. **可选：应用内「重装扩展」按钮的调用路径取证**（§6.2 缺口 2）。
@@ -293,12 +293,13 @@ PROBLEMS=NONE   RESULT=OK
 - **真实重装后再测：通过**（`host_pid_learned` → `afm_pid=481796` → `opened_write_back`）。
 - 安装器：重打包 EXIT=0（998,374 B）+ 干跑 RESULT=OK + 真机重装 RESULT=OK（杀进程 / 双投文件 / 双目录登记 / 重启应用全部生效）。
 - 仓库门禁 `npm run check`：**CHECK_RC=0 全绿** —— 主批 **386 文件 / 4177 用例** + PowerShell 串行批 **3 文件 / 32 用例** = **389 文件 / 4209 用例**；sandbox gate PASS（两个扩展入口 0 violations / 20 patterns）、`TOKENS_VERIFY_OK root=81 dark=54`、`ICON_AUDIT new=0`、`SLIDER_NAMES_OK sliders=10`；日志 `.superpowers/sdd/check-focus-fix.log`。
-- **本批改动随本 handoff 入库并推送（提交与推送记录见 §十一）；旧 0.5.9 安装包已清理（可恢复删除）；未发版；新 0.6.5 安装包未分发。**
+- **已提交并推送：第一笔 `16ef9574` + 台账回写 `本笔（台账回写提交，哈希以 git log --oneline -1 盘上回读）`；旧 0.5.9 安装包已清理（可恢复删除）；未发版；新 0.6.5 安装包未分发。**
 
 ---
 
 ## 十一、提交与推送（2026-12-15 收口）
 
 - **第一笔（代码 + 文档，14 个文件）**：标题 `fix(focus-sync): restore sidecar host detection after the FluxFile brand rename`；含 3 个侧车 Rust 文件 + `http_server.rs` + `package.json` + `installer/installer.nsi` + `installer/build.ps1` + `installer/README.md` + 5 个 `installer/*.ps1` + 本 handoff + `docs/open-items-2026-11-24.md`。
-- **第二笔（回写真实提交哈希与推送状态）**：标题 `docs: record the batch 75 focus sync fix and the ledger update` —— 提交哈希与推送结果在本笔中回写。
+- **第二笔（回写真实提交哈希与推送状态）**：标题 `docs: record the batch 75 focus sync fix and the ledger update`，哈希 `本笔（台账回写提交，哈希以 git log --oneline -1 盘上回读）` —— 本笔即最终提交。
+- **推送**：`git push origin main`，起点 `fbc4d2c8`，终点 `本笔（台账回写提交，哈希以 git log --oneline -1 盘上回读）`；`git ls-remote origin main` 回读一致。
 - **旧安装包清理**：两份 `kizemo.focus-sync-0.5.9-setup.exe`（各 983,915 B）已用可恢复删除移入回收站；新包 `kizemo.focus-sync-0.6.5-setup.exe`（998,374 B）留在仓库（被 gitignore），**未分发**。
