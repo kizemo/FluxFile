@@ -1,5 +1,5 @@
 ﻿; ============================================================================
-; kizemo.focus-sync 0.5.9 — 扩展独立安装器（Standalone NSIS Installer）
+; kizemo.focus-sync 0.6.5 — 扩展独立安装器（Standalone NSIS Installer）
 ; ============================================================================
 ; 把 Focus Sync 扩展注册进 Alpha File Manager：
 ;   1. 把扩展文件复制到 %APPDATA%\com.sigma-file-manager.app\；
@@ -33,14 +33,22 @@ SetCompressor /FINAL /SOLID lzma
 ; Metadata
 ; ---------------------------------------------------------------------------
 !define PRODUCT_NAME      "Focus Sync Extension"
-!define PRODUCT_VERSION   "0.5.9"
+!define PRODUCT_VERSION   "0.6.5"
 !define PRODUCT_PUBLISHER  "kizemo"
 !define PRODUCT_ID         "kizemo.focus-sync"
 !define PRODUCT_EXTDIR     "kizemo.focus-sync"
 !define PRODUCT_SIDECAR    "focus-sync-sidecar"
-!define PRODUCT_SIDECAR_VER "0.5.9"
+!define PRODUCT_SIDECAR_VER "0.6.5"
 !define SIGMA_APP_DIR      "com.sigma-file-manager.app"
 !define SIGMA_USERDATA     "$APPDATA\${SIGMA_APP_DIR}"
+; v0.6.5 (2026-12-15): 2026-12-08 品牌更名后，应用的 app data 目录变成
+; com.fluxfile.app。主进程（src-tauri/src/focus_sync_sidecar.rs 的
+; resolve_sidecar_path）从**新**目录找侧车，而本安装器只写 legacy 目录
+; ⇒ 「重新安装扩展」不会更新应用真正在跑的那份侧车（真机 2026-12-15 实测：
+; 两个目录各有一份旧二进制，应用跑的是 com.fluxfile.app 那份）。
+; ⇒ 两处都写：legacy 目录仍被扩展注册表的 localSourcePath 引用。
+!define FLUX_APP_DIR       "com.fluxfile.app"
+!define FLUX_USERDATA      "$APPDATA\${FLUX_APP_DIR}"
 
 ; 侧车的规范部署位置。这一条常量是「部署 sha 闸门」能通过的原因：
 ; 手动安装脚本（$binDir）、register.ps1 的规范路径探测，以及
@@ -121,7 +129,7 @@ Section "Install Focus Sync Extension" SecInstall
     ; 进程名两个都查：应用已改名为 alpha-file-manager，旧版本是 sigma-file-manager。
     StrCpy $SIGMAWASRUNNING "0"
     DetailPrint "==> Stage 1: 检查 Alpha File Manager 是否在运行..."
-    nsExec::ExecToLog 'powershell -NoProfile -Command "$$p = Get-Process -Name alpha-file-manager,sigma-file-manager -ErrorAction SilentlyContinue; if ($$p) { exit 0 } else { exit 1 }"'
+    nsExec::ExecToLog 'powershell -NoProfile -Command "$$p = Get-Process -Name fluxfile,alpha-file-manager,sigma-file-manager -ErrorAction SilentlyContinue; if ($$p) { exit 0 } else { exit 1 }"'
     Pop $0
     ${If} $0 == "0"
         DetailPrint "==> 检测到 Alpha File Manager 正在运行。"
@@ -148,7 +156,7 @@ Section "Install Focus Sync Extension" SecInstall
     ; 应用会用内存里的旧状态重写 user-extensions.json，在它还活着的时候
     ; 继续安装，就会精确复现「装上了却没有加载」这个老故障。
     ; 断言这个不变量，而不是假设它成立。
-    nsExec::ExecToLog 'powershell -NoProfile -Command "$$p = Get-Process -Name alpha-file-manager,sigma-file-manager -ErrorAction SilentlyContinue; if ($$p) { exit 0 } else { exit 1 }"'
+    nsExec::ExecToLog 'powershell -NoProfile -Command "$$p = Get-Process -Name fluxfile,alpha-file-manager,sigma-file-manager -ErrorAction SilentlyContinue; if ($$p) { exit 0 } else { exit 1 }"'
     Pop $0
     ${If} $0 == "0"
         DetailPrint "==> ERROR: 关闭尝试之后 Alpha File Manager 仍然在运行。"
@@ -198,6 +206,12 @@ Section "Install Focus Sync Extension" SecInstall
     SetOutPath "${SIDECAR_DEST_DIR}"
     File "..\bin\focus-sync-sidecar.exe"
 
+    ; ---- Stage 2.6 (v0.6.5): 同样部署到**当前**应用数据目录 ----
+    ; 2026-12-08 品牌更名后，主进程从 <appdata>\com.fluxfile.app\... 找侧车。
+    ; 只写 legacy 目录 ⇒ 「重新安装扩展」不会更新应用真正在跑的那份侧车。
+    SetOutPath "${FLUX_USERDATA}\extensions\${PRODUCT_EXTDIR}\bin\${PRODUCT_SIDECAR}"
+    File "..\bin\focus-sync-sidecar.exe"
+
     ; ---- Stage 3: 复制扩展文件到 %APPDATA% ----
     DetailPrint "==> Stage 3: 复制扩展文件到 ${SIGMA_USERDATA}\extensions\${PRODUCT_EXTDIR}"
     SetOutPath "${SIGMA_USERDATA}\extensions\${PRODUCT_EXTDIR}"
@@ -211,18 +225,36 @@ Section "Install Focus Sync Extension" SecInstall
     File "..\locales\en.json"
     File "..\locales\zh-CN.json"
 
+    ; ---- Stage 3.5 (v0.6.5): 当前应用数据目录也放一份扩展文件 ----
+    ; 主进程的版本握手读的是 <appdata>\com.fluxfile.app\extensions\...\package.json；
+    ; 两个目录保持一致 ⇒ 版本号不会漂、skew 告警不会复发。
+    SetOutPath "${FLUX_USERDATA}\extensions\${PRODUCT_EXTDIR}"
+    File "..\package.json"
+
+    SetOutPath "${FLUX_USERDATA}\extensions\${PRODUCT_EXTDIR}\dist"
+    File "..\dist\index.js"
+    File "..\dist\index.js.map"
+
+    SetOutPath "${FLUX_USERDATA}\extensions\${PRODUCT_EXTDIR}\locales"
+    File "..\locales\en.json"
+    File "..\locales\zh-CN.json"
+
     ; ---- Stage 4 (v0.5.9): 不再由本安装器拉起侧车 ----
     ; 侧车二进制落在 ${SIDECAR_DEST_PATH}，由 **Alpha File Manager 主进程**
     ; 在启动时拉起、退出时杀掉（src-tauri/src/focus_sync_sidecar.rs）。
     ; 主进程会自己找这个路径，不需要注册表，也不需要计划任务。
 
     ; ---- Stage 5: 用 PowerShell 在 user-extensions.json 里登记扩展 ----
-    DetailPrint "==> Stage 5: 在 user-extensions.json 里登记扩展..."
-    nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\register.ps1"'
+    DetailPrint "==> Stage 5: 在 user-extensions.json 里登记扩展（v0.6.5：两个应用数据目录都登记）..."
+    ; v0.6.5: 品牌更名后应用数据目录变成 com.fluxfile.app，但扩展注册表
+    ; localSourcePath 仍指向 legacy 目录。只登记其中一个目录 =
+    ; "装了却没生效"。两个都登记，谁在跑就认谁。
+    nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\register.ps1" -AppDirName "com.fluxfile.app"'
+    nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\register.ps1" -AppDirName "com.sigma-file-manager.app"'
 
     ; ---- Stage 6: 写注册表键（历史遗留，运行时不再读取）----
     DetailPrint "==> Stage 6: 写注册表键 SidecarPath (HKCU\SOFTWARE\kizemo\focus-sync\)..."
-    WriteRegStr HKCU "SOFTWARE\kizemo\focus-sync" "SidecarPath" "${SIDECAR_DEST_PATH}"
+    WriteRegStr HKCU "SOFTWARE\kizemo\focus-sync" "SidecarPath" "${FLUX_USERDATA}\extensions\${PRODUCT_EXTDIR}\bin\${PRODUCT_SIDECAR}\${PRODUCT_SIDECAR}.exe"
 
     ; ---- Stage 6.5 (v0.5.9): 复核 legacy 计划任务确实没了 ----
     ; 与主安装器的 STAGE 9 一样，这是一道幂等安全网。
@@ -271,13 +303,17 @@ Section "Uninstall"
     ; 删除扩展文件
     DetailPrint "==> 删除扩展文件..."
     RMDir /r "${SIGMA_USERDATA}\extensions\${PRODUCT_EXTDIR}"
+    ; v0.6.5: 更名后的当前应用数据目录也要清，否则残留半份扩展
+    RMDir /r "${FLUX_USERDATA}\extensions\${PRODUCT_EXTDIR}"
+    RMDir /r "${FLUX_USERDATA}\binaries\${PRODUCT_SIDECAR}"
     ; 历史遗留清理：早期版本把侧车放在 binaries\ 下面，一并删掉。
     ; （注释行末尾不能带反斜杠：NSIS 会把它读成续行，把下面的 RMDir 吃掉。）
     RMDir /r "${SIGMA_USERDATA}\binaries\${PRODUCT_SIDECAR}"
 
     ; 从 user-extensions.json 注销
     DetailPrint "==> 从 user-extensions.json 注销..."
-    nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\unregister.ps1"'
+    nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\unregister.ps1" -AppDirName "com.fluxfile.app"'
+    nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\unregister.ps1" -AppDirName "com.sigma-file-manager.app"'
     Pop $0
     ${If} $0 != "0"
         DetailPrint "==> WARNING: unregister.ps1 退出码 $0"
@@ -306,7 +342,7 @@ SectionEnd
 ; ---------------------------------------------------------------------------
 Function un.onInit
     ; 检测 Alpha File Manager 是否在运行
-    nsExec::ExecToLog 'powershell -NoProfile -Command "$$p = Get-Process -Name alpha-file-manager,sigma-file-manager -ErrorAction SilentlyContinue; if ($$p) { exit 0 } else { exit 1 }"'
+    nsExec::ExecToLog 'powershell -NoProfile -Command "$$p = Get-Process -Name fluxfile,alpha-file-manager,sigma-file-manager -ErrorAction SilentlyContinue; if ($$p) { exit 0 } else { exit 1 }"'
     Pop $0
     ${If} $0 == "0"
         ; 应用在跑 —— 确认用户是否继续

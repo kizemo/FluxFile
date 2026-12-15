@@ -23,7 +23,13 @@
 # ============================================================================
 
 param(
-    [string]$UserAppData
+    [string]$UserAppData,
+    # v0.6.5 (2026-12-15): which app data dir holds this app install.
+    # The brand rename (2026-12-08) moved the app to com.fluxfile.app, but the
+    # extension registry localSourcePath still points at the legacy dir.
+    # The installer now calls this script once per dir so whichever app is
+    # running finds the extension registered.
+    [string]$AppDirName = 'com.fluxfile.app'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -53,7 +59,7 @@ if ($UserAppData) {
 }
 
 # ---- Paths ----
-$appDataDir    = Join-Path $resolvedAppData 'com.sigma-file-manager.app'
+$appDataDir    = Join-Path $resolvedAppData $AppDirName
 $userDataDir   = Join-Path $appDataDir 'user-data'
 $jsonPath      = Join-Path $userDataDir 'user-extensions.json'
 
@@ -279,7 +285,7 @@ $kizemoEntry = [ordered]@{
     }
     version      = $extensionVersion
     isLocal      = $true
-    localSourcePath = "$resolvedAppData\com.sigma-file-manager.app\extensions\kizemo.focus-sync"
+    localSourcePath = "$appDataDir\extensions\kizemo.focus-sync"
 }
 
 # ---- Apply (add-only: preserve existing entry from Alpha File Manager normalize) ----
@@ -302,8 +308,8 @@ $hasExisting = $json.installedExtensions.PSObject.Properties.Name -contains 'kiz
 #
 # Canonical path: %APPDATA%\com.sigma-file-manager.app\extensions\kizemo.focus-sync\bin\focus-sync-sidecar\focus-sync-sidecar.exe
 # Legacy shared:    %APPDATA%\com.sigma-file-manager.app\binaries\focus-sync-sidecar\0.2.0\focus-sync-sidecar.exe
-$canonicalBin = Join-Path "${resolvedAppData}\com.sigma-file-manager.app\extensions\kizemo.focus-sync\bin\focus-sync-sidecar" 'focus-sync-sidecar.exe'
-$sharedBin     = Join-Path "${resolvedAppData}\com.sigma-file-manager.app\binaries\focus-sync-sidecar\0.2.0" 'focus-sync-sidecar.exe'
+$canonicalBin = Join-Path "$appDataDir\extensions\kizemo.focus-sync\bin\focus-sync-sidecar" 'focus-sync-sidecar.exe'
+$sharedBin     = Join-Path "$appDataDir\binaries\focus-sync-sidecar\0.2.0" 'focus-sync-sidecar.exe'
 $binPath = $null
 if (Test-Path $canonicalBin) { $binPath = $canonicalBin }
 elseif (Test-Path $sharedBin) { $binPath = $sharedBin }
@@ -342,6 +348,22 @@ if ($hasExisting) {
     if ($existingManifest -and $existingManifest.description -ne $canonicalDescription) {
         $existingManifest.description = $canonicalDescription
         Write-Host "==> Patched stale manifest description (sidecar is a child process of Alpha File Manager)"
+    }
+    # v0.6.5 (2026-12-15): localSourcePath must point at THIS app data dir.
+    # The brand rename (2026-12-08) moved the app to com.fluxfile.app, but the
+    # entry still carried the legacy path, so the loader kept resolving the
+    # extension from the legacy folder. Patch the string in place, same
+    # technique as the description patch above (no whole-entry rewrite).
+    $canonicalLocalSource = "$appDataDir\extensions\kizemo.focus-sync"
+    if ($json.installedExtensions.'kizemo.focus-sync'.localSourcePath -ne $canonicalLocalSource) {
+        $json.installedExtensions.'kizemo.focus-sync'.localSourcePath = $canonicalLocalSource
+        Write-Host "==> Patched localSourcePath -> $canonicalLocalSource"
+    }
+    # v0.6.5: same for the sidecar binary path recorded in __binaries.
+    $binRegistry = $json.installedExtensions.'kizemo.focus-sync'.settings.customSettings.__binaries.'focus-sync-sidecar'
+    if ($binRegistry -and (Test-Path $canonicalBin) -and $binRegistry.path -ne $canonicalBin) {
+        $binRegistry.path = $canonicalBin
+        Write-Host "==> Patched __binaries.focus-sync-sidecar.path -> $canonicalBin"
     }
     $existingVersion = $json.installedExtensions.'kizemo.focus-sync'.version
     if ($existingVersion -ne $extensionVersion) {

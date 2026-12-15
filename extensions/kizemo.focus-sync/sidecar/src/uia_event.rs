@@ -689,18 +689,27 @@ fn get_window_text(hwnd: HWND) -> String {
     }
 }
 
-/// v0.5.15 — 这个窗口是不是 Alpha File Manager？
+/// v0.5.15 / v0.6.5 — 「这个窗口是不是本应用的主窗口」的判据说明。
 ///
-/// 判据 = 窗口类名 `Tauri Window` **且** 标题前缀 `Alpha File Manager`：
-/// - 类名挡掉「浏览器页面标题里出现 AFM」的误命中（Edge/Chrome 顶层窗口类是
+/// 判据 = 窗口类名 `Tauri Window` **且** 标题前缀命中已知品牌
+/// （`APP_TITLE_PREFIXES`：现名 `FluxFile` + 旧名 `Alpha File Manager`）：
+/// - 类名挡掉「浏览器页面标题里出现本应用名」的误命中（Edge/Chrome 顶层窗口类是
 ///   `Chrome_WidgetWin_1`）；
-/// - 标题前缀挡掉别人的 Tauri 应用，并天然覆盖 AFM 的三个窗口——
-///   `main`（"Alpha File Manager"）、`quick-view`（"... | Quick View"）、
-///   `print-view`（"... | Print"），切到任何一个都算「访问过 AFM」。
+/// - 标题前缀挡掉别人的 Tauri 应用，并天然覆盖本应用的三个窗口——
+///   `main`（"FluxFile"）、`quick-view`（"... | Quick View"）、
+///   `print-view`（"... | Print"），切到任何一个都算「访问过本应用」。
 ///
 /// 依据：`src-tauri/tauri.conf.json` 的三个窗口 title；全仓 grep
 /// `document.title` 无命中（前端不改标题），`decorations: false` 不影响
 /// OS 窗口标题 ⇒ 标题静态可用。
+///
+/// ⚠️ v0.6.5（2026-12-15）：2026-12-08 品牌更名后标题前缀从
+/// `Alpha File Manager` 变成 `FluxFile`，而旧判据只认旧名 ⇒ 侧车**永远认不出
+/// 宿主窗口** ⇒ 学不到应用 pid ⇒ 写回闸门全线拒绝（真机证据：
+/// `opened_write_back_skip_no_afm_visit` 2594 次 / `opened_write_back` 0 次，
+/// 日志里 `handoff_pid=0 afm_pid=0`）。旧名一并留着，兼容仍装着旧版应用的
+/// 机器；主路径已改为**进程身份**（`host_pid_by_parent_process()`），
+/// 与品牌名无关。
 // ---- v0.5.22：接收方识别 + 「同一个应用」判据 ----
 
 /// v0.5.22 — 「这个前台窗口只是 shell 表面（任务栏 / 桌面），不是某个应用」
@@ -838,9 +847,132 @@ mod v522_shell_and_identity_tests {
     }
 }
 
+/// v0.6.5 — 应用主窗口的窗口类名（Tauri 2 的统一类名）。
+pub const APP_WINDOW_CLASS: &str = "Tauri Window";
+
+/// v0.6.5 — 应用主窗口标题的**已知品牌前缀**（现名 + 旧名）。
+///
+/// 2026-12-08 品牌更名（Alpha File Manager → FluxFile）后主窗口标题变成
+/// `FluxFile`，旧判据只认 `Alpha File Manager` ⇒ 侧车**永远认不出宿主窗口**
+/// ⇒ 学不到应用 pid ⇒ 写回闸门全线拒绝（真机 2026-12-15：`skip_no_afm_visit`
+/// 2594 次 / 成功 0 次，日志里 `handoff_pid=0 afm_pid=0`）。
+///
+/// 旧名一并留着，兼容仍装着旧版应用的机器。
+pub const APP_TITLE_PREFIXES: &[&str] = &["FluxFile", "Alpha File Manager"];
+
+/// v0.6.5 — 纯函数：类名 + 标题前缀是不是「本应用的主窗口」。
+pub fn is_app_window_class_title(class: &str, title: &str) -> bool {
+    class == APP_WINDOW_CLASS && APP_TITLE_PREFIXES.iter().any(|p| title.starts_with(p))
+}
+
+/// v0.5.15 — 这个窗口是不是本应用的主窗口？
 pub fn is_afm_window(hwnd: HWND) -> bool {
-    get_class_name(hwnd) == "Tauri Window"
-        && get_window_text(hwnd).starts_with("Alpha File Manager")
+    is_app_window_class_title(&get_class_name(hwnd), &get_window_text(hwnd))
+}
+
+/// v0.6.5 — 枚举时命中「宿主窗口」用的共享槽（只有枚举线程写）。
+static FOUND_HOST_PID: AtomicU32 = AtomicU32::new(0);
+
+/// v0.6.5 — 按**进程身份**认出宿主应用（品牌无关的主路径）。
+///
+/// 侧车由宿主应用 spawn ⇒ **父进程就是宿主** ⇒ 「父进程拥有 class 为
+/// `Tauri Window` 的顶层窗口」是宿主身份的**直接证据**，不依赖任何品牌名 ——
+/// 下次更名不会再断一次（2026-12-08 那次故障就是这么断的）。
+///
+/// 返回 0 = 认不出（父进程查不到，或父进程没有 `Tauri Window` 顶层窗口）。
+pub fn host_pid_by_parent_process() -> u32 {
+    let Some(parent) = parent_pid_of(std::process::id()) else {
+        return 0;
+    };
+    if parent == 0 {
+        return 0;
+    }
+    if pid_owns_app_window(parent) {
+        parent
+    } else {
+        0
+    }
+}
+
+/// v0.6.5 — 这个 pid 是否拥有 class 为 `Tauri Window` 的顶层窗口？
+///
+/// 只看**类名**，不看标题 —— 标题是品牌名，会随更名漂移；类名是 Tauri 2 的
+/// 运行时约定，不随品牌变。
+fn pid_owns_app_window(target_pid: u32) -> bool {
+    if target_pid == 0 {
+        return false;
+    }
+    FOUND_HOST_PID.store(0, Ordering::SeqCst);
+
+    unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let target = lparam.0 as u32;
+        let mut pid: u32 = 0;
+        windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(
+            hwnd,
+            Some(&mut pid as *mut u32),
+        );
+        if pid == target && get_class_name(hwnd) == APP_WINDOW_CLASS {
+            FOUND_HOST_PID.store(pid, Ordering::SeqCst);
+            return BOOL(0); // FALSE = 停止枚举
+        }
+        BOOL(1)
+    }
+
+    let _ = unsafe { EnumWindows(Some(enum_proc), LPARAM(target_pid as isize)) };
+    FOUND_HOST_PID.load(Ordering::SeqCst) == target_pid
+}
+
+#[cfg(test)]
+mod v65_brand_rename_tests {
+    use super::{is_app_window_class_title, APP_TITLE_PREFIXES, APP_WINDOW_CLASS};
+
+    #[test]
+    fn the_renamed_brand_title_is_recognized() {
+        assert_eq!(APP_WINDOW_CLASS, "Tauri Window");
+        assert!(is_app_window_class_title("Tauri Window", "FluxFile"));
+        assert!(is_app_window_class_title("Tauri Window", "FluxFile | Quick View"));
+        assert!(is_app_window_class_title("Tauri Window", "FluxFile | Print"));
+    }
+
+    #[test]
+    fn the_legacy_brand_title_still_matches() {
+        assert!(is_app_window_class_title(
+            "Tauri Window",
+            "Alpha File Manager"
+        ));
+        assert!(is_app_window_class_title(
+            "Tauri Window",
+            "Alpha File Manager | Quick View"
+        ));
+    }
+
+    #[test]
+    fn the_helper_windows_are_not_the_main_window() {
+        // 辅助窗口的类名不是 `Tauri Window` ⇒ 不会被标题判据当成主窗口。
+        assert!(!is_app_window_class_title(
+            "com.fluxfile.app-sic",
+            "com.fluxfile.app-siw"
+        ));
+        assert!(!is_app_window_class_title(
+            "com.sigma-file-manager.app-sic",
+            "com.sigma-file-manager.app-siw"
+        ));
+    }
+
+    #[test]
+    fn a_foreign_window_naming_the_brand_is_not_the_app() {
+        // Edge / Chrome 顶层窗口类名不是 `Tauri Window` ⇒ 页面标题里带品牌名
+        // 也不算数。
+        assert!(!is_app_window_class_title("Chrome_WidgetWin_1", "FluxFile"));
+        assert!(!is_app_window_class_title("#32770", "FluxFile"));
+    }
+
+    #[test]
+    fn an_unknown_brand_title_is_rejected() {
+        // 判据是「已知品牌前缀」，不是「任意非空标题」。
+        assert!(!is_app_window_class_title("Tauri Window", ""));
+        assert!(!is_app_window_class_title("Tauri Window", "Notepad"));
+    }
 }
 
 /// v0.5.21 — 「当前前台窗口是不是 AFM」？

@@ -8,8 +8,9 @@
 # so register.ps1's write survives.
 #
 # Process names: the app was renamed from sigma-file-manager to
-# alpha-file-manager. Both are matched so the script keeps working on
-# installs that still carry the legacy binary name.
+# alpha-file-manager, and the binary is now fluxfile.exe (2026-12-08 brand
+# rename). All three are matched so the script keeps working on installs
+# that still carry a legacy binary name.
 #
 # Flow:
 #   1. Send WM_CLOSE to all matching processes with a main window
@@ -26,7 +27,7 @@
 
 $ErrorActionPreference = 'Continue'
 
-$procs = Get-Process -Name alpha-file-manager,sigma-file-manager -ErrorAction SilentlyContinue
+$procs = Get-Process -Name fluxfile,alpha-file-manager,sigma-file-manager -ErrorAction SilentlyContinue
 if (-not $procs) {
     Write-Host "==> No Alpha File Manager process running."
     exit 0
@@ -54,7 +55,7 @@ $elapsed = 0
 while ($elapsed -lt $timeout) {
     Start-Sleep -Seconds 1
     $elapsed++
-    $still = Get-Process -Name alpha-file-manager,sigma-file-manager -ErrorAction SilentlyContinue
+    $still = Get-Process -Name fluxfile,alpha-file-manager,sigma-file-manager -ErrorAction SilentlyContinue
     if (-not $still) {
         Write-Host "==> Alpha File Manager exited gracefully after ${elapsed}s."
         exit 0
@@ -67,7 +68,7 @@ $still | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 2
 
 # Final check
-$final = Get-Process -Name alpha-file-manager,sigma-file-manager -ErrorAction SilentlyContinue
+$final = Get-Process -Name fluxfile,alpha-file-manager,sigma-file-manager -ErrorAction SilentlyContinue
 if ($final) {
     Write-Host "==> ERROR: Could not kill Alpha File Manager. PIDs: $($final.Id)"
     exit 1

@@ -8,10 +8,17 @@
 # IMPORTANT: Close Sigma File Manager BEFORE running this script.
 # ============================================================================
 
+param(
+    # v0.6.5 (2026-12-15): the app data dir to unregister from. The installer
+    # calls this once per dir (current + legacy) because the brand rename
+    # moved the app but the registry entry may live in either one.
+    [string]$AppDirName = 'com.fluxfile.app'
+)
+
 $ErrorActionPreference = 'Stop'
 
 # ---- Paths ----
-$appDataDir  = Join-Path $env:APPDATA 'com.sigma-file-manager.app'
+$appDataDir  = Join-Path $env:APPDATA $AppDirName
 $userDataDir = Join-Path $appDataDir 'user-data'
 $jsonPath    = Join-Path $userDataDir 'user-extensions.json'
 

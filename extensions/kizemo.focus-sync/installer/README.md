@@ -18,7 +18,7 @@
 
 | 文件 | 作用 |
 |---|---|
-| `installer.nsi` | NSIS 源码，编译产物为 `kizemo.focus-sync-0.5.9-setup.exe`。 |
+| `installer.nsi` | NSIS 源码，编译产物为 `kizemo.focus-sync-0.6.5-setup.exe`。 |
 | `build.ps1` | 一键构建脚本（调用 `makensis.exe`）。 |
 | `register.ps1` | 往 `user-extensions.json` 里登记扩展条目。 |
 | `unregister.ps1` | 从 `user-extensions.json` 里移除扩展条目。 |
@@ -34,7 +34,7 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1
 ```
 
-产物：`kizemo.focus-sync-0.5.9-setup.exe`（约 3 MB），同时复制一份到上一级目录。
+产物：`kizemo.focus-sync-0.6.5-setup.exe`（约 3 MB），同时复制一份到上一级目录。
 
 ## 使用
 
@@ -48,7 +48,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1
 > 磁盘上的注册信息 —— 结果就是「装上了却没生效」，而且全程没有任何报错。
 
 1. 右键任务栏图标 → 退出 Alpha File Manager，确认任务管理器里没有 `alpha-file-manager.exe`。
-2. 双击 `kizemo.focus-sync-0.5.9-setup.exe`。
+2. 双击 `kizemo.focus-sync-0.6.5-setup.exe`。
 3. 按向导走完：安装器会把扩展文件复制到 `%APPDATA%\com.sigma-file-manager.app\extensions\kizemo.focus-sync\`，
    把侧车二进制部署到 `%APPDATA%\com.sigma-file-manager.app\extensions\kizemo.focus-sync\bin\focus-sync-sidecar\focus-sync-sidecar.exe`，
    并改写 `user-extensions.json`。

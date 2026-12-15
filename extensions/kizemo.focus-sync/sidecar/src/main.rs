@@ -56,6 +56,13 @@ struct Cli {
     // production deployments MUST use --service.
     #[arg(long, hide = true)]
     service: bool,
+    // v0.6.5 — 显式指定宿主应用进程 id（可选，默认不传）。
+    //
+    // 默认路径是「父进程身份」：`uia_event::host_pid_by_parent_process()`。
+    // 显式传是为了在父进程**不是**应用本身时（计划任务 / 手工拉起）也能
+    // 给出宿主 pid；传 0 等于不采信。
+    #[arg(long, hide = true)]
+    afm_pid: Option<u32>,
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -213,6 +220,42 @@ async fn main() -> Result<()> {
     }
 
     let state = Arc::new(AppState::new(cfg.initial_path.clone(), session_id));
+
+    // v0.6.5 — 启动即认下宿主进程（**品牌无关**的主路径）。
+    //
+    // 真机 2026-12-15 的故障链：2026-12-08 品牌更名后，侧车的标题判据
+    // （`Alpha File Manager` 前缀）失配 ⇒ 侧车永远学不到应用 pid ⇒
+    // 从未记录 AFM→X 交接（`handoff_pid=0`）⇒ 外部应用「另存为」对话框的
+    // 写回**全部**被拒（`opened_write_back_skip_no_afm_visit` 2594 次 /
+    // `opened_write_back` 0 次）⇒ 用户视角「插件功能失效」。
+    //
+    // 现在改用**父进程身份**：侧车由应用 spawn，父进程拥有 `Tauri Window`
+    // 顶层窗口 ⇒ 宿主 pid 直接采信，与品牌名无关，下次更名不会再断一次。
+    // 标题判据退居兜底（`is_afm_window`，同时认新旧品牌名）。
+    let host_pid = match cli.afm_pid {
+        Some(pid) if pid != 0 => pid,
+        _ => uia_event::host_pid_by_parent_process(),
+    };
+    if host_pid != 0 {
+        state.adopt_host_pid(host_pid);
+        log_event(&Event::SpikeError {
+            kind: "host_pid_learned".into(),
+            message: format!(
+                "host process identified by parent pid={} (owns a 'Tauri Window' top-level window)",
+                host_pid
+            ),
+            ts: now_iso8601(),
+        });
+    } else {
+        log_event(&Event::SpikeError {
+            kind: "host_pid_unknown".into(),
+            message: "could not identify host process (parent pid lookup failed); \
+                      falling back to window-title matching"
+                .into(),
+            ts: now_iso8601(),
+        });
+    }
+
     let port = cfg.port;
     let mode: &'static str = if cli.service { "service" } else { "spawn" };
 

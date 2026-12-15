@@ -37,7 +37,7 @@ foreach ($rp in $regPaths) {
     if (Test-Path $rp) {
         $props = Get-ItemProperty $rp -ErrorAction SilentlyContinue
         if ($props.InstallLocation) {
-            foreach ($name in @("alpha-file-manager.exe", "Alpha File Manager.exe", "sigma-file-manager.exe", "Sigma File Manager.exe")) {
+            foreach ($name in @("fluxfile.exe", "alpha-file-manager.exe", "Alpha File Manager.exe", "sigma-file-manager.exe", "Sigma File Manager.exe")) {
                 $bin = Join-Path $props.InstallLocation $name
                 if (Test-Path $bin) { $candidates += $bin }
             }
@@ -47,6 +47,9 @@ foreach ($rp in $regPaths) {
 
 # 2. Filesystem fallbacks
 $fallbacks = @(
+    "D:\Program Files\FluxFile\fluxfile.exe",
+    "C:\Program Files\Alpha File Manager\fluxfile.exe",
+    "D:\Program Files\Alpha File Manager\fluxfile.exe",
     "D:\Program Files\Alpha File Manager\alpha-file-manager.exe",
     "D:\Program Files\Alpha File Manager\Alpha File Manager.exe",
     "C:\Program Files\Alpha File Manager\alpha-file-manager.exe",

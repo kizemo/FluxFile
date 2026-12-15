@@ -576,6 +576,24 @@ impl AppState {
         self.afm_pid.load(Ordering::Relaxed)
     }
 
+    /// v0.6.5 — 直接认下宿主应用的进程 id（**进程身份**路径）。
+    ///
+    /// 与 `learn_afm_pid` 的区别：后者要求「窗口特征命中」（类名 + 标题前缀）
+    /// 才肯采信某个 pid —— 而标题里带的是**品牌名**，会随更名漂移
+    /// （2026-12-08 更名后旧判据永远失配 ⇒ 学不到 pid ⇒ 写回闸门全线拒绝）。
+    ///
+    /// 这里采信的是**父进程身份**（父进程拥有 `Tauri Window` 顶层窗口），
+    /// 与品牌名无关 ⇒ 下次更名不会再断一次。
+    ///
+    /// pid = 0 时什么都不做（保留原值，fail-closed）。
+    pub fn adopt_host_pid(&self, pid: u32) -> u32 {
+        if pid == 0 {
+            return self.afm_pid.load(Ordering::Relaxed);
+        }
+        self.afm_pid.store(pid, Ordering::Relaxed);
+        pid
+    }
+
     /// v0.5.21 — 当前已知的 AFM 进程 id（0 = 还没学到）。
     pub fn afm_pid(&self) -> u32 {
         self.afm_pid.load(Ordering::Relaxed)
