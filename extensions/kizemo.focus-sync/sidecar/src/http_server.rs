@@ -202,6 +202,20 @@ struct HealthResponse {
     /// v0.5.15: AFM 访问闩状态。true = 用户访问过 AFM 窗口且这份授权还没被消耗,
     /// 下一次弹窗写回放行。真机验收靠它区分「闩没上弦」和「闸门被关掉」。
     afm_visit_latched: bool,
+    /// v0.6.6: the host application pid currently in effect.
+    ///
+    /// **0 means the sidecar cannot recognise its host window**, and the
+    /// write-back gate then refuses every dialog. During the batch 75
+    /// outage this endpoint stayed fully green (`status=ok`,
+    /// `extension_alive=true`), so only the write counters discriminated
+    /// and the decisive field had to be dug out of a 36 MB event log.
+    afm_pid: u32,
+    /// v0.6.6: the host pid the sidecar identified at startup through the
+    /// parent-process identity path (0 = it failed to identify one).
+    ///
+    /// When it differs from `afm_pid`, the runtime learned a window owned
+    /// by another instance -> the gate is bound to the wrong host.
+    host_pid: u32,
 }
 
 /// Blocking HTTP server loop. Returns when the server is dropped (e.g. after
@@ -727,6 +741,9 @@ fn handle_health(
         extension_alive: alive_now,
         // v0.5.15
         afm_visit_latched: snap.afm_visit_latched,
+        // v0.6.6: the host process identity, both halves.
+        afm_pid: snap.afm_pid,
+        host_pid: snap.host_pid,
     };
     respond_json(request, 200, &ResponseBody::Health(body))
 }
@@ -801,6 +818,9 @@ mod tests {
             // v0.5.15: 取 true,配合下面的往返断言 —— 内存里有值不等于出得去
             // (2026-10-15 的 `favoriteCategories` 就是这么丢的)。
             afm_visit_latched: true,
+            // v0.6.6
+            afm_pid: 4242,
+            host_pid: 4242,
         };
         let resp = HealthResponse {
             status: "ok",
@@ -819,6 +839,9 @@ mod tests {
             last_health_poll_age_ms: -1,
             extension_alive: false,
             afm_visit_latched: snap.afm_visit_latched,
+            // v0.6.6
+            afm_pid: snap.afm_pid,
+            host_pid: snap.host_pid,
         };
         let json = serde_json::to_string(&resp).unwrap();
         assert!(json.contains("\"status\":\"ok\""));
@@ -830,10 +853,63 @@ mod tests {
         assert!(json.contains(&format!("\"version\":\"{}\"", SPIKE_VERSION)));
         assert!(json.contains("\"mode\":\"service\""));
         assert!(json.contains("\"unsupported_dialog_count\":0"));
+        // v0.6.6: the host process identity must reach the wire. The batch 75
+        // outage was invisible from /health precisely because this field did
+        // not exist there.
+        assert!(
+            json.contains("\"afm_pid\":4242"),
+            "expected afm_pid in JSON, got: {json}"
+        );
+        assert!(
+            json.contains("\"host_pid\":4242"),
+            "expected host_pid in JSON, got: {json}"
+        );
         // v0.5.15: 闩状态必须真的上得了线。字段在内存里、没进 JSON,真机上就只能猜。
         assert!(
             json.contains("\"afm_visit_latched\":true"),
             "expected field in JSON, got: {json}"
+        );
+    }
+
+    /// v0.6.6: `afm_pid = 0` is a FAULT state, not "no host configured".
+    ///
+    /// It means the sidecar cannot recognise its host window, so the
+    /// write-back gate refuses every dialog. During the batch 75 outage
+    /// exactly this combination was live - `status=ok`, `extension_alive=true`
+    /// and `afm_pid=0` - and nothing on the wire said so. The field must
+    /// therefore be serialised even when it is zero: a missing field and a
+    /// zero value mean very different things, and the whole point of
+    /// exposing it is that ONE request has to discriminate the healthy case
+    /// from the broken one.
+    #[test]
+    fn health_response_shows_a_zero_host_pid_instead_of_hiding_it() {
+        let body = HealthResponse {
+            status: "ok",
+            uptime_secs: 5,
+            last_ping_received_ts: 1,
+            last_dialog_event_ts: 2,
+            active_dialogs: 0,
+            uia_healthy: true,
+            session_id: 1,
+            version: SPIKE_VERSION,
+            mode: "service",
+            unsupported_dialog_count: 0,
+            first_push_received: false,
+            last_health_poll_ts: 0,
+            last_health_poll_age_ms: -1,
+            extension_alive: true,
+            afm_visit_latched: false,
+            afm_pid: 0,
+            host_pid: 0,
+        };
+        let json = serde_json::to_string(&body).unwrap();
+        assert!(
+            json.contains("\"afm_pid\":0"),
+            "a zero afm_pid must be visible, got: {json}"
+        );
+        assert!(
+            json.contains("\"host_pid\":0"),
+            "a zero host_pid must be visible, got: {json}"
         );
     }
 
@@ -859,6 +935,9 @@ mod tests {
             last_health_poll_age_ms: -1,
             extension_alive: false,
             afm_visit_latched: false,
+            // v0.6.6
+            afm_pid: 0,
+            host_pid: 0,
         };
         let json = serde_json::to_string(&body).unwrap();
         assert!(json.contains("\"status\":\"degraded\""));
@@ -886,6 +965,9 @@ mod tests {
             last_health_poll_age_ms: -1,
             extension_alive: false,
             afm_visit_latched: false,
+            // v0.6.6
+            afm_pid: 0,
+            host_pid: 0,
         };
         let json = serde_json::to_string(&body).unwrap();
         assert!(

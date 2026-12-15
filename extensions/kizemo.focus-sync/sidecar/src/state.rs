@@ -191,6 +191,18 @@ pub struct AppState {
     // 0 = 还没学到（侧车刚起来、还没枚举到 AFM 窗口）。
     pub afm_pid: AtomicU32,
 
+    // v0.6.6 - the host application pid the sidecar identified at
+    // STARTUP through the parent-process identity path (0 = none).
+    //
+    // Kept separate from `afm_pid` on purpose: /health must be able to
+    // answer "is the host pid currently in effect the same process the
+    // sidecar started under?" The two differ when the runtime learned a
+    // window owned by ANOTHER instance (several instances running) ->
+    // the write-back gate is bound to the wrong host. Before this field
+    // existed, such an incident could only be found by grepping the
+    // event log.
+    pub host_pid: AtomicU32,
+
     // ---- v0.5.22: 闸门路径 B 的时间戳 + 交接链续期所需的状态 ----
     //
     // v0.5.21 把闸门完全建立在「pid 相等」上，真机 2026-11-18 证伪：
@@ -452,6 +464,7 @@ impl AppState {
             afm_handoff: Mutex::new(None),
             // v0.5.21: AFM 进程身份还没学到（monitor 会用 EnumWindows 学）。
             afm_pid: AtomicU32::new(0),
+            host_pid: AtomicU32::new(0),
             // v0.5.22: 闸门路径 B 与交接链续期所需的时间戳。
             last_afm_foreground_ts: AtomicU64::new(0),
             dialog_opened_ts: Mutex::new(HashMap::new()),
@@ -590,6 +603,9 @@ impl AppState {
         if pid == 0 {
             return self.afm_pid.load(Ordering::Relaxed);
         }
+        // v0.6.6: record the startup identity as well, so /health can
+        // compare it against the pid currently in effect.
+        self.host_pid.store(pid, Ordering::Relaxed);
         self.afm_pid.store(pid, Ordering::Relaxed);
         pid
     }
@@ -597,6 +613,15 @@ impl AppState {
     /// v0.5.21 — 当前已知的 AFM 进程 id（0 = 还没学到）。
     pub fn afm_pid(&self) -> u32 {
         self.afm_pid.load(Ordering::Relaxed)
+    }
+
+    /// v0.6.6 - the host pid identified at startup (0 = never identified).
+    ///
+    /// Unlike `afm_pid`, this value is never overwritten by the runtime
+    /// window-enumeration path - that is what makes the comparison
+    /// meaningful.
+    pub fn host_pid(&self) -> u32 {
+        self.host_pid.load(Ordering::Relaxed)
     }
 
     /// v0.5.19 — 当前持有的交接授权（None = 没有）。
@@ -1081,6 +1106,15 @@ impl AppState {
             // v0.5.19: 交接授权的状态可直接观测，「被闸门挡住」与「没接闸门」
             // 不再同名。
             afm_visit_latched: self.afm_handoff_is_fresh(),
+            // v0.6.6: the host process identity.
+            // `afm_pid == 0` means the sidecar cannot recognise its host
+            // window -> the write-back gate refuses every dialog (batch 75
+            // real-machine evidence: 2594 skips / 0 successful writes).
+            // This is the decisive field of that outage, so it has to be
+            // readable with ONE request instead of a log grep.
+            afm_pid: self.afm_pid.load(Ordering::Relaxed),
+            // v0.6.6: the host pid the sidecar started under.
+            host_pid: self.host_pid.load(Ordering::Relaxed),
         }
     }
 }
@@ -1104,6 +1138,14 @@ pub struct HealthSnapshot {
     /// v0.5.15: 使用者是否访问过 AFM 窗口且该授权尚未被消费（`FOCUS_SYNC_AFM_GATE`
     /// 启用时才有意义）。
     pub afm_visit_latched: bool,
+    /// v0.6.6: the host application pid currently in effect.
+    /// 0 = the sidecar cannot recognise its host -> the write-back gate
+    /// refuses every dialog. That is a fault state, not "no host".
+    pub afm_pid: u32,
+    /// v0.6.6: the host pid identified at startup (0 = never identified).
+    /// Differs from `afm_pid` when the runtime learned a window owned by
+    /// another instance -> the gate is bound to the wrong host.
+    pub host_pid: u32,
 }
 
 /// v0.5.15 — AFM 访问闩的一次性授权语义。
@@ -1528,6 +1570,33 @@ mod v521_afm_identity_tests {
             !state.afm_handoff_allows(9999),
             "没有从 AFM 切过去的那个应用，一律拒绝"
         );
+    }
+
+    // ---- v0.6.6: host process identity on /health ----
+
+    #[test]
+    fn adopting_a_host_pid_fills_both_the_startup_and_the_effective_slot() {
+        // v0.6.6: /health must answer two different questions - which host pid
+        // is in effect NOW, and which one the sidecar started under.
+        let state = AppState::new("E:\\Models".into(), 1);
+        assert_eq!(state.afm_pid(), 0);
+        assert_eq!(state.host_pid(), 0);
+        state.adopt_host_pid(481796);
+        assert_eq!(state.afm_pid(), 481796);
+        assert_eq!(state.host_pid(), 481796);
+    }
+
+    #[test]
+    fn the_runtime_window_learn_does_not_rewrite_the_startup_host_pid() {
+        // v0.6.6: the runtime enumeration path may learn a window owned by a
+        // DIFFERENT instance (several instances running). That must show up
+        // as afm_pid != host_pid, because that is exactly the situation in
+        // which the write-back gate is bound to the wrong host.
+        let state = AppState::new("E:\\Models".into(), 1);
+        state.adopt_host_pid(481796);
+        state.learn_afm_pid(true, 999888);
+        assert_eq!(state.afm_pid(), 999888);
+        assert_eq!(state.host_pid(), 481796);
     }
 
     // ---- AFM 进程身份的学习 ----
