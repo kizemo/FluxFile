@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
+
+PackageIdentifier: kizemo.FluxFile
+PackageVersion: 5.1.2
+ReleaseDate: 2026-12-16
+Installers:
+- Architecture: x64
+  InstallerType: nullsoft
+  Scope: machine
+  InstallerUrl: https://github.com/kizemo/FluxFile/releases/download/v5.1.2/FluxFile_5.1.2_x64-setup.exe
+  InstallerSha256: 245D2E76510A5918E241F3807495319E3D4FAE23D716EA17CB56FCF3C211CF7A
+  ProductCode: FluxFile
+  UpgradeBehavior: install
+  ElevationRequirement: elevatesSelf
+  InstallationMetadata:
+    DefaultInstallLocation: '%ProgramFiles%\FluxFile'
+ManifestType: installer
+ManifestVersion: 1.12.0
