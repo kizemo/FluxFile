@@ -1,5 +1,5 @@
 ﻿; ============================================================================
-; kizemo.focus-sync 0.6.5 — 扩展独立安装器（Standalone NSIS Installer）
+; kizemo.focus-sync 0.6.6 — 扩展独立安装器（Standalone NSIS Installer）
 ; ============================================================================
 ; 把 Focus Sync 扩展注册进 Alpha File Manager：
 ;   1. 把扩展文件复制到 %APPDATA%\com.sigma-file-manager.app\；
@@ -33,12 +33,12 @@ SetCompressor /FINAL /SOLID lzma
 ; Metadata
 ; ---------------------------------------------------------------------------
 !define PRODUCT_NAME      "Focus Sync Extension"
-!define PRODUCT_VERSION   "0.6.5"
+!define PRODUCT_VERSION   "0.6.6"
 !define PRODUCT_PUBLISHER  "kizemo"
 !define PRODUCT_ID         "kizemo.focus-sync"
 !define PRODUCT_EXTDIR     "kizemo.focus-sync"
 !define PRODUCT_SIDECAR    "focus-sync-sidecar"
-!define PRODUCT_SIDECAR_VER "0.6.5"
+!define PRODUCT_SIDECAR_VER "0.6.6"
 !define SIGMA_APP_DIR      "com.sigma-file-manager.app"
 !define SIGMA_USERDATA     "$APPDATA\${SIGMA_APP_DIR}"
 ; v0.6.5 (2026-12-15): 2026-12-08 品牌更名后，应用的 app data 目录变成

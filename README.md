@@ -230,6 +230,16 @@ they compare.
 | ![Dashboard quick access](docs/screenshots/afm-dashboard-hero-light-en.png) | **Quick Access** — favourites grouped by category, with thumbnails, sizes and relative times |
 | ![Dashboard cards](docs/screenshots/afm-dashboard-card-enrichment-en.png) | **Dashboard cards** — name, size and path on top, type and item count below, with drag, reorder and edit shortcuts on every card |
 
+### What changed in 5.1.2
+
+| | |
+|---|---|
+| 🔗 | **Focus Sync follows "Save as" again** — the helper that writes the folder you are looking at into the save dialog of another program recognised the application by the words in its window title; the rename changed that title, so the helper never recorded a handover and turned away every write-back (2,594 refused, none served on the day the fault was traced). It now recognises the host by the window class and by the identity of the process, and it accepts both the current name and the previous one, so the next rename will not break it a second time |
+| 🩹 | **Reinstalling the extension updates the copy that is running** — the standalone installer wrote the extension only into the application data folder the application had stopped using after the rename, so "reinstall the extension" left the running copy on the old code and the fault came back; the installer now writes both folders, and the registration goes to the folder the application actually reads |
+| 📦 | **The installer recognises the application under its current name** — the check for a running application, the script that closes it and the script that starts it again all looked for the old executable name, while the running one is `fluxfile.exe`; the installer could not see the application, could not close it and could not start it again, and the application that stayed alive overwrote the registration the installer had just written - the "installed but not working, with no error at all" failure |
+| 🩺 | **The health endpoint names the process it serves** — two process numbers are reported now: the one the helper adopted when it started, and the one currently in effect; a helper that has lost its host reports zero instead of hiding it, so a green "the extension is alive" can no longer mask a helper that serves nobody |
+| 🔢 | **The Focus Sync extension moves to 0.6.6** — the extension and the helper it starts report 0.6.6, and the standalone extension installer has been rebuilt with the fixed helper inside; 0.6.5 was never handed out, so this is the first time the fix reaches a user |
+
 ### What changed in 5.1.1
 
 | | | |
@@ -477,7 +487,7 @@ they compare.
 
 **Primary download:** [**www.aiec.fun/fluxfile**](https://www.aiec.fun/fluxfile/)
 — this is the update channel the app itself checks. The current release is
-**5.1.1**.
+**5.1.2**.
 
 | | Platform | How |
 |---|---|---|
@@ -487,7 +497,7 @@ they compare.
 
 GitHub releases carry the same installer and act as a fallback mirror:
 [releases/latest](https://github.com/kizemo/FluxFile/releases/latest) —
-5.1.1 is there as well.
+5.1.2 is there as well.
 
 > **Windows builds are unsigned**, so SmartScreen reports *"Unknown publisher"* —
 > click **More info → Run anyway**. Upgrading in place keeps your settings,
