@@ -43,6 +43,7 @@ import {
   setupAuxiliaryWindowLifecycle,
 } from '@/utils/auxiliary-windows';
 import {
+  getLaunchDirectoryCandidates,
   getLaunchSelectRequest,
   getLaunchShellPathCandidates,
   hasLaunchDirectoryCandidates,
@@ -50,6 +51,10 @@ import {
   resolveSelectLaunchTarget,
   type LaunchContext,
 } from '@/utils/launch-directories';
+import {
+  filterDismissedLaunchTargets,
+  isLaunchPathDismissed,
+} from '@/utils/launch-dismissed';
 import { isShellPath } from '@/utils/shell-paths';
 import { openInSystemExplorer } from '@/utils/open-in-system-explorer';
 import { toast, ToastStatic } from '@/components/ui/toaster';
@@ -261,7 +266,10 @@ export function useInit() {
     });
   }
 
-  async function openDirectoriesFromLaunchArgs(launchContext: LaunchContext): Promise<boolean> {
+  async function openDirectoriesFromLaunchArgs(
+    launchContext: LaunchContext,
+    options?: { respectDismissedPaths?: boolean },
+  ): Promise<boolean> {
     function getDirEntry(path: string) {
       return workspacesStore.getDirEntry({
         path,
@@ -269,7 +277,18 @@ export function useInit() {
       });
     }
 
-    const launchTargets = await resolveLaunchTargetsFromArgs(launchContext, getDirEntry);
+    const resolvedLaunchTargets = await resolveLaunchTargetsFromArgs(launchContext, getDirEntry);
+
+    // FORK-MODIFICATION (2026-12-17)：用户已经关掉过的路径，启动期不再自动打开。
+    //
+    // 故障现象：外部程序每次都带同一个路径启动 FluxFile ⇒ 每次都新开一个标签页 ⇒
+    // 用户关掉也没用，下次开机又回来（用户 2026-12-17 报的就是这个）。
+    // 「关闭记忆」在这里兜住：关过的路径不再被启动参数重新开出来。
+    //
+    // 只在**启动期**过滤 —— 运行期的 `app-launch-args` 是用户当下的显式请求，不该拦。
+    const launchTargets = options?.respectDismissedPaths
+      ? filterDismissedLaunchTargets(resolvedLaunchTargets, getDismissedLaunchPaths())
+      : resolvedLaunchTargets;
 
     // FORK-MODIFICATION (2026-11-03)：L3 —— 「打开文件所在目录」的 select 请求。
     // 语义是「打开条目的**父目录** + 选中该条目」，与普通「打开这个路径」不同
@@ -303,7 +322,7 @@ export function useInit() {
 
     for (const launchTarget of allLaunchTargets) {
       try {
-        await workspacesStore.openOrFocusTabGroup(launchTarget.directoryPath);
+        await workspacesStore.openOrFocusTabGroup(launchTarget.directoryPath, { source: 'launch' });
       }
       catch (openError: unknown) {
         // 非设备路径维持原样（抛出去，由上层记日志）；设备路径只提示，不中断其它目标。
@@ -327,11 +346,60 @@ export function useInit() {
     return true;
   }
 
+  /**
+   * FORK-MODIFICATION (2026-12-17)：读关闭记忆。
+   *
+   * 取不到时退化成空名单（store 被 mock 掉的测试环境会出现这种情况），
+   * 行为等价于「没有关闭记忆」。
+   */
+  function getDismissedLaunchPaths(): string[] {
+    return workspacesStore.dismissedLaunchPaths ?? [];
+  }
+
+  /**
+   * 启动参数里**还没被关掉过**的候选。
+   *
+   * 候选是参数原文，标签页落点是解析后的目录 —— 两者对目录参数是同一个路径；
+   * 参数给的是文件时，标签页落在父目录上，那一条由解析后的过滤兜住。
+   */
+  function getEffectiveLaunchCandidates(launchContext: LaunchContext | undefined): string[] {
+    if (!launchContext) {
+      return [];
+    }
+
+    const candidates = getLaunchDirectoryCandidates(launchContext);
+    const dismissedPaths = getDismissedLaunchPaths();
+
+    if (!dismissedPaths.length) {
+      return candidates;
+    }
+
+    return candidates.filter(candidate => !isLaunchPathDismissed(candidate, dismissedPaths));
+  }
+
+  /**
+   * 这一轮启动还有没有「该打开的目标」。
+   *
+   * select 请求（打开文件所在目录并选中条目）永远算有目标 ——
+   * 那是明确的「打开这个条目」请求，不该被关闭记忆拦掉。
+   */
+  function hasEffectiveLaunchTargets(launchContext: LaunchContext | undefined): boolean {
+    if (!launchContext || !hasLaunchDirectoryCandidates(launchContext)) {
+      return false;
+    }
+
+    if (getLaunchSelectRequest(launchContext)) {
+      return true;
+    }
+
+    return getEffectiveLaunchCandidates(launchContext).length > 0;
+  }
+
   async function applyStartupPage(
     launchContext: LaunchContext | undefined,
     openedLaunchTargets: boolean,
   ) {
-    if (openedLaunchTargets || hasLaunchDirectoryCandidates(launchContext)) {
+    if (openedLaunchTargets || hasEffectiveLaunchTargets(launchContext)) {
       return;
     }
 
@@ -527,7 +595,10 @@ export function useInit() {
           loadedInitialTabGroup = true;
           openedInitialLaunchTargets = await traceInitStep(
             'openDirectoriesFromLaunchArgs (absorbed shell)',
-            () => openDirectoriesFromLaunchArgs(initialLaunchContext as LaunchContext),
+            () => openDirectoriesFromLaunchArgs(
+              initialLaunchContext as LaunchContext,
+              { respectDismissedPaths: true },
+            ),
           );
         }
         catch (absorbedShellError) {
@@ -541,7 +612,7 @@ export function useInit() {
       );
       startLastRoutePersistence(router);
 
-      if (openedInitialLaunchTargets || !hasLaunchDirectoryCandidates(initialLaunchContext)) {
+      if (openedInitialLaunchTargets || !hasEffectiveLaunchTargets(initialLaunchContext)) {
         await persistLastRoute(router.currentRoute.value);
       }
     }
@@ -583,7 +654,10 @@ export function useInit() {
       }
 
       if (isMainWindow && initialLaunchContext && !openedInitialLaunchTargets) {
-        openedInitialLaunchTargets = await openDirectoriesFromLaunchArgs(initialLaunchContext);
+        openedInitialLaunchTargets = await openDirectoriesFromLaunchArgs(
+          initialLaunchContext,
+          { respectDismissedPaths: true },
+        );
 
         if (openedInitialLaunchTargets) {
           await revealMainWindow(initialLaunchContext, true);

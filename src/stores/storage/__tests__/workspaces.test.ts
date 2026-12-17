@@ -1080,3 +1080,65 @@ function mockDirectoryReadResponses(options?: { existingPaths?: string[] }) {
     return Promise.resolve(null);
   });
 }
+
+describe('workspaces 关闭记忆', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    closeWindowMock.mockReset();
+    invokeMock.mockReset();
+    lazyStoreGetMock.mockReset();
+    lazyStoreSaveMock.mockReset();
+    lazyStoreSetMock.mockReset();
+    routerPushMock.mockReset();
+    toastCustomMock.mockReset();
+    updateInfoPanelMock.mockReset();
+    userSettingsMock.navigator.lastTabCloseBehavior = 'createDefaultTab';
+  });
+
+  it('关掉标签页后把这个路径记进关闭记忆', async () => {
+    const workspacesStore = useWorkspacesStore();
+
+    workspacesStore.workspaces = [
+      createWorkspace([
+        [createTab('keep-tab', 'C:/Users/aleks/Projects')],
+        [createTab('closed-tab', 'D:/Docs')],
+      ]),
+    ];
+
+    await workspacesStore.closeTabGroup(workspacesStore.workspaces[0].tabGroups[1]);
+
+    expect(workspacesStore.dismissedLaunchPaths).toContain('d:/docs');
+    expect(workspacesStore.dismissedLaunchPaths).not.toContain('c:/users/aleks/projects');
+  });
+
+  it('关掉重复标签页不会把仍然开着的路径记进关闭记忆', async () => {
+    const workspacesStore = useWorkspacesStore();
+
+    workspacesStore.workspaces = [
+      createWorkspace([
+        [createTab('tab-a', 'C:/Users/aleks/Projects')],
+        [createTab('tab-b', 'c:/users/aleks/projects')],
+      ]),
+    ];
+
+    await workspacesStore.closeAllDuplicatePathTabs();
+
+    expect(workspacesStore.dismissedLaunchPaths).toEqual([]);
+  });
+
+  it('手动打开路径会解除关闭记忆', async () => {
+    const workspacesStore = useWorkspacesStore();
+
+    workspacesStore.workspaces = [
+      createWorkspace([
+        [createTab('tab-a', 'C:/Users/aleks/Projects')],
+      ]),
+    ];
+
+    workspacesStore.dismissedLaunchPaths = ['d:/docs'];
+
+    await workspacesStore.openOrFocusTabGroup('D:/Docs').catch(() => undefined);
+
+    expect(workspacesStore.dismissedLaunchPaths).toEqual([]);
+  });
+});

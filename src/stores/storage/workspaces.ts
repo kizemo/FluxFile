@@ -16,6 +16,13 @@ import { useUserPathsStore } from '@/stores/storage/user-paths';
 import { useUserSettingsStore } from '@/stores/storage/user-settings';
 import { UI_CONSTANTS } from '@/constants';
 import normalizePath, { canonicalizePath, getPathDisplayName } from '@/utils/normalize-path';
+import {
+  addDismissedLaunchPath,
+  DISMISSED_LAUNCH_PATHS_STORAGE_KEY,
+  getLaunchPathKey,
+  parseDismissedLaunchPaths,
+  removeDismissedLaunchPath,
+} from '@/utils/launch-dismissed';
 import { collectVolumeCloseTargets } from '@/utils/volume-removal';
 import {
   isVirtualLocationPath,
@@ -79,6 +86,15 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
   }>>([]);
   const closedTabGroupHistory = ref<ClosedTabGroupHistoryEntry[]>([]);
   const currentTabPathNavigationRequest = ref<CurrentTabPathNavigationRequest | null>(null);
+  /**
+   * FORK-MODIFICATION (2026-12-17)：启动参数的「关闭记忆」。
+   *
+   * 用户关掉某个路径的标签页 ⇒ 记进这里 ⇒ 之后**启动期**的启动参数再命中它就跳过，
+   * 不再每次开机都把用户已经关掉的路径重新开出来。
+   *
+   * 只影响启动参数，不影响会话恢复；用户在应用里手动打开该路径会解除记忆。
+   */
+  const dismissedLaunchPaths = ref<string[]>([]);
   const pendingLaunchReveal = computed(() => pendingLaunchRevealQueue.value[0] ?? null);
 
   /**
@@ -331,7 +347,100 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
     });
   }
 
-  async function closeTabGroup(tabGroup: Tab[], options?: { navigateHomeIfLast?: boolean }) {
+  /**
+   * FORK-MODIFICATION (2026-12-17)：把关闭记忆写进存储文件。
+   *
+   * 与工作区会话写在同一个文件里（`user-workspaces.json`）：Rust 侧的启动引导
+   * 只校验 `__schemaVersion` 键，多一个键不影响它读取会话。
+   */
+  async function persistDismissedLaunchPaths() {
+    try {
+      if (workspacesStorage.value && isInitialized.value) {
+        await workspacesStorage.value.set(
+          DISMISSED_LAUNCH_PATHS_STORAGE_KEY,
+          dismissedLaunchPaths.value,
+        );
+        await workspacesStorage.value.save();
+      }
+    }
+    catch (error) {
+      console.error('Failed to save dismissed launch paths:', error);
+    }
+  }
+
+  /**
+   * 记下「用户关掉过的路径」。
+   *
+   * 只在**这个路径没有别的标签页还开着**时才记 ——
+   * 否则关掉一个重复标签页会把用户仍然开着的目录记进名单。
+   *
+   * 调用时机必须在标签页**已经从工作区里移除之后**：否则「还开着」的判断
+   * 会把刚关掉的标签页也算成还开着，名单永远记不上。
+   */
+  function dismissClosedTabGroupPaths(
+    closedTabGroups: TabGroup[],
+    options?: { ignoreStillOpen?: boolean },
+  ) {
+    const stillOpenPathKeys = new Set<string>();
+
+    for (const tabGroup of currentWorkspace.value?.tabGroups ?? []) {
+      for (const tab of tabGroup) {
+        stillOpenPathKeys.add(getLaunchPathKey(tab.path));
+      }
+    }
+
+    let next = dismissedLaunchPaths.value;
+    let changed = false;
+
+    for (const tabGroup of closedTabGroups) {
+      for (const tab of tabGroup) {
+        const pathKey = getLaunchPathKey(tab.path);
+
+        if (!pathKey || (!options?.ignoreStillOpen && stillOpenPathKeys.has(pathKey))) {
+          continue;
+        }
+
+        const updated = addDismissedLaunchPath(next, pathKey);
+
+        if (updated.length !== next.length) {
+          next = updated;
+          changed = true;
+        }
+      }
+    }
+
+    if (changed) {
+      dismissedLaunchPaths.value = next;
+      void persistDismissedLaunchPaths();
+    }
+  }
+
+  /**
+   * 解除关闭记忆：用户在应用里手动打开了这个路径。
+   *
+   * `source` 为 `launch` 时不解除 —— 启动参数自己开的标签页
+   * 不该把自己的关闭记忆抹掉。
+   */
+  function undismissLaunchPath(path: string | undefined, source: 'user' | 'launch' = 'user') {
+    if (!path || source === 'launch') {
+      return;
+    }
+
+    const next = removeDismissedLaunchPath(dismissedLaunchPaths.value, path);
+
+    if (next.length !== dismissedLaunchPaths.value.length) {
+      dismissedLaunchPaths.value = next;
+      void persistDismissedLaunchPaths();
+    }
+  }
+
+  async function closeTabGroup(
+    tabGroup: Tab[],
+    options?: {
+      navigateHomeIfLast?: boolean;
+      dismissPaths?: boolean;
+    },
+  ) {
     if (tabGroupCount.value <= 1) {
       // 双击关闭最后一个标签页时要落到「位置页」（home 路由），
       // 而不是走 lastTabCloseBehavior 的默认行为（在默认目录新建一个标签页），
@@ -358,6 +467,13 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
         initialClosingTabGroupIndex,
       });
     }
+
+    // FORK-MODIFICATION (2026-12-17)：关掉的路径记进「关闭记忆」，
+    // 启动参数下次再命中它就不会又把标签页开出来。
+    // U 盘拔出导致的关标签不是用户的主观决定，那条路会传 dismissPaths: false。
+    if (options?.dismissPaths !== false) {
+      dismissClosedTabGroupPaths([tabGroup]);
+    }
   }
 
   async function closeAllTabGroups(
@@ -372,6 +488,8 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
       ?? 'createDefaultTab';
 
     if (behavior === 'closeWindow') {
+      // 整个窗口都要关了 ⇒ 这些标签页等于被关掉，一并记进关闭记忆。
+      dismissClosedTabGroupPaths(currentWorkspace.value.tabGroups, { ignoreStillOpen: true });
       getCurrentWindow().close();
       return;
     }
@@ -388,6 +506,7 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
       currentWorkspace.value.tabGroups = [newTabGroup];
       currentWorkspace.value.currentTabGroupIndex = 0;
       currentWorkspace.value.currentTabIndex = 0;
+      dismissClosedTabGroupPaths(closedTabGroups.map(entry => entry.tabGroup));
       await openTabGroup(newTabGroup);
       await router.push({ name: 'home' });
       return;
@@ -399,6 +518,7 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
     currentWorkspace.value.tabGroups = [newTabGroup];
     currentWorkspace.value.currentTabGroupIndex = 0;
     currentWorkspace.value.currentTabIndex = 0;
+    dismissClosedTabGroupPaths(closedTabGroups.map(entry => entry.tabGroup));
     await openTabGroup(newTabGroup);
     toast.custom(markRaw(ToastStatic), {
       componentProps: {
@@ -434,6 +554,7 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
     currentWorkspace.value.tabGroups = [tabGroupCopy];
     currentWorkspace.value.currentTabGroupIndex = 0;
     currentWorkspace.value.currentTabIndex = 0;
+    dismissClosedTabGroupPaths(closedTabGroups.map(entry => entry.tabGroup));
   }
 
   function tabPathDedupKey(path: string): string {
@@ -595,7 +716,9 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
         continue;
       }
 
-      await closeTabGroup(tabGroup);
+      // U 盘被拔掉导致的关标签不是用户的主观决定 ⇒ 不记进关闭记忆
+      // （否则设备再插回来时，那个路径会被启动参数永久屏蔽）。
+      await closeTabGroup(tabGroup, { dismissPaths: false });
       closedGroups++;
     }
 
@@ -630,7 +753,15 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
     return newTabGroup;
   }
 
-  async function openNewTabGroup(path?: string, options?: { activate?: boolean }) {
+  async function openNewTabGroup(
+    path?: string,
+    options?: {
+      activate?: boolean;
+      source?: 'user' | 'launch';
+    },
+  ) {
+    undismissLaunchPath(path, options?.source);
+
     const newTabGroup = await addNewTabGroup(path);
 
     if (options?.activate !== false) {
@@ -648,11 +779,18 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
    * **顺序即左右**：调用方给的顺序原样保留，远程连接的判定
    * （`resolveRemoteOpenPanes`）返回的是 `[本地, 远端]`，反了就颠倒了。
    */
-  async function openNewTabGroupWithPaths(paths: string[]) {
+  async function openNewTabGroupWithPaths(
+    paths: string[],
+    options?: { source?: 'user' | 'launch' },
+  ) {
     const usable = paths.filter(path => typeof path === 'string' && path.trim().length > 0);
 
     if (usable.length === 0) {
       return;
+    }
+
+    for (const path of usable) {
+      undismissLaunchPath(path, options?.source);
     }
 
     const tabs: Tab[] = [];
@@ -667,7 +805,9 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
     openTabGroup(tabGroup);
   }
 
-  async function openPathInCurrentTab(path: string) {
+  async function openPathInCurrentTab(path: string, options?: { source?: 'user' | 'launch' }) {
+    undismissLaunchPath(path, options?.source);
+
     if (!currentTab.value || !currentTabGroup.value) {
       await openNewTabGroup(path);
       return;
@@ -759,10 +899,11 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
     return true;
   }
 
-  async function openOrFocusTabGroup(path: string) {
+  async function openOrFocusTabGroup(path: string, options?: { source?: 'user' | 'launch' }) {
     const existingIndex = findTabGroupIndexByPath(path);
 
     if (existingIndex >= 0) {
+      undismissLaunchPath(path, options?.source);
       setCurrentTabGroupIndex(existingIndex);
       const tabGroup = currentWorkspace.value?.tabGroups[existingIndex];
 
@@ -771,7 +912,7 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
       }
     }
     else {
-      await openNewTabGroup(path);
+      await openNewTabGroup(path, { source: options?.source });
     }
   }
 
@@ -1068,6 +1209,13 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
     try {
       const storedWorkspacesValue = await workspacesStorage.value?.get<unknown>('workspaces');
       const storedCurrentTabGroupIndex = await workspacesStorage.value?.get<number>('currentTabGroupIndex');
+      const storedDismissedLaunchPaths = await workspacesStorage.value?.get<unknown>(
+        DISMISSED_LAUNCH_PATHS_STORAGE_KEY,
+      );
+
+      // FORK-MODIFICATION (2026-12-17)：读回「关闭记忆」（非引导路径）。
+      dismissedLaunchPaths.value = parseDismissedLaunchPaths(storedDismissedLaunchPaths);
+
       return applyLoadedWorkspaces(storedWorkspacesValue, storedCurrentTabGroupIndex);
     }
     catch (error) {
@@ -1101,6 +1249,10 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
       if (workspacesStorage.value && isInitialized.value) {
         await workspacesStorage.value.set(WORKSPACES_SCHEMA_VERSION_KEY, WORKSPACES_SCHEMA_VERSION);
         await workspacesStorage.value.set('workspaces', persistedWorkspaces.value);
+        await workspacesStorage.value.set(
+          DISMISSED_LAUNCH_PATHS_STORAGE_KEY,
+          dismissedLaunchPaths.value,
+        );
         await workspacesStorage.value.set('currentTabGroupIndex', currentWorkspace.value?.currentTabGroupIndex ?? 0);
         await workspacesStorage.value.save();
       }
@@ -1149,6 +1301,13 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
     if (!bootstrapRecord) {
       return false;
     }
+
+    // FORK-MODIFICATION (2026-12-17)：关闭记忆与会话数据在同一个存储文件里，
+    // 引导已经把整个文件带过来了 ⇒ 这里直接取，**不额外读盘**
+    // （引导路径的意义就是不读存储文件，多读一次会把启动快路径废掉）。
+    dismissedLaunchPaths.value = parseDismissedLaunchPaths(
+      bootstrapRecord[DISMISSED_LAUNCH_PATHS_STORAGE_KEY],
+    );
 
     return applyLoadedWorkspaces(
       bootstrapRecord.workspaces,
@@ -1209,6 +1368,7 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
     currentTabGroup,
     currentTab,
     closedTabGroupHistory,
+    dismissedLaunchPaths,
     pendingLaunchReveal,
     init,
     addNewTabGroup,

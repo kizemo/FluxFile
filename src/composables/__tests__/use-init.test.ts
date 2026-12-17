@@ -15,6 +15,7 @@ const {
   copyMoveJobsEnsureEventListenersMock,
   deleteJobsEnsureEventListenersMock,
   disableWebViewFeaturesMock,
+  dismissedLaunchPathsMock,
   extensionsInitMock,
   getDirEntryMock,
   globalSearchInitOnLaunchMock,
@@ -51,6 +52,7 @@ const {
   copyMoveJobsEnsureEventListenersMock: vi.fn(),
   deleteJobsEnsureEventListenersMock: vi.fn(),
   disableWebViewFeaturesMock: vi.fn(),
+  dismissedLaunchPathsMock: [] as string[],
   extensionsInitMock: vi.fn(),
   getDirEntryMock: vi.fn(),
   globalSearchInitOnLaunchMock: vi.fn(),
@@ -178,6 +180,7 @@ vi.mock('@/stores/storage/workspaces', () => ({
     openOrFocusTabGroup: openOrFocusTabGroupMock,
     getDirEntry: getDirEntryMock,
     setPendingLaunchReveal: setPendingLaunchRevealMock,
+    dismissedLaunchPaths: dismissedLaunchPathsMock,
   }),
 }));
 
@@ -384,6 +387,7 @@ describe('useInit startup restoration', () => {
     copyMoveJobsEnsureEventListenersMock.mockReset().mockResolvedValue(undefined);
     deleteJobsEnsureEventListenersMock.mockReset().mockResolvedValue(undefined);
     disableWebViewFeaturesMock.mockReset();
+    dismissedLaunchPathsMock.length = 0;
     extensionsInitMock.mockReset().mockResolvedValue(undefined);
     getDirEntryMock.mockReset().mockResolvedValue(null);
     globalSearchInitOnLaunchMock.mockReset().mockResolvedValue(undefined);
@@ -519,6 +523,56 @@ describe('useInit startup restoration', () => {
     expect(callOrder.indexOf('openOrFocusTabGroup:C:/Launch')).toBeLessThan(
       callOrder.indexOf('showMainWindow'),
     );
+  });
+
+  /**
+   * FORK-MODIFICATION (2026-12-17)：用户已经关掉过的路径，启动参数不该再把它开出来。
+   *
+   * 故障链：外部程序每次都带同一个路径启动 FluxFile ⇒ 每次都新开一个标签页 ⇒
+   * 用户关掉也没用，下次开机又回来。
+   */
+  it('does not reopen a launch path the user already closed', async () => {
+    dismissedLaunchPathsMock.push('c:/launch');
+
+    const launchContext = createLaunchContext({
+      args: ['sigma-file-manager.exe', 'C:/Launch'],
+    });
+
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === 'get_launch_context') {
+        return launchContext;
+      }
+
+      // 启动期的后台任务 `applyLaunchAtStartupPreference` 会读 `isolatedRoot`。
+      // 这里给一个「隔离目录」⇒ 那个后台任务直接返回，
+      // 免得它在别的用例窗口里抛出 null 读取错误。
+      if (command === 'get_app_dirs') {
+        return {
+          appDataDir: 'C:/isolated/app-data',
+          appConfigDir: 'C:/isolated/app-config',
+          appLocalDataDir: 'C:/isolated/app-local-data',
+          appCacheDir: 'C:/isolated/app-cache',
+          appLogDir: 'C:/isolated/app-log',
+          isolatedRoot: 'C:/isolated',
+        };
+      }
+
+      return null;
+    });
+
+    resolveLaunchTargetsFromArgsMock.mockResolvedValue([
+      {
+        directoryPath: 'C:/Launch',
+        focusPath: null,
+      },
+    ]);
+
+    const { useInit } = await import('@/composables/use-init');
+    const { init, awaitBackgroundTasks } = useInit();
+
+    await completeInit(init, awaitBackgroundTasks);
+
+    expect(openOrFocusTabGroupMock).not.toHaveBeenCalled();
   });
 
   /**
@@ -926,9 +980,9 @@ describe('useInit startup restoration', () => {
 
       await completeInit(init, awaitBackgroundTasks);
 
-      expect(openOrFocusTabGroupMock).toHaveBeenCalledWith(devicePath);
+      expect(openOrFocusTabGroupMock).toHaveBeenCalledWith(devicePath, { source: 'launch' });
       // 「位置」页兜底没有顶掉设备候选。
-      expect(openOrFocusTabGroupMock).not.toHaveBeenCalledWith('sfm://locations');
+      expect(openOrFocusTabGroupMock).not.toHaveBeenCalledWith('sfm://locations', expect.anything());
       expect(routerPushMock).toHaveBeenCalledWith({ name: 'navigator' });
       expect(toastCustomMock).not.toHaveBeenCalled();
     });
