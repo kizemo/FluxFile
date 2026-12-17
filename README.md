@@ -18,7 +18,7 @@
 </h1>
 
 **The best file manager for Windows and Linux** — with the two things you miss most
-in Explorer: a real folder tree, and file dialogs that follow you between apps.**
+in Explorer: a real folder tree, and file dialogs that follow you between apps.
 
 ![FluxFile](docs/screenshots/afm-main-window-en.png)
 
@@ -41,7 +41,7 @@ sync, batch rename, and a long list of day-to-day fixes. **If you have been look
 - 🗂️ **A folder tree that is always there** — it follows the pane you are in, local
   or remote, and it is the first thing you reach for instead of typing a path.
 - ⚡ **Focus Sync** — every *Save As* / *Open* dialog in any other Windows app
-  opens in the folder you are browsing. Zero configuration.
+  opens in the folder you are browsing.
 - 🔍 **Compare two folders, then sync what you find** — recursive, with the
   criteria serious tools use, and an explicit "direction undecided" state instead
   of guessing which side is newer.
@@ -63,6 +63,60 @@ sync, batch rename, and a long list of day-to-day fixes. **If you have been look
 - 🔓 **A file that will not delete can be dealt with** — the right-click menu tells
   you which program is holding it open, and *Delete anyway* removes it even when
   Windows refuses to.
+
+---
+
+## ⚖️ FluxFile vs Sigma File Manager vs Windows Explorer
+
+Three different tools, three different jobs. Here is the honest comparison.
+
+| | | FluxFile | Sigma File Manager | Windows Explorer |
+|---|---|---|---|---|
+| 🖥️ | **Where it runs** | Windows + Linux | Windows + Linux | Windows only |
+| 🌲 | **Folder tree in the left sidebar** | ✅ a permanent tree that follows the pane you are in — and becomes the remote tree | ➖ none | ✅ in the navigation pane |
+| ⭐ | **Getting to the folders you use daily** | ✅ favourites grouped by category and editable — adding one asks which category it belongs to, so your working set is one click away | ➖ no categories, and adding one never asks | ➖ pinned to Quick access, no categories |
+| ⚡ | **File dialogs in other apps** | ✅ **Focus Sync** — every dialog opens in the folder you are browsing | ➖ | ❌ |
+| 🤖 | **Driven by an AI assistant** | ✅ built-in MCP server, one-click setup for six assistants | ❌ | ❌ |
+| 🔐 | **Remote servers** | ✅ SFTP · FTP · FTPS, host keys and certificates pinned | ❌ | ➖ SMB / WebDAV / OneDrive, and no SFTP at all |
+| ☁️ | **Netdisks (cloud drives)** | ✅ **Baidu Netdisk, Quark Netdisk, Aliyun Drive and OneDrive** — add them in the app, sign in (inside the app, or in your browser for OneDrive), and browse them like any remote connection; **Google Drive and other mainstream netdisks are on the way** | ❌ | ➖ OneDrive only |
+| 📤 | **Working on remote files** | ✅ upload, download, delete, set permissions | ❌ | ➖ shares only |
+| ↔️ | **Two panes, used together** | ✅ **swap them with one button**, and a **synchronized browsing** toggle right beside it — enter a folder and the other pane follows, going up a level takes it along too | ➖ **no pane swap**; linked browsing exists but is a buried option in the navigator menu | ➖ tabs, not panes |
+| 🔍 | **Comparing two folders** | ✅ recursively, with the criteria serious tools use — and an explicit "direction undecided" state instead of guessing which side is newer | ➖ | ➖ compares by size and date only, and the choice is buried |
+| 🧠 | **Batch rename** | ✅ find-and-replace, case conversion, templates and numbering — with a live preview, conflicts blocked instead of silently overwriting, and undo | ❌ not in Sigma at all | ✅ find-and-replace, with a preview |
+| 🔓 | **A file that will not delete** | ✅ the right-click menu lists the programs holding it, and *Delete anyway* removes it — clearing the read-only flag, marking it for deletion, or falling back to deletion at the next restart | ➖ | ❌ |
+| 🫳 | **Dragging a file into another program** | ✅ **hold the file and drag** it into WeChat, DingTalk or a browser — the window you are dragging out of stays in the background | ➖ | ✅ |
+| 👁️ | **The program you drag over comes to the front** | ✅ the window under the pointer is brought forward while you carry the file, so you can see where it will land | ➖ | ➖ a Windows drag never raises the window under the pointer |
+| ⌨️ | **Keyboard range selection** | ✅ **Shift + arrow key** extends the selection from the anchor you started at | ➖ | ✅ Shift + arrow key extends the selection too |
+| 📊 | **Which columns to show** | ✅ chosen per location — the drives page drops the columns that have nothing to say | ➖ one set for every folder | ➖ one set for every folder |
+| 💾 | **How full a drive is** | ✅ filled on the card, plus a Free space column | ➖ | ✅ |
+| 🖼️ | **Thumbnail size** | ✅ four sizes | ➖ | ➖ the system size |
+| 🌐 | **Mapping a network drive** | ✅ from the sidebar, with a drive letter you pick | ➖ | ✅ |
+| 🎨 | **Background effects can blend** | ✅ the full set of Photoshop layer modes, with your own fill colour | ➖ | ❌ |
+
+✅ has it · ➖ not part of that project · ❌ cannot
+
+> **Netdisks are a growing surface, and we will keep working on them.** What
+> works today is Baidu Netdisk, Quark Netdisk and Aliyun Drive — add one in the
+> app, sign in inside it, and browse it like a remote connection; listings,
+> uploads and downloads all reach the drive itself, and Aliyun Drive also
+> creates folders, deletes files and renames them. Google Drive and the other
+> mainstream netdisks will plug into the same machinery: one connection in the
+> sidebar, and the tree, the listings and the transfers follow it.
+
+> **If you want the file manager that is part of Windows** — with the shell
+> extensions, the codecs, the network shares, the EFS encryption and the "it
+> works with everything" factor — use Explorer. No third-party file manager
+> replaces that, and we are not going to pretend otherwise.
+>
+> **If you want one window in which a local disk and a remote server sit side by
+> side**, with an assistant able to read your drives over a standard interface
+> and a tree that follows you into either of them — that is what FluxFile is.
+> Explorer ships no SFTP client at all, and no way to let an assistant see your
+> files without a third-party bridge.
+>
+> **Sigma File Manager** is the base application we build on. Take it if you
+> want the upstream project itself, its own release cadence and its community.
+> FluxFile is an independent fork of it and tracks upstream.
 
 ---
 
@@ -110,12 +164,12 @@ sync, batch rename, and a long list of day-to-day fixes. **If you have been look
 | | |
 |---|---|
 | ☁️ | **Baidu Netdisk signs in inside the app** — one click opens the real login page, scanning the QR code is enough, and the session is picked up into the credential store — no cookie copying by hand |
-| 🔗 | **Quark Netdisk works the same way** — pick it in the very same *Add netdisk* list, scan the QR code in the window that opens inside the app, and the session is stored for you |
-| 🔗 | **Aliyun Drive joins them** — pick it in the same *Add netdisk* list, scan the QR code in the window that opens inside the app, and the session is stored for you as well; it creates folders, uploads files, deletes them and renames them on the drive — moving and sharing are not offered yet |
+| 🔗 | **Quark Netdisk works the same way** — pick it in the same *Add netdisk* list, scan the QR code in the window that opens inside the app, and the session is stored for you |
+| 🔗 | **Aliyun Drive joins them** — pick it from the same *Add netdisk* list, scan the QR code in the window that opens inside the app, and the session is stored for you too; it creates folders, uploads files, deletes them and renames them on the drive — moving and sharing are not offered yet |
 | ➕ | **Adding a netdisk takes three steps** — *Settings* → *Remote* → *Netdisks* → pick the provider → scan the QR code → give the connection a name. No token to copy, no config file to hand-edit, no service to start |
 | 📂 | **A netdisk browsed like a remote connection** — listing, creating a folder, renaming, deleting and downloading all reach the drive itself, not a shadow of a local folder |
-| ⚙️ | **Netdisks and remote servers are kept apart** — the settings page splits them into two tabs, *Netdisks* and *Remote connections*, so each connection sits where it belongs |
-| 🔗 | **OneDrive is in the list now** — pick it in the very same *Add netdisk* list next to the other three, sign in with your Microsoft account in the browser that opens, and the session is kept in the app's own encrypted credential store. This version browses and downloads, and the drive can take part in the global search; since 3.20.0 it writes as well - upload a file, create a folder, rename and delete on the drive itself |
+| ⚙️ | **Netdisks and remote servers are kept apart** — the settings page splits them into two tabs, *Netdisks* and *Remote connections* |
+| 🔗 | **OneDrive is in the list now** — pick it in the same *Add netdisk* list next to the other three, sign in with your Microsoft account in the browser that opens, and the session is kept in the app's own encrypted credential store. This version browses and downloads, and the drive can take part in the global search; since 3.20.0 it writes as well - upload a file, create a folder, rename and delete on the drive itself |
 | ☁️ | **Netdisk hits keep their share of the result window** — when a netdisk file and a file of your own score the same, the window no longer fills up with the hits of one single connection: a share is reserved for netdisks, and it rotates between the connections |
 | 📇 | **Every netdisk gets its own share of the search index** — each netdisk may hold 20,000 indexed entries and the total grows with the number of connections, so adding a second netdisk is no longer starved by the first |
 
@@ -126,9 +180,9 @@ bridge — means running a second program just to look at your files. That
 program needs its own container or service, its own database, a token or a
 refresh key pasted into its own config, and a manual restart whenever it
 falls over. Explorer then reaches the drive through a WebDAV client, which
-brings its own limits along with it.
+brings its own limits along too.
 
-Adding a netdisk here has none of that:
+Adding a netdisk in FluxFile has none of that:
 
 | | Mounting with alist / a WebDAV bridge | Adding it in FluxFile |
 |---|---|---|
@@ -167,62 +221,6 @@ Adding a netdisk here has none of that:
 
 ---
 
-## ⚖️ FluxFile vs Sigma File Manager vs Windows Explorer
-
-Three different tools, three different jobs. Here is the honest version of how
-they compare.
-
-| | | FluxFile | Sigma File Manager | Windows Explorer |
-|---|---|---|---|---|
-| 🖥️ | **Where it runs** | Windows + Linux | Windows + Linux | Windows only |
-| 🌲 | **Folder tree in the left sidebar** | ✅ a permanent tree that follows the pane you are in — and becomes the remote tree | ➖ none | ✅ in the navigation pane |
-| ⭐ | **Getting to the folders you use daily** | ✅ favourites grouped by category and editable — adding one asks which category it belongs to, so your working set is one click away | ➖ no categories, and adding one never asks | ➖ pinned to Quick access, no categories |
-| ⚡ | **File dialogs in other apps** | ✅ **Focus Sync** — every dialog opens in the folder you are browsing | ➖ | ❌ |
-| 🤖 | **Driven by an AI assistant** | ✅ built-in MCP server, one-click setup for six assistants | ❌ | ❌ |
-| 🔐 | **Remote servers** | ✅ SFTP · FTP · FTPS, host keys and certificates pinned | ❌ | ➖ SMB / WebDAV / OneDrive, and no SFTP at all |
-| ☁️ | **Netdisks (cloud drives)** | ✅ **Baidu Netdisk, Quark Netdisk, Aliyun Drive and OneDrive** — add them in the app, sign in (inside the app, or in your browser for OneDrive), and browse them like any remote connection; **Google Drive and other mainstream netdisks are on the way** | ❌ | ➖ OneDrive only |
-| 📤 | **Working on remote files** | ✅ upload, download, delete, set permissions | ❌ | ➖ shares only |
-| ↔️ | **Two panes, used together** | ✅ **swap them with one button**, and a **synchronized browsing** toggle right beside it — enter a folder and the other pane follows, going up a level takes it along too | ➖ **no pane swap**; linked browsing exists but is a buried option in the navigator menu | ➖ tabs, not panes |
-| 🔍 | **Comparing two folders** | ✅ recursively, with the criteria serious tools use — and an explicit "direction undecided" state instead of guessing which side is newer | ➖ | ➖ compares by size and date only, and the choice is buried |
-| 🧠 | **Batch rename** | ✅ find-and-replace, case conversion, templates and numbering — with a live preview, conflicts blocked instead of silently overwriting, and undo | ❌ not in Sigma at all | ✅ find-and-replace, with a preview |
-| 🔓 | **A file that will not delete** | ✅ the right-click menu lists the programs holding it, and *Delete anyway* removes it anyway — clearing the read-only flag, marking it for deletion, or falling back to deletion at the next restart | ➖ | ❌ |
-| 🫳 | **Dragging a file into another program** | ✅ **hold the file and drag** it into WeChat, DingTalk or a browser — the window you are dragging out of stays in the background | ➖ | ✅ |
-| 👁️ | **The program you drag over comes to the front** | ✅ the window under the pointer is brought forward while you carry the file, so you can see where it will land | ➖ | ➖ a Windows drag never raises the window under the pointer |
-| ⌨️ | **Keyboard range selection** | ✅ **Shift + arrow key** extends the selection from the anchor you started at | ➖ | ✅ Shift + arrow key extends the selection too |
-| 📊 | **Which columns to show** | ✅ chosen per location — the drives page drops the columns that have nothing to say | ➖ one set for every folder | ➖ one set for every folder |
-| 💾 | **How full a drive is** | ✅ filled on the card, plus a Free space column | ➖ | ✅ |
-| 🖼️ | **Thumbnail size** | ✅ four sizes | ➖ | ➖ the system size |
-| 🌐 | **Mapping a network drive** | ✅ from the sidebar, with a drive letter you pick | ➖ | ✅ |
-| 🎨 | **Background effects can blend** | ✅ the full set of Photoshop layer modes, with your own fill colour | ➖ | ❌ |
-
-✅ has it · ➖ not part of that project · ❌ cannot
-
-> **Netdisks are a growing surface, and we will keep working on them.** What
-> works today is Baidu Netdisk, Quark Netdisk and Aliyun Drive — add one in the
-> app, sign in inside it, and browse it like a remote connection; listings,
-> uploads and downloads all reach the drive itself, and Aliyun Drive also
-> creates folders, deletes files and renames them. Google Drive and the other
-> mainstream netdisks will be plugged into the very same machinery: one
-> connection in the sidebar, and the tree, the listings and the transfers
-> follow it.
-
-> **If you want the file manager that is part of Windows** — with the shell
-> extensions, the codecs, the network shares, the EFS encryption and the "it
-> works with everything" factor — use Explorer. No third-party file manager
-> replaces that, and we are not going to pretend otherwise.
->
-> **If you want one window in which a local disk and a remote server sit side by
-> side**, with an assistant able to read your drives over a standard interface
-> and a tree that follows you into either of them — that is what Alpha File
-> Manager is. Explorer ships no SFTP client at all, and no way to let an
-> assistant see your files without a third-party bridge.
->
-> **Sigma File Manager** is the base application we build on. Take it if you
-> want the upstream project itself, its own release cadence and its community.
-> FluxFile is an independent fork of it and tracks upstream.
-
----
-
 ## 📸 Screenshots
 
 | | |
@@ -234,47 +232,47 @@ they compare.
 
 | | |
 |---|---|
-| 🔗 | **Focus Sync follows "Save as" again** — the helper that writes the folder you are looking at into the save dialog of another program recognised the application by the words in its window title; the rename changed that title, so the helper never recorded a handover and turned away every write-back (2,594 refused, none served on the day the fault was traced). It now recognises the host by the window class and by the identity of the process, and it accepts both the current name and the previous one, so the next rename will not break it a second time |
-| 🩹 | **Reinstalling the extension updates the copy that is running** — the standalone installer wrote the extension only into the application data folder the application had stopped using after the rename, so "reinstall the extension" left the running copy on the old code and the fault came back; the installer now writes both folders, and the registration goes to the folder the application actually reads |
-| 📦 | **The installer recognises the application under its current name** — the check for a running application, the script that closes it and the script that starts it again all looked for the old executable name, while the running one is `fluxfile.exe`; the installer could not see the application, could not close it and could not start it again, and the application that stayed alive overwrote the registration the installer had just written - the "installed but not working, with no error at all" failure |
-| 🩺 | **The health endpoint names the process it serves** — two process numbers are reported now: the one the helper adopted when it started, and the one currently in effect; a helper that has lost its host reports zero instead of hiding it, so a green "the extension is alive" can no longer mask a helper that serves nobody |
-| 🔢 | **The Focus Sync extension moves to 0.6.6** — the extension and the helper it starts report 0.6.6, and the standalone extension installer has been rebuilt with the fixed helper inside; 0.6.5 was never handed out, so this is the first time the fix reaches a user |
+| 🔗 | **Focus Sync follows "Save as" again** — the helper writes the folder you are looking at into the save dialog of another program, and it recognised the host by the words in its window title. The rename changed that title, so the helper never recorded a handover and turned away every write-back (2,594 refused, none served on the day the fault was traced). It now recognises the host by the window class and by the identity of the process, and it accepts both the current name and the previous one, so the next rename will not break it a second time |
+| 🩹 | **Reinstalling the extension updates the copy that is running** — the standalone installer wrote the extension only into the application data folder that the app stopped using after the rename, so "reinstall the extension" left the running copy on the old code and the fault came back. The installer now writes both folders, and the registration goes to the folder the app actually reads |
+| 📦 | **The installer recognises the application under its current name** — the check for a running app, the script that closes it and the script that starts it again all looked for the old executable name, while the running one is `fluxfile.exe`. The installer could not see the app, could not close it and could not start it again, and the app that stayed alive overwrote the registration the installer had just written — the "installed but not working, with no error at all" failure |
+| 🩺 | **The health endpoint names the process it serves** — it now reports two process numbers: the one the helper adopted when it started and the one currently in effect. A helper that has lost its host reports zero instead of hiding it, so a green "the extension is alive" can no longer mask a helper that serves nobody |
+| 🔢 | **The Focus Sync extension moves to 0.6.6** — the extension and the helper it starts report 0.6.6, and the standalone extension installer is rebuilt with the fixed helper inside. 0.6.5 was never handed out, so this is the first time the fix reaches a user |
 
 ### What changed in 5.1.1
 
-| | | |
-|---|---|---|
-| 🔒 | **The Rust toolchain is pinned in the repository** — the compiler used to come from whatever "stable" channel a machine happened to carry, and the continuous integration jobs installed the same floating channel. The repository now names one exact Rust release in `rust-toolchain.toml`, the CI jobs install that same release, and the guarded build script that injects the MSVC environment and refuses to build with a broken standard library is part of the repository instead of a local scratch file |
-| 📥 | **The download section names the release you actually get** — it still said the current release was 3.24.1, several releases behind, in both the English and the Chinese README; both now name the current release |
-| 📦 | **The note about the Windows package manager points at the pull request that is open** — the upstream pull request (microsoft/winget-pkgs#506020) describes 5.1.0 and still waits for a moderator, so `winget install` is not available yet; the manifests for this release are tracked under `docs/winget/manifests/` and checked by `npm run check:winget` |
+| | |
+|---|---|
+| 🔒 | **The Rust toolchain is pinned in the repository** — the compiler used to come from whatever "stable" channel a machine happened to carry, and the CI jobs installed the same floating channel. The repository now names one exact Rust release in `rust-toolchain.toml`, the CI jobs install that same release, and the guarded build script that injects the MSVC environment and refuses to build with a broken standard library is now part of the repository instead of a local scratch file |
+| 📥 | **The download section names the release you actually get** — both the English and the Chinese README still said the current release was 3.24.1, several releases behind. Both now name the current release |
+| 📦 | **The note about the Windows package manager points at the open pull request** — the upstream pull request (microsoft/winget-pkgs#506020) describes 5.1.0 and still waits for a moderator, so `winget install` is not available yet. The manifests for this release are tracked under `docs/winget/manifests/` and checked by `npm run check:winget` |
 
 ### What changed in 5.1.0
 
-| | | |
-|---|---|---|
+| | |
+|---|---|
 | 🖼️ | **Photoshop files open in the picture viewer** — a `.psd` file could be listed with a thumbnail but could not be opened: the viewer had no way to render the format and showed an empty pane. FluxFile now decodes the preview stored inside the file through a channel of its own, renders it at the size of the picture it contains and keeps it in a small on-disk cache, so the second open is instant |
 | 🔍 | **The picture viewer zooms, pans and fits** — a toolbar at the bottom (zoom out, percentage, zoom in, fit, full screen), the same actions on the keyboard (`+`, `-`, `0`), zooming with the mouse wheel around the pointer and dragging a zoomed picture around, from a quarter of the original size to eight times it |
 | ⛶ | **Full screen for the picture viewer** — `F` or the toolbar button puts the picture full screen and takes it back out again; leaving the viewer leaves full screen too, so the window never returns with the picture hidden behind it |
-| ⬅️ | **The arrow keys walk through the pictures next to the current one** — the left and right arrow keys used to move through every file in the folder; they now move through the pictures only, so a folder that mixes pictures and documents no longer stops on a file that cannot be shown |
-| 🎯 | **Leaving the picture viewer takes you back to the picture you were on** — closing it with the space bar, with Escape or with the close button used to drop you back into the file list at any scroll position; it now selects the last picture you looked at and scrolls it into the middle of the screen |
+| ⬅️ | **The arrow keys walk through the pictures next to the current one** — the left and right arrow keys used to move through every file in the folder. They now move through the pictures only, so a folder that mixes pictures and documents no longer stops on a file that cannot be shown |
+| 🎯 | **Leaving the picture viewer takes you back to the picture you were on** — closing it with the space bar, Escape or the close button used to drop you back into the file list at any scroll position. It now selects the last picture you looked at and scrolls it into the middle of the screen |
 
 ### What changed in 5.0.2
 
-| | | |
-|---|---|---|
+| | |
+|---|---|
 | 🐢 | **Removing a very large folder no longer looks like a crash** — deleting tens of thousands of files used to raise a "the rendering process has crashed, restart the app?" box while the window was still perfectly alive. The application now knows when the machine is busy, waits up to five minutes instead of one before it complains, and calls it a crash only when there is actual evidence that the renderer died |
 | 🤝 | **The background search index steps aside for a deletion you started** — the full-drive index scan is the heaviest background job in the application; it now pauses briefly whenever you are deleting a large batch yourself, so the two no longer fight for the same disk |
 | 🔎 | **The crash check recognises the browser process again** — it used to look only for a browser process that was a direct child of the application, and stopped recognising it entirely when the browser was started by an intermediate process. It now finds the browser anywhere under the application's own process tree, while still ignoring leftovers whose parent is already gone |
-| 📅 | **Dates follow the interface language** — with an English interface, the "Modified" and "Created" columns in the file list used to show Chinese month and day, because the formatting followed the operating system's language. The language of a date now follows the interface; the region (day first or month first, 12- or 24-hour clock) is still what the regional setting decides |
+| 📅 | **Dates follow the interface language** — with an English interface, the "Modified" and "Created" columns in the file list used to show Chinese month and day, because the formatting followed the operating system's language. The language of a date now follows the interface; the regional setting still decides the region (day first or month first, 12- or 24-hour clock) |
 | 🧾 | **When the application cannot make up its mind, it says so** — the periodic log records the browser and WebView process numbers, and the application warns when it has never managed to recognise a browser process, so a crash that cannot be explained is written down instead of being ignored |
 
 ### What changed in 5.0.1
 
-| | | |
-|---|---|---|
-| 🖼️ | **Photoshop files show a thumbnail** — a `.psd` file used to come up as a blank tile, because the browser cannot render the format and the preview was left to the operating system's own handler. FluxFile now decodes the preview stored inside the file and shows it like any other picture. The PSDs whose pixels are ZIP-compressed — a format the decoder library does not support at all — go through a decoder written for this release, and the ones that still cannot be decoded fail with a reason instead of a blank tile. PSB (Photoshop Large Document) stays unsupported |
+| | |
+|---|---|
+| 🖼️ | **Photoshop files show a thumbnail** — a `.psd` file used to come up as a blank tile, because the browser cannot render the format and the preview was left to the operating system's handler. FluxFile now decodes the preview stored inside the file and shows it like any other picture. PSDs whose pixels are ZIP-compressed — a format the decoder library does not support — go through a decoder written for this release, and the ones that still cannot be decoded fail with a reason instead of a blank tile. PSB (Photoshop Large Document) stays unsupported |
 | 👆 | **A double-click on an open directory tab closes it** — double-clicking a tab that already shows a directory used to do nothing at all; it now closes that tab, the same as the close button |
-| 📝 | **The release notes window stays closed after an update** — the window that lists what changed used to open by itself on the next start. It is now a setting that is off by default, and can be turned on in the settings if you want to be told every time |
+| 📝 | **The release notes window stays closed after an update** — the window that lists what changed used to open by itself on the next start. It is now a setting, off by default, that can be turned on in the settings if you want to be told every time |
 | 🔑 | **Saving a netdisk connection refreshes its sign-in state** — the connection used to keep the sign-in state it had before the save, so the sidebar could show a signed-in connection as signed out (or the other way round) until the app was restarted. The state is read again as soon as the connection is saved |
 | 🔍 | **The Quark Netdisk login window remembers who closed it** — sign-in, cancel, timeout and "something outside the app closed it" used to look the same from the outside. The reason is recorded now, so a window that disappeared on its own is no longer taken for a sign-in that was cancelled on purpose |
 | 🧹 | **Uninstalling gives Windows Explorer back when FluxFile was the default file manager** — the setting was kept in your user profile and Windows Explorer was left unable to open folders. Removing FluxFile now clears that setting again, so Explorer works as it did before. A registry key that points at another file manager is left alone, and the same rule applies to an installation made under the previous name |
@@ -282,8 +280,8 @@ they compare.
 
 ### What changed in 5.0.0
 
-| | | |
-|---|---|---|
+| | |
+|---|---|
 | 🏷️ | **The application is now FluxFile** — the name shown by the operating system and by the installer, the internal application identifier (`com.fluxfile.app`), the installed program files (`fluxfile.exe` and `fluxfile-launcher.exe`), the update channel and the links in the interface |
 | 📦 | **Your personal data moves across on its own** — on the first start FluxFile reads the settings, the favourites, the open workspaces, the search index and the extension settings from the folder of the previous installation and keeps them in its own folder from then on; the old folder is left untouched, so nothing is lost if you go back |
 | ⬆️ | **The installer upgrades the previous version in place** — a 5.0.0 installer recognises an existing Alpha File Manager 4.0.6 installation, copies the profile data into a temporary backup before the old uninstaller is allowed to delete it, removes the old program and its two entries from the list of installed programs, and then installs FluxFile into the folder the old version used |
@@ -291,45 +289,45 @@ they compare.
 
 ### What changed in 4.0.6
 
-| | | |
-|---|---|---|
+| | |
+|---|---|
 | 📝 | **Commit subjects must be English** — a new `verify:commit-subject-language` gate in `npm run check` reads every subject in the history and in the staged commit, and fails on Chinese text |
 | 📦 | **winget manifests are tracked per version** — the four manifests live under `docs/winget/manifests/`, and `npm run check:winget` verifies the identifier, version, download URL and SHA-256 against the installer in `release/` |
 | 📥 | **Local manifests refreshed to 4.0.6** — the upstream pull request at the time (microsoft/winget-pkgs#467381) described 4.0.5 and awaited moderator review, so `winget install` was not available yet |
 
 ### What changed in 4.0.5
 
-| | | |
-|---|---|---|
-| 📖 | **The English release notes read in English throughout** — The entry for 3.10.1 had been left in Chinese inside the English changelog, so an English reader met a whole section in a language they had not asked for; two earlier entries also used Chinese file names as their examples. The 3.10.1 entry now reads in English and carries the same set of extension changes as before, and the two examples now describe the file names in words rather than showing them |
+| | |
+|---|---|
+| 📖 | **The English release notes read in English throughout** — the entry for 3.10.1 had been left in Chinese inside the English changelog, so an English reader met a whole section in a language they had not asked for; two earlier entries also used Chinese file names as their examples. The 3.10.1 entry now reads in English and carries the same set of extension changes as before, and the two examples now describe the file names in words rather than showing them |
 
 ### What changed in 4.0.4
 
-| | | |
-|---|---|---|
-| 📁 | **The personal folders on the Locations page now carry the same icons as the sidebar** — The icons on the Locations page were worked out from the path and the file extension, and the personal folders are real folders on disk, so every one of them ended up with the same generic folder icon: pictures, videos and music were impossible to tell apart. Each personal folder now brings the icon it has in the sidebar and on the start page, and a folder you gave an icon of your own keeps that icon |
-| ✏️ | **Personal folders on the Locations page can be customised** — Right-clicking a personal folder on the Locations page now opens the same editing dialog the sidebar's personal profile panel uses: the name, the folder it points at and the icon can all be changed there, and the change is the one the whole app sees. A personal folder can also be removed from there |
-| 🧭 | **"Set target" in the personal profile menu can be clicked again** — The personal profile panel in the left sidebar is a hover panel, and the right-click menu that belongs to it is drawn outside the panel. Moving the pointer towards the menu therefore counted as leaving the panel: the panel closed and took the menu with it, so the entry could never be reached. The panel now holds on for as long as its own menu is open, and closes as soon as the menu is done |
+| | |
+|---|---|
+| 📁 | **The personal folders on the Locations page now carry the same icons as the sidebar** — the icons on the Locations page were worked out from the path and the file extension, and the personal folders are real folders on disk, so every one of them ended up with the same generic folder icon: pictures, videos and music could not be told apart. Each personal folder now brings the icon it has in the sidebar and on the start page, and a folder you gave an icon of your own keeps that icon |
+| ✏️ | **Personal folders on the Locations page can be customised** — right-clicking a personal folder on the Locations page now opens the same editing dialog the sidebar's personal profile panel uses: the name, the folder it points at and the icon can all be changed there, and the change applies across the whole app. A personal folder can also be removed from there |
+| 🧭 | **"Set target" in the personal profile menu can be clicked again** — the personal profile panel in the left sidebar is a hover panel, and the right-click menu that belongs to it is drawn outside the panel. Moving the pointer towards the menu therefore counted as leaving the panel: the panel closed and took the menu with it, so the entry could never be reached. The panel now stays open for as long as its own menu is open, and closes as soon as the menu is done |
 
 ### What changed in 3.24.1
 
-| | | |
-|---|---|---|
-| 🧭 | **A recursive search that cannot run now says so** — searching inside a folder of a netdisk, or of a remote connection that is not part of the global index, could only walk the folder that was open; the failure was swallowed and the list quietly showed the hits of the current folder, which reads exactly like "nothing deeper matches". The status bar now carries a warning that the recursive search is unavailable and that only the current folder was searched, with the backend's own reason spelled out — for a netdisk, that is the connection not being ticked for the global search |
+| | |
+|---|---|
+| 🧭 | **A recursive search that cannot run now says so** — searching inside a folder of a netdisk, or of a remote connection that is not part of the global index, could only walk the folder that was open; the failure was swallowed and the list quietly showed the hits of the current folder, which reads exactly like "nothing deeper matches". The status bar now carries a warning that the recursive search is unavailable and only the current folder was searched, with the backend's own reason spelled out — for a netdisk, that is the connection not being ticked for the global search |
 
 ### What changed in 3.24.0
 
-| | | | 
-|---|---|---|
-| 🗂️ | **A search can be limited to a folder of a netdisk** — a request that named a netdisk folder used to come back with an empty list, because it was walked over the local disks only; the scope is resolved against the netdisk index now, so one folder of a netdisk can be searched on its own. It says which precondition is missing — the path, the location of the index, the index itself, or the tick on the netdisk. The recursive search inside the file browser still walks local disks only |
+| | |
+|---|---|
+| 🗂️ | **A search can be limited to a folder of a netdisk** — a request that named a netdisk folder used to come back with an empty list, because it was walked over the local disks only. The scope is resolved against the netdisk index now, so one folder of a netdisk can be searched on its own. It says which precondition is missing — the path, the location of the index, the index itself, or the tick on the netdisk. The recursive search inside the file browser still walks local disks only |
 | 🔌 | **The app log says what the Focus Sync sidecar is doing** — the log carried one line saying the sidecar was started; it now carries the sidecar's own answer: version, mode, whether the extension is alive, whether it ever wrote a path, and how long ago it was last seen. A sidecar and an extension on different versions are reported as a warning, so a stale bundled sidecar shows up at once |
 | ⌨️ | **The arrow keys stay in the search result list** — the up and down arrow moved the selection in the file browser behind the panel, and the panel lost its focus at the first key press. The keys now walk the result list row by row and stop at its ends; nothing in the background moves |
 | ⚡ | **A Chinese search term is found considerably faster** — the walk over the term dictionary of the index runs over the index segments in parallel now. On a large index the matching part of a Chinese search went from about 0.6 seconds to about 0.13 seconds; the hits are the same and no index is rebuilt |
 
 ### What changed in 3.23.0
 
-| | | |
-|---|---|---|
+| | |
+|---|---|
 | ✏️ | **A favourite shows its full path and can be edited in place** — the quick-access card prints the whole path instead of only the parent folder, and clicking the title or the path opens an editor right on the card. A path that does not exist, or that another favourite already uses, is refused with a reason instead of being saved |
 | 🖊️ | **The sidebar's quick access list has a pencil button** — hovering the list shows a pencil that opens the favourite-edit dialog with title, path and category; the *Edit favourite* entry on the dashboard opens the same dialog |
 | 💾 | **Settings can be exported and imported** — the settings page writes your settings, your favourites, your remote connections and your cloud-storage connections into one file, and reads them back. Credentials are never written into that file, and a connection that comes back without one is marked, so you know which ones to sign in again |
@@ -342,17 +340,17 @@ they compare.
 
 ### What changed in 3.20.0
 
-| | | |
-|---|---|---|
-| ✍️ | **OneDrive can write to your drive now** — the connection that was read-only in 3.18.0 writes as well: upload a file, create a folder, rename an item and delete it on the drive itself. Deleting puts the item into the drive's recycle bin, and a new folder never silently replaces an existing one of the same name - the app refuses the name instead |
+| | |
+|---|---|
+| ✍️ | **OneDrive can write to your drive now** — the connection that was read-only in 3.18.0 writes as well: upload a file, create a folder, rename an item and delete it on the drive itself. Deleting puts the item into the drive's recycle bin, and a new folder never silently replaces an existing one of the same name — the app refuses the name instead |
 | 📦 | **Large files can be uploaded** — up to 250 MB in one request, bigger files in 5 MB pieces, with the progress shown while it runs |
 | 🩺 | **Test connection now sees the sign-in you already did** — it used to answer that the connection had no credentials while the form right above it showed the connection as authorized. The saved session is used now, an access token that ran out is renewed by itself, and a missing credential is only reported when there really is no session for that connection |
 | 🔑 | **The sign-in asks Microsoft for read *and* write access now** — Files.ReadWrite and offline_access instead of Files.Read and offline_access. A session signed in earlier keeps working for reading, downloading and indexing; to write, sign in once more, because Microsoft grants the wider permission when you authorize |
 
 ### What changed in 3.18.0
 
-| | | |
-|---|---|---|
+| | |
+|---|---|
 | ☁️ | **OneDrive can be added as a fourth netdisk provider** — in *Settings* → *Remote* → *Netdisks*, *Add netdisk* now offers *OneDrive* next to *Baidu Netdisk*, *Quark Netdisk* and *Aliyun Drive*. The one field you bring along is the application (client) ID of the application you registered in Microsoft Entra for OneDrive — the app has no client ID of its own |
 | 🔑 | **Signing in to OneDrive happens in your own browser** — *Start sign-in* opens the Microsoft login page in your default browser, you sign in there with your Microsoft account, and the app picks the result up over a loopback address on this machine (http://localhost with a random port). No token is copied by hand; the sign-in uses PKCE, asked for read-only file access and offline sign-in (Files.Read and offline_access) in this version - since 3.20.0 it asks for read and write access - and uses no client secret |
 | 🔐 | **The OneDrive session is kept in the app's own encrypted credential store** — it is written into the credential store of the app, encrypted with Windows DPAPI, so it stays on this machine. The token itself is never handed back to the interface |
@@ -362,8 +360,8 @@ they compare.
 
 ### What changed in 3.16.0
 
-| | | |
-|---|---|---|
+| | |
+|---|---|
 | ☁️ | **Aliyun Drive can be added as a third netdisk provider** — in *Settings* → *Remote* → *Netdisks*, *Add netdisk* now offers *Aliyun Drive* next to *Baidu Netdisk* and *Quark Netdisk*. A sign-in window opens inside the app, scanning the QR code with your phone is enough, and the session is stored in the app's own encrypted credential store — no token to copy by hand. Once it is saved, the drive is listed with its real file names and a file can be read into a local folder |
 | 🔐 | **Aliyun Drive writes to your drive as well** — on top of listing a folder and reading a file, the provider now creates folders, uploads files, deletes them and renames them. Moving a file to another folder and sharing are still not offered; the vault drive is recognised but not unlocked |
 | 🐛 | **Aliyun Drive no longer hangs for twenty seconds and then reports a broken connection** — the gateway in front of Aliyun Drive only sends the body of a response when the request asks for gzip-compressed content. Without that request header it replied with the headers alone, held the body back for about twenty seconds and then cut the connection, which reached you as *the connection to Aliyun Drive was interrupted*. The HTTP client now negotiates gzip the way it is supposed to, so listing a folder takes milliseconds instead of a timeout |
@@ -374,8 +372,8 @@ they compare.
 
 ### What changed in 3.15.0
 
-| | | |
-|---|---|---|
+| | |
+|---|---|
 | 📱 | **A connected phone or USB drive now shows up in *Locations*** — *Locations* used to list only the drives Windows reports as ordinary disk volumes, and a phone connected over MTP is not such a volume, so it never appeared at all; a USB drive could be dropped as well while Windows had not reported its size yet. The device list is now gathered through the Windows shell itself, so a phone appears under its own name and drives that report no size are no longer thrown away |
 | 🐛 | **Opening a phone from the Windows file explorer now opens the phone** — with FluxFile set as the default file manager, double-clicking a phone handed the path over to the Windows explorer while the app had already thrown it away, leaving you on the *Locations* page; the path is now kept and opened inside the app, and the folders inside the phone can be walked through like any other folder |
 | 🔁 | **A device can be handed back to the Windows file explorer** — when a device cannot be opened inside the app, the message now offers to open it in the Windows file explorer instead, so you are never left stuck |
@@ -383,8 +381,8 @@ they compare.
 
 ### What changed in 3.14.1
 
-| | | |
-|---|---|---|
+| | |
+|---|---|
 | 🪄 | **Focus Sync fills the open and save dialogs of other programs again** — the check that decides whether a folder may be handed over had become too strict, so every attempt was turned down and the folder you are looking at never reached the dialog; real folders on disk are let through again, and the folder is handed over as soon as you enter it |
 | 📝 | **Focus Sync no longer fills the log with the same line over and over** — the helper wrote a new log line every time its own health check asked, which made the log grow by itself and pushed the messages that matter out of sight; the health check now stays quiet and only real events are written down |
 | 📦 | **The setup file now carries the current helper instead of an old one** — the installer still shipped the helper from an earlier build, so installing it put the previous behavior back on the machine; the setup file now contains the helper that belongs to this release |
@@ -392,8 +390,8 @@ they compare.
 
 ### What changed in 3.14.0
 
-| | | |
-|---|---|---|
+| | |
+|---|---|
 | ☁️ | **Quark Netdisk can be added next to Baidu Netdisk** — in *Settings* → *Remote* → *Netdisks*, the *Add netdisk* section now offers both providers; the sign-in window opens inside the app, the session is stored for you, and the connection you save behaves like any other remote connection |
 | 🔐 | **A netdisk session is saved only when it is complete** — the download link needs one more cookie than the login page hands out first; the app waits for it before saving, so a session that would fail on the very first download is never stored in the first place |
 | 📋 | **Copying a file out of a netdisk folder works again** — right-clicking a file offers *Copy*, and pasting it into a local folder puts the file there instead of doing nothing |
@@ -401,23 +399,23 @@ they compare.
 
 ### What changed in 3.13.6
 
-| | | |
-|---|---|---|
+| | |
+|---|---|
 | ⌨️ | **The address bar no longer goes blank without saying why** — when the backend returned a directory listing without an entry list, the address bar threw and the failure was swallowed, so you got an empty suggestion list while typing a path. Such a payload is now treated as a failed listing, and the address bar falls back to listing the current folder |
 | 🧩 | **Focus Sync can no longer install silently dead** — the app refuses an extension that breaks its sandbox rules before it ever runs: no window, no notification, the feature simply is not there. The check meant to catch this was skipped on packaged installs; every build is now verified before it is packaged |
 
 ### What changed in 3.13.5
 
-| | | |
-|---|---|---|
+| | |
+|---|---|
 | 🔌 | **The Focus Sync helper no longer starts on its own** — it used to be launched by a Windows logon task and stayed resident, holding its port and watching dialogs even while FluxFile was closed. It is now started by the app and stopped with it, so the helper lives exactly as long as the app does |
 | 🧹 | **An upgrade removes the old logon task for good** — the task used to be deleted only after the new helper had been deployed, so a failed deployment left it registered and it could bring the old helper back a minute later. It is now removed before any helper file is touched, and the installer waits for the old process to exit before replacing its files |
 | 📦 | **The standalone extension installer follows the same rule** — installing the Focus Sync extension on its own no longer registers the retired logon task; it clears it instead, and ends any leftover helper process before the new binary is deployed |
 
 ### What changed in 3.13.4
 
-| | | |
-|---|---|---|
+| | |
+|---|---|
 | 🔑 | **Baidu Netdisk signs in inside the app** — *Use the embedded window to sign in* opens the real Baidu login page in a built-in browser window; scanning the QR code there is enough, the session is picked up automatically and no cookie has to be copied by hand |
 | 🛡️ | **A stale session is no longer taken for a fresh sign-in** — each attempt starts from a clean cookie jar, a sign-in that hands back the same session as the one before is refused, and a session the server already treats as signed out is rejected instead of being stored |
 | 🚫 | **Saving without a signed-in session is refused** — the form points at *Sign in inside the app* instead of saving an entry that answers every request as signed out, and a sign-in that ends badly (window closed, timed out, session unreadable) now raises a toast instead of leaving one grey line of text |
@@ -509,15 +507,14 @@ GitHub releases carry the same installer and act as a fallback mirror:
 
 ### 🎨 The archival-paper look, refined again
 
-**Improved.** The two *Warm Paper* themes were tuned a second time: the main area is brighter
-and less saturated, all icons are drawn in one pale beige line art, folder icons carry a muted
-green accent, the tabs you are not in are dimmed and given a pale beige-grey edge, the list
-header sits on a deeper ground with a rule above and below it, and the icon rail on the left is
-a deep ink colour with pale icons on it. In *Vivid* the toolbar buttons are coloured by the job
-they do - split view, folder tree, details, compare, more, extensions, search, new, filter - and
-the buttons at the left of the address bar each get a colour of their own. Every colour was
-solved against the title bar of its theme, so no icon falls below the 3 : 1 that non-text
-graphics have to keep.
+**Improved.** The two *Warm Paper* themes were tuned a second time: a brighter, less saturated
+main area; icons drawn in one pale beige line art; folder icons with a muted green accent;
+inactive tabs dimmed with a pale beige-grey edge; the list header on a deeper ground with a
+rule above and below; and the left icon rail in deep ink with pale icons. In *Vivid* the
+toolbar buttons are coloured by job — split view, folder tree, details, compare, more,
+extensions, search, new, filter — and the buttons left of the address bar each get their own
+colour. Every colour was solved against its theme's title bar, so no icon falls below the
+3 : 1 that non-text graphics have to keep.
 
 ### 📐 Tabs size themselves, rows tell themselves apart
 
