@@ -45,9 +45,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+#[cfg(windows)]
+use crate::delete_shell::{delete_tree_with_shell, ShellDeleteOutcome};
 use crate::utils::delete_path_to_trash;
 
 /// 进度节流的时间闸门。
@@ -899,10 +901,14 @@ pub fn worker_count_for(directory_count: usize) -> usize {
     directory_count.min(MAX_PARALLEL_WORKERS)
 }
 
-/// 永久删除一批顶层路径。
+/// 永久删除一批顶层路径（**逐条目**引擎）。
 ///
-/// `on_progress` 按节流后的节奏被调用。
-pub fn delete_paths_permanently<F>(
+/// FORK-MODIFICATION 2026-12-18（批次 82）：Windows 上主路径已改走 shell 引擎
+/// （[`delete_paths_permanently`]），这个函数降级为**非 Windows 平台的实现**。
+/// 它没有被删掉，是因为它承载了逐条目语义：逐条计量、随时取消、字节级释放量、
+/// 联接只删链接、占用有界重试 —— 这些语义在 shell 引擎拿不到时仍要成立。
+#[cfg_attr(windows, allow(dead_code))]
+pub fn delete_paths_permanently_rust<F>(
     paths: &[String],
     cancel: &AtomicBool,
     totals: Option<(u64, u64)>,
@@ -994,6 +1000,328 @@ where
     }
 
     outcome
+}
+
+/// 永久删除一批顶层路径。
+///
+/// FORK-MODIFICATION 2026-12-18（批次 82）。
+///
+/// ## 为什么换引擎
+///
+/// `docs/arke-comparison-2026-12-18.md` 第四节第 1 项：Arke 把整棵目录**一次提交**
+/// 给 Windows shell 引擎（`IFileOperation`），20,011 个文件只要 0.2 s；FluxFile 此前
+/// 是自研逐条目递归删除，25 万个文件的树会进入分钟级。Windows 上现在整棵树一次提交。
+///
+/// ## 计量口径没有跟着换
+///
+/// - **最终计数以文件系统实况为准**：预扫描给出「原来有多少条目」，删除后重扫给出
+///   「还剩多少」，两者相减才是真正删掉的量。shell 的逐条回调在不同 Windows 版本上
+///   粒度不一致，因此只用来喂实时进度，不拿来当账。
+/// - **失败必须如实上报**：文件被占用（共享冲突）在 shell 引擎上会直接报出来，
+///   本层补上有界重试（与 `remove_file_resilient` 同一套节奏），重试到上限仍不行
+///   才算失败 —— 「文件被占用 → Delete anyway」这条既有语义因此保留。
+/// - **取消**：shell 引擎唯一的中止入口是进度回调返回 `E_ABORT`，取消标志挂在 sink 上。
+///
+/// 非 Windows 平台退回逐条目引擎（[`delete_paths_permanently_rust`]）。
+pub fn delete_paths_permanently<F>(
+    paths: &[String],
+    scan: &ScanOutcome,
+    cancel: &Arc<AtomicBool>,
+    on_progress: &F,
+) -> DeleteOutcome
+where
+    F: Fn(DeleteProgress) + Sync,
+{
+    #[cfg(windows)]
+    {
+        delete_paths_permanently_with_shell(paths, scan, cancel, on_progress)
+    }
+
+    #[cfg(not(windows))]
+    {
+        let totals = Some((scan.total_items(), scan.total_bytes()));
+
+        delete_paths_permanently_rust(paths, &**cancel, totals, on_progress)
+    }
+}
+
+/// Windows 上用 shell 引擎删一批顶层路径。
+///
+/// 逐条目的活儿（计数、进度节流、取消）仍然是本模块在做 —— shell 引擎只负责
+/// 「把这一整棵目录删掉」这一件事。
+#[cfg(windows)]
+fn delete_paths_permanently_with_shell<F>(
+    paths: &[String],
+    scan: &ScanOutcome,
+    cancel: &Arc<AtomicBool>,
+    on_progress: &F,
+) -> DeleteOutcome
+where
+    F: Fn(DeleteProgress) + Sync,
+{
+    let counters = DeleteCounters::new();
+    let throttle = Mutex::new(ProgressThrottle::new(Some((
+        scan.total_items(),
+        scan.total_bytes(),
+    ))));
+    let mut outcome = DeleteOutcome::default();
+
+    for path in paths {
+        if cancel.load(Ordering::Relaxed) {
+            outcome.cancelled = true;
+            break;
+        }
+
+        counters.set_current_path(path);
+
+        // 进入 shell 之前先发一条：界面据此从 scanning 切到 deleting，
+        // 也让「取消」在黑箱开始前就有可点的时机。
+        emit_progress_now(&counters, &throttle, on_progress);
+
+        // 「已经不在了」＝目标态已达成，不算失败（与既有语义一致）。
+        match fs::symlink_metadata(path) {
+            Err(error) if is_already_gone(&error) => {
+                counters.deleted_items.fetch_add(1, Ordering::Relaxed);
+                outcome.deleted_paths.push(path.clone());
+                report_progress(&counters, &throttle, on_progress);
+                continue;
+            }
+            Err(error) => {
+                let message = error.to_string();
+                counters.record_failure(message.clone());
+
+                if outcome.last_error.is_none() {
+                    outcome.last_error = Some(message);
+                }
+
+                continue;
+            }
+            Ok(_) => {}
+        }
+
+        let entry = scan.entry_for(path);
+        let expected_items = entry.map(|entry| entry.total_items()).unwrap_or_default();
+        let expected_bytes = entry.map(|entry| entry.bytes).unwrap_or_default();
+
+        let base_items = counters.deleted_items.load(Ordering::Relaxed);
+        let base_bytes = counters.freed_bytes.load(Ordering::Relaxed);
+
+        // shell 的逐条回调只用来喂实时进度；最终计数在下面按文件系统实况结算。
+        let report = |items: u64| {
+            let total = base_items.saturating_add(items);
+
+            // FORK-MODIFICATION 2026-12-18（批次 82）：**封顶**。
+            //
+            // shell 的逐条回调会**多报**（实测 40 个文件 + 1 个目录的树报成 81），
+            // 而预扫描才是「这棵树里有多少条目」的权威口径。不封顶的话，结算时
+            // 按预扫描写回就会把计数往回拉 —— 进度出现 81 -> 41 的倒退。
+            let capped = if expected_items > 0 {
+                total.min(base_items.saturating_add(expected_items))
+            } else {
+                total
+            };
+
+            let live = counters.deleted_items.load(Ordering::Relaxed);
+
+            if capped > live {
+                counters.deleted_items.store(capped, Ordering::Relaxed);
+            }
+
+            report_progress(&counters, &throttle, on_progress);
+        };
+
+        let mut shell = delete_tree_with_shell(path, cancel, &report);
+
+        // 引擎层就起不来（COM 失败 / 路径解析不了）：用逐条目引擎删这一条路径。
+        // 计数与进度都走同一套 counters/throttle，不断档。
+        if shell.error.is_some() {
+            let result = delete_tree_permanently(
+                Path::new(path),
+                &counters,
+                &**cancel,
+                &throttle,
+                on_progress,
+            );
+
+            match result {
+                Ok(()) => outcome.deleted_paths.push(path.clone()),
+                Err(message) if message == "cancelled" => {
+                    outcome.cancelled = true;
+                    break;
+                }
+                Err(_) => {}
+            }
+
+            report_progress(&counters, &throttle, on_progress);
+            continue;
+        }
+
+        // FORK-MODIFICATION 2026-12-18（批次 82）：文件被占用（共享冲突）在 Windows
+        // 上是常态（杀软扫描、预览句柄、同路径的另一个作业）。shell 引擎自己不会重试，
+        // 这层补上有界重试，节奏与 `remove_file_resilient` 一致。
+        let mut attempt: u32 = 0;
+
+        while attempt < REMOVE_RETRY_ATTEMPTS
+            && !cancel.load(Ordering::Relaxed)
+            && !shell.gone
+            && !shell.aborted
+            && shell_is_retryable(&shell)
+        {
+            attempt += 1;
+
+            std::thread::sleep(REMOVE_RETRY_UNIT * attempt);
+
+            if cancel.load(Ordering::Relaxed) {
+                break;
+            }
+
+            shell = delete_tree_with_shell(path, cancel, &report);
+        }
+
+        if shell.gone {
+            // 只升不降：进度一旦发出去就不能再往回拉。
+            raise_counter(
+                &counters.deleted_items,
+                base_items.saturating_add(expected_items),
+            );
+            counters
+                .freed_bytes
+                .store(base_bytes.saturating_add(expected_bytes), Ordering::Relaxed);
+
+            outcome.deleted_paths.push(path.clone());
+        }
+        else {
+            // FORK-MODIFICATION 2026-12-18（批次 82）：**取消时的结算口径**。
+            //
+            // 残余扫描（重扫残骸算「实际删掉了多少」）在取消后会**扫不出任何东西**
+            // —— 扫描本身被取消标志打断了。拿这份空结果当残余，就会把「没删的」
+            // 全算成「删掉的」（实测：300 个文件一个没删，却报成删了 301 项）。
+            // 所以取消时只信 shell 逐条回调报告的删除数，不做残余扫描。
+            let cancelled = cancel.load(Ordering::Relaxed) || shell.aborted;
+
+            let residual = if cancelled {
+                None
+            } else {
+                Some(scan_paths(&[path.clone()], &**cancel))
+            };
+
+            let accounted_items = if cancelled {
+                shell.reported_items
+            } else if expected_items > 0 {
+                expected_items.saturating_sub(
+                    residual
+                        .as_ref()
+                        .map(|residual| residual.total_items())
+                        .unwrap_or_default(),
+                )
+            } else {
+                shell.reported_items
+            };
+
+            let accounted_bytes = if cancelled {
+                0
+            } else if expected_bytes > 0 {
+                expected_bytes.saturating_sub(
+                    residual
+                        .as_ref()
+                        .map(|residual| residual.total_bytes())
+                        .unwrap_or_default(),
+                )
+            } else {
+                0
+            };
+
+            raise_counter(
+                &counters.deleted_items,
+                base_items.saturating_add(accounted_items),
+            );
+            counters
+                .freed_bytes
+                .store(base_bytes.saturating_add(accounted_bytes), Ordering::Relaxed);
+
+            if cancel.load(Ordering::Relaxed) || shell.aborted {
+                outcome.cancelled = true;
+            }
+            else {
+                let message = shell_failure_message(&shell);
+                counters.record_failure(message.clone());
+
+                if outcome.last_error.is_none() {
+                    outcome.last_error = Some(message);
+                }
+            }
+        }
+
+        report_progress(&counters, &throttle, on_progress);
+    }
+
+    outcome.deleted_items = counters.deleted_items.load(Ordering::Relaxed);
+    outcome.freed_bytes = counters.freed_bytes.load(Ordering::Relaxed);
+    outcome.failed_count = counters.failed_count.load(Ordering::Relaxed) as u32;
+    outcome.last_error = outcome.last_error.clone().or_else(|| {
+        counters
+            .last_error
+            .lock()
+            .ok()
+            .and_then(|value| value.clone())
+    });
+
+    // 最后一次一定要发出去，否则界面会停在 99%。
+    let deleted_items = counters.deleted_items.load(Ordering::Relaxed);
+
+    if let Ok(throttle) = throttle.lock() {
+        on_progress(throttle.snapshot(&counters, deleted_items));
+    }
+
+    outcome
+}
+
+/// 只升不降地写计数。
+///
+/// 进度一旦发出去就不能再往回拉 —— 界面上的数字倒退比数字偏大更难看。
+#[cfg(windows)]
+fn raise_counter(counter: &std::sync::atomic::AtomicU64, value: u64) {
+    let live = counter.load(Ordering::Relaxed);
+
+    if value > live {
+        counter.store(value, Ordering::Relaxed);
+    }
+}
+
+/// shell 引擎这次失败之后，值得再试一次吗？
+///
+/// - 报出来的是共享冲突类错误（5 / 32 / 33）⇒ 稍等就能好，和
+///   [`is_transient_delete_error`] 的判断一致；
+/// - 认不出来的 HRESULT（`win32_code` 为空）也按可重试处理 —— 与逐条目引擎
+///   同口径，否则「文件被占用 → Delete anyway」这条既有语义会失效；
+/// - 什么都没报、但目标还在 ⇒ shell 悄悄没删掉，也值得再试一次。
+#[cfg(windows)]
+fn shell_is_retryable(shell: &ShellDeleteOutcome) -> bool {
+    if shell.failures.iter().any(|failure| {
+        matches!(failure.win32_code, Some(5) | Some(32) | Some(33) | None)
+    }) {
+        return true;
+    }
+
+    shell.failures.is_empty() && shell.error.is_none()
+}
+
+/// 把 shell 的失败整理成一句人能读懂的文案。
+#[cfg(windows)]
+fn shell_failure_message(shell: &ShellDeleteOutcome) -> String {
+    if let Some(error) = shell.error.as_ref() {
+        return error.clone();
+    }
+
+    if let Some(failure) = shell.failures.first() {
+        if failure.path.is_empty() {
+            return failure.message.clone();
+        }
+
+        return format!("{}：{}", failure.path, failure.message);
+    }
+
+    "删除未完成：目标仍然存在".to_string()
 }
 
 /// 把一批顶层路径移进回收站。
@@ -1138,6 +1466,23 @@ mod tests {
         dir
     }
 
+    /// FORK-MODIFICATION 2026-12-18（批次 82）：测试用的删除入口。
+    ///
+    /// 正式入口要一份预扫描（用来算「原来有多少条目、释放多少字节」）。测试里
+    /// 手写预扫描会把用例跟引擎细节绑死，这里统一在夹具里做。
+    fn delete_for_test<F>(
+        paths: &[String],
+        cancel: &Arc<AtomicBool>,
+        on_progress: &F,
+    ) -> DeleteOutcome
+    where
+        F: Fn(DeleteProgress) + Sync,
+    {
+        let scan = scan_paths(paths, &**cancel);
+
+        delete_paths_permanently(paths, &scan, cancel, on_progress)
+    }
+
     /// FORK-MODIFICATION 2026-11-30（缺陷二）：目录联接（junction）**不是**真目录。
     ///
     /// 旧实现用 `symlink_metadata` 判断「是不是目录」，而它把联接报告成目录 ——
@@ -1192,10 +1537,9 @@ mod tests {
         );
 
         // 删除：只删链接本身，目标目录里的内容必须原封不动。
-        let deleted = delete_paths_permanently(
+        let deleted = delete_for_test(
             &[container.to_string_lossy().into_owned()],
-            &AtomicBool::new(false),
-            None,
+            &Arc::new(AtomicBool::new(false)),
             &|_| {},
         );
 
@@ -1267,7 +1611,6 @@ mod tests {
         make_file(&root.join("sub").join("deep").join("c.txt"), 30);
 
         let path = root.to_string_lossy().into_owned();
-        let scan = scan_paths(&[path.clone()], &AtomicBool::new(false));
 
         let seen: StdMutex<Vec<DeleteProgress>> = StdMutex::new(Vec::new());
         let outcome = {
@@ -1276,10 +1619,9 @@ mod tests {
                 recorder.lock().expect("锁不该失败").push(snapshot);
             };
 
-            delete_paths_permanently(
+            delete_for_test(
                 &[path.clone()],
-                &AtomicBool::new(false),
-                Some((scan.total_items(), scan.total_bytes())),
+                &Arc::new(AtomicBool::new(false)),
                 &progress,
             )
         };
@@ -1307,7 +1649,6 @@ mod tests {
         }
 
         let path = root.to_string_lossy().into_owned();
-        let scan = scan_paths(&[path.clone()], &AtomicBool::new(false));
 
         let seen: StdMutex<Vec<DeleteProgress>> = StdMutex::new(Vec::new());
         {
@@ -1316,10 +1657,9 @@ mod tests {
                 recorder.lock().expect("锁不该失败").push(snapshot);
             };
 
-            let _ = delete_paths_permanently(
+            let _ = delete_for_test(
                 &[path.clone()],
-                &AtomicBool::new(false),
-                Some((scan.total_items(), scan.total_bytes())),
+                &Arc::new(AtomicBool::new(false)),
                 &progress,
             );
         }
@@ -1349,10 +1689,10 @@ mod tests {
         let ghost = root.join("ghost.txt");
         let path = ghost.to_string_lossy().into_owned();
 
-        let cancel = AtomicBool::new(false);
+        let cancel = Arc::new(AtomicBool::new(false));
         let outcome = {
             let progress = |_snapshot: DeleteProgress| {};
-            delete_paths_permanently(&[path], &cancel, None, &progress)
+            delete_for_test(&[path], &cancel, &progress)
         };
 
         assert!(!outcome.cancelled);
@@ -1392,14 +1732,14 @@ mod tests {
         // 让持锁线程真的打开文件，否则测的是「没有竞争」的空壳
         std::thread::sleep(std::time::Duration::from_millis(80));
 
-        let cancel = AtomicBool::new(false);
+        let cancel = Arc::new(AtomicBool::new(false));
         let seen: StdMutex<Vec<DeleteProgress>> = StdMutex::new(Vec::new());
         let outcome = {
             let recorder = &seen;
             let progress = move |snapshot: DeleteProgress| {
                 recorder.lock().expect("锁不该失败").push(snapshot);
             };
-            delete_paths_permanently(&[path], &cancel, None, &progress)
+            delete_for_test(&[path], &cancel, &progress)
         };
         holder.join().expect("持锁线程不该崩");
 
@@ -1441,14 +1781,14 @@ mod tests {
             })
             .collect();
 
-        let cancel = AtomicBool::new(false);
+        let cancel = Arc::new(AtomicBool::new(false));
         let seen: StdMutex<Vec<DeleteProgress>> = StdMutex::new(Vec::new());
         {
             let recorder = &seen;
             let progress = move |snapshot: DeleteProgress| {
                 recorder.lock().expect("锁不该失败").push(snapshot);
             };
-            let outcome = delete_paths_permanently(&paths, &cancel, None, &progress);
+            let outcome = delete_for_test(&paths, &cancel, &progress);
             assert!(!outcome.cancelled);
             assert_eq!(outcome.failed_count, 0);
         }
@@ -1483,7 +1823,7 @@ mod tests {
             make_file(&root.join(format!("f{}.txt", index)), 1);
         }
 
-        let cancel = AtomicBool::new(false);
+        let cancel = Arc::new(AtomicBool::new(false));
         cancel.store(true, Ordering::Relaxed);
 
         let path = root.to_string_lossy().into_owned();
@@ -1494,7 +1834,7 @@ mod tests {
                 recorder.lock().expect("锁不该失败").push(snapshot);
             };
 
-            delete_paths_permanently(&[path.clone()], &cancel, None, &progress)
+            delete_for_test(&[path.clone()], &cancel, &progress)
         };
 
         assert!(outcome.cancelled, "取消标志必须被认出来");
@@ -1510,7 +1850,7 @@ mod tests {
             make_file(&root.join(format!("f{}.txt", index)), 1);
         }
 
-        let cancel = AtomicBool::new(false);
+        let cancel = Arc::new(AtomicBool::new(false));
         let path = root.to_string_lossy().into_owned();
         let seen: StdMutex<Vec<DeleteProgress>> = StdMutex::new(Vec::new());
         let cancel_ref = &cancel;
@@ -1525,7 +1865,7 @@ mod tests {
                 }
             };
 
-            delete_paths_permanently(&[path.clone()], &cancel, None, &progress)
+            delete_for_test(&[path.clone()], &cancel, &progress)
         };
 
         assert!(outcome.cancelled);
@@ -1553,7 +1893,6 @@ mod tests {
         }
 
         let path = root.to_string_lossy().into_owned();
-        let scan = scan_paths(&[path.clone()], &AtomicBool::new(false));
 
         let seen: StdMutex<Vec<DeleteProgress>> = StdMutex::new(Vec::new());
         let outcome = {
@@ -1562,10 +1901,9 @@ mod tests {
                 recorder.lock().expect("锁不该失败").push(snapshot);
             };
 
-            delete_paths_permanently(
+            delete_for_test(
                 &[path.clone()],
-                &AtomicBool::new(false),
-                Some((scan.total_items(), scan.total_bytes())),
+                &Arc::new(AtomicBool::new(false)),
                 &progress,
             )
         };
@@ -1657,10 +1995,9 @@ mod tests {
             return;
         }
 
-        let deleted = delete_paths_permanently(
+        let deleted = delete_for_test(
             &[container.to_string_lossy().into_owned()],
-            &AtomicBool::new(false),
-            None,
+            &Arc::new(AtomicBool::new(false)),
             &|_| {},
         );
 
@@ -1674,5 +2011,54 @@ mod tests {
             "目标目录里的文件不该被连带删除"
         );
         assert!(target.exists(), "目标目录本身不该被连带删除");
+    }
+
+    /// FORK-MODIFICATION 2026-12-18（批次 82）：逐条目引擎（回退路径）自己也要
+    /// 守住既有语义。
+    ///
+    /// Windows 上它是 shell 引擎起不来时的兜底（引擎级错误时逐路径回退），
+    /// 非 Windows 平台它是**主路径**。两条语义必须一直成立：
+    /// 条目计量（含顶层路径本身）与字节释放量。
+    #[test]
+    fn rust_engine_removes_a_tree_and_counts_items() {
+        let root = temp_dir("rust-engine");
+        make_file(&root.join("a.txt"), 10);
+
+        let path = root.to_string_lossy().into_owned();
+        let scan_result = scan_paths(&[path.clone()], &AtomicBool::new(false));
+        let cancel_flag = AtomicBool::new(false);
+
+        let outcome = delete_paths_permanently_rust(
+            &[path.clone()],
+            &cancel_flag,
+            Some((scan_result.total_items(), scan_result.total_bytes())),
+            &|_| {},
+        );
+
+        assert!(!root.exists(), "目录树应当被删干净");
+        assert_eq!(outcome.failed_count, 0, "不该有失败项");
+        assert_eq!(outcome.deleted_items, 2, "一个目录 + 一个文件 = 2 个条目");
+        assert_eq!(outcome.freed_bytes, 10);
+        assert_eq!(outcome.deleted_paths, vec![path]);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// 回退引擎同样把「路径本来就不存在」当成目标态已达成，不报假失败。
+    #[test]
+    fn rust_engine_treats_already_missing_path_as_success() {
+        let root = temp_dir("rust-engine-missing");
+        let ghost = root.join("ghost.txt");
+        let path = ghost.to_string_lossy().into_owned();
+        let cancel_flag = AtomicBool::new(false);
+
+        let outcome = delete_paths_permanently_rust(&[path.clone()], &cancel_flag, None, &|_| {});
+
+        assert_eq!(outcome.failed_count, 0, "不存在等于目标态已达成，不该记失败");
+        assert!(outcome.last_error.is_none(), "不该留下错误文案");
+        assert_eq!(outcome.deleted_items, 1, "仍要算作删掉 1 项");
+        assert_eq!(outcome.deleted_paths, vec![path]);
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

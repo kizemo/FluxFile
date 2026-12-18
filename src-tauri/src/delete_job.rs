@@ -273,10 +273,13 @@ fn run_delete_blocking(
         let tx = progress_tx.clone();
         let cancel_ref = &cancel;
 
+        // FORK-MODIFICATION 2026-12-18（批次 82）：永久删除在 Windows 上改走
+        // shell 引擎（整棵目录一次提交），预扫描在这里只用来算「原来有多少条目」
+        // 与「预计释放多少字节」，不进删除热路径。
         let outcome = delete_tree::delete_paths_permanently(
             &paths,
+            &scan,
             cancel_ref,
-            totals,
             &move |progress| {
                 let _ = tx.send(ProgressMessage::from_progress(DELETE_PHASE_DELETING, &progress));
             },

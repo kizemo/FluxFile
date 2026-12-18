@@ -22,6 +22,7 @@ mod default_file_manager;
 mod data_migration;
 mod busy;
 mod delete_job;
+mod delete_shell;
 mod delete_tree;
 mod device_events;
 mod dir_enumerator;
