@@ -229,3 +229,13 @@
 | 文档笔提交 | `558beb18`（`docs: record the batch 83 search syntax handoff and ledger entry`，2 files / +238 / −1）：本文件 + 台账 `docs/open-items-2026-11-24.md`（**英文标题**；另有一次补记提交记录推送终值） |
 | 推送 | **已推送** `main`（`c1c06fdc..558beb18`，`PUSH_EXIT=0`）；远端 `refs/heads/main` 回读 = `558beb18e0bfc961d1dc625fb058e6a11700068f`，与本地 HEAD **逐字相同**，ahead/behind = 0/0 |
 | 未做 | **未发版**（版本号未升、`release/FluxFile_5.1.2_x64-setup.exe` 仍是 12-16 的旧包 47,516,226 B，未上传任何站点 / GitHub Release / winget） |
+
+---
+
+## 10. 本轮新增的工具坑（写给下一棒）
+
+1. **`shutdown /a` 不能当「探测关机是否已安排」用** —— 它的语义就是**取消**倒计时。本轮收尾时用它查状态，把用户设的 04:30 自动关机**取消了两次**（第二次误以为是「探测」），最后按 `shutdown /s /t <秒>` 重设回 2026-12-19 04:30:00（`SHUTDOWN_EXIT=0`）。**要确认倒计时在位，就不要用 `shutdown /a`**。
+2. **`git show <rev>^:<path>` 在本机会取成当前提交** —— `bash` 工具实际落到 `cmd.exe`，`^` 被当转义符吃掉。改用 `git show <rev>~1:<path>`（本轮统计 i18n 新增键时踩到：一度得到「ADDED=0」的假结论）。
+3. **本机 `bash` 工具实际是 PowerShell** —— `VAR=value` 写法会被当 cmdlet（报「术语不会被识别」），`cd` 会被本地硬安全策略拦截 ⇒ 一律 `git -C '<绝对路径>'` + 绝对路径；需要 stdout 重定向到文件时用 `cmd /c "… > log 2>&1"`。
+4. **锁屏环境下 `FromPoint` 会命中 `LogonUI`** —— UIA 探针必须**按矩形（`BoundingRectangle`）匹配元素**，不能用 `AutomationElement.FromPoint`；`ValuePattern.SetValue()` 可正常触发 Vue `v-model`，是本轮 5 项判据里 4 项的输入通道。
+5. **`git commit -m` 在 PowerShell 里没问题，但 `git show` 的多段参数要分开写** —— `"eeac7eef -- path"` 会被当成单个 revision 而报错（exit 128）。
