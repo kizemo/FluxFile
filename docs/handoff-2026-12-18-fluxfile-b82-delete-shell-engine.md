@@ -88,8 +88,9 @@ Windows shell 引擎层。要点：
 | 门禁 | 结果 | 证据 |
 |---|---|---|
 | `cargo test --lib`（Rust 全量） | **1966 passed / 0 failed / 7 ignored**，31.69 s | `reports\cargo-test-lib.log` |
-| `npm run check`（前端 + 沙盒 + tokens + 语言等） | EXIT=0；vitest 385 文件 / 4191 用例 + 3 文件 / 32 用例；`[sandbox-gate] OK 全部扩展入口通过`；`TOKENS_VERIFY_OK root=81 dark=54 exempt=20 alias=6` | `reports\b82-check.log` |
+| `npm run check`（前端 + 沙盒 + tokens + 语言等） | **EXIT=0**（最终树上的那次，日志 `reports\b82-check-final.log`）；vitest 385 文件 / 4192 用例 + 3 文件 / 32 用例；`verify-commit-subject-language` OK（HEAD 全历史 + 待提交标题都没有中文）；`[sandbox-gate] OK 全部扩展入口通过`；`TOKENS_VERIFY_OK root=81 dark=54 exempt=20 alias=6`；`ICON_AUDIT total=138 named=117 unnamed=21 known=21 new=0`；`SLIDER_NAMES_OK sliders=10 named=10` | `reports\b82-check-final.log` |
 | `npm run tauri:build`（真机验收产物） | 见 §5 | `reports\b82-build.log` |
+| 提交 | `7904d352`（`feat: hand permanent deletion to the Windows shell engine`，8 files / +1623 / −33，**未推送**） | `git log --oneline -1` |
 
 - 上一轮曾失败的 `global_search::index::tests::w20_serial_commit_merge_preserves_all_segment_files`（与本棒改动无关，未碰 `global_search`）本轮 **ok** ⇒ 属并行跑时的**既有偶发**，非回归。**若再复现两次以上需单独排查。**
 - `cargo test --lib` 红线遵守：被测试链接到的代码不碰 `tauri::AppHandle` / `tauri::async_runtime::*`。
@@ -143,7 +144,7 @@ Windows shell 引擎层。要点：
 | 删除主逻辑 | `F:\soft\00selfmade\FluxFile\src-tauri\src\delete_tree.rs` |
 | 作业编排 | `F:\soft\00selfmade\FluxFile\src-tauri\src\delete_job.rs` |
 | Rust 单测日志 | `F:\soft\00selfmade\FluxFile\reports\cargo-test-lib.log` |
-| 前端门禁日志 | `F:\soft\00selfmade\FluxFile\reports\b82-check.log` |
+| 前端门禁日志 | `F:\soft\00selfmade\FluxFile\reports\b82-check-final.log`（最终树，EXIT=0；早先那次在 `reports\b82-check.log`，那次**红**在台账表格的裸 `|`，已修） |
 | 打包日志 | `F:\soft\00selfmade\FluxFile\reports\b82-build.log` |
 | 机械改写脚本（5 个） | `F:\soft\00selfmade\FluxFile\.superpowers\sdd\patch-b82-shell-fixes.cjs` / `patch-b82-shell-diag.cjs` / `patch-b82-diag2.cjs` / `patch-b82-cancel-gate.cjs` / `patch-b82-settlement.cjs` |
 | 定向测试脚本 | `F:\soft\00selfmade\FluxFile\.superpowers\sdd\cargo-test-shell.cmd`（转发 `%*`，cargo 参数要 `--` 分隔） |
