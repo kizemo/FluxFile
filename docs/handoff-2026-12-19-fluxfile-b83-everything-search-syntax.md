@@ -226,6 +226,6 @@
 | 项 | 终值 |
 |---|---|
 | 代码笔提交 | `eeac7eef`（`eeac7eefe9c45cfbf97548a834da0ca494d64004`），标题 `feat: add an Everything-compatible search syntax layer`，**27 files / +2812 / −54**（两个新 Rust 文件 + `query.rs` + 前端 store / 视图 + 17 个语言包 + `CHANGELOG.md` + 品牌图标审计 + 批次 82 文档裸竖线修复） |
-| 文档笔提交 | 本文件 + 台账 `docs/open-items-2026-11-24.md`（**英文标题**；另有一次补记提交记录推送终值） |
-| 推送 | 见文末补记：`main` → `origin/main`，推送后回读远端 `refs/heads/main` 逐字比对 |
+| 文档笔提交 | `558beb18`（`docs: record the batch 83 search syntax handoff and ledger entry`，2 files / +238 / −1）：本文件 + 台账 `docs/open-items-2026-11-24.md`（**英文标题**；另有一次补记提交记录推送终值） |
+| 推送 | **已推送** `main`（`c1c06fdc..558beb18`，`PUSH_EXIT=0`）；远端 `refs/heads/main` 回读 = `558beb18e0bfc961d1dc625fb058e6a11700068f`，与本地 HEAD **逐字相同**，ahead/behind = 0/0 |
 | 未做 | **未发版**（版本号未升、`release/FluxFile_5.1.2_x64-setup.exe` 仍是 12-16 的旧包 47,516,226 B，未上传任何站点 / GitHub Release / winget） |
