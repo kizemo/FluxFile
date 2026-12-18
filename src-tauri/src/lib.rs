@@ -8,6 +8,7 @@ mod aliyun_login;
 mod app_dirs;
 mod app_identity;
 mod app_updater;
+mod app_user_model_id;
 mod archive;
 mod background_sources;
 mod baidu_login;
@@ -387,6 +388,13 @@ fn forward_webview2_browser_args<R: tauri::Runtime>(context: &mut tauri::Context
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // FORK-MODIFICATION (2026-12-18)：在创建窗口之前给进程打上显式 AUMID。
+    //
+    // 不设的话，「按路径启动」的实例（开机被 shell 处理器拉起的那一个）
+    // 与任务栏里带 AUMID 的固定项分成两组 ⇒ 任务栏出现两个 FluxFile 图标。
+    // 详见 `app_user_model_id.rs` 顶部的故障链。
+    app_user_model_id::apply();
+
     // 2026-10-10 启动崩溃 0xc0000005 的定位分界线。
     //
     // WER 报告显示故障时 EmbeddedBrowserWebView.dll **已加载**，说明进程活过了
