@@ -15,10 +15,11 @@ import {
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import {
-  ChevronDownIcon, HardDriveIcon, LoaderCircleIcon, SearchIcon, SettingsIcon, SlidersHorizontalIcon, UsbIcon, XIcon,
+  ChevronDownIcon, CircleHelpIcon, HardDriveIcon, LoaderCircleIcon, SearchIcon, SettingsIcon, SlidersHorizontalIcon, UsbIcon, XIcon,
 } from '@lucide/vue';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { Alert } from '@/components/ui/alert';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -27,6 +28,7 @@ import {
   NumberField, NumberFieldContent, NumberFieldDecrement,
   NumberFieldIncrement, NumberFieldInput,
 } from '@/components/ui/number-field';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useGlobalSearchStore } from '@/stores/runtime/global-search';
 import { useUserSettingsStore } from '@/stores/storage/user-settings';
 import { openSettingsTab } from '@/modules/settings/utils/open-settings';
@@ -61,6 +63,20 @@ const { t } = useI18n();
 
 const inputRef = ref<InstanceType<typeof Input> | null>(null);
 const showOptions = ref(false);
+const isSyntaxHelpOpen = ref(false);
+
+/**
+ * 批次 83：错误条文案。
+ *
+ * store 已经把后端的原始错误串翻译好了（`globalSearch.errorMessage`），
+ * 这里只做「空值兜底」—— 模板里 `v-if` + 属性绑定都拿字符串，
+ * 省掉一次空值收窄。
+ */
+const errorMessage = computed(() => globalSearchStore.errorMessage ?? '');
+
+function dismissError() {
+  globalSearchStore.clearError();
+}
 
 const resultLimit = computed(() => userSettingsStore.userSettings.globalSearch.resultLimit);
 const includeFiles = computed(() => userSettingsStore.userSettings.globalSearch.includeFiles);
@@ -589,6 +605,64 @@ onMounted(() => {
         </Button>
       </div>
       <div class="global-search-view__header-actions">
+        <Popover v-model:open="isSyntaxHelpOpen">
+          <PopoverTrigger as-child>
+            <Button
+              variant="ghost"
+              size="icon"
+              class="global-search-view__syntax-help-button"
+              :data-active="isSyntaxHelpOpen || undefined"
+              :aria-label="t('globalSearch.syntaxHelp')"
+            >
+              <CircleHelpIcon :size="18" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent
+            align="end"
+            :side-offset="8"
+            class="global-search-view__syntax-help-popover"
+          >
+            <div class="global-search-view__syntax-help">
+              <div class="global-search-view__syntax-help-title">
+                {{ t('globalSearch.syntaxHelpTitle') }}
+              </div>
+              <p class="global-search-view__syntax-help-intro">
+                {{ t('globalSearch.syntaxHelpIntro') }}
+              </p>
+              <div class="global-search-view__syntax-help-section-title">
+                {{ t('globalSearch.syntaxHelpOperators') }}
+              </div>
+              <ul class="global-search-view__syntax-help-list">
+                <li>
+                  {{ t('globalSearch.syntaxHelpExt') }}
+                </li>
+                <li>
+                  {{ t('globalSearch.syntaxHelpSize') }}
+                </li>
+                <li>
+                  {{ t('globalSearch.syntaxHelpDate') }}
+                </li>
+                <li>
+                  {{ t('globalSearch.syntaxHelpType') }}
+                </li>
+                <li>
+                  {{ t('globalSearch.syntaxHelpPath') }}
+                </li>
+              </ul>
+              <ul class="global-search-view__syntax-help-list">
+                <li>
+                  {{ t('globalSearch.syntaxHelpFlags') }}
+                </li>
+                <li>
+                  {{ t('globalSearch.syntaxHelpQuotes') }}
+                </li>
+              </ul>
+              <p class="global-search-view__syntax-help-unsupported">
+                {{ t('globalSearch.syntaxHelpUnsupported') }}
+              </p>
+            </div>
+          </PopoverContent>
+        </Popover>
         <Button
           variant="ghost"
           size="icon"
@@ -610,6 +684,23 @@ onMounted(() => {
         </Button>
       </div>
     </div>
+
+    <Alert
+      v-if="errorMessage"
+      tone="error"
+      class="global-search-view__error"
+      :title="t('globalSearch.errorTitle')"
+      :description="errorMessage"
+    >
+      <Button
+        variant="outline"
+        size="sm"
+        class="global-search-view__error-dismiss"
+        @click="dismissError"
+      >
+        {{ t('close') }}
+      </Button>
+    </Alert>
 
     <div
       v-if="showOptions"
@@ -1031,6 +1122,23 @@ onMounted(() => {
   color: hsl(var(--primary));
 }
 
+.global-search-view__syntax-help-button {
+  color: hsl(var(--muted-foreground));
+}
+
+.global-search-view__syntax-help-button[data-active] {
+  background-color: hsl(var(--primary) / 10%);
+  color: hsl(var(--primary));
+}
+
+.global-search-view__error {
+  margin: 8px;
+}
+
+.global-search-view__error-dismiss {
+  align-self: flex-start;
+}
+
 .global-search-view__options {
   display: flex;
   flex-wrap: wrap;
@@ -1139,4 +1247,61 @@ onMounted(() => {
   flex-direction: column;
 }
 
+</style>
+
+<!--
+  语法帮助面板走的是 Popover ⇒ 内容被 Teleport 到 body 上，
+  scoped 选择器够不着它（同一套做法见 lan-share-toolbar-button.vue），
+  所以这几条规则放在**非 scoped** 块里。类名带 `global-search-view__` 前缀，
+  不会污染别的组件。
+-->
+<style>
+.global-search-view__syntax-help-popover {
+  width: 26rem;
+  max-width: min(26rem, calc(100vw - 32px));
+}
+
+.global-search-view__syntax-help {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.global-search-view__syntax-help-title {
+  color: hsl(var(--foreground));
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.global-search-view__syntax-help-intro {
+  margin: 0;
+  color: hsl(var(--muted-foreground));
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.global-search-view__syntax-help-section-title {
+  color: hsl(var(--primary));
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.global-search-view__syntax-help-list {
+  display: flex;
+  flex-direction: column;
+  padding-left: 16px;
+  margin: 0;
+  color: hsl(var(--muted-foreground));
+  font-size: 12px;
+  gap: 6px;
+  line-height: 1.5;
+}
+
+.global-search-view__syntax-help-unsupported {
+  margin: 0;
+  color: hsl(var(--muted-foreground));
+  font-size: 11px;
+  line-height: 1.5;
+}
 </style>

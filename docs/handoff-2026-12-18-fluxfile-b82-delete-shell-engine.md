@@ -144,7 +144,7 @@ Windows shell 引擎层。要点：
 | 删除主逻辑 | `F:\soft\00selfmade\FluxFile\src-tauri\src\delete_tree.rs` |
 | 作业编排 | `F:\soft\00selfmade\FluxFile\src-tauri\src\delete_job.rs` |
 | Rust 单测日志 | `F:\soft\00selfmade\FluxFile\reports\cargo-test-lib.log` |
-| 前端门禁日志 | `F:\soft\00selfmade\FluxFile\reports\b82-check-final.log`（最终树，EXIT=0；早先那次在 `reports\b82-check.log`，那次**红**在台账表格的裸 `|`，已修） |
+| 前端门禁日志 | `F:\soft\00selfmade\FluxFile\reports\b82-check-final.log`（最终树，EXIT=0；早先那次在 `reports\b82-check.log`，那次**红**在台账表格的裸竖线 `\|`，已修） |
 | 打包日志 | `F:\soft\00selfmade\FluxFile\reports\b82-build.log` |
 | 机械改写脚本（5 个） | `F:\soft\00selfmade\FluxFile\.superpowers\sdd\patch-b82-shell-fixes.cjs` / `patch-b82-shell-diag.cjs` / `patch-b82-diag2.cjs` / `patch-b82-cancel-gate.cjs` / `patch-b82-settlement.cjs` |
 | 定向测试脚本 | `F:\soft\00selfmade\FluxFile\.superpowers\sdd\cargo-test-shell.cmd`（转发 `%*`，cargo 参数要 `--` 分隔） |

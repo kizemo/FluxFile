@@ -3,10 +3,15 @@
 // Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 
 mod commands;
+// FORK-MODIFICATION 2026-12-18（批次 83）：Everything 兼容搜索语法层。
+// `everything_syntax` 是纯解析 + 过滤谓词层，不碰索引、不碰 IPC 契约；
+// `local_time` 给它提供本地时区偏移与公历换算。
+mod everything_syntax;
 mod ignore;
 mod index;
 mod incremental;
 mod index_watcher;
+mod local_time;
 mod query;
 mod remote_index;
 mod scan;

@@ -15,6 +15,9 @@ use tantivy::schema::{IndexRecordOption, Value};
 use tantivy::Term;
 use walkdir::WalkDir;
 
+use super::everything_syntax::{
+    matches_filters, parse_everything_query, FilterCandidate, ParsedEverythingQuery, SearchFilters,
+};
 use super::ignore::{builtin_ignored_paths, get_drive_root, normalize_case, IgnoredPathMatcher};
 use super::index::{index_dir, open_or_create_index, remote_index_dir};
 use super::remote_index::open_remote_reader;
@@ -25,16 +28,37 @@ use super::state::{
 use super::substring_scan::{substring_query_for, SubstringScan, MAX_SUBSTRING_MATCHED_TERMS};
 use super::types::{GlobalSearchQueryOptions, GlobalSearchResultEntry};
 
+/// 批次 83：**不带**过滤条件的 `build_query`（旧口径，测试与无算子查询走这条）。
 pub(super) fn build_query(
     fields: &GlobalSearchIndexFields,
     query: &str,
     options: &GlobalSearchQueryOptions,
     substring_scan: Option<&SubstringScan>,
 ) -> Box<dyn Query> {
+    let filters = SearchFilters::default();
+    build_query_with_filters(fields, query, options, substring_scan, &filters)
+}
+
+/// 批次 83：带 Everything 兼容过滤条件的 `build_query`。
+pub(super) fn build_query_with_filters(
+    fields: &GlobalSearchIndexFields,
+    query: &str,
+    options: &GlobalSearchQueryOptions,
+    substring_scan: Option<&SubstringScan>,
+    filters: &SearchFilters,
+) -> Box<dyn Query> {
     let normalized = normalize_case(query);
 
     if normalized.is_empty() {
-        return Box::new(AllQuery);
+        // FORK-MODIFICATION 2026-12-18（批次 83）：**纯算子查询**（只有过滤条件、
+        // 没有自由文本）⇒ 候选池完全由过滤条件决定。
+        //
+        // 这里**不能**回 `AllQuery`：AllQuery 命中全部文档，会把下推的扩展名正则
+        // 整个盖掉（Should 的并集 = 全部文档）⇒ `ext:pdf` 会退化成「扫全库」。
+        return match extension_pushdown_query(fields, filters) {
+            Some(pushdown) => pushdown,
+            None => Box::new(AllQuery),
+        };
     }
 
     if options.exact_match {
@@ -94,6 +118,15 @@ pub(super) fn build_query(
         if let Some(substring_query) = substring_query_for(fields, word, substring_scan) {
             subqueries.push((Occur::Should, substring_query));
         }
+    }
+
+    // FORK-MODIFICATION 2026-12-18（批次 83）：扩展名过滤**下推**到候选池。
+    //
+    // 以 **Should** 子句参与（并集）⇒ 候选池只会被**放大**、不会缩小；
+    // 即便这条正则比后置过滤更严，也不会漏掉本该命中的条目
+    // —— 最终判定始终由 `matches_filters`（后置过滤）做。
+    if let Some(pushdown) = extension_pushdown_query(fields, filters) {
+        subqueries.push((Occur::Should, pushdown));
     }
 
     Box::new(BooleanQuery::from(subqueries))
@@ -463,7 +496,19 @@ pub(super) fn global_search_query_blocking(
     mark_query_activity();
 
     let searcher = reader.searcher();
-    let normalized_query = normalize_case(&query);
+
+    // FORK-MODIFICATION 2026-12-18（批次 83）：**Everything 兼容搜索语法层**。
+    //
+    // 解析一次 ⇒ 拆成「自由文本」+「过滤条件」：
+    // - 自由文本继续走原来的名称检索链路（相似度门槛 / 精确匹配 / 容错口径一字没改）；
+    // - 过滤条件在物化阶段后置判定（`matches_filters`）。
+    //
+    // 算子不支持 / 取值非法 ⇒ **直接报错**（`parse_query_filters` 返回 Err）。
+    // 不静默降级 —— 静默降级会让用户以为过滤生效了，实际上根本没过滤。
+    let parsed = parse_query_filters(&query)?;
+    let free_text = parsed.text;
+    let filters = parsed.filters;
+    let normalized_query = normalize_case(&free_text);
 
     // FORK-MODIFICATION: 2026-10-28 —— 关键顺序：**先按 limit 截断候选，再物化**。
     //
@@ -477,7 +522,13 @@ pub(super) fn global_search_query_blocking(
     // （旧实现是在盘符分组内 truncate(limit)，总条数可达 limit x 盘符数），
     // 同时把物化量从 10 万级压到「limit x 盘符数」级。
     let drive_count = state.status.indexed_drive_roots.len();
-    let candidate_limit = candidate_limit_for(&options, drive_count);
+    // 批次 83：过滤是**后置**的 ⇒ 候选池里没通过过滤的条目会被白白丢掉、
+    // 把预算吃光 ⇒ 有过滤条件时放大预算（纯算子查询直接吃满上限）。
+    let candidate_limit = filter_aware_candidate_limit(
+        candidate_limit_for(&options, drive_count),
+        &filters,
+        !free_text.trim().is_empty(),
+    );
 
     // FORK-MODIFICATION: 2026-11-26（W-21）：**一次**词典扫描，供主查询与子串池共用。
     //
@@ -492,19 +543,20 @@ pub(super) fn global_search_query_blocking(
         Some(SubstringScan::scan(
             &searcher,
             &fields,
-            &query,
+            &free_text,
             MAX_SUBSTRING_MATCHED_TERMS,
         ))
     };
 
     let collect_started = std::time::Instant::now();
-    let primary_candidates = collect_candidate_addresses(
+    let primary_candidates = collect_candidate_addresses_with_filters(
         &searcher,
         &fields,
-        &query,
+        &free_text,
         &options,
         candidate_limit,
         substring_scan.as_ref(),
+        &filters,
     )?;
 
     // FORK-MODIFICATION 2026-11-25（W-13）：追加「子串候选池」。
@@ -516,7 +568,7 @@ pub(super) fn global_search_query_blocking(
     let (substring_candidates, substring_matched) = collect_substring_candidate_addresses(
         &searcher,
         &fields,
-        &query,
+        &free_text,
         &options,
         substring_candidate_limit_for(&options),
         None,
@@ -527,8 +579,14 @@ pub(super) fn global_search_query_blocking(
     let collect_ms = collect_started.elapsed().as_millis();
 
     let materialize_started = std::time::Instant::now();
-    let (results, _materialized_count) =
-        materialize_candidates(&searcher, &fields, &options, &normalized_query, &candidates);
+    let (results, _materialized_count) = materialize_candidates_with_filters(
+        &searcher,
+        &fields,
+        &options,
+        &normalized_query,
+        &candidates,
+        &filters,
+    );
     let materialize_ms = materialize_started.elapsed().as_millis();
 
     let finalize_started = std::time::Instant::now();
@@ -542,7 +600,7 @@ pub(super) fn global_search_query_blocking(
     //
     // 没有云盘索引时（`None`）**原样返回本地结果** —— 行为与加这个功能之前
     // 逐字一致：不报错、结果集不变、条数不变。
-    let merged = match search_remote_index(&base_dir, &query, &options) {
+    let merged = match search_remote_index_with_filters(&base_dir, &free_text, &options, &filters) {
         None => finalized,
         Some(remote_results) => merge_search_results(finalized, remote_results, options.limit),
     };
@@ -588,12 +646,30 @@ fn search_remote_index(
     query: &str,
     options: &GlobalSearchQueryOptions,
 ) -> Option<Vec<GlobalSearchResultEntry>> {
+    let filters = SearchFilters::default();
+    search_remote_index_with_filters(base_dir, query, options, &filters)
+}
+
+/// 批次 83：带 Everything 兼容过滤条件的云盘索引查询。
+///
+/// `query` 是**剥掉算子后的自由文本**（由调用方解析好传进来），
+/// `filters` 是解析出来的过滤条件。
+fn search_remote_index_with_filters(
+    base_dir: &Path,
+    query: &str,
+    options: &GlobalSearchQueryOptions,
+    filters: &SearchFilters,
+) -> Option<Vec<GlobalSearchResultEntry>> {
     let index_path = remote_index_dir(base_dir);
     let (reader, fields) = open_remote_reader(&index_path)?;
 
     let searcher = reader.searcher();
     let normalized_query = normalize_case(query);
-    let candidate_limit = remote_candidate_limit_for(options);
+    let candidate_limit = filter_aware_candidate_limit(
+        remote_candidate_limit_for(options),
+        filters,
+        !query.trim().is_empty(),
+    );
 
     // 当前勾选了「加入全局检索」的连接 —— 查询侧的过滤依据。
     let user_data_dir = super::remote_index::user_data_dir_in(base_dir);
@@ -628,7 +704,7 @@ fn search_remote_index(
         ))
     };
 
-    let primary_candidates = match collect_remote_candidate_addresses(
+    let primary_candidates = match collect_remote_candidate_addresses_with_filters(
         &searcher,
         &fields,
         query,
@@ -638,6 +714,7 @@ fn search_remote_index(
         substring_scan.as_ref(),
         // 全局云盘检索不限作用域（W-18 的目录作用域由 `search_remote_directory_scoped` 传入）。
         None,
+        filters,
     ) {
         Ok(candidates) => candidates,
         Err(error) => {
@@ -680,8 +757,14 @@ fn search_remote_index(
         );
     }
 
-    let (mut results, _materialized_count) =
-        materialize_candidates(&searcher, &fields, options, &normalized_query, &candidates);
+    let (mut results, _materialized_count) = materialize_candidates_with_filters(
+        &searcher,
+        &fields,
+        options,
+        &normalized_query,
+        &candidates,
+        filters,
+    );
 
     // W-14 (B) / 批次 53：云盘池内部按「分数降序 + 同分带内连接公平」重排。物化返回的是
     // 候选池顺序 = 主池 BM25 序 + 子串池文档序 = **索引写入序**（真机是 7z → 百度网盘 →
@@ -804,7 +887,34 @@ fn collect_remote_candidate_addresses(
     // `None` = 不限作用域，即原有的全局云盘检索，行为完全不变。
     path_scope: Option<&str>,
 ) -> Result<Vec<tantivy::DocAddress>, String> {
-    let text_query = build_query(fields, query, options, substring_scan);
+    let filters = SearchFilters::default();
+    collect_remote_candidate_addresses_with_filters(
+        searcher,
+        fields,
+        query,
+        options,
+        limit,
+        allowed_connection_ids,
+        substring_scan,
+        path_scope,
+        &filters,
+    )
+}
+
+/// 批次 83：带 Everything 兼容过滤条件的云盘候选收集。
+#[allow(clippy::too_many_arguments)]
+fn collect_remote_candidate_addresses_with_filters(
+    searcher: &tantivy::Searcher,
+    fields: &GlobalSearchIndexFields,
+    query: &str,
+    options: &GlobalSearchQueryOptions,
+    limit: usize,
+    allowed_connection_ids: &std::collections::BTreeSet<String>,
+    substring_scan: Option<&SubstringScan>,
+    path_scope: Option<&str>,
+    filters: &SearchFilters,
+) -> Result<Vec<tantivy::DocAddress>, String> {
+    let text_query = build_query_with_filters(fields, query, options, substring_scan, filters);
     let connection_filter = build_connection_filter(fields, allowed_connection_ids);
 
     let scoped_filter: Box<dyn Query> = match path_scope {
@@ -1046,6 +1156,32 @@ fn candidate_limit_for(options: &GlobalSearchQueryOptions, drive_count: usize) -
         .min(MAX_SEARCH_CANDIDATE_MATERIALIZATION)
 }
 
+/// 批次 83：有过滤条件时的候选预算。
+///
+/// 过滤是**后置**的（`matches_filters` 在物化阶段逐条判定）⇒ 候选池里
+/// 没通过过滤的条目会被白白丢掉，把预算吃光。
+///
+/// - 有自由文本：预算按 `FILTER_CANDIDATE_MULTIPLIER` 倍放大（封顶仍是
+///   `MAX_SEARCH_CANDIDATE_MATERIALIZATION`）；
+/// - 纯过滤查询（没有自由文本）：候选池完全由过滤条件决定 ⇒ 直接吃满上限。
+fn filter_aware_candidate_limit(
+    base: usize,
+    filters: &SearchFilters,
+    has_free_text: bool,
+) -> usize {
+    if filters.is_empty() {
+        return base;
+    }
+    if !has_free_text {
+        return MAX_SEARCH_CANDIDATE_MATERIALIZATION;
+    }
+    base.saturating_mul(FILTER_CANDIDATE_MULTIPLIER)
+        .min(MAX_SEARCH_CANDIDATE_MATERIALIZATION)
+}
+
+/// 有过滤条件时候选预算的倍率。
+const FILTER_CANDIDATE_MULTIPLIER: usize = 10;
+
 /// 云盘侧的候选预算。
 ///
 /// **独立于本地**：本地的候选预算按「盘符数 × limit」算（见 `candidate_limit_for`），
@@ -1061,6 +1197,97 @@ fn remote_candidate_limit_for(options: &GlobalSearchQueryOptions) -> usize {
 /// （limit ≤ 500、已索引盘符数通常为个位数）。
 const MAX_SEARCH_CANDIDATE_MATERIALIZATION: usize = 5_000;
 
+// ---------------------------------------------------------------------------
+// 批次 83：Everything 兼容搜索语法层 —— 查询侧接线
+// ---------------------------------------------------------------------------
+
+/// 解析 Everything 兼容语法。
+///
+/// 算子不被支持 / 取值非法时**直接报错**（错误串带机器可识别前缀
+/// `SEARCH_OPERATOR_UNSUPPORTED:` / `SEARCH_OPERATOR_INVALID:`），
+/// 不做静默降级 —— 静默降级会让用户以为过滤生效了，实际上根本没过滤。
+pub(super) fn parse_query_filters(query: &str) -> Result<ParsedEverythingQuery, String> {
+    let parsed = parse_everything_query(query);
+    if let Some(message) = parsed.error_message() {
+        return Err(message);
+    }
+    Ok(parsed)
+}
+
+/// 批次 83：把扩展名过滤编译成「路径后缀正则」，打在 `path` 字段上。
+///
+/// # 为什么只做扩展名
+///
+/// 索引 schema 里没有 `ext` 字段（`ext` 是物化时用 `path_extension_lowercase`
+/// 现算的），`size` / `modified_time` 又是 FAST 数值字段（本机 registry 里的
+/// tantivy 源码不可见，范围查询 API 无法在编译前核实）⇒ **只有扩展名**能可靠地
+/// 编译成一条索引层查询。
+///
+/// # 语义：只放大候选池，绝不缩小
+///
+/// 这条查询以 **Should** 子句参与候选池（并集）⇒ 候选池只会被**放大**。
+/// 即使这条正则比后置过滤更严，也不会漏掉本该命中的条目 ——
+/// 最终判定始终由 `matches_filters` 做。
+///
+/// # 正则的三个坑（都是本仓库已实证的）
+///
+/// 1. `path` 是 raw STRING（整条路径 = 一个 term），tantivy-fst 的正则是
+///    **整串全匹配** ⇒ 必须自己写 `.*` 前缀（见 `scoped_path_pattern` 的注释）。
+/// 2. 大小写：后置过滤用 `eq_ignore_ascii_case` ⇒ 正则也必须大小写不敏感。
+///    这里**不用 `(?i)`**（不确认自动机是否支持该标志），改用显式字符类
+///    `[pP][dD][fF]` —— 字符类属于 POSIX 基础正则，必然支持。
+/// 3. `(?s)` 标志是本仓库 `scoped_path_pattern` 已实证可用的写法（`.` 跨行）。
+fn extension_pushdown_query(
+    fields: &GlobalSearchIndexFields,
+    filters: &SearchFilters,
+) -> Option<Box<dyn Query>> {
+    let alternatives: Vec<String> = filters
+        .extensions
+        .iter()
+        .filter(|extension| !extension.is_empty())
+        .map(|extension| format!("\\.?{}", extension_regex_literal(extension)))
+        .collect();
+
+    if alternatives.is_empty() {
+        return None;
+    }
+
+    let pattern = format!("(?s).*({})", alternatives.join("|"));
+    match RegexQuery::from_pattern(&pattern, fields.path) {
+        Ok(query) => Some(Box::new(query) as Box<dyn Query>),
+        Err(error) => {
+            log::warn!(
+                "[global-search] 扩展名下推正则无效（{pattern}）：{error}；退回纯后置过滤"
+            );
+            None
+        }
+    }
+}
+
+/// 扩展名 → 大小写不敏感的正则字面量（字母写成 `[aA]`，点写成 `\.`）。
+fn extension_regex_literal(extension: &str) -> String {
+    let mut literal = String::with_capacity(extension.len() * 4);
+    for character in extension.chars() {
+        match character {
+            'a'..='z' => {
+                literal.push('[');
+                literal.push(character);
+                literal.push(character.to_ascii_uppercase());
+                literal.push(']');
+            }
+            'A'..='Z' => {
+                literal.push('[');
+                literal.push(character.to_ascii_lowercase());
+                literal.push(character);
+                literal.push(']');
+            }
+            '.' => literal.push_str("\\."),
+            other => literal.push(other),
+        }
+    }
+    literal
+}
+
 /// 取候选文档地址（只取地址，不物化文档）。
 ///
 /// 候选条数按 `limit` 封顶 —— 这是「先截断、后物化」的关键：物化条数被限制在
@@ -1073,7 +1300,29 @@ fn collect_candidate_addresses(
     limit: usize,
     substring_scan: Option<&SubstringScan>,
 ) -> Result<Vec<tantivy::DocAddress>, String> {
-    let query_boxed = build_query(fields, query, options, substring_scan);
+    let filters = SearchFilters::default();
+    collect_candidate_addresses_with_filters(
+        searcher,
+        fields,
+        query,
+        options,
+        limit,
+        substring_scan,
+        &filters,
+    )
+}
+
+/// 批次 83：带 Everything 兼容过滤条件的候选收集。
+fn collect_candidate_addresses_with_filters(
+    searcher: &tantivy::Searcher,
+    fields: &GlobalSearchIndexFields,
+    query: &str,
+    options: &GlobalSearchQueryOptions,
+    limit: usize,
+    substring_scan: Option<&SubstringScan>,
+    filters: &SearchFilters,
+) -> Result<Vec<tantivy::DocAddress>, String> {
+    let query_boxed = build_query_with_filters(fields, query, options, substring_scan, filters);
     let top_docs = searcher
         .search(&query_boxed, &TopDocs::with_limit(limit).order_by_score())
         .map_err(|error| error.to_string())?;
@@ -1101,15 +1350,45 @@ fn materialize_candidates(
     normalized_query: &str,
     candidates: &[tantivy::DocAddress],
 ) -> (Vec<GlobalSearchResultEntry>, usize) {
+    let filters = SearchFilters::default();
+    materialize_candidates_with_filters(
+        searcher,
+        fields,
+        options,
+        normalized_query,
+        candidates,
+        &filters,
+    )
+}
+
+/// 批次 83：带 Everything 兼容过滤条件的物化。
+fn materialize_candidates_with_filters(
+    searcher: &tantivy::Searcher,
+    fields: &GlobalSearchIndexFields,
+    options: &GlobalSearchQueryOptions,
+    normalized_query: &str,
+    candidates: &[tantivy::DocAddress],
+    filters: &SearchFilters,
+) -> (Vec<GlobalSearchResultEntry>, usize) {
     let internal_ignored: Vec<String> = builtin_ignored_paths()
         .iter()
         .map(|path| path.to_string())
         .collect();
     let internal_ignored_matcher = IgnoredPathMatcher::new(&internal_ignored);
 
-    let min_score = options
-        .min_score_threshold
-        .unwrap_or_else(|| get_min_score_for_query_length(normalized_query.len()));
+    // 批次 83：**纯算子查询**（没有自由文本）⇒ 跳过相似度门槛。
+    //
+    // `get_min_score_for_query_length(0)` 会落到「1–3 字符 ⇒ 0.9」这一档，
+    // 而空串与任何名字的相似度恰好是 0.95 —— 看似能过，但那是巧合：
+    // 门槛语义上根本不成立（没有「查询词」可比）。直接置 0 并给满分。
+    let has_free_text = !normalized_query.is_empty();
+    let min_score = if has_free_text {
+        options
+            .min_score_threshold
+            .unwrap_or_else(|| get_min_score_for_query_length(normalized_query.len()))
+    } else {
+        0.0
+    };
 
     let mut results: Vec<GlobalSearchResultEntry> = Vec::with_capacity(candidates.len());
     let mut materialized_count = 0usize;
@@ -1142,7 +1421,11 @@ fn materialize_candidates(
             continue;
         }
 
-        let name_score = calculate_similarity_score(normalized_query, &name_value);
+        let name_score = if has_free_text {
+            calculate_similarity_score(normalized_query, &name_value)
+        } else {
+            1.0_f32
+        };
 
         if name_score < min_score {
             continue;
@@ -1171,6 +1454,25 @@ fn materialize_candidates(
             .unwrap_or(0);
 
         let ext = path_extension_lowercase(Path::new(&path_value));
+
+        // 批次 83：Everything 兼容过滤条件（类型 / 扩展名 / 大小 / 修改时间 / 路径 …）。
+        //
+        // **后置过滤**：索引 schema 里没有 `ext` 字段，`size` / `modified_time` 是
+        // FAST 数值字段 ⇒ 这些条件只能在物化之后逐条判定。
+        if !matches_filters(
+            filters,
+            &FilterCandidate {
+                name: &name_value,
+                path: &path_value,
+                ext: ext.as_deref(),
+                is_file: doc_is_file == 1,
+                is_dir: doc_is_dir == 1,
+                size,
+                modified_time,
+            },
+        ) {
+            continue;
+        }
 
         results.push(GlobalSearchResultEntry {
             name: name_value,
@@ -1430,7 +1732,11 @@ fn search_remote_directory_scoped(
         typo_tolerance,
         min_score_threshold: None,
     };
-    let normalized_query = normalize_case(query);
+    // 批次 83：Everything 兼容语法层 —— 解析一次，拆成自由文本 + 过滤条件。
+    let parsed = parse_query_filters(query)?;
+    let free_text = parsed.text;
+    let filters = parsed.filters;
+    let normalized_query = normalize_case(&free_text);
     let scope = scoped_path_pattern(root_path, max_depth);
 
     let searcher = reader.searcher();
@@ -1443,7 +1749,7 @@ fn search_remote_directory_scoped(
         Some(SubstringScan::scan(
             &searcher,
             &fields,
-            query,
+            &free_text,
             MAX_SUBSTRING_MATCHED_TERMS,
         ))
     };
@@ -1453,15 +1759,16 @@ fn search_remote_directory_scoped(
             .map_err(|error| format!("云盘目录作用域正则无效（{scope}）：{error}"))?,
     );
 
-    let primary_candidates = collect_remote_candidate_addresses(
+    let primary_candidates = collect_remote_candidate_addresses_with_filters(
         &searcher,
         &fields,
-        query,
+        &free_text,
         &options,
         candidate_limit,
         &allowed_connection_ids,
         substring_scan.as_ref(),
         Some(&scope),
+        &filters,
     )?;
 
     // 子串候选池（W-13）：这里直接复用它的过滤器入参，把「勾选集合 ∩ 作用域」
@@ -1474,7 +1781,7 @@ fn search_remote_directory_scoped(
     let (substring_candidates, _) = collect_substring_candidate_addresses(
         &searcher,
         &fields,
-        query,
+        &free_text,
         &options,
         candidate_limit,
         Some(scoped_connection_filter),
@@ -1482,8 +1789,14 @@ fn search_remote_directory_scoped(
     )?;
 
     let candidates = merge_candidate_pools(primary_candidates, substring_candidates);
-    let (mut results, _) =
-        materialize_candidates(&searcher, &fields, &options, &normalized_query, &candidates);
+    let (mut results, _) = materialize_candidates_with_filters(
+        &searcher,
+        &fields,
+        &options,
+        &normalized_query,
+        &candidates,
+        &filters,
+    );
 
     order_remote_hits(&mut results);
     results.truncate(effective_limit);
@@ -1548,7 +1861,11 @@ pub(super) fn search_directory_recursive_blocking_with_base_dir(
         return Ok(Vec::new());
     }
 
-    let normalized_query = normalize_case(&query);
+    // 批次 83：Everything 兼容语法层 —— 解析一次，拆成自由文本 + 过滤条件。
+    let parsed = parse_query_filters(&query)?;
+    let free_text = parsed.text;
+    let filters = parsed.filters;
+    let normalized_query = normalize_case(&free_text);
     let ignored_paths: Vec<String> = builtin_ignored_paths()
         .iter()
         .map(|path| path.to_string())
@@ -1686,6 +2003,26 @@ pub(super) fn search_directory_recursive_blocking_with_base_dir(
             score: name_score,
         };
 
+        // FORK-MODIFICATION 2026-12-18（批次 83）：Everything 兼容过滤条件（后置判定）。
+        //
+        // 放在 `matched.push` **之前** ⇒ `match_cap`（命中数上限）只数真正通过过滤的
+        // 条目，不会「攒够 N 条被过滤掉的条目就提前收工」—— 否则大目录里
+        // `ext:pdf` 可能一条都收不到。
+        let filter_candidate = FilterCandidate {
+            name: &result.name,
+            path: &result.path,
+            // `result.ext` 是 `Option<String>`，借用成 `Option<&str>` 给过滤谓词用；
+            // 借用在本函数 `matches_filters` 之后结束，随后 `result` 才被移动进结果列表。
+            ext: result.ext.as_deref(),
+            is_file: result.is_file,
+            is_dir: result.is_dir,
+            size: result.size,
+            modified_time: result.modified_time,
+        };
+        if !matches_filters(&filters, &filter_candidate) {
+            continue;
+        }
+
         matched.push((name_score, result));
 
         // 命中数够挑了就收工。这是真正意义的「结果已经足够」，与上面的
@@ -1743,8 +2080,18 @@ fn global_search_query_paths_blocking(
     query: String,
     options: GlobalSearchQueryOptions,
 ) -> Result<Vec<GlobalSearchResultEntry>, String> {
-    let normalized_query = normalize_case(&query);
-    let min_score = get_min_score_for_query_length(normalized_query.len());
+    // 批次 83：Everything 兼容语法层 —— 解析一次，拆成自由文本 + 过滤条件。
+    let parsed = parse_query_filters(&query)?;
+    let free_text = parsed.text;
+    let filters = parsed.filters;
+    let normalized_query = normalize_case(&free_text);
+    // 纯算子查询（没有自由文本）⇒ 跳过相似度门槛（否则空串得分 0，永远被门槛挡掉）。
+    let has_free_text = !normalized_query.is_empty();
+    let min_score = if has_free_text {
+        get_min_score_for_query_length(normalized_query.len())
+    } else {
+        0.0
+    };
 
     let all_searchable_paths: Vec<PathBuf> = paths
         .par_iter()
@@ -1776,11 +2123,15 @@ fn global_search_query_paths_blocking(
                 .and_then(|segment| segment.to_str())?
                 .to_string();
 
-            if options.exact_match && !matches_exact_name(&normalized_query, &name) {
+            if options.exact_match && has_free_text && !matches_exact_name(&normalized_query, &name) {
                 return None;
             }
 
-            let name_score = calculate_similarity_score(&normalized_query, &name);
+            let name_score = if has_free_text {
+                calculate_similarity_score(&normalized_query, &name)
+            } else {
+                1.0_f32
+            };
 
             if name_score < min_score {
                 return None;
@@ -1807,6 +2158,23 @@ fn global_search_query_paths_blocking(
 
             let path_string = path.to_string_lossy().to_string();
             let normalized_path = normalize_path(&path_string);
+
+            // 批次 83：Everything 兼容过滤条件（后置判定）。
+            let filter_candidate = FilterCandidate {
+                name: &name,
+                path: &normalized_path,
+                // `ext` 是 `Option<String>`（`path_extension_lowercase` 的返回类型），
+                // 这里借用成 `Option<&str>` 给过滤谓词用；借用在 `matches_filters`
+                // 之后结束，随后 `ext` 才被移动进结果结构体。
+                ext: ext.as_deref(),
+                is_file,
+                is_dir,
+                size,
+                modified_time,
+            };
+            if !matches_filters(&filters, &filter_candidate) {
+                return None;
+            }
 
             Some(GlobalSearchResultEntry {
                 name,
@@ -1865,6 +2233,116 @@ mod tests {
             exact_match,
             typo_tolerance: true,
             min_score_threshold: Some(0.0),
+        }
+    }
+
+    /// 批次 83：Everything 兼容语法层在**候选池**这一层的回归测试。
+    ///
+    /// 钉三件事：
+    /// ① 扩展名下推正则必须**大小写不敏感**（`.pdf` 与 `.PDF` 都要进池）——
+    ///    正则用的是显式字符类 `[pP][dD][fF]`，不是 `(?i)`。
+    /// ② 纯算子查询（`ext:pdf`，没有自由文本）时，候选池由下推正则决定，
+    ///    非 `.pdf` 的文档不得进池。
+    /// ③ 算子不支持 / 取值非法必须**报错并带机器可识别前缀**，
+    ///    不能静默降级（静默降级会让用户以为过滤生效了）。
+    mod everything_syntax_pushdown {
+        use super::*;
+
+        const FIXTURE: [(&str, &str); 4] = [
+            ("C:/test/report.pdf", "report.pdf"),
+            ("C:/test/REPORT.PDF", "REPORT.PDF"),
+            ("C:/test/notes.txt", "notes.txt"),
+            ("C:/test/photo.png", "photo.png"),
+        ];
+
+        fn build_fixture_index() -> (tantivy::Index, GlobalSearchIndexFields) {
+            let (schema, fields) = build_schema();
+            let index = tantivy::Index::create_in_ram(schema);
+            let mut writer = index.writer(50_000_000).unwrap();
+
+            for (path, name) in FIXTURE {
+                writer
+                    .add_document(doc!(
+                        fields.path => path.to_string(),
+                        fields.name => name.to_string(),
+                        fields.name_lower => name.to_lowercase(),
+                        fields.is_file => 1u64,
+                        fields.is_dir => 0u64,
+                        fields.modified_time => 0u64,
+                        fields.size => 0u64,
+                    ))
+                    .unwrap();
+            }
+
+            writer.commit().unwrap();
+            (index, fields)
+        }
+
+        /// 走真实的 `parse_query_filters` + `build_query_with_filters`，返回候选文件名。
+        fn candidate_names(query_text: &str) -> Vec<String> {
+            let (index, fields) = build_fixture_index();
+            let reader = index.reader().unwrap();
+            let searcher = reader.searcher();
+            let parsed = parse_query_filters(query_text).unwrap();
+            let substring_scan = scan_for(&searcher, &fields, &parsed.text);
+            let query = build_query_with_filters(
+                &fields,
+                &parsed.text,
+                &create_options(false),
+                Some(&substring_scan),
+                &parsed.filters,
+            );
+
+            searcher
+                .search(&query, &TopDocs::with_limit(50).order_by_score())
+                .unwrap()
+                .into_iter()
+                .filter_map(|(_score, address)| {
+                    let document: tantivy::TantivyDocument = searcher.doc(address).ok()?;
+                    document
+                        .get_first(fields.name)
+                        .and_then(|value| value.as_str())
+                        .map(|value| value.to_string())
+                })
+                .collect()
+        }
+
+        #[test]
+        fn ext_operator_pushdown_is_case_insensitive() {
+            let names = candidate_names("ext:pdf");
+
+            assert!(
+                names.iter().any(|name| name == "report.pdf"),
+                "小写扩展名必须命中：{names:?}"
+            );
+            assert!(
+                names.iter().any(|name| name == "REPORT.PDF"),
+                "大写扩展名必须命中：{names:?}"
+            );
+            assert!(
+                !names.iter().any(|name| name == "notes.txt"),
+                "非 pdf 不得进纯算子候选池：{names:?}"
+            );
+        }
+
+        #[test]
+        fn unsupported_operator_is_reported_instead_of_silently_ignored() {
+            let error = parse_query_filters("content:hello").unwrap_err();
+
+            assert!(
+                error.starts_with("SEARCH_OPERATOR_UNSUPPORTED:"),
+                "不支持的算子必须带机器可识别前缀：{error}"
+            );
+        }
+
+        #[test]
+        fn invalid_operand_is_reported_instead_of_silently_ignored() {
+            let error = parse_query_filters("size:abc").unwrap_err();
+
+            assert!(
+                error.starts_with("SEARCH_OPERATOR_INVALID:"),
+                "非法取值必须带机器可识别前缀：{error}"
+            );
         }
     }
 

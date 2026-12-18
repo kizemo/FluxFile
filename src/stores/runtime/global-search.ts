@@ -14,6 +14,7 @@ import { useUserPathsStore } from '@/stores/storage/user-paths';
 import { useAppStateStore } from '@/stores/runtime/app-state';
 import { sharedDrives } from '@/modules/home/composables/use-drives';
 import { SEARCH_CONSTANTS } from '@/constants';
+import { i18n } from '@/localization';
 
 type GlobalSearchDriveScanError = {
   drive_root: string;
@@ -50,6 +51,82 @@ export type GlobalSearchScanReason = 'manual' | 'startup' | 'idle' | 'driveChang
 export type GlobalSearchScanMode = 'full' | 'incremental';
 export type GlobalSearchScanPhase = 'idle' | 'scanning' | 'canceling' | 'committing';
 export type GlobalSearchScanOutcome = 'completed' | 'canceled' | 'failed';
+
+/**
+ * 批次 83：后端「Everything 兼容搜索语法层」失败时的机器可识别错误前缀。
+ *
+ * 后端遇到不支持的算子（`content:`、`dc:` …）或非法取值（`size:abc` …）时
+ * **直接返回 Err**，错误串以这两个前缀开头，后面跟逗号分隔的原始 token。
+ * 前端据此把「机器能认的错」翻译成「人能懂的提示」。
+ *
+ * 前缀字面量必须与后端 `src-tauri/src/global_search/everything_syntax.rs`
+ * 里的 `UNSUPPORTED_OPERATOR_PREFIX` / `INVALID_OPERAND_PREFIX` 保持一致。
+ */
+const UNSUPPORTED_OPERATOR_ERROR_PREFIX = 'SEARCH_OPERATOR_UNSUPPORTED:';
+const INVALID_OPERAND_ERROR_PREFIX = 'SEARCH_OPERATOR_INVALID:';
+
+export type GlobalSearchErrorKind = 'unsupportedOperator' | 'invalidOperand' | 'generic';
+
+export type GlobalSearchErrorDescriptor = {
+  kind: GlobalSearchErrorKind;
+  /**
+   * 原始算子名 / 原始 token 列表 —— **不翻译**，
+   * 用户要靠它改写查询（翻译了就没法照着改了）。
+   */
+  detail: string;
+};
+
+/**
+ * 把后端返回的原始错误串分类。
+ *
+ * 纯函数：不碰 pinia、不碰 i18n，便于单测。
+ */
+export function parseGlobalSearchError(rawError: string): GlobalSearchErrorDescriptor {
+  const trimmedError = rawError.trim();
+
+  if (trimmedError.startsWith(UNSUPPORTED_OPERATOR_ERROR_PREFIX)) {
+    return {
+      kind: 'unsupportedOperator',
+      detail: trimmedError.slice(UNSUPPORTED_OPERATOR_ERROR_PREFIX.length).trim(),
+    };
+  }
+
+  if (trimmedError.startsWith(INVALID_OPERAND_ERROR_PREFIX)) {
+    return {
+      kind: 'invalidOperand',
+      detail: trimmedError.slice(INVALID_OPERAND_ERROR_PREFIX.length).trim(),
+    };
+  }
+
+  return {
+    kind: 'generic',
+    detail: trimmedError,
+  };
+}
+
+/**
+ * 把后端错误串翻译成可展示文案。
+ *
+ * 用 `i18n.global.t`（不是 `useI18n()`）：store 可能在组件 setup 之外被创建
+ * （单测里就是那样），`useI18n()` 没有组件实例时会直接抛错。
+ */
+export function translateGlobalSearchError(rawError: string | null): string | null {
+  if (!rawError) {
+    return null;
+  }
+
+  const descriptor = parseGlobalSearchError(rawError);
+
+  if (descriptor.kind === 'unsupportedOperator') {
+    return String(i18n.global.t('globalSearch.errorUnsupportedOperator', { operators: descriptor.detail }));
+  }
+
+  if (descriptor.kind === 'invalidOperand') {
+    return String(i18n.global.t('globalSearch.errorInvalidOperand', { operands: descriptor.detail }));
+  }
+
+  return String(i18n.global.t('globalSearch.errorGeneric', { message: descriptor.detail }));
+}
 
 type GlobalSearchScanFailure = {
   error: string | null;
@@ -146,6 +223,17 @@ export const useGlobalSearchStore = defineStore('globalSearch', () => {
   const totalDrivesCount = ref(0);
   const isInitialized = ref(false);
   const lastError = ref<string | null>(null);
+  /**
+   * 批次 83：**检索**错误（与 `lastError` 分开）。
+   *
+   * `lastError` 是「扫描 / 状态」那条错误通道：状态轮询每 5 秒跑一次
+   * `refreshStatus()`，成功时会把 `lastError` 清零 ⇒ 检索失败信息
+   * 最多活 5 秒就被抹掉，用户根本来不及看清就消失了。
+   *
+   * 所以检索错误单独放这里：只有「下一次检索成功」或「用户主动清除」
+   * 才会清掉它 —— 错误必须留在界面上。
+   */
+  const searchError = ref<string | null>(null);
 
   const statusPollTimerId = ref<ReturnType<typeof setTimeout> | null>(null);
   const debounceTimerId = ref<ReturnType<typeof setTimeout> | null>(null);
@@ -162,6 +250,14 @@ export const useGlobalSearchStore = defineStore('globalSearch', () => {
     if (totalDrivesCount.value === 0) return 0;
     return Math.round((scannedDrivesCount.value / totalDrivesCount.value) * 100);
   });
+
+  /**
+   * 界面要显示的错误文案（已翻译）。
+   *
+   * 检索错误优先于扫描 / 状态错误 —— 用户正在输入查询时，
+   * 「你写的语法不对」比「扫描状态不对」更该被看见。
+   */
+  const errorMessage = computed(() => translateGlobalSearchError(searchError.value ?? lastError.value));
 
   const needsScan = computed(() => {
     if (isScanInProgress.value) return false;
@@ -421,6 +517,7 @@ export const useGlobalSearchStore = defineStore('globalSearch', () => {
     if (!trimmedSearchQuery) {
       results.value = [];
       isSearching.value = false;
+      searchError.value = null;
       return;
     }
 
@@ -512,10 +609,12 @@ export const useGlobalSearchStore = defineStore('globalSearch', () => {
       }));
 
       lastError.value = null;
+      searchError.value = null;
     }
     catch (error) {
       if (!abortController.signal.aborted && requestSequence === searchRequestSequence) {
         lastError.value = String(error);
+        searchError.value = String(error);
         results.value = [];
       }
     }
@@ -608,6 +707,17 @@ export const useGlobalSearchStore = defineStore('globalSearch', () => {
     cancelPendingSearch();
     query.value = '';
     results.value = [];
+    searchError.value = null;
+  }
+
+  /**
+   * 清除界面上的错误提示（用户点了错误条上的「关闭」）。
+   *
+   * 两条通道都清：检索错误（`searchError`）与扫描 / 状态错误（`lastError`）。
+   */
+  function clearError() {
+    searchError.value = null;
+    lastError.value = null;
   }
 
   function checkIdleReindex() {
@@ -796,11 +906,14 @@ export const useGlobalSearchStore = defineStore('globalSearch', () => {
     getIsIndexStale,
     isInitialized,
     lastError,
+    searchError,
+    errorMessage,
     open,
     close,
     toggle,
     setQuery,
     clearQuery,
+    clearError,
     refreshStatus,
     initOnLaunch,
     startStatusPolling,
