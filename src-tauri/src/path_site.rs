@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+
+//! 路径「站点」判定：一条路径落在本地磁盘、远程空间，还是虚拟位置。
+//!
+//! 设计借鉴自 Arke 的 `site_of` / `off_disk` 思路（clean-room 重实现，
+//! 不复制其 AGPL 源码；本项目许可见根目录 LICENSE）。目的是把散落各处的
+//! `starts_with("sfm://")` / `starts_with("sfm://remote")` / `//wsl.localhost`
+//! 判断收口到一处，避免某一处漏挡某个前缀。
+//!
+//! 三态（归档路径在 FluxFile 尚不存在，待 P1-3 归档可浏览时再扩展）：
+//! - [`PathSite::Remote`]：`sfm://remote`（及 `/...` 子路径），见
+//!   [`crate::remote::path::REMOTE_SCHEME`]
+//! - [`PathSite::Virtual`]：`sfm://locations`、`//wsl.localhost/...`、
+//!   `//wsl$/...`（与前端 `src/utils/virtual-path-constants.ts` 保持一致）
+//! - [`PathSite::Local`]：其余一切（本地盘符、普通 UNC、空串等）
+//!
+//! 约定：空串按 `Local` 返回，调用方若需要区分「空路径」请先自行判空。
+
+use crate::remote::is_remote_path;
+
+/// 一条路径所在的站点。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PathSite {
+    /// 本地文件系统（盘符路径或普通 UNC 共享）。
+    Local,
+    /// 远程空间：`sfm://remote/...`。
+    Remote,
+    /// 虚拟位置：`sfm://locations`、`//wsl.localhost`、`//wsl$`。
+    Virtual,
+}
+
+/// 虚拟位置前缀（小写、正斜杠归一后比较）。
+const VIRTUAL_PREFIXES: [&str; 3] = ["sfm://locations", "//wsl.localhost", "//wsl$"];
+
+/// 前缀匹配：整段等于前缀，或前缀后紧跟 `/`（避免 `//wsl$foo` 误判）。
+fn matches_prefix_with_boundary(normalized_lower: &str, prefix: &str) -> bool {
+    if normalized_lower == prefix {
+        return true;
+    }
+
+    match normalized_lower.strip_prefix(prefix) {
+        Some(rest) => rest.starts_with('/'),
+        None => false,
+    }
+}
+
+/// 判定一条路径属于哪个站点。
+pub fn site_of(path: &str) -> PathSite {
+    let trimmed = path.trim();
+
+    if trimmed.is_empty() {
+        return PathSite::Local;
+    }
+
+    if is_remote_path(trimmed) {
+        return PathSite::Remote;
+    }
+
+    // 归一化：反斜杠转正斜杠、剥离尾部斜杠、转小写（仅用于前缀比较）。
+    let normalized = trimmed.replace('\\', "/");
+    let normalized_lower = normalized.trim_end_matches('/').to_ascii_lowercase();
+
+    if VIRTUAL_PREFIXES
+        .iter()
+        .any(|prefix| matches_prefix_with_boundary(&normalized_lower, prefix))
+    {
+        return PathSite::Virtual;
+    }
+
+    PathSite::Local
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_drive_paths_are_local() {
+        assert_eq!(site_of(r"C:\Users\demo"), PathSite::Local);
+        assert_eq!(site_of("C:/Users/demo"), PathSite::Local);
+        assert_eq!(site_of(r"  D:\data\file.txt  "), PathSite::Local);
+    }
+
+    #[test]
+    fn plain_unc_paths_are_local() {
+        assert_eq!(site_of(r"\\server\share\dir"), PathSite::Local);
+        assert_eq!(site_of("//server/share/dir"), PathSite::Local);
+    }
+
+    #[test]
+    fn remote_scheme_is_remote() {
+        assert_eq!(site_of("sfm://remote"), PathSite::Remote);
+        assert_eq!(site_of("sfm://remote/conn1/home/user"), PathSite::Remote);
+        assert_eq!(site_of("  sfm://remote/conn1/  "), PathSite::Remote);
+    }
+
+    #[test]
+    fn locations_virtual_path_is_virtual() {
+        assert_eq!(site_of("sfm://locations"), PathSite::Virtual);
+        assert_eq!(site_of("sfm://locations/"), PathSite::Virtual);
+        assert_eq!(site_of("SFM://LOCATIONS/downloads"), PathSite::Virtual);
+    }
+
+    #[test]
+    fn wsl_virtual_paths_are_virtual() {
+        assert_eq!(site_of(r"\\wsl.localhost\Ubuntu\home"), PathSite::Virtual);
+        assert_eq!(site_of("//wsl.localhost/Ubuntu/"), PathSite::Virtual);
+        assert_eq!(site_of("//WSL.LOCALHOST"), PathSite::Virtual);
+        assert_eq!(site_of(r"\\wsl$\Ubuntu"), PathSite::Virtual);
+        assert_eq!(site_of("//wsl$/Ubuntu/"), PathSite::Virtual);
+    }
+
+    #[test]
+    fn boundary_prevents_false_virtual_match() {
+        assert_eq!(site_of("//wsl$backup/share"), PathSite::Local);
+        assert_eq!(site_of("//wsl.localhost-backup/x"), PathSite::Local);
+    }
+
+    #[test]
+    fn empty_path_is_local_by_convention() {
+        assert_eq!(site_of(""), PathSite::Local);
+        assert_eq!(site_of("   "), PathSite::Local);
+    }
+}

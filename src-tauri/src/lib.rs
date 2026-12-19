@@ -58,6 +58,7 @@ pub mod mcp;
 // 内核层，碰了 `tauri::` 会让 `cargo test --lib` 的测试二进制在加载阶段崩掉。
 mod onedrive_oauth;
 mod open_with;
+mod path_site;
 mod process_runner;
 mod psd_thumbnails;
 mod psd_zip;
