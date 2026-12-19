@@ -113,22 +113,42 @@ pub struct CopyQueueOutcome {
     pub last_error: Option<String>,
 }
 
+/// 单个复制任务的终态（批次 87）：把并发队列的结果归因回各自的顶层条目。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum CopyTaskOutcome {
+    /// 因取消未能开始执行。
+    #[default]
+    NotStarted,
+    /// 复制成功。
+    Copied,
+    /// 复制失败，携带 `destination: error` 文本。
+    Failed(String),
+}
+
 enum QueueEvent {
     Copied(String),
     Failed(String),
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_one_task(
     task: &CopyTask,
+    task_index: usize,
     tx: &mpsc::Sender<QueueEvent>,
     copy_file: fn(&Path, &Path) -> std::io::Result<u64>,
     done: &AtomicU64,
     failed: &AtomicU64,
     last_error: &Mutex<Option<String>>,
+    outcomes: &Mutex<Vec<CopyTaskOutcome>>,
 ) {
     match copy_file(&task.source, &task.destination) {
         Ok(_) => {
             done.fetch_add(1, Ordering::Relaxed);
+            if let Ok(mut slots) = outcomes.lock() {
+                if let Some(slot) = slots.get_mut(task_index) {
+                    *slot = CopyTaskOutcome::Copied;
+                }
+            }
             let _ = tx.send(QueueEvent::Copied(task.relative.clone()));
         }
         Err(error) => {
@@ -136,6 +156,11 @@ fn run_one_task(
             let message = format!("{}: {}", task.destination.display(), error);
             if let Ok(mut slot) = last_error.lock() {
                 *slot = Some(message.clone());
+            }
+            if let Ok(mut slots) = outcomes.lock() {
+                if let Some(slot) = slots.get_mut(task_index) {
+                    *slot = CopyTaskOutcome::Failed(message.clone());
+                }
             }
             let _ = tx.send(QueueEvent::Failed(message));
         }
@@ -149,21 +174,24 @@ fn should_emit(last_items: u64, done: u64, last_emit: &Instant) -> bool {
     first_item || item_gate || time_gate
 }
 
-/// 执行一批文件复制任务。
+/// 执行一批文件复制任务，同时返回每个任务各自的终态（批次 87）。
+///
+/// 与 [`run_copy_queue`] 的区别只在于额外返回按任务下标对齐的 [`CopyTaskOutcome`]：
+/// 调用方据此把并发队列的结果归因回各自的顶层条目（成功 / 失败 / 因取消未开始）。
 ///
 /// - `copy_file`：实际执行单个文件复制的函数（由调用方传入，通常是
 ///   `file_operations::copy_file_resilient` 的包装）。
 /// - `on_progress`：只在调用线程上被调用；按 100ms / 500 条目节流，并且在结束时
 ///   补发一次最终进度（`done == total` 时必然发出）。
-pub fn run_copy_queue(
+pub fn run_copy_queue_tracked(
     tasks: &[CopyTask],
     cancel: Option<&AtomicBool>,
     copy_file: fn(&Path, &Path) -> std::io::Result<u64>,
     on_progress: &mut dyn FnMut(CopyProgress),
-) -> CopyQueueOutcome {
+) -> (CopyQueueOutcome, Vec<CopyTaskOutcome>) {
     let total = tasks.len() as u64;
     if tasks.is_empty() {
-        return CopyQueueOutcome::default();
+        return (CopyQueueOutcome::default(), Vec::new());
     }
 
     let mut small_indices: Vec<usize> = Vec::new();
@@ -183,6 +211,8 @@ pub fn run_copy_queue(
     let cancelled = AtomicBool::new(false);
     let next_small = AtomicUsize::new(0);
     let last_error: Mutex<Option<String>> = Mutex::new(None);
+    let outcomes: Mutex<Vec<CopyTaskOutcome>> =
+        Mutex::new(vec![CopyTaskOutcome::NotStarted; tasks.len()]);
 
     let (tx, rx) = mpsc::channel::<QueueEvent>();
 
@@ -197,6 +227,7 @@ pub fn run_copy_queue(
         let cancelled_ref = &cancelled;
         let next_small_ref = &next_small;
         let last_error_ref = &last_error;
+        let outcomes_ref = &outcomes;
 
         if small_workers > 0 && !small_indices.is_empty() {
             let small_indices = &small_indices;
@@ -213,11 +244,13 @@ pub fn run_copy_queue(
                     };
                     run_one_task(
                         &tasks[task_index],
+                        task_index,
                         &tx,
                         copy_file,
                         done_ref,
                         failed_ref,
                         last_error_ref,
+                        outcomes_ref,
                     );
                 });
             }
@@ -234,11 +267,13 @@ pub fn run_copy_queue(
                     }
                     run_one_task(
                         &tasks[task_index],
+                        task_index,
                         &tx,
                         copy_file,
                         done_ref,
                         failed_ref,
                         last_error_ref,
+                        outcomes_ref,
                     );
                 }
             });
@@ -322,12 +357,28 @@ pub fn run_copy_queue(
 
     let failed_now = failed.load(Ordering::Relaxed);
     let last_error_now = last_error.into_inner().ok().flatten();
-    CopyQueueOutcome {
-        copied: done_now,
-        failed: failed_now,
-        cancelled: cancelled.load(Ordering::Relaxed),
-        last_error: last_error_now,
-    }
+    let outcomes_now = outcomes
+        .into_inner()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    (
+        CopyQueueOutcome {
+            copied: done_now,
+            failed: failed_now,
+            cancelled: cancelled.load(Ordering::Relaxed),
+            last_error: last_error_now,
+        },
+        outcomes_now,
+    )
+}
+
+/// 执行一批文件复制任务（不关心逐任务终态时的薄封装）。
+pub fn run_copy_queue(
+    tasks: &[CopyTask],
+    cancel: Option<&AtomicBool>,
+    copy_file: fn(&Path, &Path) -> std::io::Result<u64>,
+    on_progress: &mut dyn FnMut(CopyProgress),
+) -> CopyQueueOutcome {
+    run_copy_queue_tracked(tasks, cancel, copy_file, on_progress).0
 }
 
 #[cfg(test)]
