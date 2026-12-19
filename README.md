@@ -228,6 +228,16 @@ Adding a netdisk in FluxFile has none of that:
 | ![Dashboard quick access](docs/screenshots/afm-dashboard-hero-light-en.png) | **Quick Access** — favourites grouped by category, with thumbnails, sizes and relative times |
 | ![Dashboard cards](docs/screenshots/afm-dashboard-card-enrichment-en.png) | **Dashboard cards** — name, size and path on top, type and item count below, with drag, reorder and edit shortcuts on every card |
 
+### What changed in 5.1.3
+
+| | |
+|---|---|
+| 🗑️ | **Permanent deletion is handed to the Windows shell engine** — removing a folder used to walk the tree one entry at a time, so a folder with a quarter of a million files took minutes. On Windows the whole tree is now handed to the shell engine in one submission, the same route Windows Explorer takes; the figures still come from the file system, cancellation still works, and a junction is still removed as the junction itself |
+| 🔎 | **The global search understands Everything-style operators** — `ext:`, `size:`, `dm:`, `type:`, `path:`, `parent:`, `name:`, `file:`, `folder:` and quoted phrases, combined so that every condition has to hold at the same time. A quoted phrase is matched as a whole, `*.docx` is short for `ext:docx`, and the same rules apply to cloud search and to a search scoped to one folder |
+| ⚠️ | **A search that cannot be carried out now says so** — operators this application cannot honour are refused with a message that names them, instead of disappearing into the search box and reading as "nothing found". An expression that only looks like an operator, such as a Windows path, keeps working as before |
+| 📚 | **Copying a folder uses a small pool of workers** — small files are handed to a bounded queue of at most four workers, files of 8 MiB and above keep a single stream of their own, and several items copied together now share that pool instead of taking turns. Progress still counts items and cancelling still stops before the next file |
+| 🌐 | **Search syntax help speaks fifteen more languages** — the help and the error messages for the new search operators are translated in the other interface languages, so the search box explains itself in the language the interface is set to |
+
 ### What changed in 5.1.2
 
 | | |
@@ -485,7 +495,7 @@ Adding a netdisk in FluxFile has none of that:
 
 **Primary download:** [**www.aiec.fun/fluxfile**](https://www.aiec.fun/fluxfile/)
 — this is the update channel the app itself checks. The current release is
-**5.1.2**.
+**5.1.3**.
 
 | | Platform | How |
 |---|---|---|
@@ -495,7 +505,7 @@ Adding a netdisk in FluxFile has none of that:
 
 GitHub releases carry the same installer and act as a fallback mirror:
 [releases/latest](https://github.com/kizemo/FluxFile/releases/latest) —
-5.1.2 is there as well.
+5.1.3 is there as well.
 
 > **Windows builds are unsigned**, so SmartScreen reports *"Unknown publisher"* —
 > click **More info → Run anyway**. Upgrading in place keeps your settings,
