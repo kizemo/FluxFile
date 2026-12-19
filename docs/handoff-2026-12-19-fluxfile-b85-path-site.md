@@ -121,8 +121,8 @@
 ## 9. 本棒提交与推送状态
 
 - 代码笔：`a39be1ee`（`a39be1ee7d831b45bbd1f87aa34b09d5f31f75a6`），标题 `refactor: unify path site detection behind path_site::site_of`，**3 files / +139 / −3**（`src-tauri/src/path_site.rs` +125 新文件、`src-tauri/src/file_lock.rs` +13 / −3、`src-tauri/src/lib.rs` +1）。
-- 文档笔：待提交（handoff + 台账）。
-- 推送：待执行。
+- 文档笔：`b1c7f7eb`（`b1c7f7eb6c11a65847e000955ad3937f2af6489a`），标题 `docs: record the batch 85 path site handoff and ledger entry`，**2 files / +140 / −1**（`docs/handoff-2026-12-19-fluxfile-b85-path-site.md` 新增 133 行、`docs/open-items-2026-11-24.md` +7 / −1）。
+- 推送：`git push origin main` **`PUSH_EXIT=0`**（`2fb221bc..b1c7f7eb`）；远端 `refs/heads/main` 回读 `b1c7f7eb6c11a65847e000955ad3937f2af6489a`，与本地 HEAD 逐字相同。之后有一次补记提交回填本行与台账的推送终值（不改动代码）。
 
 ---
 
