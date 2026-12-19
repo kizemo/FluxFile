@@ -388,6 +388,49 @@ fn enforce_psd_preview_cache_limits(cache_dir: &Path) {
     }
 }
 
+/// 把 PSD 字节渲染成指定尺寸的 PNG 预览并落到缓存目录，返回缓存文件路径。
+///
+/// 本地文件与归档内条目共用这一段：缓存键只依赖「路径 + 修改时间 + 大小 + 尺寸」，
+/// 字节从哪来由调用方通过 `load_bytes` 决定。
+fn ensure_psd_preview_cache_file(
+    cache_dir: &Path,
+    path: &str,
+    modified_time: u64,
+    size: u64,
+    max_dimension: u32,
+    load_bytes: impl FnOnce() -> Result<Vec<u8>, String>,
+) -> Result<String, String> {
+    fs::create_dir_all(cache_dir)
+        .map_err(|error| format!("Failed to create PSD preview cache directory: {error}"))?;
+
+    let preview_path = cache_dir.join(format!(
+        "{}.png",
+        psd_preview_cache_key(path, modified_time, size, max_dimension)
+    ));
+
+    if preview_path.is_file() {
+        return Ok(preview_path.to_string_lossy().to_string());
+    }
+
+    let bytes = load_bytes()?;
+    let png_bytes = render_psd_preview_png(&bytes, max_dimension)?;
+
+    let temporary_id = TEMPORARY_PSD_PREVIEW_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let temporary_path = cache_dir.join(format!("{temporary_id}.tmp"));
+
+    fs::write(&temporary_path, &png_bytes)
+        .map_err(|error| format!("Failed to write PSD preview: {error}"))?;
+
+    if let Err(error) = fs::rename(&temporary_path, &preview_path) {
+        let _ = fs::remove_file(&temporary_path);
+        return Err(format!("Failed to finalize PSD preview: {error}"));
+    }
+
+    enforce_psd_preview_cache_limits(cache_dir);
+
+    Ok(preview_path.to_string_lossy().to_string())
+}
+
 /// 生成（或复用）预览图缓存文件，返回可以直接交给 `convertFileSrc` 的路径。
 ///
 /// 与缩略图同一范式：命中缓存直接返回，未命中先写 `.tmp` 再 `rename`，
@@ -396,17 +439,52 @@ fn enforce_psd_preview_cache_limits(cache_dir: &Path) {
 /// 修改时间与字节数**在后端自己取**，不由前端传入：快速查看页手里未必有这条
 /// 目录项的元信息（它只拿到一个路径），让前端去猜一个 `modifiedTime` 只会
 /// 让缓存键失真 —— 键失真表现为「改了 PSD 还看到旧预览」。
+///
+/// FORK-MODIFICATION 2026-12-19（批次 94）：归档协议路径（`sfm://archive/...`）
+/// 改为经 `stat_archive_entry` + `read_archive_entry_bytes` 取元信息与字节。
 fn generate_psd_preview_file(
     cache_dir: PathBuf,
     path: String,
     max_dimension: u32,
 ) -> Result<String, String> {
-    let source = Path::new(&path);
-
-    if !is_psd_path(source) {
+    if !is_psd_path(Path::new(&path)) {
         return Err("Preview is only supported for PSD documents".to_string());
     }
 
+    if crate::archive::browse::is_archive_path(&path) {
+        let entry = crate::archive::browse::stat_archive_entry(&path)?;
+
+        if entry.is_dir {
+            return Err("PSD preview source is not a file".to_string());
+        }
+
+        if entry.size > MAX_PSD_FILE_SIZE_BYTES {
+            return Err("PSD file is too large to preview".to_string());
+        }
+
+        let modified_time = entry.modified_time / 1000;
+        let max_bytes = usize::try_from(MAX_PSD_FILE_SIZE_BYTES).unwrap_or(usize::MAX);
+
+        return ensure_psd_preview_cache_file(
+            &cache_dir,
+            &path,
+            modified_time,
+            entry.size,
+            max_dimension,
+            || {
+                let archive_bytes =
+                    crate::archive::browse::read_archive_entry_bytes(&path, Some(max_bytes))?;
+
+                if archive_bytes.truncated || archive_bytes.bytes.len() > max_bytes {
+                    return Err("PSD file is too large to preview".to_string());
+                }
+
+                Ok(archive_bytes.bytes)
+            },
+        );
+    }
+
+    let source = Path::new(&path);
     let metadata = fs::metadata(source)
         .map_err(|error| format!("Failed to read PSD metadata: {error}"))?;
 
@@ -427,35 +505,14 @@ fn generate_psd_preview_file(
         .map(|duration| duration.as_secs())
         .unwrap_or(0);
 
-    fs::create_dir_all(&cache_dir)
-        .map_err(|error| format!("Failed to create PSD preview cache directory: {error}"))?;
-
-    let preview_path = cache_dir.join(format!(
-        "{}.png",
-        psd_preview_cache_key(&path, modified_time, size, max_dimension)
-    ));
-
-    if preview_path.is_file() {
-        return Ok(preview_path.to_string_lossy().to_string());
-    }
-
-    let bytes = fs::read(source).map_err(|error| format!("Failed to read PSD file: {error}"))?;
-    let png_bytes = render_psd_preview_png(&bytes, max_dimension)?;
-
-    let temporary_id = TEMPORARY_PSD_PREVIEW_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let temporary_path = cache_dir.join(format!("{temporary_id}.tmp"));
-
-    fs::write(&temporary_path, &png_bytes)
-        .map_err(|error| format!("Failed to write PSD preview: {error}"))?;
-
-    if let Err(error) = fs::rename(&temporary_path, &preview_path) {
-        let _ = fs::remove_file(&temporary_path);
-        return Err(format!("Failed to finalize PSD preview: {error}"));
-    }
-
-    enforce_psd_preview_cache_limits(&cache_dir);
-
-    Ok(preview_path.to_string_lossy().to_string())
+    ensure_psd_preview_cache_file(
+        &cache_dir,
+        &path,
+        modified_time,
+        size,
+        max_dimension,
+        || fs::read(source).map_err(|error| format!("Failed to read PSD file: {error}")),
+    )
 }
 
 /// 生成 PSD 预览图并返回缓存文件路径。
@@ -677,6 +734,55 @@ mod tests {
 
         let error = generate_psd_preview_file(cache_dir, "C:/a/not-a-psd.jpg".to_string(), 384)
             .expect_err("non-PSD paths must be rejected");
+
+        assert!(error.contains("only supported for PSD"), "unexpected error: {error}");
+    }
+
+    #[test]
+    fn writes_and_reuses_psd_preview_cache_file_for_archive_entry() {
+        use std::io::Write;
+        use zip::write::SimpleFileOptions;
+        use zip::ZipWriter;
+
+        let directory = tempfile::tempdir().unwrap();
+        let archive_path = directory.path().join("samples.zip");
+        let psd_bytes = minimal_rgb_psd(4, 2, PSD_COMPRESSION_RAW);
+
+        {
+            let mut writer = ZipWriter::new(fs::File::create(&archive_path).unwrap());
+            let options = SimpleFileOptions::default();
+            writer.add_directory("art/", options).unwrap();
+            writer.start_file("art/sample.psd", options).unwrap();
+            writer.write_all(&psd_bytes).unwrap();
+            writer.finish().unwrap();
+        }
+
+        let archive_path = archive_path.to_string_lossy().replace('\\', "/");
+        let entry_path = crate::archive::browse::build_archive_path(&archive_path, "art/sample.psd");
+        let cache_dir = directory.path().join(PSD_PREVIEW_CACHE_DIR);
+
+        let first = generate_psd_preview_file(cache_dir.clone(), entry_path.clone(), 2).unwrap();
+        let second = generate_psd_preview_file(cache_dir, entry_path, 2).unwrap();
+
+        assert_eq!(first, second, "the second call must reuse the cache file");
+        let preview = image::load_from_memory(&fs::read(&first).unwrap())
+            .expect("archive PSD preview must be a valid PNG");
+
+        assert_eq!(preview.width(), 2);
+        assert_eq!(preview.height(), 1);
+    }
+
+    #[test]
+    fn rejects_non_psd_archive_entry_for_preview_generation() {
+        let directory = tempfile::tempdir().unwrap();
+        let cache_dir = directory.path().join(PSD_PREVIEW_CACHE_DIR);
+        let entry_path = crate::archive::browse::build_archive_path(
+            "C:/a/samples.zip",
+            "art/note.txt",
+        );
+
+        let error = generate_psd_preview_file(cache_dir, entry_path, 384)
+            .expect_err("non-PSD archive entries must be rejected");
 
         assert!(error.contains("only supported for PSD"), "unexpected error: {error}");
     }

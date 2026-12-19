@@ -42,12 +42,23 @@ const props = defineProps<{
   isCurrentDir?: boolean;
 }>();
 
+// FORK-MODIFICATION 2026-11-29: 移植上游 #652 —— 预览类型与「要不要自动加载」
+// 统一由 useInfoPanelPreviewGate 判定（PDF 还有一段 settle 延迟）。
+const {
+  previewFileType: infoPanelPreviewKind,
+  previewBlockReason,
+  isPreviewReady,
+  loadPreview,
+} = useInfoPanelPreviewGate(() => props.selectedEntry);
+
+// FORK-MODIFICATION 2026-12-19（批次 94）：归档预览改为异步读字节 + blob URL，
+// 把「是否允许自动加载」的闸门交给显示源解析，被拦截的大文件不会白读整份字节。
 const {
   previewRef,
   isImageFile,
   mediaSrc,
   imagePreviewSrc,
-} = useInfoPanelImagePreview(() => props.selectedEntry);
+} = useInfoPanelImagePreview(() => props.selectedEntry, { enabled: isPreviewReady });
 
 const {
   videoPreviewRef,
@@ -59,15 +70,6 @@ const textPreviewContent = ref('');
 const textPreviewLoading = ref(false);
 const textPreviewFailed = ref(false);
 let textPreviewRequestSequence = 0;
-
-// FORK-MODIFICATION 2026-11-29: 移植上游 #652 —— 预览类型与「要不要自动加载」
-// 统一由 useInfoPanelPreviewGate 判定（PDF 还有一段 settle 延迟）。
-const {
-  previewFileType: infoPanelPreviewKind,
-  previewBlockReason,
-  isPreviewReady,
-  loadPreview,
-} = useInfoPanelPreviewGate(() => props.selectedEntry);
 
 const shortcutsStore = useShortcutsStore();
 const quickViewShortcutLabel = computed(() => shortcutsStore.getShortcutLabel('quickView'));

@@ -91,12 +91,15 @@ function createImageEntry(extension: string, pathSuffix = extension): DirEntry {
   };
 }
 
-function mountInfoPanelImagePreview(selectedEntry = ref<DirEntry | null>(null)) {
+function mountInfoPanelImagePreview(
+  selectedEntry = ref<DirEntry | null>(null),
+  options?: Parameters<typeof useInfoPanelImagePreview>[1],
+) {
   let composable!: ReturnType<typeof useInfoPanelImagePreview>;
 
   mount(defineComponent({
     setup() {
-      composable = useInfoPanelImagePreview(selectedEntry);
+      composable = useInfoPanelImagePreview(selectedEntry, options);
       return {};
     },
     template: '<div />',
@@ -284,5 +287,77 @@ describe('useInfoPanelImagePreview', () => {
 
     expect(mockRevokeObjectUrl).toHaveBeenCalledWith('blob:archive-image');
     expect(preview.imagePreviewSrc.value).toBe('asset://thumb');
+  });
+
+  it('renders archive PSD entries through the backend preview cache instead of blob urls', async () => {
+    mockInvoke.mockResolvedValue('C:/cache/archive-preview.png');
+    const entry = createImageEntry('psd');
+    entry.path = 'sfm://archive/C:/media/art.zip::docs/photo.psd';
+    entry.mime = 'image/vnd.adobe.photoshop';
+
+    const selectedEntry = ref<DirEntry | null>(entry);
+    const preview = mountInfoPanelImagePreview(selectedEntry);
+    await flushPromises();
+
+    expect(mockInvoke).toHaveBeenCalledWith('generate_psd_preview', {
+      path: entry.path,
+      maxDimension: 1024,
+    });
+    expect(mockConvertFileSrc).toHaveBeenCalledWith('C:/cache/archive-preview.png');
+    expect(mockCreateObjectUrl).not.toHaveBeenCalled();
+    expect(preview.usesThumbnailImagePreview.value).toBe(false);
+    expect(preview.mediaSrc.value).toBe('asset://C:/cache/archive-preview.png');
+    expect(preview.imagePreviewSrc.value).toBe('asset://C:/cache/archive-preview.png');
+  });
+
+  it('loads archive video and pdf entries through read_file_binary with extension mime types', async () => {
+    mockInvoke
+      .mockResolvedValueOnce([1, 2])
+      .mockResolvedValueOnce([3, 4]);
+    mockCreateObjectUrl
+      .mockReturnValueOnce('blob:archive-video')
+      .mockReturnValueOnce('blob:archive-pdf');
+
+    const videoEntry = createImageEntry('mp4');
+    videoEntry.path = 'sfm://archive/C:/media/demo.zip::media/clip.mp4';
+    videoEntry.mime = 'application/octet-stream';
+
+    const selectedEntry = ref<DirEntry | null>(videoEntry);
+    const preview = mountInfoPanelImagePreview(selectedEntry);
+    await flushPromises();
+
+    expect(preview.mediaSrc.value).toBe('blob:archive-video');
+    expect(mockCreateObjectUrl.mock.calls[0]?.[0]?.type).toBe('video/mp4');
+
+    const pdfEntry = createImageEntry('pdf');
+    pdfEntry.path = 'sfm://archive/C:/media/demo.zip::docs/viewer.pdf';
+    pdfEntry.mime = null;
+
+    selectedEntry.value = pdfEntry;
+    await flushPromises();
+
+    expect(preview.mediaSrc.value).toBe('blob:archive-pdf');
+    expect(mockCreateObjectUrl.mock.calls[1]?.[0]?.type).toBe('application/pdf');
+    expect(mockRevokeObjectUrl).toHaveBeenCalledWith('blob:archive-video');
+  });
+
+  it('does not read archive bytes while the preview gate is closed', async () => {
+    mockInvoke.mockResolvedValue([1, 2, 3]);
+    const enabled = ref(false);
+    const entry = createImageEntry('png');
+    entry.path = 'sfm://archive/C:/media/photo.zip::docs/photo.png';
+
+    const selectedEntry = ref<DirEntry | null>(entry);
+    const preview = mountInfoPanelImagePreview(selectedEntry, { enabled });
+    await flushPromises();
+
+    expect(mockInvoke).not.toHaveBeenCalled();
+    expect(preview.imagePreviewSrc.value).toBe('');
+
+    enabled.value = true;
+    await flushPromises();
+
+    expect(mockInvoke).toHaveBeenCalledWith('read_file_binary', { path: entry.path });
+    expect(preview.imagePreviewSrc.value).toBe('blob:archive-image');
   });
 });

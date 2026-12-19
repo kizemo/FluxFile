@@ -44,12 +44,14 @@ import {
   QUICK_VIEW_LOAD_FILE_EVENT,
   type QuickViewFileType,
 } from '@/stores/runtime/quick-view';
+import { useFileDisplaySource } from '@/composables/use-file-display-source';
 import {
   clampImageZoom,
   formatImageZoomPercent,
   stepImageZoom,
   wheelImageZoom,
 } from '@/modules/quick-view/utils/image-zoom';
+import { isArchivePath } from '@/utils/archive-paths';
 import {
   decodeTextFileBytesWithEncoding,
   encodeTextFileBytes,
@@ -263,9 +265,22 @@ const fileName = computed((): string => {
   return getFileName(currentFilePath.value);
 });
 
-const fileAssetUrl = computed((): string => {
-  if (!currentFilePath.value) return '';
-  return getQuickViewDisplayUrl(currentFilePath.value);
+// FORK-MODIFICATION 2026-12-19（批次 94）：归档内条目没有本机路径，不能走
+// `convertFileSrc`；统一经 `useFileDisplaySource` 取归档字节生成 blob URL。
+// PSD 排除在外：它继续走 `loadPsdPreview` 的后端渲染缓存 PNG，避免把整份 PSD
+// 读进 Blob。
+const fileDisplayPath = computed((): string => {
+  const path = currentFilePath.value;
+
+  if (!path || isPsdPath(path)) {
+    return '';
+  }
+
+  return path;
+});
+
+const { sourceUrl: fileAssetUrl } = useFileDisplaySource(fileDisplayPath, {
+  resolveLocalUrl: getQuickViewDisplayUrl,
 });
 
 const textIsDirty = computed(() => {
@@ -277,7 +292,11 @@ const textIsDirty = computed(() => {
 });
 
 const canSaveText = computed(() => {
-  if (!currentFilePath.value || determineFileType(currentFilePath.value) !== 'text') {
+  if (
+    !currentFilePath.value
+    || determineFileType(currentFilePath.value) !== 'text'
+    || isArchivePath(currentFilePath.value)
+  ) {
     return false;
   }
 
@@ -294,7 +313,12 @@ const canSaveText = computed(() => {
   return textIsDirty.value;
 });
 
-const textEditorReadOnly = computed(() => textWasTruncated.value || !textSaveRoundTripSafe.value);
+// 归档内文本预览只读：不能被编辑，也不能被保存回写（`write_file_binary` 不写归档）。
+const textEditorReadOnly = computed(
+  () => textWasTruncated.value
+    || !textSaveRoundTripSafe.value
+    || (!!currentFilePath.value && isArchivePath(currentFilePath.value)),
+);
 
 const isMarkdownQuickView = computed(() => {
   if (!currentFilePath.value) {
@@ -832,8 +856,7 @@ async function loadPsdPreview(path: string) {
     }
 
     console.warn('[quick-view] failed to render the PSD preview', caught);
-    // 临时诊断：把 invoke 的原始拒绝原因回显到界面，取证后恢复为 t('quickView.psdPreviewFailed')。
-    psdPreviewError.value = `${t('quickView.psdPreviewFailed')} [[DIAG ${String(caught)}]]`;
+    psdPreviewError.value = t('quickView.psdPreviewFailed');
   }
   finally {
     if (requestId === psdPreviewRequestId) {
@@ -1070,7 +1093,7 @@ async function revertTextChanges() {
 async function saveTextFile() {
   const path = currentFilePath.value;
 
-  if (!path || isHttpOrHttpsUrl(path) || determineFileType(path) !== 'text' || textWasTruncated.value || !canSaveText.value) {
+  if (!path || isHttpOrHttpsUrl(path) || isArchivePath(path) || determineFileType(path) !== 'text' || textWasTruncated.value || !canSaveText.value) {
     return;
   }
 

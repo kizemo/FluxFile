@@ -12,11 +12,13 @@ import { listen, emitTo, type UnlistenFn } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { FileWarningIcon } from '@lucide/vue';
+import { useFileDisplaySource } from '@/composables/use-file-display-source';
 import {
   determineFileType,
   getFileName,
   getQuickViewDisplayUrl,
   isHttpOrHttpsUrl,
+  isPsdPath,
   PRINT_VIEW_LOAD_FILE_EVENT,
   type QuickViewFileType,
 } from '@/stores/runtime/quick-view';
@@ -30,6 +32,7 @@ import {
 } from '@/utils/auxiliary-windows';
 
 const PRINT_ROOT_CLASS = 'sfm-print-view-active';
+const PRINT_VIEW_PSD_PREVIEW_MAX_DIMENSION = 2560;
 
 const { t } = useI18n();
 const currentWindow = getCurrentWindow();
@@ -68,10 +71,62 @@ const fileName = computed((): string => {
   return getFileName(currentFilePath.value);
 });
 
-const fileAssetUrl = computed((): string => {
-  if (!currentFilePath.value) return '';
-  return getQuickViewDisplayUrl(currentFilePath.value);
+// FORK-MODIFICATION 2026-12-19（批次 94）：归档内条目经 `read_file_binary` 读字节
+// 生成 blob URL；文本与不支持的类型不走这里（文本由 `loadTextFileForPrint` 读取）。
+const fileDisplayPath = computed((): string => {
+  const path = currentFilePath.value;
+
+  if (!path) {
+    return '';
+  }
+
+  const mediaType = determineFileType(path);
+
+  if (mediaType !== 'image' && mediaType !== 'video' && mediaType !== 'pdf') {
+    return '';
+  }
+
+  return path;
 });
+
+const { sourceUrl: fileAssetUrl } = useFileDisplaySource(fileDisplayPath, {
+  resolveLocalUrl: getQuickViewDisplayUrl,
+  resolveArchiveUrl: async (path, loadDefault) => {
+    if (!isPsdPath(path)) {
+      return loadDefault();
+    }
+
+    const previewPath = await invoke<string>('generate_psd_preview', {
+      path,
+      maxDimension: PRINT_VIEW_PSD_PREVIEW_MAX_DIMENSION,
+    });
+
+    return getQuickViewDisplayUrl(previewPath);
+  },
+});
+
+async function waitForPrintDisplaySource(
+  requestIdSnapshot: number,
+  timeoutMs = 10000,
+): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+
+  while (Date.now() < deadline) {
+    if (requestIdSnapshot !== loadPrintRequestId) {
+      return '';
+    }
+
+    await nextTick();
+
+    if (fileAssetUrl.value) {
+      return fileAssetUrl.value;
+    }
+
+    await new Promise<void>(resolve => window.setTimeout(resolve, 25));
+  }
+
+  return fileAssetUrl.value;
+}
 
 function clearPrintFallback() {
   if (printFallbackTimeout === null) {
@@ -360,6 +415,14 @@ async function waitForMediaPrintReady(
     return false;
   }
 
+  // FORK-MODIFICATION 2026-12-19（批次 94）：归档条目的显示源是异步 blob URL，
+  // 必须等它落地再等元素/解码，否则 `<img>` 会以空 src 立刻判成未就绪。
+  const displaySource = await waitForPrintDisplaySource(requestIdSnapshot);
+
+  if (!displaySource || requestIdSnapshot !== loadPrintRequestId || !awaitingMediaForPrint) {
+    return false;
+  }
+
   const mediaElement = await waitForPrintSurfaceElement(requestIdSnapshot, mediaKind);
 
   if (!mediaElement) {
@@ -436,6 +499,14 @@ async function loadPrintFile(path: string) {
     await waitForDocumentVisible();
 
     if (requestId !== loadPrintRequestId) {
+      return;
+    }
+
+    // FORK-MODIFICATION 2026-12-19（批次 94）：PDF 归档条目的显示源是异步 blob URL，
+    // 等它落地后再等 iframe，避免以空 src 提前加载。
+    const pdfDisplaySource = await waitForPrintDisplaySource(requestId);
+
+    if (!pdfDisplaySource || requestId !== loadPrintRequestId) {
       return;
     }
 
