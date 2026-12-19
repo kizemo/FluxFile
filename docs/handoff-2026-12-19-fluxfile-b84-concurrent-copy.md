@@ -169,7 +169,8 @@
 ## 9. 本棒提交与推送状态
 
 - 代码笔：`43d7913d`（`43d7913dccf103d1bcab63848cbdcf185485186a`），标题 `feat: copy small files through a bounded worker pool`，**4 files / +651 / −44**（`CHANGELOG.md` +2、`src-tauri/src/concurrent_copy.rs` +546 新文件、`src-tauri/src/file_operations.rs` +102 / −44、`src-tauri/src/lib.rs` +1）。
-- 文档笔与推送：文档笔 `docs: record the batch 84 concurrent copy handoff and ledger entry`（2 files：handoff + 台账）；推送终值见本棒补记提交（回填后本行给出哈希与回读终值）。
+- 文档笔：`52f791c6`（`52f791c64f5946d24d910f489f15ba7a373284cb`），标题 `docs: record the batch 84 concurrent copy handoff and ledger entry`，**2 files / +191 / −1**（`docs/handoff-2026-12-19-fluxfile-b84-concurrent-copy.md` 新增 184 行、`docs/open-items-2026-11-24.md` +7 / −1）。
+- 推送：`git push origin main` **`PUSH_EXIT=0`**（`809ba66c..52f791c6`）；远端 `refs/heads/main` 回读 `52f791c64f5946d24d910f489f15ba7a373284cb`，与本地 HEAD 逐字相同。之后有一次补记提交回填本行与台账的文档笔哈希 / 推送终值（不改动代码）。
 
 ---
 
