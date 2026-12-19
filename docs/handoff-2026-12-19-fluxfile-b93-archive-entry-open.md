@@ -85,9 +85,9 @@
 
 ### 3.4 提交与推送
 
-- 代码笔：`feat: open archive entries with the system default app`（3 files / +352 / −13）— hash 见 §7「补记」与回答正文。
-- 文档笔：`docs: record the batch 93 archive entry open handoff and ledger entry`（2 files：本 handoff + `docs/open-items-2026-11-24.md`）— hash 见 §7「补记」与回答正文。
-- 推送：`git push origin main` 到 `https://github.com/kizemo/FluxFile.git`（沿用本机代理配置）；终值与补记笔 hash 见回答正文与台账「批次 93 提交」行。
+- 代码笔 `38e6a5dd`（`feat: open archive entries with the system default app`，3 files / +352 / −13）。
+- 文档笔 `7a6e659f`（`docs: record the batch 93 archive entry open handoff and ledger entry`，2 files / +157 / −1：本 handoff + 台账）。
+- `git push origin main` → `886e8ce2..7a6e659f`，`PUSH_EXIT=0`；远端 `refs/heads/main` 回读 `7a6e659f9a31f1606279387af3e163ca7b5a9a44`，与本地 HEAD 相同（`reports/b93-push.log`）。
 
 ---
 
@@ -149,6 +149,6 @@
 | 用户数据快照 | `.superpowers/sdd/b93-userdata-snapshot/`（47 文件 + `manifest.json`，4,430,874 B） |
 | 恢复日志 | `reports/b93-restore.log`（`RESTORED ok=47 bad=0 total=47`，`AFTER_FILES=47`，22:22:38） |
 | 脚本与夹具清单 | `.superpowers/sdd/b93-fixture.ps1`、`b93-accept.ps1`、`b93-drive.ps1`、`b93-probe.ps1`、`b93-userdata.ps1`、`b93-fixture-manifest.json` |
-| 代码笔 | `feat: open archive entries with the system default app`（3 files / +352 / −13） |
-| 文档笔 | `docs: record the batch 93 archive entry open handoff and ledger entry` |
+| 代码笔 | `38e6a5dd`（`feat: open archive entries with the system default app`，3 files / +352 / −13） |
+| 文档笔 | `7a6e659f`（`docs: record the batch 93 archive entry open handoff and ledger entry`，2 files / +157 / −1） |
 | 补记 | `docs: record the batch 93 commit hashes`（hash 见回答正文与台账「批次 93 提交」行） |
