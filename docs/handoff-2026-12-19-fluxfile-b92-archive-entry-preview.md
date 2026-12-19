@@ -84,7 +84,10 @@
 ### 3.4 提交与推送
 
 - 代码笔 `dc6e3d10`（`feat: preview archive entries through the info panel`，5 files / +608 / −17）。
-- 文档笔（本 handoff + 台账）与推送终值见后续补记笔。
+- 文档笔 `86379f44`（`docs: record the batch 92 archive entry preview handoff and ledger entry`，2 files / +157 / −1：本 handoff + 台账）。
+- `git push origin main`（走本机配置代理 `http://127.0.0.1:7897`）→ `96a4e35d..86379f44`，`PUSH_EXIT=0`；远端 `refs/heads/main` 回读 `86379f4439b8b3d423cd3f62e67be61c1a69c7e7`，与本地 HEAD 相同。
+- 推送过程记录：先按批次 91 写法 `-c http.proxy= -c https.proxy=` 直连失败两次（`Recv failure: Connection was reset` / `Failed to connect to github.com port 443 after 21057 ms`），改走默认代理配置后推送成功。
+- 随后以一笔 `docs: record the batch 92 commit hashes` 把终值补写进本文件与台账；该补记笔的 hash 与远端终值见回答正文。
 
 ---
 
@@ -146,4 +149,6 @@
 | 恢复日志 | `reports/b92-restore.log`（`RESTORED ok=47 bad=0 total=47`，21:58:50） |
 | 脚本与夹具清单 | `.superpowers/sdd/b92-fixture.ps1`、`b92-accept.ps1`、`b92-drive.ps1`、`b92-userdata.ps1`、`b92-fixture-manifest.json` |
 | 代码笔 | `dc6e3d10`（`feat: preview archive entries through the info panel`，5 files / +608 / −17） |
-| 文档笔与推送终值 | 见后续补记笔（提交成功后再补写本表） |
+| 文档笔 | `86379f44`（`docs: record the batch 92 archive entry preview handoff and ledger entry`，2 files / +157 / −1） |
+| 推送 | `git push origin main` → `96a4e35d..86379f44`（`PUSH_EXIT=0`）；远端 `refs/heads/main` = `86379f4439b8b3d423cd3f62e67be61c1a69c7e7` |
+| 补记笔 | `docs: record the batch 92 commit hashes`（hash 见回答正文与台账「批次 92 提交」行） |
