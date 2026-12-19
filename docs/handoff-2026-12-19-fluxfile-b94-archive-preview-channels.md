@@ -89,7 +89,7 @@
 ### 3.4 提交
 
 - 代码笔 `4c47ee79`（`feat: preview archive entries across info panel quick view and print view`，9 files / +795 / −112）。
-- 文档笔见回答正文（`docs: record the batch 94 archive preview channels handoff and ledger entry`）。
+- 文档笔 `87839837`（`docs: record the batch 94 archive preview channels handoff and ledger entry`，2 files / +157 / −1：本 handoff + 台账）。
 - 补记笔 `docs: record the batch 94 commit hashes`（hash 见回答正文与台账）。
 - 未推送远端（见 §6）。
 
@@ -150,5 +150,5 @@
 | 恢复日志 | `reports/b94-restore.log`（`RESTORED ok=47 bad=0 total=47`，`AFTER_FILES=47`，01:08:15） |
 | 脚本与夹具清单 | `.superpowers/sdd/b94-fixture.ps1`、`b94-fixture-manifest.json`、`b94-accept.ps1`、`b94-drive.ps1`、`b94-uia.ps1`、`b94-userdata.ps1`、`b94-build.cmd` |
 | 代码笔 | `4c47ee79`（`feat: preview archive entries across info panel quick view and print view`，9 files / +795 / −112） |
-| 文档笔 | `docs: record the batch 94 archive preview channels handoff and ledger entry`（hash 见回答正文与台账） |
+| 文档笔 | `87839837`（`docs: record the batch 94 archive preview channels handoff and ledger entry`，2 files / +157 / −1） |
 | 补记 | `docs: record the batch 94 commit hashes`（hash 见回答正文与台账） |
