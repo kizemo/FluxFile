@@ -77,7 +77,7 @@ describe('resolveWindowsDirectoryShortcutPath', () => {
   });
 });
 
-// FORK-MODIFICATION 2026-12-19（批次 90）：本地 zip 文件作为可浏览归档文件夹打开。
+// FORK-MODIFICATION 2026-12-19（批次 90 / 91）：本地可浏览归档作为归档文件夹打开。
 describe('resolveNavigableItemTarget for archives', () => {
   beforeEach(() => {
     invokeMock.mockReset();
@@ -104,9 +104,35 @@ describe('resolveNavigableItemTarget for archives', () => {
     });
   });
 
-  it('keeps non-zip archives, remote zips and zips inside archives as files', async () => {
-    await expect(resolveNavigableItemTarget('C:/Users/demo/archive.rar', true)).resolves.toEqual({
-      targetPath: 'C:/Users/demo/archive.rar',
+  it('opens tar variants, 7z and rar archives as folders', async () => {
+    const cases: Array<[string, string]> = [
+      ['C:\\Users\\demo\\bundle.tar', 'sfm://archive/C:/Users/demo/bundle.tar::'],
+      ['C:\\Users\\demo\\bundle.tar.gz', 'sfm://archive/C:/Users/demo/bundle.tar.gz::'],
+      ['C:\\Users\\demo\\bundle.tgz', 'sfm://archive/C:/Users/demo/bundle.tgz::'],
+      ['C:\\Users\\demo\\bundle.tar.bz2', 'sfm://archive/C:/Users/demo/bundle.tar.bz2::'],
+      ['C:\\Users\\demo\\bundle.tar.xz', 'sfm://archive/C:/Users/demo/bundle.tar.xz::'],
+      ['C:\\Users\\demo\\bundle.7z', 'sfm://archive/C:/Users/demo/bundle.7z::'],
+      ['C:\\Users\\demo\\bundle.RAR', 'sfm://archive/C:/Users/demo/bundle.RAR::'],
+    ];
+
+    for (const [input, expected] of cases) {
+      await expect(resolveNavigableItemTarget(input, true)).resolves.toEqual({
+        targetPath: expected,
+        opensAsFile: false,
+      });
+    }
+
+    expect(invokeMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps single-file compression, remote archives and nested archives as files', async () => {
+    await expect(resolveNavigableItemTarget('C:/Users/demo/note.txt.gz', true)).resolves.toEqual({
+      targetPath: 'C:/Users/demo/note.txt.gz',
+      opensAsFile: true,
+    });
+
+    await expect(resolveNavigableItemTarget('C:/Users/demo/note.txt.bz2', true)).resolves.toEqual({
+      targetPath: 'C:/Users/demo/note.txt.bz2',
       opensAsFile: true,
     });
 

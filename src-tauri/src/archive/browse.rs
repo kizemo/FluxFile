@@ -7,10 +7,14 @@
 //! 路径协议：
 //! `sfm://archive/<归档本机绝对路径（正斜杠）>::<归档内相对路径（正斜杠，无首尾斜杠，根为空）>`
 //!
-//! - 首期只支持 **zip**（`ArchiveFormat::Zip`），其它格式明确返回不支持错误。
+//! - 批次 90 首期只支持 **zip**；FORK-MODIFICATION 2026-12-19（批次 91）按
+//!   `ArchiveFormat` 枚举分派，扩展到 **tar / tar.gz / tar.bz2 / tar.xz / 7z / rar**。
+//!   单文件压缩（gz / bz2 / xz）与认不出的扩展名仍返回带
+//!   `__ARCHIVE_BROWSE_UNSUPPORTED__` 标记的不支持错误。
 //! - 只读：不写任务文件系统，不创建临时解压目录。
 //! - 条目名解码沿用 `archive::encoding` 的探测结果（与解压链路一致）；
 //!   目录树在内存里一次构建，隐式父目录自动补齐。
+//! - 加密归档（7z 加密头 / rar 加密头）无法只凭元数据列出条目，打开时报错。
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -214,19 +218,37 @@ fn insert_entry(root: &mut TreeDir, segments: &[String], is_dir: bool, size: u64
     }
 }
 
-fn build_zip_tree(archive_path: &Path) -> Result<(TreeDir, fs::Metadata), String> {
-    let format = ArchiveFormat::from_path(archive_path);
-    if format != Some(ArchiveFormat::Zip) {
-        return Err(format!(
-            "{}Only zip archives can be browsed as folders: {}",
-            ARCHIVE_ERROR_BROWSE_UNSUPPORTED,
-            archive_path.display()
-        ));
+/// 各格式统一成的一条已解码条目。
+struct ListedEntry {
+    name: String,
+    size: u64,
+    is_dir: bool,
+    modified_ms: u64,
+}
+
+fn system_time_to_unix_ms(time: std::time::SystemTime) -> u64 {
+    time.duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// 所有可浏览格式共用的建树入口：跳过 `..` / 非法段（zip-slip 类路径）。
+fn insert_listed_entries(root: &mut TreeDir, entries: Vec<ListedEntry>) {
+    for entry in entries {
+        let normalized = entry.name.replace('\\', "/");
+        let Some(segments) = split_inner_segments(&normalized) else {
+            continue;
+        };
+        if segments.is_empty() {
+            continue;
+        }
+        let entry_is_dir =
+            entry.is_dir || normalized.ends_with('/') || normalized.ends_with('\\');
+        insert_entry(root, &segments, entry_is_dir, entry.size, entry.modified_ms);
     }
+}
 
-    let metadata = fs::metadata(archive_path)
-        .map_err(|error| format!("Failed to access archive: {}: {}", archive_path.display(), error))?;
-
+fn collect_zip_entries(archive_path: &Path) -> Result<Vec<ListedEntry>, String> {
     let file = fs::File::open(archive_path)
         .map_err(|error| format!("Failed to open archive: {}", error))?;
     let mut archive =
@@ -256,22 +278,149 @@ fn build_zip_tree(archive_path: &Path) -> Result<(TreeDir, fs::Metadata), String
         detect_zip_entry_encoding(&non_utf8_samples)
     };
 
-    let mut root = new_dir(0);
+    let mut listed = Vec::with_capacity(raw_entries.len());
     for (raw_name, size, is_dir, modified_ms) in raw_entries {
         let Some(decoded) = decode_entry_name(&raw_name, detected_encoding.as_deref()) else {
             continue;
         };
-        let normalized = decoded.replace('\\', "/");
-        let Some(segments) = split_inner_segments(&normalized) else {
-            // 含 `..` / 非法段（zip-slip 类路径）的条目直接跳过，不出现在浏览树里。
-            continue;
-        };
-        if segments.is_empty() {
-            continue;
-        }
-        let entry_is_dir = is_dir || decoded.ends_with('/') || decoded.ends_with('\\');
-        insert_entry(&mut root, &segments, entry_is_dir, size, modified_ms);
+        listed.push(ListedEntry {
+            name: decoded,
+            size,
+            is_dir,
+            modified_ms,
+        });
     }
+    Ok(listed)
+}
+
+/// tar 流（未压缩或已套解码器）的条目元数据；只读包头，不解包数据。
+fn collect_tar_entries<R: Read>(reader: R) -> Result<Vec<ListedEntry>, String> {
+    let mut archive = tar::Archive::new(reader);
+    let entries = archive
+        .entries()
+        .map_err(|error| format!("Failed to read tar archive: {}", error))?;
+    let mut listed = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|error| format!("Failed to read tar entry: {}", error))?;
+        let header = entry.header();
+        let raw_name = entry.path_bytes();
+        let name = String::from_utf8_lossy(&raw_name).to_string();
+        let size = header.size().unwrap_or(0);
+        let is_dir = header.entry_type().is_dir() || name.ends_with('/');
+        let modified_ms = header.mtime().unwrap_or(0).saturating_mul(1000);
+        listed.push(ListedEntry {
+            name,
+            size,
+            is_dir,
+            modified_ms,
+        });
+    }
+    Ok(listed)
+}
+
+fn open_archive_file(archive_path: &Path) -> Result<fs::File, String> {
+    fs::File::open(archive_path)
+        .map_err(|error| format!("Failed to open archive: {}: {}", archive_path.display(), error))
+}
+
+/// 7z 只读元数据：`ArchiveReader::open` 解析头信息，`archive().files` 直接给出条目表，
+/// 不解压数据流。加密头（无密码无法读取文件表）会在这里报错。
+fn collect_sevenz_entries(archive_path: &Path) -> Result<Vec<ListedEntry>, String> {
+    use sevenz_rust2::{ArchiveReader, Password};
+
+    let reader = ArchiveReader::open(archive_path, Password::empty())
+        .map_err(|error| format!("Failed to open 7z archive: {}", error))?;
+
+    Ok(reader
+        .archive()
+        .files
+        .iter()
+        .map(|entry| ListedEntry {
+            name: entry.name.clone(),
+            size: entry.size,
+            is_dir: entry.is_directory,
+            modified_ms: if entry.has_last_modified_date {
+                system_time_to_unix_ms(entry.last_modified_date.into())
+            } else {
+                0
+            },
+        })
+        .collect())
+}
+
+/// rar 只读元数据：`RarArchive::open` 走 header-only 解析，`indexed_member_infos`
+/// 给出文件名 / 原始大小 / 时间。加密头会在这里报错。
+fn collect_rar_entries(archive_path: &Path) -> Result<Vec<ListedEntry>, String> {
+    use unrar_rs::RarArchive;
+
+    let file = open_archive_file(archive_path)?;
+    let archive = RarArchive::open(file)
+        .map_err(|error| format!("Failed to open rar archive: {}", error))?;
+
+    Ok(archive
+        .indexed_member_infos()
+        .into_iter()
+        .map(|member| ListedEntry {
+            name: member.info.name,
+            size: member.info.unpacked_size.unwrap_or(0),
+            is_dir: member.info.is_directory,
+            modified_ms: member.info.mtime.map(system_time_to_unix_ms).unwrap_or(0),
+        })
+        .collect())
+}
+
+fn build_archive_tree(archive_path: &Path) -> Result<(TreeDir, fs::Metadata), String> {
+    let format = ArchiveFormat::from_path(archive_path);
+    let browsable = matches!(
+        format,
+        Some(
+            ArchiveFormat::Zip
+                | ArchiveFormat::Tar
+                | ArchiveFormat::TarGz
+                | ArchiveFormat::TarBz2
+                | ArchiveFormat::TarXz
+                | ArchiveFormat::SevenZ
+                | ArchiveFormat::Rar
+        )
+    );
+    if !browsable {
+        return Err(format!(
+            "{}Only zip, tar, 7z and rar archives can be browsed as folders: {}",
+            ARCHIVE_ERROR_BROWSE_UNSUPPORTED,
+            archive_path.display()
+        ));
+    }
+
+    let metadata = fs::metadata(archive_path).map_err(|error| {
+        format!(
+            "Failed to access archive: {}: {}",
+            archive_path.display(),
+            error
+        )
+    })?;
+
+    let entries = match format {
+        Some(ArchiveFormat::Zip) => collect_zip_entries(archive_path)?,
+        Some(ArchiveFormat::Tar) => collect_tar_entries(open_archive_file(archive_path)?)?,
+        Some(ArchiveFormat::TarGz) => {
+            let decoder = flate2::read::GzDecoder::new(open_archive_file(archive_path)?);
+            collect_tar_entries(decoder)?
+        }
+        Some(ArchiveFormat::TarBz2) => {
+            let decoder = bzip2::read::BzDecoder::new(open_archive_file(archive_path)?);
+            collect_tar_entries(decoder)?
+        }
+        Some(ArchiveFormat::TarXz) => {
+            let decoder = xz2::read::XzDecoder::new(open_archive_file(archive_path)?);
+            collect_tar_entries(decoder)?
+        }
+        Some(ArchiveFormat::SevenZ) => collect_sevenz_entries(archive_path)?,
+        Some(ArchiveFormat::Rar) => collect_rar_entries(archive_path)?,
+        _ => unreachable!("non-browsable formats are rejected above"),
+    };
+
+    let mut root = new_dir(0);
+    insert_listed_entries(&mut root, entries);
 
     Ok((root, metadata))
 }
@@ -406,7 +555,7 @@ pub fn read_archive_dir(
     let parsed = parse_archive_path(path)
         .ok_or_else(|| format!("Invalid archive path: {}", path))?;
     let archive_path = Path::new(&parsed.archive_path);
-    let (root, metadata) = build_zip_tree(archive_path)?;
+    let (root, metadata) = build_archive_tree(archive_path)?;
 
     let segments = split_inner_segments(&parsed.inner_path)
         .ok_or_else(|| format!("Invalid archive path: {}", path))?;
@@ -457,7 +606,7 @@ pub fn stat_archive_entry(path: &str) -> Result<DirEntry, String> {
     let parsed = parse_archive_path(path)
         .ok_or_else(|| format!("Invalid archive path: {}", path))?;
     let archive_path = Path::new(&parsed.archive_path);
-    let (root, metadata) = build_zip_tree(archive_path)?;
+    let (root, metadata) = build_archive_tree(archive_path)?;
 
     if parsed.inner_path.is_empty() {
         return Ok(archive_entry_from_metadata(&parsed.archive_path, &metadata));
@@ -582,12 +731,135 @@ mod tests {
         assert!(read_archive_dir(&child, true, true).is_err());
     }
 
+    fn build_tar_bytes() -> Vec<u8> {
+        let mut builder = tar::Builder::new(Vec::new());
+        for (path, data) in [
+            ("docs/readme.txt", &b"hello world"[..]),
+            ("nested/deep/data.json", &b"{}"[..]),
+            ("中文名.txt", &b"cn"[..]),
+        ] {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(data.len() as u64);
+            header.set_mode(0o644);
+            header.set_mtime(1_700_000_000);
+            header.set_cksum();
+            builder.append_data(&mut header, path, data).unwrap();
+        }
+        builder.into_inner().unwrap()
+    }
+
+    fn compress_gz(bytes: &[u8]) -> Vec<u8> {
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(bytes).unwrap();
+        encoder.finish().unwrap()
+    }
+
+    fn compress_bz2(bytes: &[u8]) -> Vec<u8> {
+        let mut encoder = bzip2::write::BzEncoder::new(Vec::new(), bzip2::Compression::default());
+        encoder.write_all(bytes).unwrap();
+        encoder.finish().unwrap()
+    }
+
+    fn compress_xz(bytes: &[u8]) -> Vec<u8> {
+        let mut encoder = xz2::write::XzEncoder::new(Vec::new(), 6);
+        encoder.write_all(bytes).unwrap();
+        encoder.finish().unwrap()
+    }
+
     #[test]
-    fn non_zip_archive_returns_unsupported_error() {
+    fn browses_tar_and_compressed_tar_variants() {
         let temp = tempfile::tempdir().unwrap();
-        let rar_path = temp.path().join("sample.rar");
-        fs::write(&rar_path, b"not a real archive").unwrap();
-        let root = build_archive_path(&rar_path.to_string_lossy().replace('\\', "/"), "");
+        let tar_bytes = build_tar_bytes();
+        let cases: Vec<(&str, Vec<u8>)> = vec![
+            ("sample.tar", tar_bytes.clone()),
+            ("sample.tar.gz", compress_gz(&tar_bytes)),
+            ("sample.tar.bz2", compress_bz2(&tar_bytes)),
+            ("sample.tar.xz", compress_xz(&tar_bytes)),
+        ];
+
+        for (file_name, bytes) in cases {
+            let archive_path = temp.path().join(file_name);
+            fs::write(&archive_path, &bytes).unwrap();
+            let normalized = archive_path.to_string_lossy().replace('\\', "/");
+            let root = build_archive_path(&normalized, "");
+
+            let contents = read_archive_dir(&root, true, true).unwrap();
+            let names: Vec<&str> = contents.entries.iter().map(|entry| entry.name.as_str()).collect();
+            assert!(names.contains(&"docs"), "{} missing docs", file_name);
+            assert!(names.contains(&"nested"), "{} missing nested", file_name);
+            assert!(names.contains(&"中文名.txt"), "{} missing 中文名.txt", file_name);
+
+            let docs_contents = read_archive_dir(
+                &build_archive_path(&normalized, "docs"),
+                true,
+                false,
+            )
+            .unwrap();
+            assert_eq!(docs_contents.entries.len(), 1, "{} docs count", file_name);
+            assert_eq!(docs_contents.entries[0].name, "readme.txt");
+            assert_eq!(docs_contents.entries[0].size, 11);
+
+            let root_entry = stat_archive_entry(&root).unwrap();
+            assert!(root_entry.is_dir);
+        }
+    }
+
+    #[test]
+    fn browses_7z_archive_metadata() {
+        let temp = tempfile::tempdir().unwrap();
+        let archive_path = temp.path().join("bundle.7z");
+        crate::archive::formats::tests::build_7z_fixture(
+            &archive_path,
+            &[
+                ("hello.txt", &b"sevenz payload"[..]),
+                ("nested/deep.txt", &b"deep payload"[..]),
+            ],
+        );
+        let normalized = archive_path.to_string_lossy().replace('\\', "/");
+        let contents = read_archive_dir(&build_archive_path(&normalized, ""), true, true).unwrap();
+
+        let hello = contents.entries.iter().find(|entry| entry.name == "hello.txt").unwrap();
+        assert!(hello.is_file);
+        assert_eq!(hello.size, 14);
+
+        let nested = contents.entries.iter().find(|entry| entry.name == "nested").unwrap();
+        assert!(nested.is_dir);
+        assert_eq!(nested.item_count, Some(1));
+
+        let deep = stat_archive_entry(&build_archive_path(&normalized, "nested/deep.txt")).unwrap();
+        assert!(deep.is_file);
+        assert_eq!(deep.size, 12);
+    }
+
+    #[test]
+    fn browses_rar_archive_metadata() {
+        let temp = tempfile::tempdir().unwrap();
+        let archive_path = temp.path().join("bundle.rar");
+        let bytes = crate::archive::formats::tests::build_rar5_fixture(&[
+            ("docs/readme.txt", &b"hello world"[..]),
+            ("root.txt", &b"root"[..]),
+        ]);
+        fs::write(&archive_path, bytes).unwrap();
+        let normalized = archive_path.to_string_lossy().replace('\\', "/");
+        let root = build_archive_path(&normalized, "");
+        let contents = read_archive_dir(&root, true, true).unwrap();
+
+        let names: Vec<&str> = contents.entries.iter().map(|entry| entry.name.as_str()).collect();
+        assert!(names.contains(&"docs"));
+        assert!(names.contains(&"root.txt"));
+
+        let docs = read_archive_dir(&build_archive_path(&normalized, "docs"), true, false).unwrap();
+        assert_eq!(docs.entries.len(), 1);
+        assert_eq!(docs.entries[0].name, "readme.txt");
+        assert_eq!(docs.entries[0].size, 11);
+    }
+
+    #[test]
+    fn single_file_compressed_archive_returns_unsupported_error() {
+        let temp = tempfile::tempdir().unwrap();
+        let gz_path = temp.path().join("sample.txt.gz");
+        fs::write(&gz_path, b"not a real archive").unwrap();
+        let root = build_archive_path(&gz_path.to_string_lossy().replace('\\', "/"), "");
         let error = read_archive_dir(&root, true, true).unwrap_err();
         assert!(error.contains(ARCHIVE_ERROR_BROWSE_UNSUPPORTED));
     }

@@ -600,7 +600,7 @@ pub fn check_non_zip_archive(_archive_path: &Path) -> Result<ArchiveCheckResult,
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::fs;
     use std::io::Write;
@@ -769,7 +769,7 @@ mod tests {
     // ---------------------------------------------------------------------
 
     /// 自造 7z 夹具（真 7z 文件）。
-    fn build_7z_fixture(archive_path: &Path, entries: &[(&str, &[u8])]) {
+    pub(crate) fn build_7z_fixture(archive_path: &Path, entries: &[(&str, &[u8])]) {
         let mut writer = sevenz_rust2::ArchiveWriter::create(archive_path).unwrap();
 
         for (name, content) in entries {
@@ -871,7 +871,7 @@ mod tests {
     }
 
     /// 自造 RAR5 夹具（真 RAR5 文件）：签名 + 主头 + 各文件头/数据 + 结束头。
-    fn build_rar5_fixture(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    pub(crate) fn build_rar5_fixture(entries: &[(&str, &[u8])]) -> Vec<u8> {
         let mut archive = Vec::new();
 
         // RAR5 签名
