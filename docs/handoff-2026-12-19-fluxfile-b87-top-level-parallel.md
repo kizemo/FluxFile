@@ -142,7 +142,8 @@
 ## 9. 本棒提交与推送状态
 
 - 代码笔：`243d5532`（`243d553293f2f45a00517d79dca479b7a87b0fe2`），标题 `perf: run top-level copy and move items through the bounded queue`，**2 files / +1524 / −448**（`src-tauri/src/concurrent_copy.rs`、`src-tauri/src/file_operations.rs`）。
-- 文档笔与推送终值：由后续补记提交回填。
+- 文档笔：`617880a1`（`617880a1e3b83324b087e91fb4dbc3b5ae0efd9e`），标题 `docs: record the batch 87 top-level parallel handoff and ledger entry`，**2 files / +169 / −1**（新增 `docs/handoff-2026-12-19-fluxfile-b87-top-level-parallel.md`、更新 `docs/open-items-2026-11-24.md`）。
+- 推送：`git -c http.proxy= -c https.proxy= push origin main` **`PUSH_EXIT=0`**（`b1450a8a..617880a1`）；远端 `refs/heads/main` 回读 `617880a1e3b83324b087e91fb4dbc3b5ae0efd9e`，与本地 HEAD 逐字相同。之后有一次补记提交回填本行与台账的推送终值（不改动代码）。
 
 ---
 
