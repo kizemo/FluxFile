@@ -369,9 +369,8 @@ fn collect_rar_entries(archive_path: &Path) -> Result<Vec<ListedEntry>, String> 
         .collect())
 }
 
-fn build_archive_tree(archive_path: &Path) -> Result<(TreeDir, fs::Metadata), String> {
-    let format = ArchiveFormat::from_path(archive_path);
-    let browsable = matches!(
+fn is_browsable_format(format: Option<&ArchiveFormat>) -> bool {
+    matches!(
         format,
         Some(
             ArchiveFormat::Zip
@@ -382,13 +381,21 @@ fn build_archive_tree(archive_path: &Path) -> Result<(TreeDir, fs::Metadata), St
                 | ArchiveFormat::SevenZ
                 | ArchiveFormat::Rar
         )
-    );
-    if !browsable {
-        return Err(format!(
-            "{}Only zip, tar, 7z and rar archives can be browsed as folders: {}",
-            ARCHIVE_ERROR_BROWSE_UNSUPPORTED,
-            archive_path.display()
-        ));
+    )
+}
+
+fn archive_browse_unsupported_error(archive_path: &Path) -> String {
+    format!(
+        "{}Only zip, tar, 7z and rar archives can be browsed as folders: {}",
+        ARCHIVE_ERROR_BROWSE_UNSUPPORTED,
+        archive_path.display()
+    )
+}
+
+fn build_archive_tree(archive_path: &Path) -> Result<(TreeDir, fs::Metadata), String> {
+    let format = ArchiveFormat::from_path(archive_path);
+    if !is_browsable_format(format.as_ref()) {
+        return Err(archive_browse_unsupported_error(archive_path));
     }
 
     let metadata = fs::metadata(archive_path).map_err(|error| {
@@ -423,6 +430,292 @@ fn build_archive_tree(archive_path: &Path) -> Result<(TreeDir, fs::Metadata), St
     insert_listed_entries(&mut root, entries);
 
     Ok((root, metadata))
+}
+
+/// 单个归档条目的内容读取结果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArchiveEntryBytes {
+    pub bytes: Vec<u8>,
+    pub truncated: bool,
+}
+
+/// 条目名归一后是否等于目标内部路径（与建树时同一套段规则）。
+fn matches_inner_path(name: &str, inner_path: &str) -> bool {
+    match split_inner_segments(name) {
+        Some(segments) => segments.join("/") == inner_path,
+        None => false,
+    }
+}
+
+/// 从已定位条目的 `Read` 流里读内容；`max_bytes = Some(n)` 时最多读 n 字节，
+/// 并探测是否还有剩余数据（`truncated`）。语义对齐 `read_text_preview`：
+/// `n == 0` 时返回空字节且 `truncated = false`。
+fn read_limited_bytes<R: Read + ?Sized>(
+    reader: &mut R,
+    max_bytes: Option<usize>,
+) -> Result<ArchiveEntryBytes, String> {
+    let mut bytes = Vec::new();
+    match max_bytes {
+        Some(0) => Ok(ArchiveEntryBytes {
+            bytes,
+            truncated: false,
+        }),
+        Some(limit) => {
+            let mut chunk = [0u8; 16 * 1024];
+            while bytes.len() < limit {
+                let want = (limit - bytes.len()).min(chunk.len());
+                let read_amount = reader
+                    .read(&mut chunk[..want])
+                    .map_err(|error| format!("Failed to read archive entry: {}", error))?;
+                if read_amount == 0 {
+                    return Ok(ArchiveEntryBytes {
+                        bytes,
+                        truncated: false,
+                    });
+                }
+                bytes.extend_from_slice(&chunk[..read_amount]);
+            }
+            let mut probe = [0u8; 1];
+            let extra = reader
+                .read(&mut probe)
+                .map_err(|error| format!("Failed to read archive entry: {}", error))?;
+            Ok(ArchiveEntryBytes {
+                bytes,
+                truncated: extra > 0,
+            })
+        }
+        None => {
+            reader
+                .read_to_end(&mut bytes)
+                .map_err(|error| format!("Failed to read archive entry: {}", error))?;
+            Ok(ArchiveEntryBytes {
+                bytes,
+                truncated: false,
+            })
+        }
+    }
+}
+
+fn read_zip_entry(
+    archive_path: &Path,
+    inner_path: &str,
+    max_bytes: Option<usize>,
+) -> Result<ArchiveEntryBytes, String> {
+    let file = fs::File::open(archive_path)
+        .map_err(|error| format!("Failed to open archive: {}", error))?;
+    let mut archive =
+        ZipArchive::new(file).map_err(|error| format!("Failed to read archive: {}", error))?;
+
+    let mut raw_entries: Vec<(usize, Vec<u8>, bool)> = Vec::with_capacity(archive.len());
+    let mut non_utf8_samples: Vec<Vec<u8>> = Vec::new();
+
+    for index in 0..archive.len() {
+        let entry = archive
+            .by_index(index)
+            .map_err(|error| format!("Failed to read entry: {}", error))?;
+        let raw_name = entry.name_raw().to_vec();
+        if std::str::from_utf8(&raw_name).is_err() {
+            non_utf8_samples.push(raw_name.clone());
+        }
+        raw_entries.push((index, raw_name, entry.is_dir()));
+    }
+
+    let detected_encoding = if non_utf8_samples.is_empty() {
+        None
+    } else {
+        detect_zip_entry_encoding(&non_utf8_samples)
+    };
+
+    let mut target_index = None;
+    for (index, raw_name, is_dir) in raw_entries {
+        if is_dir {
+            continue;
+        }
+        let Some(decoded) = decode_entry_name(&raw_name, detected_encoding.as_deref()) else {
+            continue;
+        };
+        if matches_inner_path(&decoded, inner_path) {
+            target_index = Some(index);
+            break;
+        }
+    }
+
+    let Some(index) = target_index else {
+        return Err(format!(
+            "Path does not exist in archive: {}",
+            build_archive_path(&archive_path.to_string_lossy(), inner_path)
+        ));
+    };
+
+    let mut entry = archive
+        .by_index(index)
+        .map_err(|error| format!("Failed to read entry: {}", error))?;
+    read_limited_bytes(&mut entry, max_bytes)
+}
+
+fn read_tar_entry<R: Read>(
+    reader: R,
+    archive_display_path: &str,
+    inner_path: &str,
+    max_bytes: Option<usize>,
+) -> Result<ArchiveEntryBytes, String> {
+    let mut archive = tar::Archive::new(reader);
+    let entries = archive
+        .entries()
+        .map_err(|error| format!("Failed to read tar archive: {}", error))?;
+
+    for entry in entries {
+        let mut entry = entry.map_err(|error| format!("Failed to read tar entry: {}", error))?;
+        let name = String::from_utf8_lossy(&entry.path_bytes()).to_string();
+        let is_dir = entry.header().entry_type().is_dir() || name.ends_with('/');
+        if is_dir {
+            continue;
+        }
+        if matches_inner_path(&name, inner_path) {
+            return read_limited_bytes(&mut entry, max_bytes);
+        }
+    }
+
+    Err(format!("Path does not exist in archive: {}", archive_display_path))
+}
+
+fn read_sevenz_entry(
+    archive_path: &Path,
+    inner_path: &str,
+    max_bytes: Option<usize>,
+) -> Result<ArchiveEntryBytes, String> {
+    use sevenz_rust2::{ArchiveReader, Password};
+
+    let mut reader = ArchiveReader::open(archive_path, Password::empty())
+        .map_err(|error| format!("Failed to open 7z archive: {}", error))?;
+
+    let mut found: Option<ArchiveEntryBytes> = None;
+
+    reader
+        .for_each_entries(|entry, entry_reader| {
+            if entry.is_directory || !matches_inner_path(&entry.name, inner_path) {
+                return Ok(true);
+            }
+            let bytes = read_limited_bytes(entry_reader, max_bytes).map_err(|message| {
+                sevenz_rust2::Error::Other(std::borrow::Cow::Owned(message))
+            })?;
+            found = Some(bytes);
+            Ok(false)
+        })
+        .map_err(|error| format!("Failed to read 7z archive: {}", error))?;
+
+    found.ok_or_else(|| {
+        format!(
+            "Path does not exist in archive: {}",
+            build_archive_path(&archive_path.to_string_lossy(), inner_path)
+        )
+    })
+}
+
+fn read_rar_entry(
+    archive_path: &Path,
+    inner_path: &str,
+    max_bytes: Option<usize>,
+) -> Result<ArchiveEntryBytes, String> {
+    use unrar_rs::{ExtractOptions, RarArchive};
+
+    let file = open_archive_file(archive_path)?;
+    let mut archive = RarArchive::open(file)
+        .map_err(|error| format!("Failed to open rar archive: {}", error))?;
+
+    let mut target_index = None;
+    let member_count = archive.member_names().len();
+    for index in 0..member_count {
+        if let Some(info) = archive.member_info(index) {
+            if info.is_directory {
+                continue;
+            }
+            if matches_inner_path(&info.name, inner_path) {
+                target_index = Some(index);
+                break;
+            }
+        }
+    }
+
+    let Some(index) = target_index else {
+        return Err(format!(
+            "Path does not exist in archive: {}",
+            build_archive_path(&archive_path.to_string_lossy(), inner_path)
+        ));
+    };
+
+    let options = ExtractOptions::default();
+    let member = archive
+        .extract_member(index, &options, None)
+        .map_err(|error| format!("Failed to read rar archive: {}", error))?;
+    let mut bytes = member
+        .into_bytes()
+        .map_err(|error| format!("Failed to read rar entry: {}", error))?;
+
+    let truncated = match max_bytes {
+        Some(limit) => {
+            if limit == 0 {
+                bytes.clear();
+                false
+            } else if bytes.len() > limit {
+                bytes.truncate(limit);
+                true
+            } else {
+                false
+            }
+        }
+        None => false,
+    };
+
+    Ok(ArchiveEntryBytes { bytes, truncated })
+}
+
+/// 读取归档内单个文件条目的内容（只读、不落盘、不做临时解压）。
+///
+/// - `path`：归档协议路径（`sfm://archive/<归档路径>::<内部路径>`），必须指向文件条目。
+/// - `max_bytes = Some(n)`：最多返回 n 字节，并报告是否截断；`None`：读完整内容。
+pub fn read_archive_entry_bytes(
+    path: &str,
+    max_bytes: Option<usize>,
+) -> Result<ArchiveEntryBytes, String> {
+    let parsed = parse_archive_path(path)
+        .ok_or_else(|| format!("Invalid archive path: {}", path))?;
+
+    let archive_path = Path::new(&parsed.archive_path);
+    let format = ArchiveFormat::from_path(archive_path);
+    if !is_browsable_format(format.as_ref()) {
+        return Err(archive_browse_unsupported_error(archive_path));
+    }
+
+    if parsed.inner_path.is_empty() {
+        return Err(format!("Path is not a file in archive: {}", path));
+    }
+
+    let inner_path = parsed.inner_path.as_str();
+    let not_found = || format!("Path does not exist in archive: {}", path);
+
+    match format {
+        Some(ArchiveFormat::Zip) => read_zip_entry(archive_path, inner_path, max_bytes),
+        Some(ArchiveFormat::Tar) => {
+            let file = open_archive_file(archive_path)?;
+            read_tar_entry(file, path, inner_path, max_bytes)
+        }
+        Some(ArchiveFormat::TarGz) => {
+            let decoder = flate2::read::GzDecoder::new(open_archive_file(archive_path)?);
+            read_tar_entry(decoder, path, inner_path, max_bytes)
+        }
+        Some(ArchiveFormat::TarBz2) => {
+            let decoder = bzip2::read::BzDecoder::new(open_archive_file(archive_path)?);
+            read_tar_entry(decoder, path, inner_path, max_bytes)
+        }
+        Some(ArchiveFormat::TarXz) => {
+            let decoder = xz2::read::XzDecoder::new(open_archive_file(archive_path)?);
+            read_tar_entry(decoder, path, inner_path, max_bytes)
+        }
+        Some(ArchiveFormat::SevenZ) => read_sevenz_entry(archive_path, inner_path, max_bytes),
+        Some(ArchiveFormat::Rar) => read_rar_entry(archive_path, inner_path, max_bytes),
+        _ => Err(not_found()),
+    }
 }
 
 fn find_dir<'a>(root: &'a TreeDir, segments: &[String]) -> Option<&'a TreeDir> {
@@ -862,5 +1155,116 @@ mod tests {
         let root = build_archive_path(&gz_path.to_string_lossy().replace('\\', "/"), "");
         let error = read_archive_dir(&root, true, true).unwrap_err();
         assert!(error.contains(ARCHIVE_ERROR_BROWSE_UNSUPPORTED));
+
+        let error = read_archive_entry_bytes(&root, None).unwrap_err();
+        assert!(error.contains(ARCHIVE_ERROR_BROWSE_UNSUPPORTED));
+    }
+
+    #[test]
+    fn reads_zip_entry_bytes_with_limit() {
+        let temp = tempfile::tempdir().unwrap();
+        let zip_path = build_zip(&temp, "sample.zip");
+        let readme = build_archive_path(&zip_path, "docs/readme.txt");
+
+        let full = read_archive_entry_bytes(&readme, None).unwrap();
+        assert_eq!(full.bytes, b"hello world");
+        assert!(!full.truncated);
+
+        let exact = read_archive_entry_bytes(&readme, Some(11)).unwrap();
+        assert_eq!(exact.bytes, b"hello world");
+        assert!(!exact.truncated);
+
+        let limited = read_archive_entry_bytes(&readme, Some(5)).unwrap();
+        assert_eq!(limited.bytes, b"hello");
+        assert!(limited.truncated);
+
+        let zero = read_archive_entry_bytes(&readme, Some(0)).unwrap();
+        assert!(zero.bytes.is_empty());
+        assert!(!zero.truncated);
+
+        let cn = build_archive_path(&zip_path, "中文名.txt");
+        assert_eq!(read_archive_entry_bytes(&cn, None).unwrap().bytes, b"cn");
+
+        let dir = build_archive_path(&zip_path, "docs");
+        assert!(read_archive_entry_bytes(&dir, None).is_err());
+        let root = build_archive_path(&zip_path, "");
+        assert!(read_archive_entry_bytes(&root, None).is_err());
+        let missing = build_archive_path(&zip_path, "docs/missing.txt");
+        assert!(read_archive_entry_bytes(&missing, None).is_err());
+    }
+
+    #[test]
+    fn reads_entry_bytes_across_formats() {
+        let temp = tempfile::tempdir().unwrap();
+        let tar_bytes = build_tar_bytes();
+        let tar_cases: Vec<(&str, Vec<u8>)> = vec![
+            ("sample.tar", tar_bytes.clone()),
+            ("sample.tar.gz", compress_gz(&tar_bytes)),
+            ("sample.tar.bz2", compress_bz2(&tar_bytes)),
+            ("sample.tar.xz", compress_xz(&tar_bytes)),
+        ];
+
+        for (file_name, bytes) in tar_cases {
+            let archive_path = temp.path().join(file_name);
+            fs::write(&archive_path, &bytes).unwrap();
+            let normalized = archive_path.to_string_lossy().replace('\\', "/");
+            let readme = build_archive_path(&normalized, "docs/readme.txt");
+
+            let full = read_archive_entry_bytes(&readme, None).unwrap();
+            assert_eq!(full.bytes, b"hello world", "{} content", file_name);
+            assert!(!full.truncated, "{} full not truncated", file_name);
+
+            let limited = read_archive_entry_bytes(&readme, Some(4)).unwrap();
+            assert_eq!(limited.bytes, b"hell", "{} limited", file_name);
+            assert!(limited.truncated, "{} truncated", file_name);
+
+            let missing = build_archive_path(&normalized, "docs/missing.txt");
+            assert!(
+                read_archive_entry_bytes(&missing, None).is_err(),
+                "{} missing",
+                file_name
+            );
+        }
+
+        let seven_path = temp.path().join("bundle.7z");
+        crate::archive::formats::tests::build_7z_fixture(
+            &seven_path,
+            &[("hello.txt", &b"sevenz payload"[..])],
+        );
+        let seven_normalized = seven_path.to_string_lossy().replace('\\', "/");
+        let seven_entry = read_archive_entry_bytes(
+            &build_archive_path(&seven_normalized, "hello.txt"),
+            None,
+        )
+        .unwrap();
+        assert_eq!(seven_entry.bytes, b"sevenz payload");
+        let seven_limited = read_archive_entry_bytes(
+            &build_archive_path(&seven_normalized, "hello.txt"),
+            Some(6),
+        )
+        .unwrap();
+        assert_eq!(seven_limited.bytes, b"sevenz");
+        assert!(seven_limited.truncated);
+
+        let rar_path = temp.path().join("bundle.rar");
+        let rar_bytes = crate::archive::formats::tests::build_rar5_fixture(&[
+            ("docs/readme.txt", &b"hello world"[..]),
+            ("root.txt", &b"root"[..]),
+        ]);
+        fs::write(&rar_path, rar_bytes).unwrap();
+        let rar_normalized = rar_path.to_string_lossy().replace('\\', "/");
+        let rar_entry = read_archive_entry_bytes(
+            &build_archive_path(&rar_normalized, "docs/readme.txt"),
+            None,
+        )
+        .unwrap();
+        assert_eq!(rar_entry.bytes, b"hello world");
+        let rar_limited = read_archive_entry_bytes(
+            &build_archive_path(&rar_normalized, "root.txt"),
+            Some(2),
+        )
+        .unwrap();
+        assert_eq!(rar_limited.bytes, b"ro");
+        assert!(rar_limited.truncated);
     }
 }

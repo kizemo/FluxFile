@@ -121,6 +121,18 @@ pub async fn read_text_preview(
     path: String,
     max_bytes: u64,
 ) -> Result<ReadTextPreviewResult, String> {
+    // FORK-MODIFICATION 2026-12-19（批次 92）：归档内条目走归档浏览的内容读取通道
+    // （只读、不落盘），让信息栏 / 快速查看的文本预览能预览归档内文件。
+    if crate::path_site::site_of(&path) == crate::path_site::PathSite::Archive {
+        let limit = usize::try_from(max_bytes)
+            .map_err(|_| "max_bytes is too large for this platform".to_string())?;
+        let entry = crate::archive::browse::read_archive_entry_bytes(&path, Some(limit))?;
+        return Ok(ReadTextPreviewResult {
+            bytes: entry.bytes,
+            truncated: entry.truncated,
+        });
+    }
+
     let resolved_path = PathBuf::from(&path);
     if !resolved_path.exists() {
         return Err(format!("File not found: {}", path));
@@ -158,6 +170,12 @@ pub async fn read_text_preview(
 }
 
 pub async fn read_file_binary(path: String) -> Result<Vec<u8>, String> {
+    // FORK-MODIFICATION 2026-12-19（批次 92）：归档内条目走归档浏览的内容读取通道
+    // （只读、不落盘），供信息栏图片预览等按字节读取的场景使用。
+    if crate::path_site::site_of(&path) == crate::path_site::PathSite::Archive {
+        return Ok(crate::archive::browse::read_archive_entry_bytes(&path, None)?.bytes);
+    }
+
     let resolved_path = PathBuf::from(&path);
     if !resolved_path.exists() {
         return Err(format!("File not found: {}", path));

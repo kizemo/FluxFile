@@ -4,7 +4,7 @@
 
 import { defineComponent, nextTick, ref } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import {
   beforeEach,
   describe,
@@ -17,12 +17,15 @@ import { useInfoPanelImagePreview } from '../use-info-panel-image-preview';
 import { useUserSettingsStore } from '@/stores/storage/user-settings';
 
 const mockConvertFileSrc = vi.hoisted(() => vi.fn((path: string) => `asset://${path}`));
+const mockInvoke = vi.hoisted(() => vi.fn());
 const mockGetImageThumbnail = vi.hoisted(() => vi.fn<(entry: DirEntry, maxDimension?: number) => string | undefined>());
 const mockClearThumbnails = vi.hoisted(() => vi.fn());
+const mockCreateObjectUrl = vi.hoisted(() => vi.fn<(blob?: Blob) => string>(() => 'blob:archive-image'));
+const mockRevokeObjectUrl = vi.hoisted(() => vi.fn());
 
 vi.mock('@tauri-apps/api/core', () => ({
   convertFileSrc: (path: string) => mockConvertFileSrc(path),
-  invoke: vi.fn(),
+  invoke: (...args: unknown[]) => mockInvoke(...args),
 }));
 
 vi.mock('@tauri-apps/plugin-store', () => ({
@@ -108,7 +111,20 @@ describe('useInfoPanelImagePreview', () => {
     mockGetImageThumbnail.mockReset();
     mockClearThumbnails.mockReset();
     mockConvertFileSrc.mockClear();
+    mockInvoke.mockReset();
     mockGetImageThumbnail.mockReturnValue('asset://thumb');
+    mockCreateObjectUrl.mockClear();
+    mockRevokeObjectUrl.mockClear();
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      writable: true,
+      value: mockCreateObjectUrl,
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      writable: true,
+      value: mockRevokeObjectUrl,
+    });
 
     Object.defineProperty(window, 'matchMedia', {
       configurable: true,
@@ -202,5 +218,71 @@ describe('useInfoPanelImagePreview', () => {
     await nextTick();
 
     expect(mockClearThumbnails).not.toHaveBeenCalled();
+  });
+
+  it('loads archive entry images through read_file_binary as blob urls', async () => {
+    mockInvoke.mockResolvedValue([1, 2, 3, 4]);
+    const entry = createImageEntry('png');
+    entry.path = 'sfm://archive/C:/media/photo.zip::docs/photo.png';
+    entry.mime = 'image/png';
+
+    const selectedEntry = ref<DirEntry | null>(entry);
+    const preview = mountInfoPanelImagePreview(selectedEntry);
+    await flushPromises();
+
+    expect(mockInvoke).toHaveBeenCalledWith('read_file_binary', { path: entry.path });
+    expect(mockConvertFileSrc).not.toHaveBeenCalled();
+    expect(mockGetImageThumbnail).not.toHaveBeenCalled();
+    expect(preview.usesThumbnailImagePreview.value).toBe(false);
+    expect(preview.mediaSrc.value).toBe('blob:archive-image');
+    expect(preview.imagePreviewSrc.value).toBe('blob:archive-image');
+    expect(mockCreateObjectUrl).toHaveBeenCalledTimes(1);
+
+    const blob = mockCreateObjectUrl.mock.calls[0]?.[0];
+    expect(blob?.type).toBe('image/png');
+  });
+
+  it('revokes the previous archive blob url when switching to another archive image', async () => {
+    mockInvoke
+      .mockResolvedValueOnce([1, 2])
+      .mockResolvedValueOnce([3, 4]);
+    mockCreateObjectUrl
+      .mockReturnValueOnce('blob:archive-first')
+      .mockReturnValueOnce('blob:archive-second');
+
+    const first = createImageEntry('png');
+    first.path = 'sfm://archive/C:/media/photo.zip::docs/first.png';
+    const second = createImageEntry('jpg');
+    second.path = 'sfm://archive/C:/media/photo.zip::docs/second.jpg';
+
+    const selectedEntry = ref<DirEntry | null>(first);
+    const preview = mountInfoPanelImagePreview(selectedEntry);
+    await flushPromises();
+    expect(preview.imagePreviewSrc.value).toBe('blob:archive-first');
+
+    selectedEntry.value = second;
+    await flushPromises();
+
+    expect(mockRevokeObjectUrl).toHaveBeenCalledWith('blob:archive-first');
+    expect(preview.imagePreviewSrc.value).toBe('blob:archive-second');
+    expect(mockConvertFileSrc).not.toHaveBeenCalled();
+  });
+
+  it('keeps existing local image behavior after visiting an archive image', async () => {
+    mockInvoke.mockResolvedValue([1, 2, 3]);
+    const archiveEntry = createImageEntry('png');
+    archiveEntry.path = 'sfm://archive/C:/media/photo.zip::docs/photo.png';
+
+    const selectedEntry = ref<DirEntry | null>(archiveEntry);
+    const preview = mountInfoPanelImagePreview(selectedEntry);
+    await flushPromises();
+    expect(preview.imagePreviewSrc.value).toBe('blob:archive-image');
+
+    selectedEntry.value = createImageEntry('png');
+    await nextTick();
+    await flushPromises();
+
+    expect(mockRevokeObjectUrl).toHaveBeenCalledWith('blob:archive-image');
+    expect(preview.imagePreviewSrc.value).toBe('asset://thumb');
   });
 });
