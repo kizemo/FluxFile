@@ -80,6 +80,13 @@
 - 产物：`src-tauri/target/release/fluxfile.exe` **90,160,640 B**，2026-12-19 20:36:28。
 - 本地安装包：`release/local-builds/FluxFile_5.1.3_x64-setup.exe` **47,663,684 B**（20:36:25）；`publish-bundle-to-release.mjs` 不覆盖已发布同名文件，`release/FluxFile_5.1.3_x64-setup.exe` 仍为已发布的 47,530,193 B（20:00:21）旧内容。**本批未上传、未发布、未升版本号。**
 
+### 3.4 提交与推送
+
+- 代码笔 `4e5c41d2`（`feat: browse zip archives as read-only folders`，18 files / +1201 / −11）。
+- 文档笔 `7b6cdc19`（`docs: record the batch 90 archive browser handoff and ledger entry`，3 files / +231 / −1：设计文档、本 handoff、台账）。
+- `git -c http.proxy= -c https.proxy= push origin main` → `497629cf..7b6cdc19`，`PUSH_EXIT=0`；远端 `refs/heads/main` 回读 `7b6cdc19e3cb34e32b6eb0fdb4ce10fb2c8c8f13`，与本地 HEAD 相同。
+- 随后以一笔 `docs: record the batch 90 commit hashes` 把推送终值补写进本文件与台账；该补记笔的 hash 与远端终值见回答正文（台账中 `批次 90 提交` 行记录代码笔与文档笔）。
+
 ---
 
 ## 4. 真机验收
