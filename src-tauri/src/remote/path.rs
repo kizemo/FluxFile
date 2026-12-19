@@ -71,8 +71,13 @@ pub fn normalize_remote_path(remote_path: &str) -> Option<String> {
 ///
 /// 注意：这**不**保证路径合法 —— `sfm://remote/c/../x` 前缀成立，
 /// 但 `parse_remote_path` 对它返回 `None`。两者分工不同，不要混用。
+///
+/// 批次 88（P1-2 第二阶段）：改为 [`crate::path_site::site_of`] 的**派生判定**
+/// （`site_of(path) == PathSite::Remote`），站点判定只在 `path_site` 一处实现；
+/// 因此与 `site_of` 一样会先剥离首尾空白（`"  sfm://remote/x  "` 也判为远程），
+/// 大小写敏感与边界规则（`sfm://remote/`、`sfm://remotex` 不是远程）保持不变。
 pub fn is_remote_path(path: &str) -> bool {
-    path == REMOTE_SCHEME || path.starts_with(&format!("{REMOTE_SCHEME}/"))
+    crate::path_site::site_of(path) == crate::path_site::PathSite::Remote
 }
 
 /// 解析并规范化。任一段是 `.` / `..`，或连接 id 为空，返回 `None`。
@@ -329,6 +334,14 @@ mod tests {
         assert!(is_remote_path("sfm://remote/conn-a/pub/../x"));
         assert!(!is_remote_path("sfm://locations"));
         assert!(!is_remote_path("C:/Users"));
+    }
+
+    #[test]
+    fn remote_detection_follows_site_of_boundary_and_trims_whitespace() {
+        assert!(is_remote_path("sfm://remote/"));
+        assert!(is_remote_path("  sfm://remote/conn-a/  "));
+        assert!(!is_remote_path("sfm://remotex/conn-a"));
+        assert!(!is_remote_path("SFM://REMOTE/conn-a"));
     }
 
     #[test]

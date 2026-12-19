@@ -16,8 +16,12 @@
 //! - [`PathSite::Local`]：其余一切（本地盘符、普通 UNC、空串等）
 //!
 //! 约定：空串按 `Local` 返回，调用方若需要区分「空路径」请先自行判空。
+//!
+//! 批次 88（P1-2 第二阶段）：本站点判定是**唯一权威**。`has_remote_scheme` 为
+//! 本文件私有实现，[`crate::remote::is_remote_path`] 改为
+//! `site_of(path) == PathSite::Remote` 的派生判定（不再自己拼前缀）。
 
-use crate::remote::is_remote_path;
+use crate::remote::REMOTE_SCHEME;
 
 /// 一条路径所在的站点。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,6 +49,16 @@ fn matches_prefix_with_boundary(normalized_lower: &str, prefix: &str) -> bool {
     }
 }
 
+/// `sfm://remote` 前缀判定：整段等于 scheme，或 scheme 后紧跟 `/`。
+///
+/// 与 `remote::path::is_remote_path` 旧实现逐字等价（大小写敏感、不做反斜杠归一）。
+fn has_remote_scheme(path: &str) -> bool {
+    path == REMOTE_SCHEME
+        || path
+            .strip_prefix(REMOTE_SCHEME)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
 /// 判定一条路径属于哪个站点。
 pub fn site_of(path: &str) -> PathSite {
     let trimmed = path.trim();
@@ -53,7 +67,7 @@ pub fn site_of(path: &str) -> PathSite {
         return PathSite::Local;
     }
 
-    if is_remote_path(trimmed) {
+    if has_remote_scheme(trimmed) {
         return PathSite::Remote;
     }
 
@@ -121,5 +135,41 @@ mod tests {
     fn empty_path_is_local_by_convention() {
         assert_eq!(site_of(""), PathSite::Local);
         assert_eq!(site_of("   "), PathSite::Local);
+    }
+
+    #[test]
+    fn remote_scheme_needs_a_slash_boundary() {
+        assert_eq!(site_of("sfm://remote/"), PathSite::Remote);
+        assert_eq!(site_of("sfm://remotex/conn-a"), PathSite::Local);
+        assert_eq!(site_of("sfm://remote-backup"), PathSite::Local);
+        // 远程前缀保持大小写敏感（与 REMOTE_SCHEME 契约一致）。
+        assert_eq!(site_of("SFM://REMOTE/conn-a"), PathSite::Local);
+    }
+
+    #[test]
+    fn derived_is_remote_path_agrees_with_site_of() {
+        let paths = [
+            "sfm://remote",
+            "sfm://remote/conn-a",
+            "sfm://remote/conn-a/pub/../x",
+            "  sfm://remote/conn-a/  ",
+            "sfm://locations",
+            "sfm://locations/downloads",
+            r"\\wsl.localhost\Ubuntu",
+            "//wsl$/Ubuntu",
+            "C:/Users",
+            r"\\server\share",
+            "//server/share",
+            "",
+            "sfm://remotex",
+        ];
+
+        for path in paths {
+            assert_eq!(
+                crate::remote::is_remote_path(path),
+                site_of(path) == PathSite::Remote,
+                "is_remote_path 与 site_of 在 {path:?} 上不一致"
+            );
+        }
     }
 }
