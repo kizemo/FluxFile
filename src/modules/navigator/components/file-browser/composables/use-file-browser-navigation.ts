@@ -14,6 +14,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { homeDir } from '@tauri-apps/api/path';
 import { openPathDefault } from '@/utils/open-path-default';
+import { toast } from '@/components/ui/toaster';
 import type { DirEntry, DirContents, ReadDirOptions } from '@/types/dir-entry';
 import type { Tab } from '@/types/workspaces';
 import { useWorkspacesStore } from '@/stores/storage/workspaces';
@@ -1163,15 +1164,22 @@ export function useFileBrowserNavigation(
   }
 
   async function openFile(path: string) {
-    const navigableItemTarget = await resolveNavigableItemTarget(path, true);
+    try {
+      const navigableItemTarget = await resolveNavigableItemTarget(path, true);
 
-    if (!navigableItemTarget.opensAsFile) {
-      await navigateToPath(navigableItemTarget.targetPath);
-      return;
+      if (!navigableItemTarget.opensAsFile) {
+        await navigateToPath(navigableItemTarget.targetPath);
+        return;
+      }
+
+      await openPathDefault(navigableItemTarget.targetPath);
+      userStatsStore.recordItemOpen(navigableItemTarget.targetPath, true);
     }
-
-    await openPathDefault(navigableItemTarget.targetPath);
-    userStatsStore.recordItemOpen(navigableItemTarget.targetPath, true);
+    catch (error) {
+      // FORK-MODIFICATION 2026-12-19（批次 93）：打开失败（归档条目缺失 / 超大 / 加密等）
+      // 要弹提示，不能让异常在事件处理器里静默丢失。
+      toast.error(error instanceof Error ? error.message : String(error));
+    }
   }
 
   async function init() {

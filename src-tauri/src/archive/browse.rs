@@ -19,9 +19,11 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use zip::ZipArchive;
 
 use super::encoding::{decode_zip_entry_path_str, detect_zip_entry_encoding};
@@ -718,6 +720,210 @@ pub fn read_archive_entry_bytes(
     }
 }
 
+/// FORK-MODIFICATION 2026-12-19（批次 93）：归档内条目用系统默认程序打开。
+///
+/// 系统默认程序只认本机文件，因此打开前把条目内容落到应用缓存目录：
+/// `<cache_root>/<32 位十六进制 key>/<净化后的条目文件名>`。
+/// key 由「归档路径 + 归档内路径 + 归档大小 + 归档修改时间」派生，
+/// 归档内容变化会换 key，旧目录由 `cleanup_archive_open_cache` 过期清理。
+/// 只落单文件到缓存，不改归档、不写回源归档所在目录。
+
+/// 单条条目可落盘打开的大小上限（512 MiB）。
+pub const ARCHIVE_OPEN_MAX_ENTRY_BYTES: usize = 512 * 1024 * 1024;
+/// 打开缓存条目的保留时长（7 天）。
+const ARCHIVE_OPEN_CACHE_MAX_AGE_SECS: u64 = 7 * 24 * 60 * 60;
+const ARCHIVE_OPEN_FILE_NAME_MAX_CHARS: usize = 120;
+
+/// 归档路径 + 内部路径 + 归档大小 / 修改时间 → 缓存目录名（取 sha256 前 16 字节）。
+fn archive_open_cache_key(parsed: &ArchivePath, metadata: &fs::Metadata) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(parsed.archive_path.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(parsed.inner_path.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(metadata.len().to_le_bytes());
+    if let Ok(modified) = metadata.modified() {
+        if let Ok(duration) = modified.duration_since(std::time::UNIX_EPOCH) {
+            hasher.update(duration.as_millis().to_le_bytes());
+        }
+    }
+    let digest = hasher.finalize();
+    digest
+        .iter()
+        .take(16)
+        .map(|byte| format!("{:02x}", byte))
+        .collect()
+}
+
+fn is_windows_reserved_file_stem(stem: &str) -> bool {
+    let upper = stem.to_ascii_uppercase();
+    if matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL") {
+        return true;
+    }
+    let bytes = upper.as_bytes();
+    bytes.len() == 4
+        && (upper.starts_with("COM") || upper.starts_with("LPT"))
+        && bytes[3].is_ascii_digit()
+}
+
+/// 把归档内条目的末段名净化为 Windows / 各平台都可用的单段文件名，
+/// 保留扩展名（系统默认程序按扩展名选择程序）。
+fn sanitize_archive_open_file_name(inner_path: &str) -> String {
+    let leaf = inner_path.rsplit('/').next().unwrap_or("").trim();
+    let mut cleaned: String = leaf
+        .chars()
+        .map(|ch| match ch {
+            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
+            ch if ch.is_control() => '_',
+            other => other,
+        })
+        .collect();
+    cleaned = cleaned
+        .trim_end_matches(|ch| ch == ' ' || ch == '.')
+        .to_string();
+    if cleaned.is_empty() || cleaned == "." || cleaned == ".." {
+        return "entry.bin".to_string();
+    }
+
+    let stem = cleaned.split('.').next().unwrap_or("");
+    if is_windows_reserved_file_stem(stem) {
+        cleaned = format!("_{}", cleaned);
+    }
+
+    if cleaned.chars().count() > ARCHIVE_OPEN_FILE_NAME_MAX_CHARS {
+        let suffix_start = cleaned.rfind('.').map(|index| {
+            cleaned[index..].chars().count()
+        });
+        let keep_extension = suffix_start.filter(|count| *count <= 16).unwrap_or(0);
+        let keep_stem = ARCHIVE_OPEN_FILE_NAME_MAX_CHARS.saturating_sub(keep_extension);
+        let stem_part: String = cleaned.chars().take(keep_stem).collect();
+        cleaned = if keep_extension > 0 {
+            let dot_index = cleaned.rfind('.').unwrap_or(cleaned.len());
+            format!("{}{}", stem_part, &cleaned[dot_index..])
+        } else {
+            stem_part
+        };
+    }
+
+    cleaned
+}
+
+/// 清理缓存根目录下超过保留期的条目目录；`keep_key` 对应的目录不删。
+fn cleanup_archive_open_cache(
+    cache_root: &Path,
+    keep_key: Option<&str>,
+    now: SystemTime,
+    max_age: Duration,
+) {
+    let Ok(read_dir) = fs::read_dir(cache_root) else {
+        return;
+    };
+    for entry in read_dir.flatten() {
+        let name = entry.file_name();
+        if keep_key.is_some_and(|key| name == key) {
+            continue;
+        }
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        if !metadata.is_dir() {
+            continue;
+        }
+        let Ok(modified) = metadata.modified() else {
+            continue;
+        };
+        let is_stale = now
+            .duration_since(modified)
+            .map(|age| age > max_age)
+            .unwrap_or(false);
+        if is_stale {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+fn extract_archive_entry_for_open_with_limit(
+    path: &str,
+    cache_root: &Path,
+    max_bytes: usize,
+) -> Result<PathBuf, String> {
+    let parsed = parse_archive_path(path)
+        .ok_or_else(|| format!("Invalid archive path: {}", path))?;
+    let archive_path = Path::new(&parsed.archive_path);
+    let format = ArchiveFormat::from_path(archive_path);
+    if !is_browsable_format(format.as_ref()) {
+        return Err(archive_browse_unsupported_error(archive_path));
+    }
+    if parsed.inner_path.is_empty() {
+        return Err(format!("Path is not a file in archive: {}", path));
+    }
+
+    let metadata = fs::metadata(archive_path)
+        .map_err(|error| format!("Failed to read archive metadata: {}", error))?;
+    if !metadata.is_file() {
+        return Err(format!("Archive is not a file: {}", path));
+    }
+
+    let cache_key = archive_open_cache_key(&parsed, &metadata);
+    let entry_dir = cache_root.join(&cache_key);
+    let file_name = sanitize_archive_open_file_name(&parsed.inner_path);
+    let target = entry_dir.join(&file_name);
+
+    let probe_limit = max_bytes.saturating_add(1);
+    let entry = read_archive_entry_bytes(path, Some(probe_limit))?;
+    if entry.truncated || entry.bytes.len() > max_bytes {
+        return Err(format!(
+            "Archive entry is too large to open (limit {} MB): {}",
+            max_bytes / (1024 * 1024),
+            path
+        ));
+    }
+
+    let expected_len = entry.bytes.len() as u64;
+    fs::create_dir_all(&entry_dir)
+        .map_err(|error| format!("Failed to create archive open cache directory: {}", error))?;
+
+    let already_current = fs::metadata(&target)
+        .map(|existing| existing.is_file() && existing.len() == expected_len)
+        .unwrap_or(false);
+    if !already_current {
+        let temp_path = entry_dir.join(format!(
+            ".{}.{}.tmp",
+            file_name,
+            std::process::id()
+        ));
+        fs::write(&temp_path, &entry.bytes)
+            .map_err(|error| format!("Failed to write archive entry to cache: {}", error))?;
+        if let Err(error) = fs::rename(&temp_path, &target) {
+            let _ = fs::remove_file(&temp_path);
+            let target_matches = fs::metadata(&target)
+                .map(|existing| existing.is_file() && existing.len() == expected_len)
+                .unwrap_or(false);
+            if !target_matches {
+                return Err(format!(
+                    "Failed to write archive entry to cache: {}",
+                    error
+                ));
+            }
+        }
+    }
+
+    cleanup_archive_open_cache(
+        cache_root,
+        Some(&cache_key),
+        SystemTime::now(),
+        Duration::from_secs(ARCHIVE_OPEN_CACHE_MAX_AGE_SECS),
+    );
+
+    Ok(target)
+}
+
+/// 把归档内单个文件条目落到 `cache_root` 下供系统默认程序打开，返回本机文件路径。
+/// 大小超过 `ARCHIVE_OPEN_MAX_ENTRY_BYTES` 时报错，不落盘。
+pub fn extract_archive_entry_for_open(path: &str, cache_root: &Path) -> Result<PathBuf, String> {
+    extract_archive_entry_for_open_with_limit(path, cache_root, ARCHIVE_OPEN_MAX_ENTRY_BYTES)
+}
+
 fn find_dir<'a>(root: &'a TreeDir, segments: &[String]) -> Option<&'a TreeDir> {
     let mut current = root;
     for segment in segments {
@@ -1266,5 +1472,98 @@ mod tests {
         .unwrap();
         assert_eq!(rar_limited.bytes, b"ro");
         assert!(rar_limited.truncated);
+    }
+
+    #[test]
+    fn extracts_zip_entry_for_open_into_cache_and_reuses_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let zip_path = build_zip(&temp, "sample.zip");
+        let cache_root = temp.path().join("archive-open");
+        let readme = build_archive_path(&zip_path, "docs/readme.txt");
+
+        let target = extract_archive_entry_for_open(&readme, &cache_root).unwrap();
+        assert!(target.starts_with(&cache_root));
+        assert_eq!(target.file_name().unwrap().to_string_lossy(), "readme.txt");
+        assert_eq!(fs::read(&target).unwrap(), b"hello world");
+
+        let again = extract_archive_entry_for_open(&readme, &cache_root).unwrap();
+        assert_eq!(again, target);
+        assert_eq!(fs::read(&again).unwrap(), b"hello world");
+
+        let chinese = build_archive_path(&zip_path, "中文名.txt");
+        let chinese_target = extract_archive_entry_for_open(&chinese, &cache_root).unwrap();
+        assert_eq!(
+            chinese_target.file_name().unwrap().to_string_lossy(),
+            "中文名.txt"
+        );
+        assert_eq!(fs::read(&chinese_target).unwrap(), b"cn");
+        assert_ne!(chinese_target.parent(), target.parent());
+    }
+
+    #[test]
+    fn rejects_too_large_and_missing_entries_for_open() {
+        let temp = tempfile::tempdir().unwrap();
+        let zip_path = build_zip(&temp, "sample.zip");
+        let cache_root = temp.path().join("archive-open");
+        let readme = build_archive_path(&zip_path, "docs/readme.txt");
+
+        let too_large = extract_archive_entry_for_open_with_limit(&readme, &cache_root, 5)
+            .unwrap_err();
+        assert!(too_large.contains("too large"), "unexpected error: {too_large}");
+        let wrote_anything = fs::read_dir(&cache_root)
+            .map(|mut entries| entries.next().is_some())
+            .unwrap_or(false);
+        assert!(!wrote_anything, "oversized entry must not be written to cache");
+
+        let missing = build_archive_path(&zip_path, "docs/missing.txt");
+        assert!(extract_archive_entry_for_open(&missing, &cache_root).is_err());
+
+        let root = build_archive_path(&zip_path, "");
+        assert!(extract_archive_entry_for_open(&root, &cache_root).is_err());
+
+        assert!(extract_archive_entry_for_open("C:/plain/file.txt", &cache_root).is_err());
+    }
+
+    #[test]
+    fn sanitizes_archive_open_file_names() {
+        assert_eq!(sanitize_archive_open_file_name("docs/readme.txt"), "readme.txt");
+        assert_eq!(sanitize_archive_open_file_name("docs/a:b?.txt"), "a_b_.txt");
+        assert_eq!(sanitize_archive_open_file_name("CON"), "_CON");
+        assert_eq!(sanitize_archive_open_file_name("nested/con.txt"), "_con.txt");
+        assert_eq!(sanitize_archive_open_file_name("docs/trailing. "), "trailing");
+        assert_eq!(sanitize_archive_open_file_name("docs/. "), "entry.bin");
+
+        let long_name = format!("{}.txt", "a".repeat(300));
+        let sanitized = sanitize_archive_open_file_name(&long_name);
+        assert_eq!(sanitized.chars().count(), ARCHIVE_OPEN_FILE_NAME_MAX_CHARS);
+        assert!(sanitized.ends_with(".txt"));
+    }
+
+    #[test]
+    fn cleanup_archive_open_cache_only_removes_stale_entries() {
+        let temp = tempfile::tempdir().unwrap();
+        let cache_root = temp.path().join("archive-open");
+        let fresh = cache_root.join("fresh-key");
+        let stale = cache_root.join("stale-key");
+        let kept = cache_root.join("kept-key");
+        for dir in [&fresh, &stale, &kept] {
+            fs::create_dir_all(dir).unwrap();
+            fs::write(dir.join("entry.txt"), b"x").unwrap();
+        }
+        let loose_file = cache_root.join("loose.txt");
+        fs::write(&loose_file, b"x").unwrap();
+
+        let max_age = Duration::from_secs(ARCHIVE_OPEN_CACHE_MAX_AGE_SECS);
+        cleanup_archive_open_cache(&cache_root, Some("kept-key"), SystemTime::now(), max_age);
+        assert!(fresh.exists());
+        assert!(stale.exists());
+        assert!(kept.exists());
+
+        let future = SystemTime::now() + Duration::from_secs(8 * 24 * 60 * 60);
+        cleanup_archive_open_cache(&cache_root, Some("kept-key"), future, max_age);
+        assert!(!fresh.exists());
+        assert!(!stale.exists());
+        assert!(kept.exists());
+        assert!(loose_file.exists());
     }
 }

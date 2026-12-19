@@ -148,15 +148,14 @@ pub fn open_with_program(
     }
 }
 
-#[tauri::command]
-pub fn open_with_default(file_path: String) -> OpenWithResult {
+fn open_local_path_with_default(file_path: &str) -> OpenWithResult {
     #[cfg(target_os = "windows")]
     {
-        windows::open_path_default_impl(&file_path)
+        windows::open_path_default_impl(file_path)
     }
     #[cfg(target_os = "macos")]
     {
-        match Command::new("open").arg(&file_path).spawn() {
+        match Command::new("open").arg(file_path).spawn() {
             Ok(_) => OpenWithResult {
                 success: true,
                 error: None,
@@ -169,7 +168,7 @@ pub fn open_with_default(file_path: String) -> OpenWithResult {
     }
     #[cfg(target_os = "linux")]
     {
-        match Command::new("xdg-open").arg(&file_path).spawn() {
+        match Command::new("xdg-open").arg(file_path).spawn() {
             Ok(_) => OpenWithResult {
                 success: true,
                 error: None,
@@ -180,6 +179,39 @@ pub fn open_with_default(file_path: String) -> OpenWithResult {
             },
         }
     }
+}
+
+#[tauri::command]
+pub fn open_with_default(app: tauri::AppHandle, file_path: String) -> OpenWithResult {
+    // FORK-MODIFICATION 2026-12-19（批次 93）：归档协议路径不能直接交给系统默认程序，
+    // 先把条目落到应用缓存目录下的本机文件，再打开该本机路径。
+    if crate::archive::browse::is_archive_path(&file_path) {
+        let cache_root = match crate::app_dirs::resolve(&app, crate::app_dirs::AppDir::Cache) {
+            Ok(dir) => dir.join("archive-open"),
+            Err(error) => {
+                return OpenWithResult {
+                    success: false,
+                    error: Some(format!(
+                        "Failed to resolve archive open cache directory: {}",
+                        error
+                    )),
+                };
+            }
+        };
+        let local_path =
+            match crate::archive::browse::extract_archive_entry_for_open(&file_path, &cache_root) {
+                Ok(path) => path.to_string_lossy().to_string(),
+                Err(error) => {
+                    return OpenWithResult {
+                        success: false,
+                        error: Some(error),
+                    };
+                }
+            };
+        return open_local_path_with_default(&local_path);
+    }
+
+    open_local_path_with_default(&file_path)
 }
 
 #[tauri::command]
