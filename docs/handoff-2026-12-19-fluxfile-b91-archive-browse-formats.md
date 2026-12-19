@@ -71,9 +71,10 @@
 
 ### 3.4 提交与推送
 
-- 代码笔见回答正文（标题建议 `feat: browse tar 7z and rar archives as read-only folders`）。
-- 文档笔见回答正文（`docs: record the batch 91 archive format support handoff and ledger entry`）。
-- 推送命令：`git -c http.proxy= -c https.proxy= push origin main`；推送终值与补记笔 hash 见回答正文与台账。
+- 代码笔 `e17a6694`（`feat: browse tar 7z and rar archives as read-only folders`，5 files / +378 / −45）。
+- 文档笔 `ccd0e1a3`（`docs: record the batch 91 archive format support handoff and ledger entry`，2 files / +151 / −1：本 handoff + 台账）。
+- `git -c http.proxy= -c https.proxy= push origin main` → `28f6c751..ccd0e1a3`，`PUSH_EXIT=0`；远端 `refs/heads/main` 回读 `ccd0e1a3dae93bbe5a30a2a950aa80ec4481ed98`，与本地 HEAD 相同。
+- 随后以一笔 `docs: record the batch 91 commit hashes` 把推送终值补写进本文件与台账；该补记笔的 hash 与远端终值见回答正文（台账中 `批次 91 提交` 行记录代码笔与文档笔）。
 
 ---
 
