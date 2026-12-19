@@ -51,6 +51,20 @@ export function isExtractableArchiveExtension(extension: string): boolean {
   return (EXTRACTABLE_ARCHIVE_EXTENSIONS as readonly string[]).includes(normalized);
 }
 
+/**
+ * 可以「作为文件夹浏览」的压缩格式（批次 90）。
+ *
+ * 首期只支持 zip（后端 `archive::browse` 同样只认 `ArchiveFormat::Zip`）。
+ */
+export const BROWSABLE_ARCHIVE_EXTENSIONS = ['zip'] as const;
+
+/** 这个扩展名是不是可浏览的归档格式。 */
+export function isBrowsableArchiveExtension(extension: string): boolean {
+  const normalized = extension.trim().toLowerCase().replace(/^\./, '');
+
+  return (BROWSABLE_ARCHIVE_EXTENSIONS as readonly string[]).includes(normalized);
+}
+
 /** 压缩包文件名去掉压缩后缀 —— 「解压到 xxx」标签里显示的就是它。 */
 export function archiveDisplayStem(name: string): string {
   const lowerName = name.toLowerCase();

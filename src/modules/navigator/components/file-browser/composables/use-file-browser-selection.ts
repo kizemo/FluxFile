@@ -28,6 +28,7 @@ import { useCopyMoveWithConflicts } from '@/composables/use-copy-move-with-confl
 // FORK-MODIFICATION 2026-11-06：「粘贴快捷方式」的执行封装。
 import { usePasteShortcut } from '@/composables/use-paste-shortcut';
 import normalizePath, { getParentDirectory, joinPath, toNativePathSeparators } from '@/utils/normalize-path';
+import { isArchivePath } from '@/utils/archive-paths';
 import { isVirtualLocationPath } from '@/utils/virtual-locations';
 import {
   arePathsEquivalent,
@@ -679,7 +680,7 @@ export function useFileBrowserSelection(
   async function pasteItems(destinationPath?: string): Promise<boolean> {
     const targetPath = destinationPath || currentPathRef.value;
 
-    if (isVirtualLocationPath(targetPath)) {
+    if (isVirtualLocationPath(targetPath) || isArchivePath(targetPath)) {
       return false;
     }
 
@@ -797,7 +798,7 @@ export function useFileBrowserSelection(
     // 有条目时远程通道能拿到「名字 / 是不是目录」，没有就退回按路径末段推。
     sourceItems?: DirEntry[],
   ): Promise<boolean> {
-    if (isVirtualLocationPath(targetPath)) {
+    if (isVirtualLocationPath(targetPath) || isArchivePath(targetPath)) {
       return false;
     }
 
@@ -1405,7 +1406,7 @@ export function useFileBrowserSelection(
       ? targetPaths
       : [currentPathRef.value];
 
-    if (directoryPaths.some(directoryPath => isVirtualLocationPath(directoryPath))) {
+    if (directoryPaths.some(directoryPath => isVirtualLocationPath(directoryPath) || isArchivePath(directoryPath))) {
       return false;
     }
 

@@ -43,6 +43,7 @@ import {
   getLocationsEntriesDisplaySignature,
 } from '@/utils/virtual-locations';
 import { isRemotePath, parseRemotePath } from '@/utils/remote-paths';
+import { isArchivePath } from '@/utils/archive-paths';
 import { subscribeRemoteLocationRefs } from '@/utils/remote-location-refs';
 import {
   applyHostKeyTrust,
@@ -276,7 +277,9 @@ export function useFileBrowserNavigation(
    * 它对 `sfm://remote/...` 根本没有对应的 OS 句柄，永远不会触发事件。
    */
   function requiresLocalDirectorySideWork(path: string): boolean {
-    return !isVirtualDirectoryPath(path) && !isRemotePath(path);
+    // FORK-MODIFICATION 2026-12-19（批次 90）：归档内部路径是内存只读视图，
+    // 不能挂本地目录监听，也不能跑本地子目录大小统计。
+    return !isVirtualDirectoryPath(path) && !isRemotePath(path) && !isArchivePath(path);
   }
 
   /**
@@ -1188,7 +1191,7 @@ export function useFileBrowserNavigation(
         // `error.value`，它一被清掉，远程读失败就彻底没有任何可见反馈。
         //
         // 本地路径保持原行为：本地目录打不开时兜底回默认目录仍是既有期望。
-        if (!isRemotePath(currentTab.path)) {
+        if (!isRemotePath(currentTab.path) && !isArchivePath(currentTab.path)) {
           await navigateToDefaultDirectory();
         }
       }

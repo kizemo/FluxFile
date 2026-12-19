@@ -14,11 +14,11 @@ mod network_scan;
 mod network_shares;
 mod path_helpers;
 mod path_volume;
-mod read;
+pub(crate) mod read;
 #[cfg(windows)]
 mod reveal;
 mod shell_namespace;
-mod types;
+pub(crate) mod types;
 
 #[allow(unused_imports)]
 pub use types::{

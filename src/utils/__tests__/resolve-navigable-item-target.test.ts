@@ -76,3 +76,48 @@ describe('resolveWindowsDirectoryShortcutPath', () => {
     await expect(resolveWindowsDirectoryShortcutPath('C:/Users/aleks/Desktop/Broken.lnk')).resolves.toBeNull();
   });
 });
+
+// FORK-MODIFICATION 2026-12-19（批次 90）：本地 zip 文件作为可浏览归档文件夹打开。
+describe('resolveNavigableItemTarget for archives', () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+  });
+
+  it('opens local zip files as archive folders without invoking the backend', async () => {
+    await expect(resolveNavigableItemTarget('C:\\Users\\demo\\archive.zip', true)).resolves.toEqual({
+      targetPath: 'sfm://archive/C:/Users/demo/archive.zip::',
+      opensAsFile: false,
+    });
+
+    expect(invokeMock).not.toHaveBeenCalled();
+  });
+
+  it('accepts uppercase zip extensions and ignores archive-named directories', async () => {
+    await expect(resolveNavigableItemTarget('C:/Users/demo/ARCHIVE.ZIP', true)).resolves.toEqual({
+      targetPath: 'sfm://archive/C:/Users/demo/ARCHIVE.ZIP::',
+      opensAsFile: false,
+    });
+
+    await expect(resolveNavigableItemTarget('C:/Users/demo/folder.zip', false)).resolves.toEqual({
+      targetPath: 'C:/Users/demo/folder.zip',
+      opensAsFile: false,
+    });
+  });
+
+  it('keeps non-zip archives, remote zips and zips inside archives as files', async () => {
+    await expect(resolveNavigableItemTarget('C:/Users/demo/archive.rar', true)).resolves.toEqual({
+      targetPath: 'C:/Users/demo/archive.rar',
+      opensAsFile: true,
+    });
+
+    await expect(resolveNavigableItemTarget('sfm://remote/conn-a/archive.zip', true)).resolves.toEqual({
+      targetPath: 'sfm://remote/conn-a/archive.zip',
+      opensAsFile: true,
+    });
+
+    await expect(resolveNavigableItemTarget('sfm://archive/C:/Users/demo/archive.zip::nested.zip', true)).resolves.toEqual({
+      targetPath: 'sfm://archive/C:/Users/demo/archive.zip::nested.zip',
+      opensAsFile: true,
+    });
+  });
+});

@@ -4,10 +4,17 @@
 
 import {
   getAddressBarSegments,
+  getParentPath,
   isUncPath,
   isUnixFilesystemRoot,
   canonicalizePath,
 } from '@/utils/normalize-path';
+import {
+  buildArchivePath,
+  getArchiveFileName,
+  isArchivePath,
+  parseArchivePath,
+} from '@/utils/archive-paths';
 import {
   isVirtualDirectoryPath,
   isVirtualLocationPath,
@@ -273,6 +280,46 @@ export function buildAddressBarParts(
       displayRootIcon: true,
       useLocationsDropdown: true,
     }];
+  }
+
+  // FORK-MODIFICATION 2026-12-19（批次 90）：归档路径面包屑 = 本机所在目录各级 + 归档文件名 + 内部各级。
+  if (isArchivePath(currentPath)) {
+    const parsed = parseArchivePath(currentPath);
+
+    if (parsed === null) {
+      return [];
+    }
+
+    const archiveDirectory = getParentPath(parsed.archivePath) ?? '';
+    const outerParts = archiveDirectory
+      ? buildAddressBarParts(archiveDirectory, platform, locationsLabel, remoteContext, shellContext)
+          .map((part): AddressBarPart => ({
+            ...part,
+            isLast: false,
+            disableDropTarget: true,
+          }))
+      : [];
+    const innerSegments = parsed.innerPath ? parsed.innerPath.split('/') : [];
+    const parts: AddressBarPart[] = [
+      ...outerParts,
+      {
+        path: buildArchivePath(parsed.archivePath, ''),
+        name: getArchiveFileName(currentPath),
+        isLast: innerSegments.length === 0,
+        disableDropTarget: true,
+      },
+    ];
+
+    innerSegments.forEach((segment, index) => {
+      parts.push({
+        path: buildArchivePath(parsed.archivePath, innerSegments.slice(0, index + 1).join('/')),
+        name: segment,
+        isLast: index === innerSegments.length - 1,
+        disableDropTarget: true,
+      });
+    });
+
+    return parts;
   }
 
   const normalizedPath = canonicalizePath(currentPath);

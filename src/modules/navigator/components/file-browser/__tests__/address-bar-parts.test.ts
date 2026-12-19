@@ -381,4 +381,81 @@ describe('buildAddressBarParts', () => {
       expect(parts[1]?.path).toBe(fnasRoot);
     });
   });
+
+  // FORK-MODIFICATION 2026-12-19（批次 90）：归档路径面包屑。
+  describe('归档路径族', () => {
+    it('拼出本机各段 + 归档文件名 + 归档内各级', () => {
+      const parts = buildAddressBarParts(
+        'sfm://archive/C:/Users/demo/archive.zip::docs/nested',
+        'windows',
+        'Locations',
+      );
+
+      expect(parts.map(part => ({
+        path: part.path,
+        name: part.name,
+        isLast: part.isLast,
+      }))).toEqual([
+        {
+          path: LOCATIONS_VIRTUAL_PATH,
+          name: 'Locations',
+          isLast: false,
+        },
+        {
+          path: 'C:/',
+          name: 'C:',
+          isLast: false,
+        },
+        {
+          path: 'C:/Users',
+          name: 'Users',
+          isLast: false,
+        },
+        {
+          path: 'C:/Users/demo',
+          name: 'demo',
+          isLast: false,
+        },
+        {
+          path: 'sfm://archive/C:/Users/demo/archive.zip::',
+          name: 'archive.zip',
+          isLast: false,
+        },
+        {
+          path: 'sfm://archive/C:/Users/demo/archive.zip::docs',
+          name: 'docs',
+          isLast: false,
+        },
+        {
+          path: 'sfm://archive/C:/Users/demo/archive.zip::docs/nested',
+          name: 'nested',
+          isLast: true,
+        },
+      ]);
+      expect(parts.every(part => part.disableDropTarget === true)).toBe(true);
+    });
+
+    it('归档根一层的面包屑末段就是归档文件名', () => {
+      const parts = buildAddressBarParts(
+        'sfm://archive/C:/Users/demo/archive.zip::',
+        'windows',
+        'Locations',
+      );
+
+      expect(parts[parts.length - 1]).toMatchObject({
+        path: 'sfm://archive/C:/Users/demo/archive.zip::',
+        name: 'archive.zip',
+        isLast: true,
+        disableDropTarget: true,
+      });
+    });
+
+    it('非法内部路径不产出面包屑', () => {
+      expect(buildAddressBarParts(
+        'sfm://archive/C:/Users/demo/archive.zip::../secret',
+        'windows',
+        'Locations',
+      )).toEqual([]);
+    });
+  });
 });

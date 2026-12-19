@@ -7,6 +7,7 @@ import { DIR_SIZE_CONSTANTS } from '@/constants';
 import { useDirSizesStore } from '@/stores/runtime/dir-sizes';
 import { useStatusCenterStore } from '@/stores/runtime/status-center';
 import normalizePath from '@/utils/normalize-path';
+import { isArchivePath } from '@/utils/archive-paths';
 import { isVirtualDirectoryPath } from '@/utils/virtual-path-constants';
 import { isRemotePath } from '@/utils/remote-paths';
 import type { FileBrowserVirtualRow } from './use-file-browser-virtual-layout';
@@ -71,7 +72,7 @@ export function useFileBrowserDirSizes(options: UseFileBrowserDirSizesOptions) {
 
     // AFM fork: 远程连接（FTP/SFTP/S3/WebDAV）与虚拟目录一样没有本地目录尺寸
     // 机制，直接清空可见集，避免对远程路径发起本地扫描。上游仅判虚拟目录。
-    if (isVirtualDirectoryPath(currentPath) || isRemotePath(currentPath)) {
+    if (isVirtualDirectoryPath(currentPath) || isRemotePath(currentPath) || isArchivePath(currentPath)) {
       directorySizeWatch.sync([]);
       return;
     }

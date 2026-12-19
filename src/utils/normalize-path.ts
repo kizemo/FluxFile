@@ -5,6 +5,12 @@
 import { getPlatformInfo, isPlatformInfoInitialized } from '@/utils/platform-info';
 import { isVirtualLocationPath } from '@/utils/virtual-path-constants';
 import { getShellParentPath, isShellPath } from '@/utils/shell-paths';
+import {
+  getArchiveDisplayName,
+  getArchiveParentPath,
+  isArchivePath,
+  parseArchivePath,
+} from '@/utils/archive-paths';
 
 // FORK-MODIFICATION 2026-11-19（批次 23）：shell 命名空间路径**不规范化**。
 //
@@ -128,6 +134,11 @@ export function getPathLeafName(path: string): string {
     return '';
   }
 
+  // FORK-MODIFICATION 2026-12-19（批次 90）：归档路径按协议切分显示名。
+  if (isArchivePath(path)) {
+    return getArchiveDisplayName(path);
+  }
+
   const canonicalPath = canonicalizePath(path);
 
   if (!canonicalPath) {
@@ -142,6 +153,11 @@ export function getParentPath(path: string): string | null {
   // shell 路径的上一层是「前缀截断」，不是常规的目录切分。
   if (isShellPath(path)) {
     return getShellParentPath(path);
+  }
+
+  // FORK-MODIFICATION 2026-12-19（批次 90）：归档路径父级（内部逐级上移，归档根回到所在目录）。
+  if (isArchivePath(path)) {
+    return getArchiveParentPath(path);
   }
 
   const canonicalPath = canonicalizePath(path);
@@ -198,6 +214,27 @@ export function joinPath(parentPath: string, childName: string): string {
 }
 
 export function isSameOrDescendantPath(childPath: string, parentPath: string): boolean {
+  // FORK-MODIFICATION 2026-12-19（批次 90）：归档路径按「同归档 + 内部路径前缀」判定。
+  if (isArchivePath(childPath) || isArchivePath(parentPath)) {
+    const parsedChild = parseArchivePath(childPath);
+    const parsedParent = parseArchivePath(parentPath);
+
+    if (parsedChild === null || parsedParent === null) {
+      return false;
+    }
+
+    if (parsedChild.archivePath.toLowerCase() !== parsedParent.archivePath.toLowerCase()) {
+      return false;
+    }
+
+    if (!parsedParent.innerPath) {
+      return true;
+    }
+
+    return parsedChild.innerPath === parsedParent.innerPath
+      || parsedChild.innerPath.startsWith(`${parsedParent.innerPath}/`);
+  }
+
   // shell 路径用的是 `\` 分隔，常规的 `/` 前缀判断对它一律不成立。
   if (isShellPath(childPath) || isShellPath(parentPath)) {
     if (!childPath || !parentPath) {

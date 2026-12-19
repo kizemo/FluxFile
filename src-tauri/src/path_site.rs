@@ -8,9 +8,10 @@
 //! `starts_with("sfm://")` / `starts_with("sfm://remote")` / `//wsl.localhost`
 //! 判断收口到一处，避免某一处漏挡某个前缀。
 //!
-//! 四态（归档路径在 FluxFile 尚不存在，待 P1-3 归档可浏览时再扩展）：
+//! 五态（批次 90 新增归档）：
 //! - [`PathSite::Remote`]：`sfm://remote`（及 `/...` 子路径），见
 //!   [`crate::remote::path::REMOTE_SCHEME`]
+//! - [`PathSite::Archive`]：`sfm://archive/<归档本机路径>::<内部路径>`（只读浏览）
 //! - [`PathSite::Virtual`]：`sfm://locations`、`//wsl.localhost/...`、
 //!   `//wsl$/...`（与前端 `src/utils/virtual-path-constants.ts` 保持一致）
 //! - [`PathSite::ShellNamespace`]：Windows shell namespace 路径（`::{...}` / `shell:...`，
@@ -24,6 +25,7 @@
 //! 本文件私有实现，[`crate::remote::is_remote_path`] 改为
 //! `site_of(path) == PathSite::Remote` 的派生判定（不再自己拼前缀）。
 
+use crate::archive::browse::ARCHIVE_SCHEME;
 use crate::remote::REMOTE_SCHEME;
 
 /// 一条路径所在的站点。
@@ -33,6 +35,8 @@ pub enum PathSite {
     Local,
     /// 远程空间：`sfm://remote/...`。
     Remote,
+    /// 归档内部路径：`sfm://archive/<归档本机路径>::<内部路径>`（只读，批次 90）。
+    Archive,
     /// 虚拟位置：`sfm://locations`、`//wsl.localhost`、`//wsl$`。
     Virtual,
     /// Windows shell namespace 路径：`::{...}`、`shell:...`（不透明路径，不是本地盘路径）。
@@ -64,6 +68,14 @@ fn has_remote_scheme(path: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
+/// `sfm://archive` 前缀判定：整段等于 scheme，或 scheme 后紧跟 `/`（大小写敏感，与 remote 一致）。
+fn has_archive_scheme(path: &str) -> bool {
+    path == ARCHIVE_SCHEME
+        || path
+            .strip_prefix(ARCHIVE_SCHEME)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
 /// Windows shell namespace 前缀：`::{...}`（字面量）或 `shell:...`（大小写不敏感）。
 /// 与 `dir_reader::shell_namespace::is_shell_namespace_path` 旧实现逐字等价（先 trim）。
 fn has_shell_namespace_prefix(trimmed: &str) -> bool {
@@ -80,6 +92,11 @@ pub fn site_of(path: &str) -> PathSite {
 
     if has_remote_scheme(trimmed) {
         return PathSite::Remote;
+    }
+
+    // FORK-MODIFICATION 2026-12-19（批次 90）：归档内部路径（只读浏览）。
+    if has_archive_scheme(trimmed) {
+        return PathSite::Archive;
     }
 
     if has_shell_namespace_prefix(trimmed) {
@@ -180,6 +197,23 @@ mod tests {
     }
 
     #[test]
+    fn archive_paths_are_archive() {
+        assert_eq!(site_of("sfm://archive"), PathSite::Archive);
+        assert_eq!(
+            site_of("sfm://archive/C:/Users/demo/a.zip::"),
+            PathSite::Archive
+        );
+        assert_eq!(
+            site_of("  sfm://archive/C:/Users/demo/a.zip::docs/readme  "),
+            PathSite::Archive
+        );
+        // 边界：前缀后不是 `/` 的不算归档。
+        assert_eq!(site_of("sfm://archivex/C:/a.zip::"), PathSite::Local);
+        assert_eq!(site_of("sfm://archive-backup/C:/a.zip::"), PathSite::Local);
+        assert_eq!(site_of("SFM://ARCHIVE/C:/a.zip::"), PathSite::Local);
+    }
+
+    #[test]
     fn derived_is_remote_path_agrees_with_site_of() {
         let paths = [
             "sfm://remote",
@@ -195,6 +229,8 @@ mod tests {
             "//server/share",
             "",
             "sfm://remotex",
+            "sfm://archive/C:/Users/demo/a.zip::",
+            "sfm://archive/C:/Users/demo/a.zip::docs",
             "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}",
             "shell:Programs",
         ];

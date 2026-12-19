@@ -282,3 +282,33 @@ describe('shell 命名空间路径', () => {
     expect(isSameOrDescendantPath('C:/Users', devicePath)).toBe(false);
   });
 });
+
+// FORK-MODIFICATION 2026-12-19（批次 90）：归档路径的父级 / 末段 / 包含判定。
+describe('归档路径在 normalize-path 中的处理', () => {
+  const archiveRoot = 'sfm://archive/C:/Users/demo/stuff.zip::';
+  const archiveDocs = 'sfm://archive/C:/Users/demo/stuff.zip::docs';
+  const archiveFile = 'sfm://archive/C:/Users/demo/stuff.zip::docs/readme.txt';
+
+  it('末段名取归档文件名或内部末段', () => {
+    expect(getPathLeafName(archiveRoot)).toBe('stuff.zip');
+    expect(getPathLeafName(archiveDocs)).toBe('docs');
+    expect(getPathLeafName(archiveFile)).toBe('readme.txt');
+    expect(getPathDisplayName(archiveFile)).toBe('readme.txt');
+  });
+
+  it('父级先逐级退出内部，归档根回到所在本机目录', () => {
+    expect(getParentPath(archiveFile)).toBe(archiveDocs);
+    expect(getParentPath(archiveDocs)).toBe(archiveRoot);
+    expect(getParentPath(archiveRoot)).toBe('C:/Users/demo');
+  });
+
+  it('同归档 + 内部前缀才算包含关系', () => {
+    expect(isSameOrDescendantPath(archiveFile, archiveRoot)).toBe(true);
+    expect(isSameOrDescendantPath(archiveFile, archiveDocs)).toBe(true);
+    expect(isSameOrDescendantPath(archiveDocs, archiveDocs)).toBe(true);
+    expect(isSameOrDescendantPath(archiveFile, 'sfm://archive/C:/Users/demo/stuff.zip::docs2')).toBe(false);
+    expect(isSameOrDescendantPath(archiveFile, 'sfm://archive/C:/Users/demo/other.zip::')).toBe(false);
+    expect(isSameOrDescendantPath(archiveRoot, archiveFile)).toBe(false);
+    expect(isSameOrDescendantPath(archiveFile, 'sfm://archive/c:/users/demo/STUFF.zip::docs')).toBe(true);
+  });
+});

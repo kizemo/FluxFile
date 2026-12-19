@@ -76,7 +76,7 @@ impl From<Option<ReadDirOptions>> for ReadEntryOptions {
     }
 }
 
-fn get_mime_type(extension: &Option<String>) -> Option<String> {
+pub(crate) fn get_mime_type(extension: &Option<String>) -> Option<String> {
     extension.as_ref().map(|ext| {
         match ext.as_str() {
             "txt" | "text" => "text/plain",
@@ -943,6 +943,11 @@ pub fn resolve_windows_directory_shortcut(path: String) -> Result<Option<String>
 }
 
 pub fn get_dir_entry(path: String) -> Result<DirEntry, String> {
+    // FORK-MODIFICATION 2026-12-19（批次 90）：归档内部路径走归档浏览管线（只读）。
+    if crate::path_site::site_of(&path) == crate::path_site::PathSite::Archive {
+        return crate::archive::browse::stat_archive_entry(&path);
+    }
+
     // FORK-MODIFICATION 2026-11-19：shell namespace 路径（`::{...}` / `shell:...`）
     // 走 shell 管线 —— 这类路径在 Win32 文件 API 里根本不存在，
     // `fs::metadata` 一定失败，硬走文件系统分支只会报「路径不存在」。
@@ -1036,6 +1041,16 @@ pub async fn get_dir_entry_with_timeout(path: String, timeout_ms: u64) -> Result
 }
 
 pub fn read_dir(path: String, options: Option<ReadDirOptions>) -> Result<DirContents, String> {
+    // FORK-MODIFICATION 2026-12-19（批次 90）：归档内部路径走归档浏览管线（只读）。
+    if crate::path_site::site_of(&path) == crate::path_site::PathSite::Archive {
+        let read_entry_options = ReadEntryOptions::from(options);
+        return crate::archive::browse::read_archive_dir(
+            &path,
+            read_entry_options.include_hidden,
+            read_entry_options.include_item_counts,
+        );
+    }
+
     // FORK-MODIFICATION 2026-11-19：shell namespace 路径（`::{...}` / `shell:...`）
     // 走 shell 管线（`SHParseDisplayName` → `IShellItem` → 枚举子项）。
     // 手机（MTP）这类设备没有盘符，路径只能长这样 ⇒ 文件系统分支读不了它。
