@@ -119,8 +119,8 @@
 ## 9. 本棒提交与推送状态
 
 - 代码笔：`939bf550`（`939bf550ce4ae47ea79cc9f8dd6c2b2de4313798`），标题 `refactor: derive remote path detection from path_site::site_of`，**2 files / +66 / −3**（`src-tauri/src/path_site.rs`、`src-tauri/src/remote/path.rs`）。
-- 文档笔：`__DOC_COMMIT__`
-- 推送：`__PUSH__`
+- 文档笔：`0ff198f5`（`0ff198f5acb9ab9985ea0de91b7e75286143f1db`），标题 `docs: record the batch 88 path site stage two handoff and ledger entry`，**2 files / +143 / −1**（新增 `docs/handoff-2026-12-19-fluxfile-b88-path-site-stage2.md`、更新 `docs/open-items-2026-11-24.md`）。
+- 推送：`git -c http.proxy= -c https.proxy= push origin main` **`PUSH_EXIT=0`**（`7ca70fbc..0ff198f5`）；远端 `refs/heads/main` 回读 `0ff198f5acb9ab9985ea0de91b7e75286143f1db`，与本地 HEAD 逐字相同。之后有一次补记提交回填本行与台账的推送终值（不改动代码）。
 
 ---
 
