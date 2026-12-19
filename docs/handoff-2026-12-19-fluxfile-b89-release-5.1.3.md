@@ -67,7 +67,7 @@
 
 - 提交链：`69f43623`（shell namespace 站点判定）→ `40ced5d3`（i18n 翻译）→ `dd2dd4de`（5.1.3 版本与文档）→ `820d8185`（5.1.3 winget 清单）。
 - `git -c http.proxy= -c https.proxy= push origin main` → `e60ff6f8..820d8185`，`PUSH_EXIT=0`；远端 `main` 回读 `820d81853fee18a56a13bc8500907f32876776b6`。
-- 收口时工作区只剩本轮文档改动（未跟踪/修改的是本 handoff 与 `docs/open-items-2026-11-24.md`），由文档笔提交并推送。
+- 文档笔 `03726993`（`docs: record the batch 89 5.1.3 release handoff and ledger entry`，2 files / +133 / −1）已推 `main`（`820d8185..03726993`，`PUSH_EXIT=0`），远端 `refs/heads/main` 回读 `03726993c8ae6c015ea2957a7e5651435ef4b7c1` 与本地 HEAD 相同；本 handoff 与台账的推送终值由随后的补记提交落盘。
 
 ---
 
