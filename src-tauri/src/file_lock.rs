@@ -120,9 +120,10 @@ pub struct UnlockOutcome {
 
 /// 判断一个路径是不是「值得尝试强制删除」的本地路径。
 ///
-/// 远程路径（`sfm://remote/...`）与虚拟位置（`sfm://locations`、
-/// `//wsl.localhost`、`//wsl$`）**一律不进**这条通道：
-/// 远程服务器上的文件锁不在本机，本地怎么折腾都没用。
+/// 远程路径（`sfm://remote/...`）、虚拟位置（`sfm://locations`、
+/// `//wsl.localhost`、`//wsl$`）与 shell namespace 路径（`::{...}` / `shell:`）
+/// **一律不进**这条通道：远程服务器上的文件锁不在本机，本地怎么折腾都没用；
+/// shell namespace 不是本地磁盘路径。
 pub fn is_force_delete_candidate(path: &str) -> bool {
     let trimmed = path.trim();
 
@@ -849,6 +850,15 @@ mod tests {
         assert!(!is_force_delete_candidate("sfm://locations/downloads"));
         assert!(!is_force_delete_candidate("\\\\wsl.localhost\\Ubuntu\\home"));
         assert!(!is_force_delete_candidate("//wsl$/Ubuntu"));
+    }
+
+    #[test]
+    fn force_delete_candidate_rejects_shell_namespace_paths() {
+        assert!(!is_force_delete_candidate(
+            "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"
+        ));
+        assert!(!is_force_delete_candidate("shell:Programs"));
+        assert!(!is_force_delete_candidate("  SHELL:Downloads  "));
     }
 
     #[test]

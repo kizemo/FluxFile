@@ -8,11 +8,14 @@
 //! `starts_with("sfm://")` / `starts_with("sfm://remote")` / `//wsl.localhost`
 //! 判断收口到一处，避免某一处漏挡某个前缀。
 //!
-//! 三态（归档路径在 FluxFile 尚不存在，待 P1-3 归档可浏览时再扩展）：
+//! 四态（归档路径在 FluxFile 尚不存在，待 P1-3 归档可浏览时再扩展）：
 //! - [`PathSite::Remote`]：`sfm://remote`（及 `/...` 子路径），见
 //!   [`crate::remote::path::REMOTE_SCHEME`]
 //! - [`PathSite::Virtual`]：`sfm://locations`、`//wsl.localhost/...`、
 //!   `//wsl$/...`（与前端 `src/utils/virtual-path-constants.ts` 保持一致）
+//! - [`PathSite::ShellNamespace`]：Windows shell namespace 路径（`::{...}` / `shell:...`，
+//!   批次 89 纳入；`dir_reader::is_shell_namespace_path` 与 `lib.rs` 的启动参数过滤
+//!   都改为本站点判定的派生调用）
 //! - [`PathSite::Local`]：其余一切（本地盘符、普通 UNC、空串等）
 //!
 //! 约定：空串按 `Local` 返回，调用方若需要区分「空路径」请先自行判空。
@@ -32,6 +35,8 @@ pub enum PathSite {
     Remote,
     /// 虚拟位置：`sfm://locations`、`//wsl.localhost`、`//wsl$`。
     Virtual,
+    /// Windows shell namespace 路径：`::{...}`、`shell:...`（不透明路径，不是本地盘路径）。
+    ShellNamespace,
 }
 
 /// 虚拟位置前缀（小写、正斜杠归一后比较）。
@@ -59,6 +64,12 @@ fn has_remote_scheme(path: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
+/// Windows shell namespace 前缀：`::{...}`（字面量）或 `shell:...`（大小写不敏感）。
+/// 与 `dir_reader::shell_namespace::is_shell_namespace_path` 旧实现逐字等价（先 trim）。
+fn has_shell_namespace_prefix(trimmed: &str) -> bool {
+    trimmed.starts_with("::{") || trimmed.to_ascii_lowercase().starts_with("shell:")
+}
+
 /// 判定一条路径属于哪个站点。
 pub fn site_of(path: &str) -> PathSite {
     let trimmed = path.trim();
@@ -69,6 +80,10 @@ pub fn site_of(path: &str) -> PathSite {
 
     if has_remote_scheme(trimmed) {
         return PathSite::Remote;
+    }
+
+    if has_shell_namespace_prefix(trimmed) {
+        return PathSite::ShellNamespace;
     }
 
     // 归一化：反斜杠转正斜杠、剥离尾部斜杠、转小写（仅用于前缀比较）。
@@ -147,6 +162,24 @@ mod tests {
     }
 
     #[test]
+    fn shell_namespace_paths_are_shell_namespace() {
+        assert_eq!(
+            site_of("::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"),
+            PathSite::ShellNamespace
+        );
+        assert_eq!(
+            site_of(r"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}\D:\Phone"),
+            PathSite::ShellNamespace
+        );
+        assert_eq!(site_of("shell:Programs"), PathSite::ShellNamespace);
+        assert_eq!(site_of("SHELL:MyComputerFolder"), PathSite::ShellNamespace);
+        assert_eq!(site_of("  shell:Downloads  "), PathSite::ShellNamespace);
+        // 普通路径里含 shell: 字样不是 shell namespace。
+        assert_eq!(site_of(r"C:\shell:folder"), PathSite::Local);
+        assert_eq!(site_of("D:/::{not-a-prefix}"), PathSite::Local);
+    }
+
+    #[test]
     fn derived_is_remote_path_agrees_with_site_of() {
         let paths = [
             "sfm://remote",
@@ -162,6 +195,8 @@ mod tests {
             "//server/share",
             "",
             "sfm://remotex",
+            "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}",
+            "shell:Programs",
         ];
 
         for path in paths {

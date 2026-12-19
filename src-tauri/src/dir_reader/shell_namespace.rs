@@ -20,12 +20,10 @@ use super::types::{DirContents, DirEntry, ShellDeviceInfo, ShellPathCrumb};
 
 /// 判断一个路径是不是 shell namespace 路径（`::{...}` 或 `shell:...`）。
 ///
-/// 纯字符串判断，跨平台可用：`read.rs` 的对外入口靠它分流到 shell 管线。
+/// 批次 89：站点判定统一由 [`crate::path_site::site_of`] 负责（`PathSite::ShellNamespace`），
+/// 这里只是派生薄封装（仍是先 trim、`shell:` 大小写不敏感的口径）。
 pub fn is_shell_namespace_path(path: &str) -> bool {
-    let trimmed = path.trim();
-    let lower = trimmed.to_ascii_lowercase();
-
-    trimmed.starts_with("::{") || lower.starts_with("shell:")
+    crate::path_site::site_of(path) == crate::path_site::PathSite::ShellNamespace
 }
 
 // ---------------------------------------------------------------------------

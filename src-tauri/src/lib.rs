@@ -123,8 +123,7 @@ struct LaunchContext {
 
 #[cfg(windows)]
 fn is_shell_namespace_path(path: &str) -> bool {
-    let lower = path.to_ascii_lowercase();
-    path.starts_with("::{") || lower.starts_with("shell:")
+    crate::path_site::site_of(path) == crate::path_site::PathSite::ShellNamespace
 }
 
 #[cfg(windows)]

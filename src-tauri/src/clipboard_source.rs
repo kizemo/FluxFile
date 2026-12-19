@@ -124,8 +124,7 @@ fn resolve_process_icon_url(process_path: &str) -> Option<String> {
         return None;
     }
 
-    let lower = trimmed.to_ascii_lowercase();
-    if trimmed.starts_with("::{") || lower.starts_with("shell:") {
+    if crate::path_site::site_of(trimmed) == crate::path_site::PathSite::ShellNamespace {
         return None;
     }
 
