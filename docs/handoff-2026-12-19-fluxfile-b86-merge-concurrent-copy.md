@@ -121,9 +121,9 @@
 
 ## 9. 本棒提交与推送状态
 
-- 代码笔：__CODE_COMMIT__
-- 文档笔：__DOC_COMMIT__
-- 推送：__PUSH_RESULT__
+- 代码笔：`0a5d03a4`（`0a5d03a43643fd0c5ffa394b15f9940eda086261`），标题 `perf: run merge copy and move through the bounded copy queue`，**1 file / +412 / −165**（`src-tauri/src/file_operations.rs`）。
+- 文档笔：`321a4e08`（`321a4e08a7658af159a56b49ce1608671b890fac`），标题 `docs: record the batch 86 merge queue handoff and ledger entry`，**2 files / +137 / −1**（`docs/handoff-2026-12-19-fluxfile-b86-merge-concurrent-copy.md` 新增、`docs/open-items-2026-11-24.md` 更新）。
+- 推送：`git -c http.proxy= -c https.proxy= push origin main` **`PUSH_EXIT=0`**（`98f4068b..321a4e08`）；远端 `refs/heads/main` 回读 `321a4e08a7658af159a56b49ce1608671b890fac`，与本地 HEAD 逐字相同。之后有一次补记提交回填本行与台账的推送终值（不改动代码）。
 
 ---
 
