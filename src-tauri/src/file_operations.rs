@@ -2,6 +2,7 @@
 // License: GNU GPLv3 or later. See the license file in the project root for more information.
 // Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 
+use crate::concurrent_copy::{run_copy_queue, CopyProgress, CopyTask};
 use crate::utils::{
     delete_path_to_trash, minimize_delete_paths, normalize_path, path_entry_exists,
     remove_dir_or_file, source_and_destination_same_directory, unique_path_with_index,
@@ -319,7 +320,13 @@ fn copy_dir_recursive(source: &Path, destination: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn copy_dir_recursive_with_progress(
+/// 阶段 A（批次 84）：遍历源目录树，建好目标目录，立即处理符号链接与空目录
+/// （它们不复制数据，直接计入 `local_done` 并推进进度），把普通文件收集成并发
+/// 复制任务交给 [`collect_copy_tasks`] 的调用方统一执行。
+///
+/// 旧实现是「遍历一条、立刻单流复制一条」；现在是「先收集、再交有界并发队列」。
+#[allow(clippy::too_many_arguments)]
+fn collect_copy_tasks(
     source: &Path,
     destination: &Path,
     cancel: Option<&Arc<AtomicBool>>,
@@ -333,6 +340,7 @@ fn copy_dir_recursive_with_progress(
     relative_prefix: &str,
     inner_failed: &mut u32,
     last_inner_error: &mut Option<String>,
+    tasks: &mut Vec<CopyTask>,
 ) -> Result<(), String> {
     if let Some(cancel_flag) = cancel {
         if cancel_flag.load(Ordering::Relaxed) {
@@ -409,7 +417,7 @@ fn copy_dir_recursive_with_progress(
                 }
                 Err(error) if symlink_create_failed_use_file_copy_instead(&error) => {
                     if meta.is_dir() {
-                        copy_dir_recursive_with_progress(
+                        collect_copy_tasks(
                             &source_path,
                             &dest_path,
                             cancel,
@@ -423,29 +431,15 @@ fn copy_dir_recursive_with_progress(
                             &rel,
                             inner_failed,
                             last_inner_error,
+                            tasks,
                         )?;
                     } else {
-                        match copy_file_resilient(&source_path, &dest_path) {
-                            Ok(_) => {
-                                *local_done += 1;
-                                emit_item_progress(
-                                    progress,
-                                    source_index,
-                                    source_count,
-                                    *local_done,
-                                    local_total,
-                                    top_label,
-                                    &rel,
-                                    last_emitted_pct,
-                                    false,
-                                );
-                            }
-                            Err(copy_error) => {
-                                *inner_failed += 1;
-                                *last_inner_error =
-                                    Some(format!("{}: {}", dest_path.display(), copy_error));
-                            }
-                        }
+                        tasks.push(CopyTask {
+                            source: source_path.clone(),
+                            destination: dest_path,
+                            size: meta.len(),
+                            relative: rel,
+                        });
                     }
                 }
                 Err(error) => {
@@ -454,7 +448,7 @@ fn copy_dir_recursive_with_progress(
                 }
             }
         } else if meta.is_dir() {
-            copy_dir_recursive_with_progress(
+            collect_copy_tasks(
                 &source_path,
                 &dest_path,
                 cancel,
@@ -468,29 +462,93 @@ fn copy_dir_recursive_with_progress(
                 &rel,
                 inner_failed,
                 last_inner_error,
+                tasks,
             )?;
         } else {
-            match copy_file_resilient(&source_path, &dest_path) {
-                Ok(_) => {
-                    *local_done += 1;
-                    emit_item_progress(
-                        progress,
-                        source_index,
-                        source_count,
-                        *local_done,
-                        local_total,
-                        top_label,
-                        &rel,
-                        last_emitted_pct,
-                        false,
-                    );
-                }
-                Err(error) => {
-                    *inner_failed += 1;
-                    *last_inner_error = Some(format!("{}: {}", dest_path.display(), error));
-                }
-            }
+            tasks.push(CopyTask {
+                source: source_path.clone(),
+                destination: dest_path,
+                size: meta.len(),
+                relative: rel,
+            });
         }
+    }
+
+    Ok(())
+}
+
+fn copy_dir_recursive_with_progress(
+    source: &Path,
+    destination: &Path,
+    cancel: Option<&Arc<AtomicBool>>,
+    progress: &mut Option<&mut dyn FnMut(u32, String, Option<u64>, Option<u64>)>,
+    source_index: usize,
+    source_count: u32,
+    local_done: &mut u64,
+    local_total: u64,
+    top_label: &str,
+    last_emitted_pct: &mut u32,
+    relative_prefix: &str,
+    inner_failed: &mut u32,
+    last_inner_error: &mut Option<String>,
+) -> Result<(), String> {
+    let mut tasks: Vec<CopyTask> = Vec::new();
+    collect_copy_tasks(
+        source,
+        destination,
+        cancel,
+        progress,
+        source_index,
+        source_count,
+        local_done,
+        local_total,
+        top_label,
+        last_emitted_pct,
+        relative_prefix,
+        inner_failed,
+        last_inner_error,
+        &mut tasks,
+    )?;
+
+    if tasks.is_empty() {
+        return Ok(());
+    }
+
+    // 阶段 B（批次 84）：文件交给有界并发队列（大文件单流车道）。进度回调只在
+    // 调用线程上执行，因此这里可以安全借用 `progress` / `local_done` 等非 Send 状态。
+    let completed_before = *local_done;
+    let outcome = {
+        let progress_slot = &mut *progress;
+        let last_emitted_pct_slot = &mut *last_emitted_pct;
+        let local_done_slot = &mut *local_done;
+        let mut on_progress = |event: CopyProgress| {
+            *local_done_slot = completed_before + event.done;
+            emit_item_progress(
+                progress_slot,
+                source_index,
+                source_count,
+                *local_done_slot,
+                local_total,
+                top_label,
+                &event.last_relative,
+                last_emitted_pct_slot,
+                *local_done_slot >= local_total,
+            );
+        };
+        run_copy_queue(
+            &tasks,
+            cancel.map(|flag| flag.as_ref()),
+            copy_file_resilient,
+            &mut on_progress,
+        )
+    };
+
+    *inner_failed += outcome.failed as u32;
+    if let Some(error) = outcome.last_error {
+        *last_inner_error = Some(error);
+    }
+    if outcome.cancelled {
+        return Err("Operation cancelled".to_string());
     }
 
     Ok(())

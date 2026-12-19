@@ -17,6 +17,7 @@ mod batch_rename;
 mod clipboard_source;
 mod clipboard_watcher;
 mod compare;
+mod concurrent_copy;
 mod copy_move_job;
 mod default_file_manager;
 mod data_migration;
