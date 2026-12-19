@@ -961,34 +961,68 @@ fn record_completed_move_after_copy_delete(
     }
 }
 
-fn copy_merge(
+fn merge_task_size(source: &Path) -> u64 {
+    fs::metadata(source).map(|meta| meta.len()).unwrap_or(0)
+}
+
+fn merge_cancelled(cancel: Option<&Arc<AtomicBool>>) -> bool {
+    cancel
+        .map(|flag| flag.load(Ordering::Relaxed))
+        .unwrap_or(false)
+}
+
+fn unique_destination_for(dest: &Path) -> Result<PathBuf, String> {
+    let parent = dest.parent().ok_or("No parent directory")?;
+    let name = dest.file_name().ok_or("Invalid destination file name")?;
+    Ok(get_unique_destination_path(
+        parent,
+        name.to_string_lossy().as_ref(),
+    ))
+}
+
+fn push_merge_task(tasks: &mut Vec<CopyTask>, source: &Path, destination: &Path) {
+    let relative = source
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_default();
+    tasks.push(CopyTask {
+        source: source.to_path_buf(),
+        destination: destination.to_path_buf(),
+        size: merge_task_size(source),
+        relative,
+    });
+}
+
+/// 阶段 A（批次 86）：按原 `copy_merge` 的冲突决议语义遍历源树，建好目标目录、
+/// 处理跳过 / 覆盖 / 自动改名，把真正要复制的文件收集成 [`CopyTask`]。
+fn collect_copy_merge_tasks(
     source: &Path,
     dest: &Path,
     resolutions: &HashMap<String, ConflictResolution>,
     skipped_count: &mut u32,
+    cancel: Option<&Arc<AtomicBool>>,
+    tasks: &mut Vec<CopyTask>,
 ) -> Result<(), String> {
+    if merge_cancelled(cancel) {
+        return Err("Operation cancelled".to_string());
+    }
     if !source.exists() {
         return Err(format!("Source path does not exist: {}", source.display()));
     }
 
     if normalize_path(&source.to_string_lossy()) == normalize_path(&dest.to_string_lossy()) {
         if source.is_file() {
-            return match get_path_resolution(resolutions, dest) {
+            match get_path_resolution(resolutions, dest) {
                 ConflictResolution::Skip => {
                     *skipped_count += 1;
-                    Ok(())
                 }
-                ConflictResolution::Replace => Ok(()),
+                ConflictResolution::Replace => {}
                 ConflictResolution::AutoRename => {
-                    let parent = dest.parent().ok_or("No parent directory")?;
-                    let name = dest.file_name().ok_or("Invalid destination file name")?;
-                    let unique_dest =
-                        get_unique_destination_path(parent, name.to_string_lossy().as_ref());
-                    copy_file_resilient(source, &unique_dest)
-                        .map(|_| ())
-                        .map_err(|error| error.to_string())
+                    let unique_dest = unique_destination_for(dest)?;
+                    push_merge_task(tasks, source, &unique_dest);
                 }
-            };
+            }
+            return Ok(());
         }
 
         let child_paths: Vec<PathBuf> = fs::read_dir(source)
@@ -998,9 +1032,15 @@ fn copy_merge(
             .map_err(|error| error.to_string())?;
 
         for source_path in child_paths {
-            copy_merge(&source_path, &source_path, resolutions, skipped_count)?;
+            collect_copy_merge_tasks(
+                &source_path,
+                &source_path,
+                resolutions,
+                skipped_count,
+                cancel,
+                tasks,
+            )?;
         }
-
         return Ok(());
     }
 
@@ -1009,71 +1049,46 @@ fn copy_merge(
             if let Some(parent) = dest.parent() {
                 fs::create_dir_all(parent).map_err(|error| error.to_string())?;
             }
-            return copy_file_resilient(source, dest)
-                .map(|_| ())
-                .map_err(|error| error.to_string());
+            push_merge_task(tasks, source, dest);
+            return Ok(());
         }
 
         if dest.is_file() {
             match get_path_resolution(resolutions, dest) {
                 ConflictResolution::Skip => {
                     *skipped_count += 1;
-                    Ok(())
                 }
                 ConflictResolution::Replace => {
                     ensure_replace_keeps_source(source, dest)?;
-                    copy_file_resilient(source, dest)
-                        .map(|_| ())
-                        .map_err(|error| error.to_string())
+                    push_merge_task(tasks, source, dest);
                 }
                 ConflictResolution::AutoRename => {
-                    let parent = dest.parent().ok_or("No parent directory")?;
-                    let name = dest.file_name().ok_or("Invalid destination file name")?;
-                    let unique_dest =
-                        get_unique_destination_path(parent, name.to_string_lossy().as_ref());
-                    copy_file_resilient(source, &unique_dest)
-                        .map(|_| ())
-                        .map_err(|error| error.to_string())
+                    let unique_dest = unique_destination_for(dest)?;
+                    push_merge_task(tasks, source, &unique_dest);
                 }
             }
         } else {
             match get_path_resolution(resolutions, dest) {
                 ConflictResolution::Skip => {
                     *skipped_count += 1;
-                    Ok(())
                 }
                 ConflictResolution::Replace => {
                     ensure_replace_keeps_source(source, dest)?;
                     fs::remove_dir_all(dest).map_err(|error| error.to_string())?;
-                    copy_file_resilient(source, dest)
-                        .map(|_| ())
-                        .map_err(|error| error.to_string())
+                    push_merge_task(tasks, source, dest);
                 }
                 ConflictResolution::AutoRename => {
-                    let parent = dest.parent().ok_or("No parent directory")?;
-                    let name = dest.file_name().ok_or("Invalid destination file name")?;
-                    let unique_dest =
-                        get_unique_destination_path(parent, name.to_string_lossy().as_ref());
-                    copy_file_resilient(source, &unique_dest)
-                        .map(|_| ())
-                        .map_err(|error| error.to_string())
+                    let unique_dest = unique_destination_for(dest)?;
+                    push_merge_task(tasks, source, &unique_dest);
                 }
             }
         }
-    } else if !dest.exists() {
+        return Ok(());
+    }
+
+    if !dest.exists() {
         fs::create_dir_all(dest).map_err(|error| error.to_string())?;
-        for entry in fs::read_dir(source).map_err(|error| error.to_string())? {
-            let entry = entry.map_err(|error| error.to_string())?;
-            let source_path = entry.path();
-            let file_name = source_path.file_name().ok_or("Invalid file name")?;
-            copy_merge(
-                &source_path,
-                &dest.join(file_name),
-                resolutions,
-                skipped_count,
-            )?;
-        }
-        Ok(())
+        collect_copy_merge_children(source, dest, resolutions, skipped_count, cancel, tasks)
     } else if dest.is_file() {
         match get_path_resolution(resolutions, dest) {
             ConflictResolution::Skip => {
@@ -1084,61 +1099,111 @@ fn copy_merge(
                 ensure_replace_keeps_source(source, dest)?;
                 remove_dir_or_file(dest)?;
                 fs::create_dir_all(dest).map_err(|error| error.to_string())?;
-                for entry in fs::read_dir(source).map_err(|error| error.to_string())? {
-                    let entry = entry.map_err(|error| error.to_string())?;
-                    let source_path = entry.path();
-                    let file_name = source_path.file_name().ok_or("Invalid file name")?;
-                    copy_merge(
-                        &source_path,
-                        &dest.join(file_name),
-                        resolutions,
-                        skipped_count,
-                    )?;
-                }
-                Ok(())
+                collect_copy_merge_children(source, dest, resolutions, skipped_count, cancel, tasks)
             }
             ConflictResolution::AutoRename => {
-                let parent = dest.parent().ok_or("No parent directory")?;
-                let name = dest.file_name().ok_or("Invalid destination file name")?;
-                let unique_dest =
-                    get_unique_destination_path(parent, name.to_string_lossy().as_ref());
+                let unique_dest = unique_destination_for(dest)?;
                 fs::create_dir_all(&unique_dest).map_err(|error| error.to_string())?;
-                for entry in fs::read_dir(source).map_err(|error| error.to_string())? {
-                    let entry = entry.map_err(|error| error.to_string())?;
-                    let source_path = entry.path();
-                    let file_name = source_path.file_name().ok_or("Invalid file name")?;
-                    copy_merge(
-                        &source_path,
-                        &unique_dest.join(file_name),
-                        resolutions,
-                        skipped_count,
-                    )?;
-                }
-                Ok(())
+                collect_copy_merge_children(
+                    source,
+                    &unique_dest,
+                    resolutions,
+                    skipped_count,
+                    cancel,
+                    tasks,
+                )
             }
         }
     } else {
-        for entry in fs::read_dir(source).map_err(|error| error.to_string())? {
-            let entry = entry.map_err(|error| error.to_string())?;
-            let source_path = entry.path();
-            let file_name = source_path.file_name().ok_or("Invalid file name")?;
-            copy_merge(
-                &source_path,
-                &dest.join(file_name),
-                resolutions,
-                skipped_count,
-            )?;
-        }
-        Ok(())
+        collect_copy_merge_children(source, dest, resolutions, skipped_count, cancel, tasks)
     }
 }
 
-fn move_merge(
+fn collect_copy_merge_children(
     source: &Path,
     dest: &Path,
     resolutions: &HashMap<String, ConflictResolution>,
     skipped_count: &mut u32,
+    cancel: Option<&Arc<AtomicBool>>,
+    tasks: &mut Vec<CopyTask>,
 ) -> Result<(), String> {
+    for entry in fs::read_dir(source).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let source_path = entry.path();
+        let file_name = source_path.file_name().ok_or("Invalid file name")?;
+        collect_copy_merge_tasks(
+            &source_path,
+            &dest.join(file_name),
+            resolutions,
+            skipped_count,
+            cancel,
+            tasks,
+        )?;
+    }
+    Ok(())
+}
+
+/// 阶段 B（批次 86）：把收集到的合并复制任务交给有界并发队列（与
+/// [`copy_dir_recursive_with_progress`] 复用同一个 [`run_copy_queue`]）。
+fn copy_merge(
+    source: &Path,
+    dest: &Path,
+    resolutions: &HashMap<String, ConflictResolution>,
+    skipped_count: &mut u32,
+    cancel: Option<&Arc<AtomicBool>>,
+) -> Result<(), String> {
+    let mut tasks: Vec<CopyTask> = Vec::new();
+    collect_copy_merge_tasks(source, dest, resolutions, skipped_count, cancel, &mut tasks)?;
+    if tasks.is_empty() {
+        return Ok(());
+    }
+    let outcome = run_copy_queue(
+        &tasks,
+        cancel.map(|flag| flag.as_ref()),
+        copy_file_resilient,
+        &mut |_progress: CopyProgress| {},
+    );
+    if outcome.cancelled {
+        return Err("Operation cancelled".to_string());
+    }
+    if outcome.failed > 0 {
+        return Err(outcome
+            .last_error
+            .unwrap_or_else(|| "Copy failed".to_string()));
+    }
+    Ok(())
+}
+
+fn move_file_via_rename_or_copy_delete(source: &Path, dest: &Path) -> std::io::Result<u64> {
+    match fs::rename(source, dest) {
+        Ok(()) => Ok(0),
+        Err(rename_error) => {
+            if should_fallback_to_copy_delete(&rename_error, source, dest) {
+                let copied_bytes = copy_file_resilient(source, dest)?;
+                fs::remove_file(source)?;
+                Ok(copied_bytes)
+            } else {
+                Err(rename_error)
+            }
+        }
+    }
+}
+
+/// 阶段 A（批次 86）：按原 `move_merge` 语义遍历，能整目录改名的仍当场改名；
+/// 需要逐个文件移动（含改名失败回退复制+删除）的收集成 [`CopyTask`]。
+#[allow(clippy::too_many_arguments)]
+fn collect_move_merge_tasks(
+    source: &Path,
+    dest: &Path,
+    resolutions: &HashMap<String, ConflictResolution>,
+    skipped_count: &mut u32,
+    cancel: Option<&Arc<AtomicBool>>,
+    tasks: &mut Vec<CopyTask>,
+    dirs_to_cleanup: &mut Vec<PathBuf>,
+) -> Result<(), String> {
+    if merge_cancelled(cancel) {
+        return Err("Operation cancelled".to_string());
+    }
     if !source.exists() {
         return Err(format!("Source path does not exist: {}", source.display()));
     }
@@ -1148,119 +1213,181 @@ fn move_merge(
             if let Some(parent) = dest.parent() {
                 fs::create_dir_all(parent).map_err(|error| error.to_string())?;
             }
-            return try_rename_or_copy_delete(source, dest);
+            push_merge_task(tasks, source, dest);
+            return Ok(());
         }
 
         if dest.is_file() {
             match get_path_resolution(resolutions, dest) {
                 ConflictResolution::Skip => {
                     *skipped_count += 1;
-                    Ok(())
                 }
                 ConflictResolution::Replace => {
                     ensure_replace_keeps_source(source, dest)?;
                     remove_dir_or_file(dest)?;
-                    try_rename_or_copy_delete(source, dest)
+                    push_merge_task(tasks, source, dest);
                 }
                 ConflictResolution::AutoRename => {
-                    let parent = dest.parent().ok_or("No parent directory")?;
-                    let name = dest.file_name().ok_or("Invalid destination file name")?;
-                    let unique_dest =
-                        get_unique_destination_path(parent, name.to_string_lossy().as_ref());
-                    try_rename_or_copy_delete(source, &unique_dest)
+                    let unique_dest = unique_destination_for(dest)?;
+                    push_merge_task(tasks, source, &unique_dest);
                 }
             }
         } else {
             match get_path_resolution(resolutions, dest) {
                 ConflictResolution::Skip => {
                     *skipped_count += 1;
-                    Ok(())
                 }
                 ConflictResolution::Replace => {
                     ensure_replace_keeps_source(source, dest)?;
                     fs::remove_dir_all(dest).map_err(|error| error.to_string())?;
-                    try_rename_or_copy_delete(source, dest)
+                    push_merge_task(tasks, source, dest);
                 }
                 ConflictResolution::AutoRename => {
-                    let parent = dest.parent().ok_or("No parent directory")?;
-                    let name = dest.file_name().ok_or("Invalid destination file name")?;
-                    let unique_dest =
-                        get_unique_destination_path(parent, name.to_string_lossy().as_ref());
-                    try_rename_or_copy_delete(source, &unique_dest)
+                    let unique_dest = unique_destination_for(dest)?;
+                    push_merge_task(tasks, source, &unique_dest);
                 }
             }
         }
-    } else if !dest.exists() {
+        return Ok(());
+    }
+
+    if !dest.exists() {
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent).map_err(|error| error.to_string())?;
         }
-        try_rename_or_copy_delete(source, dest)
-    } else if dest.is_file() {
+        match fs::rename(source, dest) {
+            Ok(()) => return Ok(()),
+            Err(rename_error) => {
+                if !should_fallback_to_copy_delete(&rename_error, source, dest) {
+                    return Err(rename_error.to_string());
+                }
+            }
+        }
+        fs::create_dir_all(dest).map_err(|error| error.to_string())?;
+        collect_move_merge_children(
+            source,
+            dest,
+            resolutions,
+            skipped_count,
+            cancel,
+            tasks,
+            dirs_to_cleanup,
+        )?;
+        dirs_to_cleanup.push(source.to_path_buf());
+        return Ok(());
+    }
+
+    if dest.is_file() {
         match get_path_resolution(resolutions, dest) {
             ConflictResolution::Skip => {
                 *skipped_count += 1;
-                Ok(())
+                return Ok(());
             }
             ConflictResolution::Replace => {
                 ensure_replace_keeps_source(source, dest)?;
                 remove_dir_or_file(dest)?;
                 fs::create_dir_all(dest).map_err(|error| error.to_string())?;
-                for entry in fs::read_dir(source).map_err(|error| error.to_string())? {
-                    let entry = entry.map_err(|error| error.to_string())?;
-                    let source_path = entry.path();
-                    let file_name = source_path.file_name().ok_or("Invalid file name")?;
-                    move_merge(
-                        &source_path,
-                        &dest.join(file_name),
-                        resolutions,
-                        skipped_count,
-                    )?;
-                }
-                if is_dir_empty(source) {
-                    fs::remove_dir(source).map_err(|error| error.to_string())?;
-                }
-                Ok(())
             }
             ConflictResolution::AutoRename => {
-                let parent = dest.parent().ok_or("No parent directory")?;
-                let name = dest.file_name().ok_or("Invalid destination file name")?;
-                let unique_dest =
-                    get_unique_destination_path(parent, name.to_string_lossy().as_ref());
+                let unique_dest = unique_destination_for(dest)?;
                 fs::create_dir_all(&unique_dest).map_err(|error| error.to_string())?;
-                for entry in fs::read_dir(source).map_err(|error| error.to_string())? {
-                    let entry = entry.map_err(|error| error.to_string())?;
-                    let source_path = entry.path();
-                    let file_name = source_path.file_name().ok_or("Invalid file name")?;
-                    move_merge(
-                        &source_path,
-                        &unique_dest.join(file_name),
-                        resolutions,
-                        skipped_count,
-                    )?;
-                }
-                if is_dir_empty(source) {
-                    fs::remove_dir(source).map_err(|error| error.to_string())?;
-                }
-                Ok(())
+                collect_move_merge_children(
+                    source,
+                    &unique_dest,
+                    resolutions,
+                    skipped_count,
+                    cancel,
+                    tasks,
+                    dirs_to_cleanup,
+                )?;
+                dirs_to_cleanup.push(source.to_path_buf());
+                return Ok(());
             }
         }
-    } else {
-        for entry in fs::read_dir(source).map_err(|error| error.to_string())? {
-            let entry = entry.map_err(|error| error.to_string())?;
-            let source_path = entry.path();
-            let file_name = source_path.file_name().ok_or("Invalid file name")?;
-            move_merge(
-                &source_path,
-                &dest.join(file_name),
-                resolutions,
-                skipped_count,
-            )?;
-        }
-        if is_dir_empty(source) {
-            fs::remove_dir(source).map_err(|error| error.to_string())?;
-        }
-        Ok(())
     }
+
+    collect_move_merge_children(
+        source,
+        dest,
+        resolutions,
+        skipped_count,
+        cancel,
+        tasks,
+        dirs_to_cleanup,
+    )?;
+    dirs_to_cleanup.push(source.to_path_buf());
+    Ok(())
+}
+
+fn collect_move_merge_children(
+    source: &Path,
+    dest: &Path,
+    resolutions: &HashMap<String, ConflictResolution>,
+    skipped_count: &mut u32,
+    cancel: Option<&Arc<AtomicBool>>,
+    tasks: &mut Vec<CopyTask>,
+    dirs_to_cleanup: &mut Vec<PathBuf>,
+) -> Result<(), String> {
+    for entry in fs::read_dir(source).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let source_path = entry.path();
+        let file_name = source_path.file_name().ok_or("Invalid file name")?;
+        collect_move_merge_tasks(
+            &source_path,
+            &dest.join(file_name),
+            resolutions,
+            skipped_count,
+            cancel,
+            tasks,
+            dirs_to_cleanup,
+        )?;
+    }
+    Ok(())
+}
+
+/// 阶段 B（批次 86）：文件移动任务交给有界并发队列；成功后清理已空的源目录。
+fn move_merge(
+    source: &Path,
+    dest: &Path,
+    resolutions: &HashMap<String, ConflictResolution>,
+    skipped_count: &mut u32,
+    cancel: Option<&Arc<AtomicBool>>,
+) -> Result<(), String> {
+    let mut tasks: Vec<CopyTask> = Vec::new();
+    let mut dirs_to_cleanup: Vec<PathBuf> = Vec::new();
+    collect_move_merge_tasks(
+        source,
+        dest,
+        resolutions,
+        skipped_count,
+        cancel,
+        &mut tasks,
+        &mut dirs_to_cleanup,
+    )?;
+
+    if !tasks.is_empty() {
+        let outcome = run_copy_queue(
+            &tasks,
+            cancel.map(|flag| flag.as_ref()),
+            move_file_via_rename_or_copy_delete,
+            &mut |_progress: CopyProgress| {},
+        );
+        if outcome.cancelled {
+            return Err("Operation cancelled".to_string());
+        }
+        if outcome.failed > 0 {
+            return Err(outcome
+                .last_error
+                .unwrap_or_else(|| "Move failed".to_string()));
+        }
+    }
+
+    for dir in dirs_to_cleanup {
+        if is_dir_empty(&dir) {
+            fs::remove_dir(&dir).map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn copy_items_impl(
@@ -1359,14 +1486,18 @@ pub(crate) fn copy_items_impl(
         if let Some(ref map) = merge_map {
             let dest_path = destination.join(&file_name);
             let mut merge_skipped: u32 = 0;
-            match copy_merge(source, &dest_path, map, &mut merge_skipped) {
+            match copy_merge(source, &dest_path, map, &mut merge_skipped, cancel) {
                 Ok(()) => {
                     copied_count += 1;
                     skipped_count += merge_skipped;
                 }
                 Err(error) => {
-                    failed_count += 1;
-                    last_error = Some(error);
+                    if error == "Operation cancelled" {
+                        cancelled = true;
+                    } else {
+                        failed_count += 1;
+                        last_error = Some(error);
+                    }
                 }
             }
             report_progress_for_item(progress, index, total, &detail, false);
@@ -1698,15 +1829,19 @@ pub(crate) fn move_items_impl(
         if let Some(ref map) = merge_map {
             let dest_path = destination.join(&file_name);
             let mut merge_skipped: u32 = 0;
-            match move_merge(source, &dest_path, map, &mut merge_skipped) {
+            match move_merge(source, &dest_path, map, &mut merge_skipped, cancel) {
                 Ok(()) => {
                     moved_count += 1;
                     skipped_count += merge_skipped;
                     moved_paths.push(moved_path_pair(source, &dest_path));
                 }
                 Err(error) => {
-                    failed_count += 1;
-                    last_error = Some(error);
+                    if error == "Operation cancelled" {
+                        cancelled = true;
+                    } else {
+                        failed_count += 1;
+                        last_error = Some(error);
+                    }
                 }
             }
             report_progress_for_item(progress, index, total, &detail, false);
@@ -3814,5 +3949,117 @@ mod batch95_tests {
             fs::canonicalize(&target).unwrap(),
             "联接必须指向目标目录"
         );
+    }
+}
+
+#[cfg(test)]
+mod b86_merge_queue_tests {
+    use super::*;
+
+    fn read(path: &Path) -> String {
+        fs::read_to_string(path).unwrap()
+    }
+
+    #[test]
+    fn copy_merge_collects_tasks_and_honors_conflict_resolutions() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(src.join("nested")).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+        fs::write(src.join("new.txt"), "new").unwrap();
+        fs::write(src.join("nested").join("deep.txt"), "deep").unwrap();
+        fs::write(src.join("replace.txt"), "fresh").unwrap();
+        fs::write(dst.join("replace.txt"), "stale").unwrap();
+        fs::write(src.join("skip.txt"), "new-skip").unwrap();
+        fs::write(dst.join("skip.txt"), "keep").unwrap();
+        fs::write(src.join("rename.txt"), "renamed-src").unwrap();
+        fs::write(dst.join("rename.txt"), "existing").unwrap();
+
+        let mut resolutions = HashMap::new();
+        resolutions.insert(
+            path_resolution_key(&dst.join("replace.txt")),
+            ConflictResolution::Replace,
+        );
+        resolutions.insert(
+            path_resolution_key(&dst.join("skip.txt")),
+            ConflictResolution::Skip,
+        );
+
+        let mut skipped = 0u32;
+        copy_merge(&src, &dst, &resolutions, &mut skipped, None).unwrap();
+
+        assert_eq!(skipped, 1);
+        assert_eq!(read(&dst.join("new.txt")), "new");
+        assert_eq!(read(&dst.join("nested").join("deep.txt")), "deep");
+        assert_eq!(read(&dst.join("replace.txt")), "fresh");
+        assert_eq!(read(&dst.join("skip.txt")), "keep");
+        assert_eq!(read(&dst.join("rename.txt")), "existing");
+        let renamed: Vec<String> = fs::read_dir(&dst)
+            .unwrap()
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| entry.file_name().to_string_lossy() != "rename.txt")
+            .filter(|entry| fs::read_to_string(entry.path()).unwrap_or_default() == "renamed-src")
+            .map(|entry| entry.file_name().to_string_lossy().to_string())
+            .collect();
+        assert_eq!(renamed.len(), 1, "auto-rename should create exactly one new file");
+    }
+
+    #[test]
+    fn copy_merge_cancels_before_collecting_any_task() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("a.txt"), "payload").unwrap();
+        let cancel = Arc::new(AtomicBool::new(true));
+        let mut skipped = 0u32;
+        let error = copy_merge(&src, &dst, &HashMap::new(), &mut skipped, Some(&cancel))
+            .expect_err("cancelled copy_merge must fail");
+        assert_eq!(error, "Operation cancelled");
+        assert!(!dst.exists());
+    }
+
+    #[test]
+    fn move_merge_moves_tasks_and_removes_emptied_source_dirs() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(src.join("sub")).unwrap();
+        fs::create_dir_all(dst.join("sub")).unwrap();
+        fs::write(src.join("sub").join("a.txt"), "nested-src").unwrap();
+        fs::write(dst.join("sub").join("a.txt"), "stale").unwrap();
+        fs::write(src.join("b.txt"), "top-src").unwrap();
+
+        let mut resolutions = HashMap::new();
+        resolutions.insert(
+            path_resolution_key(&dst.join("sub").join("a.txt")),
+            ConflictResolution::Replace,
+        );
+
+        let mut skipped = 0u32;
+        move_merge(&src, &dst, &resolutions, &mut skipped, None).unwrap();
+
+        assert_eq!(skipped, 0);
+        assert_eq!(read(&dst.join("sub").join("a.txt")), "nested-src");
+        assert_eq!(read(&dst.join("b.txt")), "top-src");
+        assert!(!src.exists(), "emptied source directory should be removed");
+    }
+
+    #[test]
+    fn move_merge_cancels_before_moving_anything() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+        fs::write(src.join("a.txt"), "payload").unwrap();
+        let cancel = Arc::new(AtomicBool::new(true));
+        let mut skipped = 0u32;
+        let error = move_merge(&src, &dst, &HashMap::new(), &mut skipped, Some(&cancel))
+            .expect_err("cancelled move_merge must fail");
+        assert_eq!(error, "Operation cancelled");
+        assert_eq!(read(&src.join("a.txt")), "payload");
+        assert!(!dst.join("a.txt").exists());
     }
 }
