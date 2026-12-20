@@ -83,7 +83,8 @@
 ### 3.4 提交
 
 - 代码笔 `5fc854c8`（`feat: generate image thumbnails for archive entries in quick view strip`，3 files / +248 / −1）。
-- 文档笔：待补记（见 §7 末尾补记）。
+- 文档笔 `226b88d5`（`docs: record the batch 95 archive strip thumbnails handoff and ledger entry`，2 files / +151 / −1：本 handoff + 台账）。
+- 补记笔：见下一笔 `docs: record the batch 95 commit hashes`。
 
 ---
 
@@ -143,6 +144,6 @@
 | 恢复日志 | `reports/b95-restore.log`（`RESTORED ok=47 bad=0 total=47`，`AFTER_FILES=47`，2026-12-20 09:35:04）+ `reports/b95-restore-run.log`（外部输出，`RESTORE_EXIT=0`） |
 | 脚本与夹具清单 | `.superpowers/sdd/b95-fixture.ps1`、`b95-fixture-manifest.json`、`b95-accept.ps1`、`b95-aux.ps1`、`b95-drive.ps1`、`b95-drive-strip.ps1`、`b95-uia.ps1`、`b95-userdata.ps1`、`b95-build.cmd` |
 | 代码笔 | `5fc854c8`（`feat: generate image thumbnails for archive entries in quick view strip`，3 files / +248 / −1） |
-| 文档笔 | 待补记（见本表末尾） |
+| 文档笔 | `226b88d5`（`docs: record the batch 95 archive strip thumbnails handoff and ledger entry`，2 files / +151 / −1） |
 
-> 补记：文档笔 hash 与补记笔 hash 见 §3.4 与下一笔 docs 提交。
+> 补记笔：`docs: record the batch 95 commit hashes`（hash 见 `git log`）。
