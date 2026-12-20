@@ -108,7 +108,7 @@
     },
     {
       "file": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue",
-      "line": 225,
+      "line": 226,
       "tag": "Button",
       "rule": "icon-only",
       "class": "",
@@ -117,11 +117,11 @@
       ],
       "known": true,
       "sig": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue|Button||PencilIcon",
-      "insertOffset": 6401
+      "insertOffset": 6424
     },
     {
       "file": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue",
-      "line": 246,
+      "line": 247,
       "tag": "Button",
       "rule": "icon-only",
       "class": "",
@@ -130,11 +130,11 @@
       ],
       "known": true,
       "sig": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue|Button||TextCursorInputIcon",
-      "insertOffset": 7107
+      "insertOffset": 7130
     },
     {
       "file": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue",
-      "line": 296,
+      "line": 297,
       "tag": "Button",
       "rule": "icon-only",
       "class": "",
@@ -143,11 +143,11 @@
       ],
       "known": true,
       "sig": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue|Button||FolderInputIcon",
-      "insertOffset": 8732
+      "insertOffset": 8755
     },
     {
       "file": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue",
-      "line": 317,
+      "line": 318,
       "tag": "Button",
       "rule": "icon-only",
       "class": "",
@@ -156,11 +156,11 @@
       ],
       "known": true,
       "sig": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue|Button||LinkIcon",
-      "insertOffset": 9484
+      "insertOffset": 9507
     },
     {
       "file": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue",
-      "line": 357,
+      "line": 358,
       "tag": "Button",
       "rule": "icon-only",
       "class": "",
@@ -169,11 +169,11 @@
       ],
       "known": true,
       "sig": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue|Button||ClipboardPasteIcon",
-      "insertOffset": 10728
+      "insertOffset": 10751
     },
     {
       "file": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue",
-      "line": 390,
+      "line": 391,
       "tag": "Button",
       "rule": "icon-only",
       "class": "file-browser-actions-menu__action--danger",
@@ -182,7 +182,7 @@
       ],
       "known": true,
       "sig": "src/modules/navigator/components/file-browser/file-browser-actions-menu.vue|Button|file-browser-actions-menu__action--danger|Trash2Icon",
-      "insertOffset": 11887
+      "insertOffset": 11910
     },
     {
       "file": "src/modules/navigator/components/file-browser/file-browser-open-with-dialog.vue",
