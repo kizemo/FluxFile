@@ -90,8 +90,8 @@
 
 - 代码笔 `4c47ee79`（`feat: preview archive entries across info panel quick view and print view`，9 files / +795 / −112）。
 - 文档笔 `87839837`（`docs: record the batch 94 archive preview channels handoff and ledger entry`，2 files / +157 / −1：本 handoff + 台账）。
-- 补记笔 `docs: record the batch 94 commit hashes`（hash 见回答正文与台账）。
-- 真机验收补记笔（2026-12-20）：见回答正文与台账 ⑦（记录本轮补做结果的两份文档改动）。
+- 补记笔 `eecff805`（`docs: record the batch 94 commit hashes`）。
+- 真机验收文档笔 `0151e3c4`（`docs: record the batch 94 real-machine acceptance results`，2 files / +36 / −24：本 handoff + 台账，记录 2026-12-20 解锁后补做的真机验收结果）。
 - 未推送远端（见 §6）。
 
 ---
@@ -140,7 +140,7 @@
 - **restore 脚本日志冲突坑**：`b94-userdata.ps1 -Mode restore` 会把日志写到 `reports/b94-restore.log`；若在外部用 `*> reports/b94-restore.log` 重定向 stdout 到同一路径，脚本第 89 行 `Set-Content` 报「文件被另一进程占用」并 `RESTORE_EXIT=1`（此时 restore 动作其实已执行，只是写日志失败）。正确写法是外部重定向到不同文件（如 `reports/b94-restore-run.log`）或直接读脚本自身日志。
 - **`b94-drive.ps1` 启动初期瞬态**：`Launch` 后首轮 UIA 查找可能 `UIA_MISS`（`preview.zip`），稍后 `DumpNames` 可见；与批次 92 / 93 同类，非产品缺陷。
 - **`reports/`、`_acceptance/`、`.superpowers/sdd/` 均被 `.gitignore` 忽略**，本轮证据全部留本地盘，不入库；入库的是 `docs/handoff-…`、`docs/open-items-2026-11-24.md` 与 9 个源码文件。
-- **未推送远端**：本批只做本地三笔提交，未 `git push`（与批次 93 不同；若需推送由下一棒或用户执行 `git push origin main`）。
+- **未推送远端**：本批只做本地提交（代码笔 `4c47ee79` / 文档笔 `87839837` / 补记笔 `eecff805` / 真机验收文档笔 `0151e3c4`），未 `git push`（与批次 93 不同；若需推送由下一棒或用户执行 `git push origin main`）。
 - 其余真机脚本约束沿用批次 90–93 §6：必须在 `Default` 桌面、脚本开头 `SetProcessDPIAware()`、先杀进程再 restore、`PrintWindow` 不渲染 hover 层 / 外部程序窗口、恢复后核对 SHA-256。
 
 ---
@@ -163,4 +163,4 @@
 | 脚本与夹具清单 | `.superpowers/sdd/b94-fixture.ps1`、`b94-fixture-manifest.json`、`b94-accept.ps1`、`b94-aux.ps1`、`b94-drive.ps1`、`b94-uia.ps1`、`b94-userdata.ps1`、`b94-build.cmd` |
 | 代码笔 | `4c47ee79`（`feat: preview archive entries across info panel quick view and print view`，9 files / +795 / −112） |
 | 文档笔 | `87839837`（`docs: record the batch 94 archive preview channels handoff and ledger entry`，2 files / +157 / −1） |
-| 补记 | `docs: record the batch 94 commit hashes`（hash 见回答正文与台账） |
+| 补记 | `eecff805`（`docs: record the batch 94 commit hashes`）；真机验收文档笔 `0151e3c4`（`docs: record the batch 94 real-machine acceptance results`，2 files / +36 / −24） |
