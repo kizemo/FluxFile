@@ -6,6 +6,7 @@ import { shallowRef, triggerRef } from 'vue';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import type { DirEntry } from '@/types/dir-entry';
 import { isRemotePath } from '@/utils/remote-paths';
+import { isArchivePath } from '@/utils/archive-paths';
 import { getFileBrowserEntryKey } from '@/modules/navigator/components/file-browser/utils/file-browser-entry-key';
 
 export const IMAGE_THUMBNAIL_MAX_DIMENSION = 384;
@@ -124,6 +125,13 @@ function canGenerateImageThumbnailPlaceholder(entry: DirEntry): boolean {
   // 前端读不到 shell 条目的原图字节（convertFileSrc 的 asset URI 只服务文件系统），
   // 拿它做占位图必然失败 ⇒ 交给后端的 shell 缩略图通道出图。
   if (isShellNamespacePath(entry.path)) {
+    return false;
+  }
+
+  // 归档协议路径（`sfm://archive/...`）也不是文件系统路径：`convertFileSrc` 取不到
+  // 归档条目字节 ⇒ 占位图通道关掉，归档图片由后端 `generate_image_thumbnail` 的
+  // 归档分支解码，等待期留给 spinner。
+  if (isArchivePath(entry.path)) {
     return false;
   }
 

@@ -4,7 +4,7 @@
 
 use std::fs;
 use std::fs::File;
-use std::io::{BufReader, BufWriter};
+use std::io::{BufReader, BufWriter, Cursor};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex};
@@ -1032,6 +1032,19 @@ fn generate_image_thumbnail_file(
         );
     }
 
+    // FORK-MODIFICATION 2026-12-20（批次 95）：归档协议路径（`sfm://archive/...`）不是
+    // 文件系统路径，下面的 `fs::metadata` 对它必然失败 ⇒ 走归档条目解码分支，
+    // 缓存链路（缓存键、限额、临时文件改名）与本地图片共用同一套。
+    if crate::archive::browse::is_archive_path(&path) {
+        return generate_archive_image_thumbnail_file(
+            cache_dir,
+            path,
+            modified_time,
+            size,
+            max_dimension,
+        );
+    }
+
     let source_path = Path::new(&path);
     let source_metadata = fs::metadata(source_path)
         .map_err(|error| format!("Failed to read image metadata: {error}"))?;
@@ -1192,6 +1205,122 @@ fn generate_shell_image_thumbnail_file(
     }
 
     Ok(thumbnail_path.to_string_lossy().to_string())
+}
+
+/// 归档内图片（`sfm://archive/...`）的缩略图：从归档条目字节解码，缓存链路照旧。
+///
+/// 元信息由 `stat_archive_entry` 读取（先挡掉目录与超限条目），读取上限比大小闸门多
+/// 1 字节用于判断截断；PSD 走 [`crate::psd_thumbnails::decode_psd_thumbnail_bytes`]
+/// （`image` crate 认不出 PSD），其余走 `image` crate 的常规解码。
+///
+/// 出错一律返回 Err，绝不写空图占位：空图会被缓存复用，变成「永远转圈 / 永远灰块」。
+fn generate_archive_image_thumbnail_file(
+    cache_dir: PathBuf,
+    path: String,
+    modified_time: u64,
+    size: u64,
+    max_dimension: u32,
+) -> Result<String, String> {
+    let entry = crate::archive::browse::stat_archive_entry(&path)?;
+
+    if entry.is_dir {
+        return Err("Thumbnail source is not a file".to_string());
+    }
+
+    if entry.size > MAX_THUMBNAIL_SOURCE_FILE_SIZE_BYTES {
+        return Err("Image is too large to thumbnail".to_string());
+    }
+
+    fs::create_dir_all(&cache_dir)
+        .map_err(|error| format!("Failed to create thumbnail cache directory: {error}"))?;
+
+    let thumbnail_path =
+        thumbnail_cache_path(&cache_dir, &path, modified_time, size, max_dimension);
+
+    {
+        let _cache_file_lock = IMAGE_THUMBNAIL_CACHE_FILE_LOCK
+            .lock()
+            .map_err(|error| format!("Failed to lock thumbnail cache files: {error}"))?;
+
+        if should_enforce_thumbnail_cache_limits()? {
+            enforce_thumbnail_cache_limits(&cache_dir)?;
+        }
+
+        if thumbnail_path.exists() {
+            return Ok(thumbnail_path.to_string_lossy().to_string());
+        }
+    }
+
+    let max_bytes = usize::try_from(MAX_THUMBNAIL_SOURCE_FILE_SIZE_BYTES)
+        .unwrap_or(usize::MAX)
+        .saturating_add(1);
+    let archive_bytes = crate::archive::browse::read_archive_entry_bytes(&path, Some(max_bytes))?;
+
+    if archive_bytes.truncated
+        || archive_bytes.bytes.len() as u64 > MAX_THUMBNAIL_SOURCE_FILE_SIZE_BYTES
+    {
+        return Err("Image is too large to thumbnail".to_string());
+    }
+
+    let source_size = archive_bytes.bytes.len() as u64;
+    let thumbnail =
+        decode_archive_image_thumbnail_bytes(&path, &archive_bytes.bytes, source_size, max_dimension)?;
+
+    persist_image_thumbnail(&thumbnail, &thumbnail_path)
+}
+
+/// 从归档条目的字节流解码并缩放缩略图。
+///
+/// 维度先读出来过闸门（尺寸 / 像素预算），再重新建 reader 解码 —— `into_dimensions`
+/// 会消费 reader，且闸门必须在真正解码之前起效，防解压炸弹。
+fn decode_archive_image_thumbnail_bytes(
+    path: &str,
+    bytes: &[u8],
+    source_size: u64,
+    max_dimension: u32,
+) -> Result<image::DynamicImage, String> {
+    if crate::psd_thumbnails::is_psd_path(Path::new(path)) {
+        let _decode_slot = THUMBNAIL_DECODE_GATE.acquire();
+        return crate::psd_thumbnails::decode_psd_thumbnail_bytes(bytes, max_dimension);
+    }
+
+    let mut dimension_reader = ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|error| format!("Failed to detect image thumbnail format: {error}"))?;
+    dimension_reader.limits(thumbnail_decode_limits());
+
+    let (source_width, source_height) = dimension_reader
+        .into_dimensions()
+        .map_err(|error| format!("Failed to read image thumbnail dimensions: {error}"))?;
+
+    if source_width == 0 || source_height == 0 {
+        return Err("Image dimensions are invalid".to_string());
+    }
+
+    let pixel_count = u64::from(source_width).saturating_mul(u64::from(source_height));
+
+    if pixel_count > MAX_THUMBNAIL_SOURCE_PIXELS {
+        return Err("Image dimensions are too large to thumbnail".to_string());
+    }
+
+    validate_image_thumbnail_source(source_size, source_width, source_height)?;
+
+    let image = {
+        let _decode_slot = THUMBNAIL_DECODE_GATE.acquire();
+        let mut decode_reader = ImageReader::new(Cursor::new(bytes))
+            .with_guessed_format()
+            .map_err(|error| format!("Failed to detect image thumbnail format: {error}"))?;
+        decode_reader.limits(thumbnail_decode_limits());
+        decode_reader
+            .decode()
+            .map_err(|error| format!("Failed to decode image thumbnail source: {error}"))?
+    };
+
+    Ok(image.resize(
+        max_dimension.max(1),
+        max_dimension.max(1),
+        IMAGE_THUMBNAIL_RESIZE_FILTER,
+    ))
 }
 
 #[tauri::command]
@@ -2386,5 +2515,87 @@ mod jpeg_scaled_thumbnail_tests {
         assert!(thumbnail.height() <= 384);
 
         let _ = fs::remove_file(&source_path);
+    }
+}
+
+#[cfg(test)]
+mod archive_thumbnail_tests {
+    use super::{generate_image_thumbnail_file, thumbnail_cache_stats};
+    use std::fs;
+    use std::io::Write;
+    use zip::write::SimpleFileOptions;
+    use zip::ZipWriter;
+
+    fn build_archive_fixture(temp_dir: &tempfile::TempDir) -> (String, usize) {
+        let archive_path = temp_dir.path().join("preview.zip");
+        let source_path = temp_dir.path().join("photo.png");
+        let image = image::RgbaImage::from_pixel(800, 400, image::Rgba([32, 64, 96, 255]));
+        image
+            .save_with_format(&source_path, image::ImageFormat::Png)
+            .unwrap();
+        let source_png = fs::read(&source_path).unwrap();
+
+        {
+            let mut writer = ZipWriter::new(fs::File::create(&archive_path).unwrap());
+            let options = SimpleFileOptions::default();
+            writer.add_directory("images/", options).unwrap();
+            writer.start_file("images/photo.png", options).unwrap();
+            writer.write_all(&source_png).unwrap();
+            writer.finish().unwrap();
+        }
+
+        let archive_path_string = archive_path.to_string_lossy().replace('\\', "/");
+        (
+            format!("sfm://archive/{archive_path_string}::images/photo.png"),
+            source_png.len(),
+        )
+    }
+
+    #[test]
+    fn generates_thumbnail_from_zip_entry_bytes() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let (entry_path, source_size) = build_archive_fixture(&temp_dir);
+        let cache_dir = temp_dir.path().join("cache");
+
+        let thumbnail_path = generate_image_thumbnail_file(
+            cache_dir.clone(),
+            entry_path,
+            0,
+            source_size as u64,
+            128,
+        )
+        .expect("archive image thumbnail");
+
+        let thumbnail = image::open(&thumbnail_path).expect("open generated thumbnail");
+        assert_eq!(thumbnail.width(), 128);
+        assert_eq!(thumbnail.height(), 64);
+        assert_eq!(thumbnail_cache_stats(&cache_dir).unwrap().item_count, 1);
+    }
+
+    #[test]
+    fn rejects_archive_directory_entries() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let archive_path = temp_dir.path().join("preview.zip");
+
+        {
+            let mut writer = ZipWriter::new(fs::File::create(&archive_path).unwrap());
+            let options = SimpleFileOptions::default();
+            writer.add_directory("images/", options).unwrap();
+            writer.finish().unwrap();
+        }
+
+        let archive_path_string = archive_path.to_string_lossy().replace('\\', "/");
+        let entry_path = format!("sfm://archive/{archive_path_string}::images");
+
+        let error = generate_image_thumbnail_file(
+            temp_dir.path().join("cache"),
+            entry_path,
+            0,
+            0,
+            128,
+        )
+        .expect_err("archive directory must be rejected");
+
+        assert!(error.contains("not a file"), "unexpected error: {error}");
     }
 }

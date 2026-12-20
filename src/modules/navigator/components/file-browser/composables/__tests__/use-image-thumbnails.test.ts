@@ -117,6 +117,34 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('archive image thumbnails', () => {
+  it('skips placeholder fetch for archive entries and requests the backend thumbnail', async () => {
+    setupImagePlaceholderMocks();
+    mockInvoke.mockResolvedValue('C:/cache/archive-thumb.png');
+    const thumbnails = useImageThumbnails();
+    const entry: DirEntry = {
+      ...createImageEntry('photo.png'),
+      ext: 'png',
+      path: 'sfm://archive/C:/fixtures/preview.zip::images/photo.png',
+      mime: 'image/png',
+    };
+
+    expect(thumbnails.getImageThumbnailPlaceholder(entry)).toBeUndefined();
+    await flushAllThumbnailWork();
+
+    expect(mockFetch).not.toHaveBeenCalled();
+
+    expect(thumbnails.getImageThumbnail(entry)).toBeUndefined();
+    await flushAllThumbnailWork();
+
+    expect(mockInvoke).toHaveBeenCalledWith('generate_image_thumbnail', expect.objectContaining({
+      path: entry.path,
+      maxDimension: 384,
+    }));
+    expect(thumbnails.getImageThumbnail(entry)).toBe('asset://C:/cache/archive-thumb.png');
+  });
+});
+
 describe('normalizeImageThumbnailMaxDimension', () => {
   it('uses the default size when no valid size is provided', () => {
     expect(normalizeImageThumbnailMaxDimension()).toBe(384);
