@@ -17,6 +17,7 @@ import {
   ContextMenuSubContent,
 } from '@/components/ui/context-menu';
 import { usePlatformStore } from '@/stores/runtime/platform';
+import { toast } from '@/components/ui/toaster';
 import {
   ExternalLinkIcon,
   Loader2Icon,
@@ -117,14 +118,16 @@ async function openWithProgram(programPath: string) {
         arguments: [],
       });
 
+      // FORK-MODIFICATION 2026-12-20（批次 98）：失败必须让用户看见，
+      // 不能只写 console.error（归档条目「打开方式」此前静默失败）。
       if (!result.success) {
-        console.error('Failed to open file:', result.error);
+        toast.error(result.error || t('openWith.failedToOpenFile'));
         return;
       }
     }
   }
   catch (invokeError) {
-    console.error('Failed to open file:', invokeError);
+    toast.error(invokeError instanceof Error ? invokeError.message : String(invokeError));
   }
 }
 
@@ -132,12 +135,16 @@ async function handleOpenNativeDialog() {
   if (!firstEntry.value) return;
 
   try {
-    await invoke<OpenWithResult>('open_native_open_with_dialog', {
+    const result = await invoke<OpenWithResult>('open_native_open_with_dialog', {
       filePath: firstEntry.value.path,
     });
+
+    if (!result.success) {
+      toast.error(result.error || t('openWith.failedToOpenFile'));
+    }
   }
   catch (invokeError) {
-    console.error('Failed to open native dialog:', invokeError);
+    toast.error(invokeError instanceof Error ? invokeError.message : String(invokeError));
   }
 }
 

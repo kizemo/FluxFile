@@ -7,6 +7,7 @@ import type { DirEntry } from '@/types/dir-entry';
 import {
   getEntryActionPolicy,
   isActionBlockedByEntryPolicy,
+  isSelectionArchive,
   isSelectionVirtualLocation,
 } from '@/utils/entry-action-policy';
 import { LOCATIONS_VIRTUAL_PATH } from '@/utils/virtual-path-constants';
@@ -188,6 +189,60 @@ describe('entry-action-policy', () => {
     it('leaves local paths on the normal policy', () => {
       expect(getEntryActionPolicy('C:/Users', 'windows')).toBe('normal');
       expect(isActionBlockedByEntryPolicy('copy', [createEntry('C:/Users')], 'windows')).toBe(false);
+    });
+
+    /**
+     * FORK-MODIFICATION 2026-12-20（批次 98）：归档内条目是只读虚拟位置，
+     * 写操作 / 删除 / 原地图片编辑必须屏蔽，只读 / 导出类动作放行。
+     */
+    it('classifies archive paths as archive and detects archive selections', () => {
+      const archiveEntry = createEntry('sfm://archive/C:/Users/Duanyi/b97-fixture/preview.zip::docs/readme.txt');
+
+      expect(getEntryActionPolicy(archiveEntry.path, 'windows')).toBe('archive');
+      expect(isSelectionArchive([archiveEntry])).toBe(true);
+      expect(isSelectionArchive([createEntry('C:/Users')])).toBe(false);
+    });
+
+    it('blocks write actions on archive entries but keeps read-only actions available', () => {
+      const entries = [createEntry('sfm://archive/C:/Users/Duanyi/b97-fixture/preview.zip::docs/readme.txt')];
+
+      for (const action of [
+        'rename',
+        'batch-rename',
+        'cut',
+        'link',
+        'paste',
+        'paste-shortcut',
+        'delete',
+        'delete-permanently',
+        'unlock',
+        'force-delete',
+        'share',
+        'create-file',
+        'create-directory',
+        'open-containing-directory',
+        'rotate-image-left',
+        'rotate-image-right',
+        'flip-image-horizontal',
+        'flip-image-vertical',
+      ] as const) {
+        expect(isActionBlockedByEntryPolicy(action, entries, 'windows')).toBe(true);
+      }
+
+      for (const action of [
+        'copy',
+        'copy-path',
+        'open-with',
+        'properties',
+        'toggle-favorite',
+        'quick-view',
+        'print',
+        'open-in-new-tab',
+        'edit-tags',
+        'open-containing-directory-in-app',
+      ] as const) {
+        expect(isActionBlockedByEntryPolicy(action, entries, 'windows')).toBe(false);
+      }
     });
 
     /**

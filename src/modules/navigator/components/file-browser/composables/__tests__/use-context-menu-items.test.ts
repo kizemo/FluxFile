@@ -55,4 +55,36 @@ describe('useContextMenuItems virtual locations', () => {
     expect(isMenuActionVisible('toggle-favorite')).toBe(true);
     expect(isMenuActionVisible('delete')).toBe(false);
   });
+
+  // FORK-MODIFICATION 2026-12-20（批次 98）：归档内条目只读，写操作入口全部抑制。
+  it('suppresses write actions for archive selections', () => {
+    const archiveDir = createDirectoryEntry('sfm://archive/C:/Users/Duanyi/b97-fixture/preview.zip::docs');
+    const selectedEntries = ref([archiveDir]);
+    const {
+      hasArchiveSelection,
+      canPaste,
+      canPasteShortcut,
+      isMenuActionVisible,
+    } = useContextMenuItems(selectedEntries);
+
+    expect(hasArchiveSelection.value).toBe(true);
+    expect(isMenuActionVisible('create-file')).toBe(false);
+    expect(isMenuActionVisible('create-directory')).toBe(false);
+    expect(canPaste.value).toBe(false);
+    expect(canPasteShortcut.value).toBe(false);
+    expect(isMenuActionVisible('delete')).toBe(false);
+    expect(isMenuActionVisible('delete-permanently')).toBe(false);
+    expect(isMenuActionVisible('share')).toBe(false);
+    expect(isMenuActionVisible('toggle-favorite')).toBe(true);
+    expect(isMenuActionVisible('copy')).toBe(true);
+  });
+
+  it('keeps normal selections writable and marks no archive selection', () => {
+    const selectedEntries = ref([createDirectoryEntry('C:/Users')]);
+    const { hasArchiveSelection, isMenuActionVisible } = useContextMenuItems(selectedEntries);
+
+    expect(hasArchiveSelection.value).toBe(false);
+    expect(isMenuActionVisible('create-directory')).toBe(true);
+    expect(isMenuActionVisible('delete')).toBe(true);
+  });
 });

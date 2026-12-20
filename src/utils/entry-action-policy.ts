@@ -7,8 +7,43 @@ import type { ContextMenuAction } from '@/modules/navigator/components/file-brow
 import { isProtectedSystemPath } from '@/utils/is-protected-system-path';
 import { isVirtualDirectoryPath } from '@/utils/virtual-path-constants';
 import { isRemotePath } from '@/utils/remote-paths';
+import { isArchivePath } from '@/utils/archive-paths';
 
-export type EntryActionPolicy = 'virtual-location' | 'remote' | 'system-mount-root' | 'normal';
+export type EntryActionPolicy = 'virtual-location' | 'remote' | 'archive' | 'system-mount-root' | 'normal';
+
+/**
+ * FORK-MODIFICATION 2026-12-20（批次 98）：归档内条目只读策略。
+ *
+ * 归档协议路径（`sfm://archive/<归档路径>::<内部路径>`）里的条目不是
+ * 可原地写入的本机文件。写操作、删除、重命名、图片原地编辑这些动作
+ * 要么语义不成立，要么会把归档里的条目当成真实路径去操作而失败。
+ * 只放行只读 / 导出类动作：复制、复制路径、打开方式、属性、收藏、
+ * 编辑标签、快速查看、打印、新标签页打开归档内目录。
+ *
+ * 归档压缩 / 解压、终端、Shell 扩展、扩展菜单项（Git 等）由菜单层
+ * 另行抑制（不在 `ContextMenuAction` 表里或来自扩展注册）。
+ */
+const ARCHIVE_BLOCKED_ACTIONS = new Set<ContextMenuAction>([
+  'rename',
+  'batch-rename',
+  'cut',
+  'link',
+  'paste',
+  'paste-shortcut',
+  'delete',
+  'delete-permanently',
+  'unlock',
+  'force-delete',
+  'share',
+  'create-file',
+  'create-directory',
+  // 原生的「打开文件所在目录」依赖真实本机路径，归档内条目没有。
+  'open-containing-directory',
+  'rotate-image-left',
+  'rotate-image-right',
+  'flip-image-horizontal',
+  'flip-image-vertical',
+]);
 
 const VIRTUAL_LOCATION_BLOCKED_ACTIONS = new Set<ContextMenuAction>([
   'rename',
@@ -121,6 +156,11 @@ export function getEntryActionPolicy(path: string, platform: string | null): Ent
     return 'virtual-location';
   }
 
+  // FORK-MODIFICATION 2026-12-20（批次 98）：归档协议路径也是只读虚拟位置。
+  if (isArchivePath(path)) {
+    return 'archive';
+  }
+
   if (isProtectedSystemPath(path, platform)) {
     return 'system-mount-root';
   }
@@ -130,6 +170,10 @@ export function getEntryActionPolicy(path: string, platform: string | null): Ent
 
 export function isSelectionVirtualLocation(entries: DirEntry[]): boolean {
   return entries.some(entry => isVirtualDirectoryPath(entry.path));
+}
+
+export function isSelectionArchive(entries: DirEntry[]): boolean {
+  return entries.some(entry => isArchivePath(entry.path));
 }
 
 export function isActionBlockedByEntryPolicy(
@@ -166,6 +210,10 @@ export function isActionBlockedByEntryPolicy(
     }
 
     if (policy === 'remote' && REMOTE_PHASE0_BLOCKED_ACTIONS.has(action)) {
+      return true;
+    }
+
+    if (policy === 'archive' && ARCHIVE_BLOCKED_ACTIONS.has(action)) {
       return true;
     }
 

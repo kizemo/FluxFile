@@ -46,12 +46,50 @@ pub fn get_associated_programs(file_path: String) -> GetAssociatedProgramsResult
     }
 }
 
+/// FORK-MODIFICATION 2026-12-20（批次 98）：把归档协议路径落到本机缓存文件，
+/// 其余路径原样返回。失败时返回可直接发给前端的 `OpenWithResult`。
+fn resolve_openable_file_path(
+    app: &tauri::AppHandle,
+    file_path: &str,
+) -> Result<String, OpenWithResult> {
+    if !crate::archive::browse::is_archive_path(file_path) {
+        return Ok(file_path.to_string());
+    }
+
+    let cache_root = match crate::app_dirs::resolve(app, crate::app_dirs::AppDir::Cache) {
+        Ok(dir) => dir.join("archive-open"),
+        Err(error) => {
+            return Err(OpenWithResult {
+                success: false,
+                error: Some(format!(
+                    "Failed to resolve archive open cache directory: {}",
+                    error
+                )),
+            });
+        }
+    };
+
+    match crate::archive::browse::extract_archive_entry_for_open(file_path, &cache_root) {
+        Ok(path) => Ok(path.to_string_lossy().to_string()),
+        Err(error) => Err(OpenWithResult {
+            success: false,
+            error: Some(error),
+        }),
+    }
+}
+
 #[tauri::command]
 pub fn open_with_program(
+    app: tauri::AppHandle,
     file_path: String,
     program_path: String,
     arguments: Vec<String>,
 ) -> OpenWithResult {
+    let file_path = match resolve_openable_file_path(&app, &file_path) {
+        Ok(resolved) => resolved,
+        Err(result) => return result,
+    };
+
     #[cfg(windows)]
     let native_file_path = path_for_selection(&file_path);
     #[cfg(windows)]
@@ -185,44 +223,29 @@ fn open_local_path_with_default(file_path: &str) -> OpenWithResult {
 pub fn open_with_default(app: tauri::AppHandle, file_path: String) -> OpenWithResult {
     // FORK-MODIFICATION 2026-12-19（批次 93）：归档协议路径不能直接交给系统默认程序，
     // 先把条目落到应用缓存目录下的本机文件，再打开该本机路径。
-    if crate::archive::browse::is_archive_path(&file_path) {
-        let cache_root = match crate::app_dirs::resolve(&app, crate::app_dirs::AppDir::Cache) {
-            Ok(dir) => dir.join("archive-open"),
-            Err(error) => {
-                return OpenWithResult {
-                    success: false,
-                    error: Some(format!(
-                        "Failed to resolve archive open cache directory: {}",
-                        error
-                    )),
-                };
-            }
-        };
-        let local_path =
-            match crate::archive::browse::extract_archive_entry_for_open(&file_path, &cache_root) {
-                Ok(path) => path.to_string_lossy().to_string(),
-                Err(error) => {
-                    return OpenWithResult {
-                        success: false,
-                        error: Some(error),
-                    };
-                }
-            };
-        return open_local_path_with_default(&local_path);
-    }
+    let local_path = match resolve_openable_file_path(&app, &file_path) {
+        Ok(resolved) => resolved,
+        Err(result) => return result,
+    };
 
-    open_local_path_with_default(&file_path)
+    open_local_path_with_default(&local_path)
 }
 
 #[tauri::command]
-pub fn open_native_open_with_dialog(file_path: String) -> OpenWithResult {
+pub fn open_native_open_with_dialog(app: tauri::AppHandle, file_path: String) -> OpenWithResult {
+    // FORK-MODIFICATION 2026-12-20（批次 98）：归档内条目先落到本机缓存再弹系统对话框。
+    let local_path = match resolve_openable_file_path(&app, &file_path) {
+        Ok(resolved) => resolved,
+        Err(result) => return result,
+    };
+
     #[cfg(target_os = "windows")]
     {
-        windows::open_native_open_with_dialog_impl(&file_path)
+        windows::open_native_open_with_dialog_impl(&local_path)
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = file_path;
+        let _ = local_path;
         OpenWithResult {
             success: false,
             error: Some("Native Open With dialog is only supported on Windows".to_string()),
@@ -285,14 +308,23 @@ pub fn get_modern_context_menu(file_paths: Vec<String>) -> GetShellContextMenuRe
 }
 
 #[tauri::command]
-pub fn open_native_properties(file_paths: Vec<String>) -> OpenWithResult {
+pub fn open_native_properties(app: tauri::AppHandle, file_paths: Vec<String>) -> OpenWithResult {
+    // FORK-MODIFICATION 2026-12-20（批次 98）：归档内条目先落到本机缓存再弹系统属性。
+    let mut resolved_paths = Vec::with_capacity(file_paths.len());
+    for file_path in &file_paths {
+        match resolve_openable_file_path(&app, file_path) {
+            Ok(resolved) => resolved_paths.push(resolved),
+            Err(result) => return result,
+        }
+    }
+
     #[cfg(target_os = "windows")]
     {
-        windows::open_native_properties_impl(&file_paths)
+        windows::open_native_properties_impl(&resolved_paths)
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = file_paths;
+        let _ = resolved_paths;
         OpenWithResult {
             success: false,
             error: Some("Native properties dialog is only supported on Windows".to_string()),

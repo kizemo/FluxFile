@@ -16,7 +16,7 @@ import {
 import { resolveSelectionProtocol } from '@/modules/remote/utils/remote-context-menu-visibility';
 import { useRemoteTransferTargets } from '@/modules/remote/utils/remote-transfer-targets';
 import { useRemoteConnectionsStore } from '@/stores/storage/remote-connections';
-import { isSelectionVirtualLocation } from '@/utils/entry-action-policy';
+import { isSelectionArchive, isSelectionVirtualLocation } from '@/utils/entry-action-policy';
 // FORK-MODIFICATION 2026-10-20: 远程「新建文件」是永久非目标(规格 §1)。
 import { hasRemoteTarget } from '@/modules/remote/utils/remote-write';
 import { getAvailableLinkCreationOptions } from '@/utils/link-operations';
@@ -74,6 +74,11 @@ export function useContextMenuItems(
     return isSelectionVirtualLocation(selectedEntries.value);
   });
 
+  // FORK-MODIFICATION 2026-12-20（批次 98）：归档内条目的只读策略。
+  const hasArchiveSelection = computed(() => {
+    return isSelectionArchive(selectedEntries.value);
+  });
+
   const selectedDirectory = computed(() => {
     return selectedEntries.value.find(entry => entry.is_dir);
   });
@@ -85,7 +90,12 @@ export function useContextMenuItems(
    * 「粘贴」入口一直只看剪贴板状态，不看 `CONTEXT_MENU_ITEMS` 那张表。
    */
   const canPaste = computed(() => {
-    if (hasVirtualLocationSelection.value || !clipboardStore.hasItems || !selectedDirectory.value) {
+    if (
+      hasVirtualLocationSelection.value
+      || hasArchiveSelection.value
+      || !clipboardStore.hasItems
+      || !selectedDirectory.value
+    ) {
       return false;
     }
 
@@ -98,7 +108,12 @@ export function useContextMenuItems(
    * 与 `canPaste` 只差一处：剪贴板里必须是**文件项** —— 图片剪贴板做不出 `.lnk`。
    */
   const canPasteShortcut = computed(() => {
-    if (hasVirtualLocationSelection.value || !clipboardStore.hasFileItems || !selectedDirectory.value) {
+    if (
+      hasVirtualLocationSelection.value
+      || hasArchiveSelection.value
+      || !clipboardStore.hasFileItems
+      || !selectedDirectory.value
+    ) {
       return false;
     }
 
@@ -129,9 +144,11 @@ export function useContextMenuItems(
     return !hasRemoteTarget(targets);
   });
 
-  /** 有没有「新建」的落点（选中了目录，且不是虚拟位置）。 */
+  /** 有没有「新建」的落点（选中了目录，且不是虚拟位置 / 归档内条目）。 */
   const hasCreateTarget = computed(() => {
-    return selectionStats.value.hasDirectories && !hasVirtualLocationSelection.value;
+    return selectionStats.value.hasDirectories
+      && !hasVirtualLocationSelection.value
+      && !hasArchiveSelection.value;
   });
 
   /**
@@ -192,6 +209,7 @@ export function useContextMenuItems(
     canCreateLink,
     linkCreationOptions,
     hasVirtualLocationSelection,
+    hasArchiveSelection,
     menuActions,
     getMenuActionState,
     isMenuActionVisible,

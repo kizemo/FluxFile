@@ -12,6 +12,7 @@ import { useExtensionsStore } from '@/stores/runtime/extensions';
 import { getKeybindingForContextMenuItem, formatKeybindingKeys } from '@/modules/extensions/api';
 import { getLucideIcon } from '@/utils/lucide-icons';
 import { ContextMenuShortcut } from '@/components/ui/context-menu';
+import { isSelectionArchive } from '@/utils/entry-action-policy';
 
 const props = defineProps<{
   selectedEntries: DirEntry[];
@@ -24,6 +25,12 @@ const { t } = useI18n();
 const extensionsStore = useExtensionsStore();
 
 const extensionMenuItems = computed(() => {
+  // FORK-MODIFICATION 2026-12-20（批次 98）：归档内条目为只读虚拟位置，
+  // 扩展菜单项（Git 初始化 / IDE 打开等）对它没有执行通道，一律不显示。
+  if (isSelectionArchive(props.selectedEntries)) {
+    return [];
+  }
+
   const filtered = extensionsStore.contextMenuItems.filter((registration) => {
     const when = registration.item.when;
     if (!when) return true;

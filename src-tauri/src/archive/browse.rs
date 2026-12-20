@@ -596,6 +596,15 @@ fn read_sevenz_entry(
     reader
         .for_each_entries(|entry, entry_reader| {
             if entry.is_directory || !matches_inner_path(&entry.name, inner_path) {
+                // FORK-MODIFICATION 2026-12-20（批次 98）：Solid 7z 中同块条目共享一条
+                // 压缩流，跳过非目标条目时必须把它的有界读取器读到尾；直接返回会让下
+                // 一个条目从错误偏移解码（读到上一个条目的字节，CRC 校验随之失败）。
+                std::io::copy(entry_reader, &mut std::io::sink()).map_err(|error| {
+                    sevenz_rust2::Error::Other(std::borrow::Cow::Owned(format!(
+                        "Failed to skip 7z entry: {}",
+                        error
+                    )))
+                })?;
                 return Ok(true);
             }
             let bytes = read_limited_bytes(entry_reader, max_bytes).map_err(|message| {
@@ -1328,6 +1337,37 @@ mod tests {
         let deep = stat_archive_entry(&build_archive_path(&normalized, "nested/deep.txt")).unwrap();
         assert!(deep.is_file);
         assert_eq!(deep.size, 12);
+    }
+
+    /// FORK-MODIFICATION 2026-12-20（批次 98）：7z CLI 默认生成的 solid 多条目归档，
+    /// 同块条目共享一条压缩流。读取非首个条目（`root.txt` 在 `docs/readme.txt` 之后）
+    /// 时 `for_each_entries` 必须把前一条目的读取器排空，否则解码偏移错位、CRC 失败。
+    /// 夹具为 `C:\Users\Duanyi\b97-fixture\sample.7z`（273 B，sha256
+    /// E39522BE8DBEE49723EABB99C003D57FE2E83D4030B8EA999F80D92712580419）的 base64。
+    #[test]
+    fn reads_non_first_entry_from_solid_sevenz_archive() {
+        use base64::Engine;
+        const SOLID_7Z_BASE64: &str = "N3q8ryccAAQDdkek0AAAAAAAAAAhAAAAAAAAAGUgVVjgAFwAV10AIxsKp7Y73W1Kuyq2JSN1ncWFl1cWIwAN/tbYnVPRoy0l0JXhshRLTZcI5GNE1HgTcT55mi40b8pk+dvQzdq2pVlVtua7Xcrgcz/7nOZW18t/sNB2NlXAAAAAgTMHrg/Tgvy9QMCQ0v99aU2I135pfR5pU+wCYs26pVDtpWrD3AXpDEh8Jov1wxycn2TPKcpXHBue4iZvMg5MwYa+aReaNymprIcNpBqa1uOyddoMTehaCtonWDH2QYSPKWcDjcYvpVTF2cqkuqzUFwZfAQlxAAcLAQABIwMBAQVdABAAAAyAmgoBR93ioQAA";
+        let temp = tempfile::tempdir().unwrap();
+        let archive_path = temp.path().join("sample.7z");
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(SOLID_7Z_BASE64)
+            .unwrap();
+        fs::write(&archive_path, bytes).unwrap();
+        let normalized = archive_path.to_string_lossy().replace('\\', "/");
+
+        let readme = build_archive_path(&normalized, "docs/readme.txt");
+        let readme_bytes = read_archive_entry_bytes(&readme, None).unwrap();
+        assert_eq!(
+            readme_bytes.bytes,
+            b"FluxFile B97 fixture readme.\nOpen-from-archive-entry acceptance fixture.\n"
+        );
+        assert!(!readme_bytes.truncated);
+
+        let root = build_archive_path(&normalized, "root.txt");
+        let root_bytes = read_archive_entry_bytes(&root, None).unwrap();
+        assert_eq!(root_bytes.bytes, b"root marker for b97\n");
+        assert!(!root_bytes.truncated);
     }
 
     #[test]

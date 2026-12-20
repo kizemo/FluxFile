@@ -124,6 +124,7 @@ const {
   isMenuActionVisible: isMenuActionAvailable,
   isMenuActionDisabled,
   hasVirtualLocationSelection,
+  hasArchiveSelection,
   linkCreationOptions,
 } = useContextMenuItems(
   selectedEntriesRef,
@@ -474,16 +475,16 @@ function handleCreateLink(linkKind: LinkCreationKind) {
     @open-custom-dialog="handleOpenCustomDialog"
   />
   <FileBrowserMoreOptionsSubmenu
-    v-if="!hasVirtualLocationSelection"
+    v-if="!hasVirtualLocationSelection && !hasArchiveSelection"
     :selected-entries="selectedEntries"
   />
   <FileBrowserTerminalSubmenu
-    v-if="!hasVirtualLocationSelection"
+    v-if="!hasVirtualLocationSelection && !hasArchiveSelection"
     :selected-entries="selectedEntries"
     :is-shift-held="isShiftHeld"
   />
   <FileBrowserArchiveSubmenu
-    v-if="!hasVirtualLocationSelection"
+    v-if="!hasVirtualLocationSelection && !hasArchiveSelection"
     :selected-entries="selectedEntries"
   />
   <component
