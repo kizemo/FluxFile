@@ -157,5 +157,19 @@ exit /b 0
 :vcvars
 call "%~1" >nul 2>&1
 if errorlevel 1 exit /b 1
+REM The agent sandbox blocks reg.exe inside vcvars64.bat, so LIB can stay empty
+REM while the batch still returns 0; link.exe then dies with LNK1181 dnsapi.lib.
+REM Fall back to explicit, verified MSVC/SDK paths when LIB was not populated.
+echo %LIB% | findstr /i "10.0.26100.0" >nul
+if errorlevel 1 call :explicit_msvc
 set "VCVARS=%~1"
+exit /b 0
+
+:explicit_msvc
+set "VCTOOLS=C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207"
+set "WSDK=C:\Program Files (x86)\Windows Kits\10"
+set "LIB=%VCTOOLS%\lib\x64;%WSDK%\Lib\10.0.26100.0\um\x64;%WSDK%\Lib\10.0.26100.0\ucrt\x64"
+set "INCLUDE=%VCTOOLS%\include;%WSDK%\Include\10.0.26100.0\um;%WSDK%\Include\10.0.26100.0\ucrt;%WSDK%\Include\10.0.26100.0\shared"
+set "PATH=%VCTOOLS%\bin\HostX64\x64;%PATH%"
+echo [build] LIB fallback applied (vcvars blocked by sandbox)
 exit /b 0

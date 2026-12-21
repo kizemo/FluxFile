@@ -10,7 +10,7 @@ import { useArchiveJobsStore } from '@/stores/runtime/archive-jobs';
 import { useCopyMoveJobsStore } from '@/stores/runtime/copy-move-jobs';
 import { useDeleteJobsStore } from '@/stores/runtime/delete-jobs';
 import { useDirSizesStore } from '@/stores/runtime/dir-sizes';
-import { isDeleteCancellable } from '@/utils/progress-presentation';
+import { isOperationCancellable } from '@/utils/progress-presentation';
 
 export function useCancelOperation() {
   const { t } = useI18n();
@@ -70,21 +70,12 @@ export function useCancelOperation() {
   }
 
   async function cancelOperations(operations: Operation[]) {
-    const cancellableOperations = operations
-      .filter(
-        operation => operation.status === 'in-progress' || operation.status === 'pending',
-      )
-      // FORK-MODIFICATION 2026-11-02：别去取消那些取消不了的作业。
-      //
-      // 回收站搬运期的删除作业按定义就取消不了，把它塞进批量取消只会得到一串
-      // 「取消不生效」的提示，白白吵用户。
-      .filter((operation) => {
-        if (operation.type === 'deleteTrash' || operation.type === 'deletePermanent') {
-          return isDeleteCancellable(operation);
-        }
-
-        return true;
-      });
+    // FORK-MODIFICATION 2026-11-02：别去取消那些取消不了的作业。
+    //
+    // 回收站搬运期的删除作业按定义就取消不了，把它塞进批量取消只会得到一串
+    // 「取消不生效」的提示，白白吵用户。2026-12-21（批次 106）：判据统一到
+    // `isOperationCancellable`，与工具栏「全部取消」按钮的可见性同源。
+    const cancellableOperations = operations.filter(isOperationCancellable);
 
     await Promise.all(cancellableOperations.map(operation => cancelOperation(operation)));
   }

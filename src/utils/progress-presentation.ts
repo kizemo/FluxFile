@@ -102,3 +102,34 @@ export function isDeleteCancellable(subject: DeleteProgressSubject): boolean {
 
   return true;
 }
+
+/** 判定「这个状态中心里的操作现在还能不能取消」只需要这几个字段。 */
+export interface CancellableOperationSubject extends DeleteProgressSubject {
+  /** 操作状态：`pending` / `in-progress` / `cancelling` / `completed` / `cancelled` / `error`。 */
+  status: string;
+}
+
+/**
+ * 状态中心里的一个操作**现在**还能不能取消。
+ *
+ * FORK-MODIFICATION 2026-12-21（批次 106）：批量「全部取消」与「全部取消」
+ * 按钮的可见性必须共用同一条判据。
+ *
+ * 旧实现里两处口径不一致：`cancelOperations` 会用 `isDeleteCancellable`
+ * 把取消不了的删除作业（回收站搬运期）过滤掉，而工具栏的「全部取消」按钮
+ * 只看「有没有 in-progress / pending 的操作」⇒ 回收站搬运期照样摆出一个
+ * 「全部取消」，点下去却被静默过滤、什么都不发生（2026-12-21 复核 b105
+ * 真机日志坐实：`use_trash=true` 的搬运作业在 deleting 阶段，点击后后端
+ * 连 `cancel_delete_job` 都没被调用）。点了没反应的按钮比没有按钮更糟。
+ */
+export function isOperationCancellable(subject: CancellableOperationSubject): boolean {
+  if (subject.status !== 'in-progress' && subject.status !== 'pending') {
+    return false;
+  }
+
+  if (isDeleteOperation(subject)) {
+    return isDeleteCancellable(subject);
+  }
+
+  return true;
+}

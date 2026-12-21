@@ -23,6 +23,7 @@ import {
   isDeleteCancellable,
   isDeleteScanningPhase,
   isIndeterminateDeletePhase,
+  isOperationCancellable,
   isTrashMovePhase,
   shouldReportDeletePercent,
 } from '@/utils/progress-presentation';
@@ -141,5 +142,75 @@ describe('删除作业能不能取消', () => {
     };
 
     expect(isDeleteCancellable(subject)).toBe(false);
+  });
+});
+
+// FORK-MODIFICATION 2026-12-21（批次 106）：「全部取消」按钮的可见性判据。
+//
+// 复核 b105 真机日志坐实：`use_trash=true` 的搬运作业在 deleting 阶段，
+// 工具栏仍然摆着「全部取消」，点击后被 `cancelOperations` 静默过滤，
+// 后端连 `cancel_delete_job` 都没被调用 —— 点了没反应。
+describe('状态中心操作能不能取消（全部取消按钮的可见性判据）', () => {
+  it('回收站搬运期的删除作业不可取消（按钮不该出现）', () => {
+    expect(isOperationCancellable({
+      type: 'deleteTrash',
+      status: 'in-progress',
+      phase: 'deleting',
+    })).toBe(false);
+  });
+
+  it('统计阶段的删除作业可取消', () => {
+    expect(isOperationCancellable({
+      type: 'deleteTrash',
+      status: 'in-progress',
+      phase: 'scanning',
+    })).toBe(true);
+    expect(isOperationCancellable({
+      type: 'deletePermanent',
+      status: 'pending',
+      phase: 'scanning',
+    })).toBe(true);
+  });
+
+  it('永久删除在删除阶段仍可取消', () => {
+    expect(isOperationCancellable({
+      type: 'deletePermanent',
+      status: 'in-progress',
+      phase: 'deleting',
+    })).toBe(true);
+  });
+
+  it('非删除类作业只要还在进行就可取消', () => {
+    expect(isOperationCancellable({
+      type: 'copy',
+      status: 'in-progress',
+    })).toBe(true);
+    expect(isOperationCancellable({
+      type: 'archive',
+      status: 'pending',
+    })).toBe(true);
+    expect(isOperationCancellable({
+      type: 'move',
+      status: 'in-progress',
+    })).toBe(true);
+  });
+
+  it('已经结束或正在取消的操作不再算可取消', () => {
+    expect(isOperationCancellable({
+      type: 'copy',
+      status: 'completed',
+    })).toBe(false);
+    expect(isOperationCancellable({
+      type: 'copy',
+      status: 'cancelling',
+    })).toBe(false);
+    expect(isOperationCancellable({
+      type: 'deleteTrash',
+      status: 'cancelled',
+    })).toBe(false);
+    expect(isOperationCancellable({
+      type: 'deletePermanent',
+      status: 'error',
+    })).toBe(false);
   });
 });

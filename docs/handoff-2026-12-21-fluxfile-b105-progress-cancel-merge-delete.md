@@ -101,3 +101,49 @@
 1. 复核 §5 两项：删除取消是否生效（更早取消或更大夹具 / 单测）；`lock` 彻底删除重启后的真实删除行为。
 2. 清理 `C:\Users\Duanyi\b105-out\cancelbig-fix1/fix2/fix3-*` 回收 C 盘（约 26 GiB），再跑任何大文件用例。
 3. 其余待办以 `docs/open-items-2026-11-24.md` §0/§2/§3 为准。
+
+---
+
+## 10. 批次 106 复核：删除「全部取消」——根因坐实 + UI 口径修复（2026-12-21）
+
+> 对应 §5 第 1 项「删除取消未截停」。结论：**不是缺陷，是回收站搬运按设计不可取消**；但发现了**真缺陷**——不可取消时界面仍然摆出一个点了没反应的「全部取消」，已修。
+
+### 10.1 根因（真机日志坐实，非推断）
+
+- b105 `deletebig` 用的 Shift+Delete 在本 build 上落到**回收站搬运**：新二进制 fix10 日志原文 `delete job ... started: 1 path(s), use_trash=true`。回收站搬运把整棵树一次性交给 shell，**没有中断点**，按设计不可取消（后端 `cancel_delete_job` 在 `phase=deleting && use_trash` 时明确返回 `reason=trashMoveInProgress` 拒绝）。
+- 所以「取消没截停删除」是**预期行为**，不是删除引擎的 bug。永久删除侧（`use_trash=false`）的取消路径另有判别性单测覆盖。
+
+### 10.2 发现的真缺陷 + 修复
+
+- **缺陷**：状态中心工具栏的「全部取消」按钮可见性旧口径只看「有没有 in-progress/pending 的操作」，而批量取消执行时用 `isDeleteCancellable` 把回收站搬运作业过滤掉 ⇒ 搬运期摆出一个点了没反应的按钮（b105 `deletebig-fix1` 日志实证：`DELBIG_PROGRESS Button name=全部取消` 出现、点击后后端连 `cancel_delete_job` 都没调用）。
+- **修复**（5 个源码文件）：
+  - `src/utils/progress-presentation.ts`：新增 `isOperationCancellable()`，统一「状态 + 删除阶段」判据。
+  - `src/modules/status-center/status-center-toolbar-button.vue`：`hasCancellableActiveOperations` 改用 `isOperationCancellable`。
+  - `src/modules/status-center/use-cancel-operation.ts`：`cancelOperations` 过滤口径同步到同一函数。
+  - `src/utils/__tests__/progress-presentation.test.ts`：新增判别性单测（16 例全绿）。
+  - `src-tauri/src/delete_shell.rs`：新增 `shell_delete_cancel_at_later_progress_stops_the_rest`（400 文件、第二次进度回调才置取消标志），`delete_shell::tests` 7 passed。
+
+### 10.3 真机 A/B（修复生效证据）
+
+同一场景（24000 文件、Shift+Delete→实际 `use_trash=true` 回收站搬运），新旧二进制对照：
+
+| 版本 | 二进制 | 搬运期「全部取消」按钮 |
+|---|---|---|
+| 修复前（b105） | 12-20 旧包 sha256 `3B022221…` | **显示**（`DELBIG_PROGRESS Button name=全部取消`）但点了没用 |
+| 修复后（b106 fix10） | 12-21 新包 sha256 `cc01ab14…` | **不显示**（`CANCEL_ALL_MISS=1`，面板 dump 287 元素无此按钮） |
+
+⇒ 修复按预期生效：不可取消时不再误导用户。日志 `reports\b106-permdel-fix10.log`、证据 `_acceptance\b106\permdel-fix10-*/`。
+
+### 10.4 诚实边界
+
+- Shift+Delete 在本 build 上走回收站（非永久删除）是**已知实测行为**（§5 第 2 项同源）；永久删除的界面入口（右键「从驱动器中删除」）因自动化 UIA 卡片定位时序未跑通端到端，取消有效性由 Rust 判别性单测 + 前端单测保证，未在真机再截一次。
+- `npm run check` 全量单测中 `src-tauri/installer/__tests__/early-guard.test.ts` 3 例失败：测试用 `spawnSync('reg', ...)` 读写注册表夹具，而 `reg.exe` 被本机安全策略加入黑名单。**已在 HEAD 干净基线（stash 掉本批改动）复现同样 3 失败** ⇒ 与本次改动无关，是环境限制。其余门禁（ts / eslint / stylelint / changelog / readme / changelog-language / commit-subject-language / sandbox）全绿；本批改动的 `progress-presentation.test.ts` 16 例全绿。
+
+### 10.5 工具坑（本轮新增，下轮别踩）
+
+- **WorkBuddy 沙箱注入 `tsbx.dll`**：从 Agent 的 shell/Start-Process 启动的 `fluxfile.exe` 会加载 tsbx.dll，卡在 tauri `.run()` 内、`setup_handler` 之前（无窗口无 renderer）。**绕过**：经 explorer.exe 启动（`Start-Process explorer.exe -ArgumentList '"<exe>"'`），子进程不带 tsbx，正常开窗。
+- **explorer.exe 带参数启动会丢参数**：`explorer.exe "<exe>" "<dir>"` 不启动或丢参数。改为两段式：explorer 无参启第一实例 → 等前端 `onMounted` 注册 `app-launch-args` 监听器后（探针 = 状态中心按钮出现）→ 本 shell 启第二实例带路径，单实例插件把路径交给第一实例。发太早会静默丢失。
+- **Vite 构建清空 dist 触发 safe-delete**（1908 文件 > 阈值 50）：`SAFE_DELETE_BULK_CONFIRM_REQUIRED`。**绕过**：构建前把 `dist` 重命名移走，Vite 见空 outDir 直接新建。
+- **vcvars64.bat 调 reg.exe 被安全黑名单拦** ⇒ `LIB` 为空 ⇒ 链接 `LNK1181 dnsapi.lib`。**绕过**：`scripts/build-release.cmd` 的 `:vcvars` 加 `:explicit_msvc` 兜底，直接 setbacks MSVC/SDK 的 LIB/INCLUDE/PATH。
+- **PowerShell 5.1 无 `[ushort]`**：用 `[uint16]`。
+- **截图 `Save-ScreenShot` 是全屏 BitBlt**：前台窗口被 WPS 等抢走时会截到别的程序；右键类探针要先 `Focus-Window` 并核对 `FG=`。

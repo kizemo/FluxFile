@@ -19,6 +19,7 @@ import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useStatusCenterStore } from '@/stores/runtime/status-center';
+import { isOperationCancellable } from '@/utils/progress-presentation';
 import StatusCenterOperationRow from './status-center-operation-row.vue';
 import { useCancelOperation } from './use-cancel-operation';
 
@@ -55,10 +56,12 @@ const statusCenterTriggerAriaLabel = computed(() => {
   return t('statusCenter.title');
 });
 
+// FORK-MODIFICATION 2026-12-21（批次 106）：「全部取消」的可见性与
+// `cancelOperations` 的过滤条件同源 —— 只有真的取消得了的操作才摆按钮。
+// 旧口径只看有没有 in-progress / pending 的操作，回收站搬运期照样显示
+// 「全部取消」，点下去却被静默过滤（点了没反应）。
 const hasCancellableActiveOperations = computed(() =>
-  statusCenterStore.activeOperations.some(
-    operation => operation.status === 'in-progress' || operation.status === 'pending',
-  ),
+  statusCenterStore.activeOperations.some(isOperationCancellable),
 );
 
 const completedSectionOpen = ref(true);

@@ -836,6 +836,52 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    /// FORK-MODIFICATION 2026-12-21（批次 106）：**中途取消**在更大的树上也成立。
+    ///
+    /// 复核 b105 遗留项时补的判别性用例：b105 的 `deletebig` 其实是
+    /// 「移至回收站」（`use_trash=true`，搬运期按设计不可取消），并没有真的
+    /// 走到 shell 引擎的永久删除取消路径。这条用例在 400 个文件上、等第二次
+    /// 进度回调（而不是第一次）才置取消标志，钉住「回执闸门之后的取消仍然
+    /// 能停掉整批操作、剩下的大部分文件必须还在」。
+    #[test]
+    fn shell_delete_cancel_at_later_progress_stops_the_rest() {
+        let root = temp_dir("cancel-late");
+        let count = 400;
+
+        for index in 0..count {
+            make_file(&root.join(format!("f{}.txt", index)), 1);
+        }
+
+        let path = root.to_string_lossy().into_owned();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&cancel);
+        let calls = Arc::new(AtomicBool::new(false));
+        let calls_flag = Arc::clone(&calls);
+
+        let outcome = delete_tree_with_shell(&path, &cancel, &move |_items| {
+            if !calls_flag.swap(true, Ordering::Relaxed) {
+                // 第一次回调先放过，等下一轮再取消 —— 走一遍完整的「递进度 → 回执」。
+                return;
+            }
+
+            flag.store(true, Ordering::Relaxed);
+        });
+
+        let remaining = fs::read_dir(&root).map(|entries| entries.count()).unwrap_or_default();
+
+        assert!(outcome.aborted, "取消必须让 shell 中止整批操作");
+        assert!(!outcome.gone, "取消之后目录不该被删掉");
+        assert!(root.exists(), "取消之后目录必须还在");
+        assert!(
+            remaining + 32 >= count,
+            "取消之后剩下的大部分文件必须还在，实际只剩 {}（共 {}）",
+            remaining,
+            count
+        );
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
     /// FORK-MODIFICATION 2026-12-18（批次 82）：**取消**必须真的能停下来。
     ///
     /// `IFileOperation` 没有 Cancel 方法，中止入口只有一条：进度回调返回
