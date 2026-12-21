@@ -50,6 +50,13 @@ vi.mock('@tauri-apps/plugin-store', () => ({
 }));
 
 vi.mock('vue-i18n', () => ({
+  // FORK-MODIFICATION（批次 100）：navigation 现在经 translate-archive-error-message 间接
+  // 导入 `@/localization`，该模块在顶层调用 createI18n；mock 必须提供它，否则整个套件加载失败。
+  createI18n: () => ({
+    global: {
+      t: (key: string) => key,
+    },
+  }),
   useI18n: () => ({
     t: (key: string) => key,
   }),

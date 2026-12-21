@@ -1517,7 +1517,10 @@
       "errors": {
         "destinationInsideSelectedFolder": "O arquivo de destino está dentro de uma pasta selecionada",
         "wrongPassword": "Senha incorreta. O arquivo não pôde ser descriptografado.",
-        "encodingError": "Falha ao decodificar nomes de arquivo com a codificação selecionada."
+        "encodingError": "Falha ao decodificar nomes de arquivo com a codificação selecionada.",
+        "encryptedArchive": "This archive is encrypted and cannot be browsed directly. Extract it with the password first.",
+        "unsupportedFormat": "This archive format cannot be browsed as a folder.",
+        "damagedOrIncompleteArchive": "The archive is damaged, incomplete, or missing split volumes."
       },
       "optionsDialog": {
         "title": "Opções de extração do arquivo",

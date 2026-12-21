@@ -17,7 +17,9 @@ type GlobalSearchStore = {
   isOpen: boolean;
 };
 
-const FILTER_TYPING_KEY_PATTERN = /^[\p{L}\p{N}]$/u;
+// 允许字母、数字与点号：窗口级兜底输入路径要能拼出带扩展名的文件名（`data.json`）。
+// 点号在文件浏览器里没有单键快捷键，放行不会抢键。
+const FILTER_TYPING_KEY_PATTERN = /^[\p{L}\p{N}.]$/u;
 
 export function isFileBrowserFilterTypingKey(key: string): boolean {
   return FILTER_TYPING_KEY_PATTERN.test(key);

@@ -484,7 +484,7 @@ function handleCreateLink(linkKind: LinkCreationKind) {
     :is-shift-held="isShiftHeld"
   />
   <FileBrowserArchiveSubmenu
-    v-if="!hasVirtualLocationSelection && !hasArchiveSelection"
+    v-if="!hasVirtualLocationSelection"
     :selected-entries="selectedEntries"
   />
   <component

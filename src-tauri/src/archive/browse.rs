@@ -733,7 +733,7 @@ pub fn read_archive_entry_bytes(
 ///
 /// 系统默认程序只认本机文件，因此打开前把条目内容落到应用缓存目录：
 /// `<cache_root>/<32 位十六进制 key>/<净化后的条目文件名>`。
-/// key 由「归档路径 + 归档内路径 + 归档大小 + 归档修改时间」派生，
+/// key 由「归档路径 + 条目所在的最内层内部目录 + 归档大小 + 归档修改时间」派生，
 /// 归档内容变化会换 key，旧目录由 `cleanup_archive_open_cache` 过期清理。
 /// 只落单文件到缓存，不改归档、不写回源归档所在目录。
 
@@ -743,12 +743,22 @@ pub const ARCHIVE_OPEN_MAX_ENTRY_BYTES: usize = 512 * 1024 * 1024;
 const ARCHIVE_OPEN_CACHE_MAX_AGE_SECS: u64 = 7 * 24 * 60 * 60;
 const ARCHIVE_OPEN_FILE_NAME_MAX_CHARS: usize = 120;
 
-/// 归档路径 + 内部路径 + 归档大小 / 修改时间 → 缓存目录名（取 sha256 前 16 字节）。
+/// 归档路径 + 内部父目录 + 归档大小 / 修改时间 → 缓存目录名（取 sha256 前 16 字节）。
+///
+/// FORK-MODIFICATION 2026-12-20（批次 101）：key 只含条目所在的最内层目录
+/// （`docs/readme.txt` 取 `docs`，归档根取空串），不再含完整内部路径。
+/// 同一归档同一目录下的兄弟条目落到同一缓存目录、父目录相同，多选一起弹系统
+/// 「属性」时「必须位于同一文件夹」的校验才能通过；跨内部目录仍各自隔离。
 fn archive_open_cache_key(parsed: &ArchivePath, metadata: &fs::Metadata) -> String {
+    let inner_parent = parsed
+        .inner_path
+        .rsplit_once('/')
+        .map(|(parent, _)| parent)
+        .unwrap_or("");
     let mut hasher = Sha256::new();
     hasher.update(parsed.archive_path.as_bytes());
     hasher.update(b"\0");
-    hasher.update(parsed.inner_path.as_bytes());
+    hasher.update(inner_parent.as_bytes());
     hasher.update(b"\0");
     hasher.update(metadata.len().to_le_bytes());
     if let Ok(modified) = metadata.modified() {
@@ -1109,6 +1119,154 @@ pub fn read_archive_dir(
     })
 }
 
+/// 归档内递归检索 / 统计命中的条目（`path` 已是完整的归档协议路径）。
+#[derive(Debug, Clone)]
+pub struct ArchiveSearchHit {
+    pub name: String,
+    pub path: String,
+    pub ext: Option<String>,
+    pub size: u64,
+    pub item_count: Option<u32>,
+    pub modified_time: u64,
+    pub is_file: bool,
+    pub is_dir: bool,
+    pub is_hidden: bool,
+}
+
+fn collect_archive_descendants_recursive(
+    archive_path: &str,
+    base_inner: &str,
+    dir: &TreeDir,
+    depth: usize,
+    max_depth: usize,
+    fallback_modified: u64,
+    cap: usize,
+    out: &mut Vec<ArchiveSearchHit>,
+) {
+    if depth > max_depth || out.len() >= cap {
+        return;
+    }
+
+    for (name, node) in &dir.children {
+        if out.len() >= cap {
+            break;
+        }
+
+        let child_inner = if base_inner.is_empty() {
+            name.clone()
+        } else {
+            format!("{}/{}", base_inner, name)
+        };
+
+        match node {
+            TreeNode::Dir(child) => {
+                let modified_time = if child.modified_ms > 0 {
+                    child.modified_ms
+                } else {
+                    fallback_modified
+                };
+                out.push(ArchiveSearchHit {
+                    name: name.clone(),
+                    path: build_archive_path(archive_path, &child_inner),
+                    ext: None,
+                    size: 0,
+                    item_count: Some(child.children.len() as u32),
+                    modified_time,
+                    is_file: false,
+                    is_dir: true,
+                    is_hidden: name.starts_with('.'),
+                });
+                collect_archive_descendants_recursive(
+                    archive_path,
+                    &child_inner,
+                    child,
+                    depth + 1,
+                    max_depth,
+                    fallback_modified,
+                    cap,
+                    out,
+                );
+            }
+            TreeNode::File { size, modified_ms } => {
+                out.push(ArchiveSearchHit {
+                    name: name.clone(),
+                    path: build_archive_path(archive_path, &child_inner),
+                    ext: path_extension_lowercase(Path::new(name)),
+                    size: *size,
+                    item_count: None,
+                    modified_time: *modified_ms,
+                    is_file: true,
+                    is_dir: false,
+                    is_hidden: name.starts_with('.'),
+                });
+            }
+        }
+    }
+}
+
+/// 递归收集归档内某目录的后代条目（不含目录自身），最多 `max_depth` 层，最多 `cap` 条。
+pub fn collect_archive_descendants(
+    path: &str,
+    max_depth: u32,
+    cap: usize,
+) -> Result<Vec<ArchiveSearchHit>, String> {
+    let parsed = parse_archive_path(path)
+        .ok_or_else(|| format!("Invalid archive path: {}", path))?;
+    let (root, metadata) = build_archive_tree(Path::new(&parsed.archive_path))?;
+    let segments = split_inner_segments(&parsed.inner_path)
+        .ok_or_else(|| format!("Invalid archive path: {}", path))?;
+    let directory = find_dir(&root, &segments)
+        .ok_or_else(|| format!("Path does not exist in archive: {}", path))?;
+
+    let (fallback_modified, _, _) = metadata_times_unix_ms(&metadata);
+    let base_inner = segments.join("/");
+    let depth_limit = max_depth.max(1) as usize;
+    let mut out = Vec::new();
+    collect_archive_descendants_recursive(
+        &parsed.archive_path,
+        &base_inner,
+        directory,
+        1,
+        depth_limit,
+        fallback_modified,
+        cap.max(1),
+        &mut out,
+    );
+    Ok(out)
+}
+
+fn accumulate_archive_dir_size(dir: &TreeDir, size: &mut u64, file_count: &mut u64, dir_count: &mut u64) {
+    for node in dir.children.values() {
+        match node {
+            TreeNode::Dir(child) => {
+                *dir_count += 1;
+                accumulate_archive_dir_size(child, size, file_count, dir_count);
+            }
+            TreeNode::File { size: file_size, .. } => {
+                *size = size.saturating_add(*file_size);
+                *file_count += 1;
+            }
+        }
+    }
+}
+
+/// 计算归档内某目录的递归大小与条目数，返回 `(总字节数, 文件数, 子目录数)`。
+pub fn calculate_archive_dir_size(path: &str) -> Result<(u64, u64, u64), String> {
+    let parsed = parse_archive_path(path)
+        .ok_or_else(|| format!("Invalid archive path: {}", path))?;
+    let (root, _metadata) = build_archive_tree(Path::new(&parsed.archive_path))?;
+    let segments = split_inner_segments(&parsed.inner_path)
+        .ok_or_else(|| format!("Invalid archive path: {}", path))?;
+    let directory = find_dir(&root, &segments)
+        .ok_or_else(|| format!("Path does not exist in archive: {}", path))?;
+
+    let mut size = 0u64;
+    let mut file_count = 0u64;
+    let mut dir_count = 0u64;
+    accumulate_archive_dir_size(directory, &mut size, &mut file_count, &mut dir_count);
+    Ok((size, file_count, dir_count))
+}
+
 /// 取归档路径对应条目的 `DirEntry`（根是归档文件本身的目录视图）。
 pub fn stat_archive_entry(path: &str) -> Result<DirEntry, String> {
     let parsed = parse_archive_path(path)
@@ -1185,6 +1343,52 @@ mod tests {
         assert!(parse_archive_path("sfm://archive/C:/a.zip::docs/../../../x").is_none());
         assert!(parse_archive_path("sfm://archive/C:/a.zip::a:b").is_none());
         assert!(!is_archive_path("sfm://archivex/C:/a.zip::"));
+    }
+
+    #[test]
+    fn collects_descendants_with_depth_limit_and_full_archive_paths() {
+        let temp = tempfile::tempdir().unwrap();
+        let zip_path = build_zip(&temp, "sample.zip");
+        let root = build_archive_path(&zip_path, "");
+
+        let all = collect_archive_descendants(&root, 10, 1000).unwrap();
+        let names: Vec<&str> = all.iter().map(|hit| hit.name.as_str()).collect();
+        assert!(names.contains(&"docs"));
+        assert!(names.contains(&"readme.txt"));
+        assert!(names.contains(&"nested"));
+        assert!(names.contains(&"deep"));
+        assert!(names.contains(&"data.json"));
+        assert!(names.contains(&"中文名.txt"));
+
+        let readme = all.iter().find(|hit| hit.name == "readme.txt").unwrap();
+        assert_eq!(readme.path, build_archive_path(&zip_path, "docs/readme.txt"));
+        assert_eq!(readme.size, 11);
+        assert_eq!(readme.ext.as_deref(), Some("txt"));
+        assert!(readme.is_file && !readme.is_dir);
+
+        let shallow = collect_archive_descendants(&root, 1, 1000).unwrap();
+        let shallow_names: Vec<&str> = shallow.iter().map(|hit| hit.name.as_str()).collect();
+        assert!(shallow_names.contains(&"docs"));
+        assert!(shallow_names.contains(&"中文名.txt"));
+        assert!(!shallow_names.contains(&"readme.txt"));
+    }
+
+    #[test]
+    fn sums_nested_archive_directory_size() {
+        let temp = tempfile::tempdir().unwrap();
+        let zip_path = build_zip(&temp, "sample.zip");
+        let root = build_archive_path(&zip_path, "");
+
+        let (size, file_count, dir_count) = calculate_archive_dir_size(&root).unwrap();
+        assert_eq!(size, 15);
+        assert_eq!(file_count, 3);
+        assert_eq!(dir_count, 3);
+
+        let docs_path = build_archive_path(&zip_path, "docs");
+        let (docs_size, docs_files, docs_dirs) = calculate_archive_dir_size(&docs_path).unwrap();
+        assert_eq!(docs_size, 11);
+        assert_eq!(docs_files, 1);
+        assert_eq!(docs_dirs, 0);
     }
 
     #[test]
@@ -1538,6 +1742,45 @@ mod tests {
         );
         assert_eq!(fs::read(&chinese_target).unwrap(), b"cn");
         assert_ne!(chinese_target.parent(), target.parent());
+    }
+
+    #[test]
+    fn sibling_archive_entries_in_same_directory_share_cache_parent() {
+        let temp = tempfile::tempdir().unwrap();
+        let zip_path = temp.path().join("siblings.zip");
+        let mut writer = ZipWriter::new(fs::File::create(&zip_path).unwrap());
+        let options = SimpleFileOptions::default();
+        writer.add_directory("docs/", options).unwrap();
+        for (name, body) in [
+            ("docs/readme.txt", &b"readme"[..]),
+            ("docs/guide.txt", &b"guide"[..]),
+            ("docs/sub/other.txt", &b"other"[..]),
+            ("root.txt", &b"root"[..]),
+        ] {
+            writer.start_file(name, options).unwrap();
+            writer.write_all(body).unwrap();
+        }
+        writer.finish().unwrap();
+        let zip_path = zip_path.to_string_lossy().replace('\\', "/");
+        let cache_root = temp.path().join("archive-open");
+
+        let readme = build_archive_path(&zip_path, "docs/readme.txt");
+        let guide = build_archive_path(&zip_path, "docs/guide.txt");
+        let other = build_archive_path(&zip_path, "docs/sub/other.txt");
+        let root = build_archive_path(&zip_path, "root.txt");
+
+        let readme_target = extract_archive_entry_for_open(&readme, &cache_root).unwrap();
+        let guide_target = extract_archive_entry_for_open(&guide, &cache_root).unwrap();
+        let other_target = extract_archive_entry_for_open(&other, &cache_root).unwrap();
+        let root_target = extract_archive_entry_for_open(&root, &cache_root).unwrap();
+
+        assert_eq!(fs::read(&readme_target).unwrap(), b"readme");
+        assert_eq!(fs::read(&guide_target).unwrap(), b"guide");
+        // 同目录兄弟条目父目录相同（多选属性「同文件夹」校验通过）。
+        assert_eq!(readme_target.parent(), guide_target.parent());
+        // 跨内部目录 / 归档根与子目录仍相互隔离。
+        assert_ne!(readme_target.parent(), other_target.parent());
+        assert_ne!(readme_target.parent(), root_target.parent());
     }
 
     #[test]

@@ -1556,7 +1556,10 @@
       "errors": {
         "destinationInsideSelectedFolder": "Архив назначения находится внутри выбранной папки",
         "wrongPassword": "Неверный пароль. Не удалось расшифровать архив.",
-        "encodingError": "Не удалось декодировать имена файлов с выбранной кодировкой."
+        "encodingError": "Не удалось декодировать имена файлов с выбранной кодировкой.",
+        "encryptedArchive": "This archive is encrypted and cannot be browsed directly. Extract it with the password first.",
+        "unsupportedFormat": "This archive format cannot be browsed as a folder.",
+        "damagedOrIncompleteArchive": "The archive is damaged, incomplete, or missing split volumes."
       },
       "optionsDialog": {
         "title": "Параметры извлечения архива",

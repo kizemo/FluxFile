@@ -30,6 +30,13 @@ export type StartArchiveJobRequest
     kind: 'compress';
     sourcePaths: string[];
     destinationZipPath: string;
+  }
+  // FORK-MODIFICATION 2026-12-20（批次 102）：归档内条目「解压到…」。
+  | {
+    kind: 'extractEntries';
+    archivePath: string;
+    innerPaths: string[];
+    destinationDir: string;
   };
 
 interface ArchiveJobProgressPayload {

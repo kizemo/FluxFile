@@ -1556,7 +1556,10 @@
       "errors": {
         "destinationInsideSelectedFolder": "गंतव्य संग्रह एक चयनित फ़ोल्डर के अंदर है",
         "wrongPassword": "गलत पासवर्ड। आर्काइव डिक्रिप्ट नहीं हो सका।",
-        "encodingError": "चयनित एन्कोडिंग से फ़ाइल नाम डिकोड नहीं हो सके।"
+        "encodingError": "चयनित एन्कोडिंग से फ़ाइल नाम डिकोड नहीं हो सके।",
+        "encryptedArchive": "This archive is encrypted and cannot be browsed directly. Extract it with the password first.",
+        "unsupportedFormat": "This archive format cannot be browsed as a folder.",
+        "damagedOrIncompleteArchive": "The archive is damaged, incomplete, or missing split volumes."
       },
       "optionsDialog": {
         "title": "आर्काइव निष्कर्षण विकल्प",

@@ -82,6 +82,8 @@ async function loadAssociatedPrograms() {
   try {
     const result = await invoke<GetAssociatedProgramsResult>('get_associated_programs', {
       filePath: currentPath,
+      // 归档内目录在本机磁盘上不存在，后端无法用 Path::is_dir 判定，由列表条目提供。
+      isDirectory: isDirectory.value,
     });
 
     if (result.success) {

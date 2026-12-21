@@ -1520,7 +1520,10 @@
       "errors": {
         "destinationInsideSelectedFolder": "El archivo de destino está dentro de una carpeta seleccionada",
         "wrongPassword": "Contraseña incorrecta. No se pudo descifrar el archivo.",
-        "encodingError": "No se pudieron decodificar los nombres de archivo con la codificación seleccionada."
+        "encodingError": "No se pudieron decodificar los nombres de archivo con la codificación seleccionada.",
+        "encryptedArchive": "This archive is encrypted and cannot be browsed directly. Extract it with the password first.",
+        "unsupportedFormat": "This archive format cannot be browsed as a folder.",
+        "damagedOrIncompleteArchive": "The archive is damaged, incomplete, or missing split volumes."
       },
       "optionsDialog": {
         "title": "Opciones de extracción del archivo",

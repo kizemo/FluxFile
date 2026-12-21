@@ -1511,7 +1511,10 @@
       "errors": {
         "destinationInsideSelectedFolder": "آرشیو مقصد داخل یکی از پوشه‌های انتخاب‌شده است",
         "wrongPassword": "رمز عبور نادرست است. آرشیو رمزگشایی نشد.",
-        "encodingError": "نام فایل‌ها با کدگذاری انتخاب‌شده رمزگشایی نشد."
+        "encodingError": "نام فایل‌ها با کدگذاری انتخاب‌شده رمزگشایی نشد.",
+        "encryptedArchive": "This archive is encrypted and cannot be browsed directly. Extract it with the password first.",
+        "unsupportedFormat": "This archive format cannot be browsed as a folder.",
+        "damagedOrIncompleteArchive": "The archive is damaged, incomplete, or missing split volumes."
       },
       "optionsDialog": {
         "title": "گزینه‌های استخراج آرشیو",

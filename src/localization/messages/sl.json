@@ -1556,7 +1556,10 @@
       "errors": {
         "destinationInsideSelectedFolder": "Ciljni arhiv je znotraj izbrane mape",
         "wrongPassword": "Napačno geslo. Arhiva ni bilo mogoče dešifrirati.",
-        "encodingError": "Imen datotek ni bilo mogoče dekodirati z izbranim kodiranjem."
+        "encodingError": "Imen datotek ni bilo mogoče dekodirati z izbranim kodiranjem.",
+        "encryptedArchive": "This archive is encrypted and cannot be browsed directly. Extract it with the password first.",
+        "unsupportedFormat": "This archive format cannot be browsed as a folder.",
+        "damagedOrIncompleteArchive": "The archive is damaged, incomplete, or missing split volumes."
       },
       "optionsDialog": {
         "title": "Možnosti razširjanja arhiva",

@@ -857,6 +857,20 @@ where
     )
 }
 
+fn archive_path_size_result(path: &str) -> DirSizeResult {
+    match crate::archive::browse::calculate_archive_dir_size(path) {
+        Ok((size, file_count, dir_count)) => dir_size_result(
+            path,
+            size,
+            SizeStatus::Complete,
+            file_count,
+            dir_count,
+            None,
+        ),
+        Err(message) => error_result(path, &message),
+    }
+}
+
 fn run_dir_sizes(
     paths: Vec<String>,
     timeout: Option<Duration>,
@@ -865,10 +879,18 @@ fn run_dir_sizes(
     track_progress: bool,
     emit: Option<ResultEmitter>,
 ) -> Vec<DirSizeResult> {
-    let waiters: Vec<_> = paths
-        .into_iter()
-        .map(|path| {
-            let work_path = path.clone();
+    // FORK-MODIFICATION（批次 100）：归档路径（`sfm://archive/...`）不是本机文件系统
+    // 路径，不能交给磁盘遍历；直接按归档目录树统计，结果同步算出，保持入参顺序。
+    let mut slots: Vec<Option<DirSizeResult>> = vec![None; paths.len()];
+    let mut waiters = Vec::new();
+    for (index, path) in paths.into_iter().enumerate() {
+        if crate::archive::browse::is_archive_path(&path) {
+            slots[index] = Some(archive_path_size_result(&path));
+            continue;
+        }
+        let work_path = path.clone();
+        waiters.push((
+            index,
             schedule_dir_size_job(
                 path,
                 JobRequest {
@@ -880,10 +902,16 @@ fn run_dir_sizes(
                     emit: emit.clone(),
                 },
                 calculate_work(work_path, timeout, use_cache),
-            )
-        })
-        .collect();
-    waiters.into_iter().map(JobWaiter::wait).collect()
+            ),
+        ));
+    }
+    for (index, waiter) in waiters {
+        slots[index] = Some(waiter.wait());
+    }
+    slots
+        .into_iter()
+        .map(|slot| slot.unwrap_or_else(|| error_result("", "Task failed")))
+        .collect()
 }
 
 fn result_emitter(app: AppHandle) -> ResultEmitter {

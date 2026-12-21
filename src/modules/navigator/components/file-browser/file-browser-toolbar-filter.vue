@@ -55,6 +55,33 @@ const isSmallScreen = useIsSmallScreen();
 const activeProperty = computed(() => parseQuickSearchQuery(props.filterQuery.trim()).property);
 const quickSearchPopoverSide = computed<'bottom' | 'left'>(() => isSmallScreen.value ? 'bottom' : 'left');
 
+// FORK-MODIFICATION（批次 100）：Ctrl+F 打开过滤框后输入框偶尔没拿到焦点
+// （输入框随 Popover 异步挂载，单次 nextTick 后 ref 仍可能为空）——按键于是走
+// `use-file-browser-filter` 的窗口级兜底路径，字符会按打字规则被筛掉。
+// 现在把「请求聚焦」记成待办：Popover 内容挂载、ref 出现时补上焦点。
+async function tryFocusFilterInput() {
+  await nextTick();
+  const el = filterInputRef.value?.$el as HTMLElement | undefined;
+
+  if (!el) {
+    return;
+  }
+
+  el.focus();
+  shouldFocusOnButtonOpen.value = false;
+  emit('filterInputFocused');
+}
+
+watch(filterInputRef, (input) => {
+  if (!input || !props.isFilterOpen) {
+    return;
+  }
+
+  if (props.focusInput || shouldFocusOnButtonOpen.value) {
+    void tryFocusFilterInput();
+  }
+});
+
 watch(() => [props.isFilterOpen, props.focusInput] as const, async ([open, focusInput]) => {
   if (!open) {
     isPropertyPanelOpen.value = false;
@@ -63,10 +90,7 @@ watch(() => [props.isFilterOpen, props.focusInput] as const, async ([open, focus
   }
 
   if (focusInput || shouldFocusOnButtonOpen.value) {
-    await nextTick();
-    filterInputRef.value?.$el?.focus();
-    shouldFocusOnButtonOpen.value = false;
-    emit('filterInputFocused');
+    await tryFocusFilterInput();
   }
 });
 

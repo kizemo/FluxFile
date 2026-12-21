@@ -1518,7 +1518,10 @@
       "errors": {
         "destinationInsideSelectedFolder": "L'archivio di destinazione si trova all'interno di una cartella selezionata",
         "wrongPassword": "Password errata. Impossibile decrittografare l'archivio.",
-        "encodingError": "Impossibile decodificare i nomi file con la codifica selezionata."
+        "encodingError": "Impossibile decodificare i nomi file con la codifica selezionata.",
+        "encryptedArchive": "This archive is encrypted and cannot be browsed directly. Extract it with the password first.",
+        "unsupportedFormat": "This archive format cannot be browsed as a folder.",
+        "damagedOrIncompleteArchive": "The archive is damaged, incomplete, or missing split volumes."
       },
       "optionsDialog": {
         "title": "Opzioni di estrazione archivio",

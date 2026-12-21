@@ -1520,7 +1520,10 @@
       "errors": {
         "destinationInsideSelectedFolder": "L'archive de destination se trouve dans un dossier sélectionné",
         "wrongPassword": "Mot de passe incorrect. L'archive n'a pas pu être déchiffrée.",
-        "encodingError": "Impossible de décoder les noms de fichiers avec l'encodage sélectionné."
+        "encodingError": "Impossible de décoder les noms de fichiers avec l'encodage sélectionné.",
+        "encryptedArchive": "This archive is encrypted and cannot be browsed directly. Extract it with the password first.",
+        "unsupportedFormat": "This archive format cannot be browsed as a folder.",
+        "damagedOrIncompleteArchive": "The archive is damaged, incomplete, or missing split volumes."
       },
       "optionsDialog": {
         "title": "Options d'extraction de l'archive",

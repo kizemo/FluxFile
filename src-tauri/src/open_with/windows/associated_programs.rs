@@ -18,24 +18,73 @@ use windows::Win32::UI::Shell::{
     ASSOCSTR_EXECUTABLE, ASSOCSTR_FRIENDLYAPPNAME, ASSOC_FILTER,
 };
 
-pub fn get_associated_programs_impl(file_path: &str) -> GetAssociatedProgramsResult {
-    let path = Path::new(file_path);
-    let is_directory = path.is_dir();
-
-    let association_types: Vec<String> = if is_directory {
-        vec!["Folder".to_string(), "Directory".to_string()]
+/// FORK-MODIFICATION 2026-12-20（批次 101）：目录判定改由调用方传入。
+/// 归档内目录在磁盘上不存在，`Path::is_dir()` 恒为 false；写死在这里会让归档目录
+/// 被当成文件去解析扩展名。调用方（`open_with::mod`）未收到前端提示时会用归档树兜底。
+fn association_types_for_path(path: &Path, is_directory: bool) -> Result<Vec<String>, String> {
+    if is_directory {
+        Ok(vec!["Folder".to_string(), "Directory".to_string()])
     } else {
         match path_extension_lowercase(path) {
-            Some(extension) => vec![format!(".{}", extension)],
-            None => {
-                return GetAssociatedProgramsResult {
-                    success: false,
-                    recommended_programs: vec![],
-                    other_programs: vec![],
-                    default_program: None,
-                    error: Some("File has no extension".to_string()),
-                };
-            }
+            Some(extension) => Ok(vec![format!(".{}", extension)]),
+            None => Err("File has no extension".to_string()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn association_types_for_directories_archive_paths_and_files() {
+        let archive_dir = Path::new("sfm://archive/C:/Users/demo/search.zip::docs");
+        let nested_archive_dir = Path::new("sfm://archive/C:/Users/demo/search.zip::docs/sub");
+        assert_eq!(
+            association_types_for_path(archive_dir, true).unwrap(),
+            vec!["Folder".to_string(), "Directory".to_string()]
+        );
+        assert_eq!(
+            association_types_for_path(nested_archive_dir, true).unwrap(),
+            vec!["Folder".to_string(), "Directory".to_string()]
+        );
+
+        let archive_file = Path::new("sfm://archive/C:/Users/demo/search.zip::docs/README.TXT");
+        assert_eq!(
+            association_types_for_path(archive_file, false).unwrap(),
+            vec![".txt".to_string()]
+        );
+
+        let plain_file = Path::new("C:/plain/file.txt");
+        assert_eq!(
+            association_types_for_path(plain_file, false).unwrap(),
+            vec![".txt".to_string()]
+        );
+
+        let no_extension = Path::new("C:/plain/README");
+        assert_eq!(
+            association_types_for_path(no_extension, false).unwrap_err(),
+            "File has no extension"
+        );
+    }
+}
+
+pub fn get_associated_programs_impl(
+    file_path: &str,
+    is_directory: bool,
+) -> GetAssociatedProgramsResult {
+    let path = Path::new(file_path);
+
+    let association_types = match association_types_for_path(path, is_directory) {
+        Ok(types) => types,
+        Err(error) => {
+            return GetAssociatedProgramsResult {
+                success: false,
+                recommended_programs: vec![],
+                other_programs: vec![],
+                default_program: None,
+                error: Some(error),
+            };
         }
     };
 
@@ -121,7 +170,10 @@ pub fn get_associated_programs_impl(file_path: &str) -> GetAssociatedProgramsRes
         }
     }
 
+    // FORK-MODIFICATION 2026-12-20（批次 101）：归档内目录不是本机目录，
+    // 追加「File Explorer」没有可打开的目标，跳过。
     if is_directory
+        && !crate::archive::browse::is_archive_path(file_path)
         && crate::default_file_manager::is_current_default_file_manager().unwrap_or(false)
     {
         if let Some(explorer_program) = get_file_explorer_program(&seen_paths) {

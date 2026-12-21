@@ -22,6 +22,8 @@ import { useArchiveJobsStore } from '@/stores/runtime/archive-jobs';
 import { translateArchiveErrorMessage } from '@/utils/translate-archive-error-message';
 import normalizePath, { getParentPath } from '@/utils/normalize-path';
 import { isExtractableArchiveExtension, archiveDisplayStem } from '@/utils/archive-formats';
+import { isArchivePath } from '@/utils/archive-paths';
+import { resolveArchiveSelectionExtractRequest } from '@/utils/archive-selection-extract';
 
 const props = defineProps<{
   selectedEntries: DirEntry[];
@@ -87,6 +89,12 @@ const extractableArchiveEntry = computed(() => {
     return null;
   }
 
+  // FORK-MODIFICATION 2026-12-20（批次 102）：归档内条目不是本机归档文件，
+  // 整包解压语义不成立（走下面的 archiveSelectionRequest 单条「解压到…」）。
+  if (isArchivePath(entry.path)) {
+    return null;
+  }
+
   const extension = (entry.ext ?? '').toLowerCase();
 
   // FORK-MODIFICATION 2026-11-30（缺陷三）：以前这里只认 `.zip`，
@@ -100,8 +108,17 @@ const extractableArchiveEntry = computed(() => {
 
 const showExtractSubmenu = computed(() => extractableArchiveEntry.value !== null);
 
+// FORK-MODIFICATION 2026-12-20（批次 102）：归档浏览选区（同一归档内的文件 / 目录）。
+const archiveSelectionRequest = computed(() => {
+  return resolveArchiveSelectionExtractRequest(props.selectedEntries);
+});
+
 const showCompressSubmenu = computed(() => {
   if (props.selectedEntries.length === 0) {
+    return false;
+  }
+
+  if (archiveSelectionRequest.value !== null) {
     return false;
   }
 
@@ -326,6 +343,41 @@ async function handleExtractToPicker() {
   );
 }
 
+async function handleExtractSelectedToPicker() {
+  const request = archiveSelectionRequest.value;
+
+  if (!request) {
+    return;
+  }
+
+  const picked = await openDialog({
+    directory: true,
+    multiple: false,
+    title: t('fileBrowser.archive.pickExtractFolderTitle'),
+  });
+
+  if (picked === null || picked === undefined) {
+    return;
+  }
+
+  const destinationDir = typeof picked === 'string' ? picked : picked[0];
+
+  if (!destinationDir) {
+    return;
+  }
+
+  await startArchiveJob(
+    {
+      kind: 'extractEntries',
+      archivePath: request.archivePath,
+      innerPaths: request.innerPaths,
+      destinationDir,
+    },
+    t('fileBrowser.archive.extractToPicker'),
+    request.displayName,
+  );
+}
+
 async function handleCompressQuick() {
   if (props.selectedEntries.length === 0) {
     return;
@@ -390,6 +442,13 @@ async function handleCompressWithDialog() {
 </script>
 
 <template>
+  <ContextMenuItem
+    v-if="archiveSelectionRequest"
+    @select="handleExtractSelectedToPicker"
+  >
+    {{ t('fileBrowser.archive.extractToPicker') }}
+  </ContextMenuItem>
+
   <ContextMenuSub v-if="showExtractSubmenu">
     <ContextMenuSubTrigger class="file-browser-archive-submenu__trigger">
       <PackageOpenIcon :size="16" />

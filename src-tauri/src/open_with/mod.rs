@@ -20,19 +20,86 @@ use utils::canonicalize_path;
 #[cfg(windows)]
 use utils::{path_for_selection, prepare_shell_path};
 
+/// FORK-MODIFICATION 2026-12-20（批次 101）：归档协议路径在本机磁盘上不存在，
+/// `Path::is_dir()` 永远为 false，归档内目录会被当成文件解析扩展名
+/// （深层目录报「File has no extension」，浅层目录会得到 `zip::docs` 这类伪扩展名）。
+/// 归档路径改查归档树条目的 `is_dir`，其余路径仍看本机目录。
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn resolve_associated_programs_is_directory(file_path: &str) -> bool {
+    if crate::archive::browse::is_archive_path(file_path) {
+        return crate::archive::browse::stat_archive_entry(file_path)
+            .map(|entry| entry.is_dir)
+            .unwrap_or(false);
+    }
+    Path::new(file_path).is_dir()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn build_zip_for_is_dir_test(dir: &std::path::Path) -> String {
+        let zip_path = dir.join("sample.zip");
+        let mut writer = zip::ZipWriter::new(std::fs::File::create(&zip_path).unwrap());
+        let options = zip::write::SimpleFileOptions::default();
+        writer.add_directory("docs/", options).unwrap();
+        writer.start_file("docs/readme.txt", options).unwrap();
+        writer.write_all(b"hello").unwrap();
+        writer.finish().unwrap();
+        zip_path.to_string_lossy().replace('\\', "/")
+    }
+
+    #[test]
+    fn resolves_is_directory_for_archive_entries_and_local_paths() {
+        let temp = tempfile::tempdir().unwrap();
+        let zip_path = build_zip_for_is_dir_test(temp.path());
+        let archive_dir = crate::archive::browse::build_archive_path(&zip_path, "docs");
+        let archive_nested_dir =
+            crate::archive::browse::build_archive_path(&zip_path, "docs/sub");
+        let archive_file = crate::archive::browse::build_archive_path(&zip_path, "docs/readme.txt");
+        assert!(resolve_associated_programs_is_directory(&archive_dir));
+        assert!(!resolve_associated_programs_is_directory(&archive_file));
+
+        let local_dir = temp.path().join("plain-dir");
+        std::fs::create_dir_all(&local_dir).unwrap();
+        assert!(resolve_associated_programs_is_directory(
+            &local_dir.to_string_lossy()
+        ));
+        let local_file = temp.path().join("plain.txt");
+        std::fs::write(&local_file, b"x").unwrap();
+        assert!(!resolve_associated_programs_is_directory(
+            &local_file.to_string_lossy()
+        ));
+
+        assert!(!resolve_associated_programs_is_directory(
+            "C:/definitely/missing/path.txt"
+        ));
+        assert!(!resolve_associated_programs_is_directory(
+            &archive_nested_dir
+        ));
+    }
+}
+
 #[tauri::command]
-pub fn get_associated_programs(file_path: String) -> GetAssociatedProgramsResult {
+pub fn get_associated_programs(
+    file_path: String,
+    is_directory: Option<bool>,
+) -> GetAssociatedProgramsResult {
     #[cfg(target_os = "windows")]
     {
-        windows::get_associated_programs_impl(&file_path)
+        let is_directory =
+            is_directory.unwrap_or_else(|| resolve_associated_programs_is_directory(&file_path));
+        windows::get_associated_programs_impl(&file_path, is_directory)
     }
     #[cfg(target_os = "linux")]
     {
+        let _ = is_directory;
         linux::get_associated_programs_impl(&file_path)
     }
     #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
-        let _ = file_path;
+        let _ = (file_path, is_directory);
         GetAssociatedProgramsResult {
             success: false,
             recommended_programs: vec![],

@@ -1556,7 +1556,10 @@
       "errors": {
         "destinationInsideSelectedFolder": "منزل آرکائیو منتخب فولڈرز میں سے ایک کے اندر ہے",
         "wrongPassword": "غلط پاس ورڈ۔ آرکائیو ڈی کرپٹ نہیں ہو سکا۔",
-        "encodingError": "منتخب انکوڈنگ سے فائل نام ڈی کوڈ نہیں ہو سکے۔"
+        "encodingError": "منتخب انکوڈنگ سے فائل نام ڈی کوڈ نہیں ہو سکے۔",
+        "encryptedArchive": "This archive is encrypted and cannot be browsed directly. Extract it with the password first.",
+        "unsupportedFormat": "This archive format cannot be browsed as a folder.",
+        "damagedOrIncompleteArchive": "The archive is damaged, incomplete, or missing split volumes."
       },
       "optionsDialog": {
         "title": "آرکائیو نکالنے کے اختیارات",

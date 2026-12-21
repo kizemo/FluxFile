@@ -14,6 +14,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use crate::utils::normalize_path;
 
 use super::compress::{create_zip_from_sources_with_sink, unique_zip_destination};
+use super::extract_selection::extract_archive_selection_to_directory;
 use super::formats::extract_archive_to_directory_with_sink;
 
 pub const ARCHIVE_JOB_CANCELLED: &str = "__ARCHIVE_JOB_CANCELLED__";
@@ -43,6 +44,12 @@ pub enum ArchiveJobRequest {
     Compress {
         source_paths: Vec<String>,
         destination_zip_path: String,
+    },
+    // FORK-MODIFICATION 2026-12-20（批次 102）：归档浏览视图里选中条目后「解压到…」。
+    ExtractEntries {
+        archive_path: String,
+        inner_paths: Vec<String>,
+        destination_dir: String,
     },
 }
 
@@ -167,6 +174,20 @@ fn run_archive_job_blocking(
             let destination = PathBuf::from(normalize_path(&destination_zip_path));
             let destination = unique_zip_destination(&destination);
             create_zip_from_sources_with_sink(&sources, &destination, Some(sink))?;
+            Ok(Some(normalize_path(&destination.to_string_lossy())))
+        }
+        ArchiveJobRequest::ExtractEntries {
+            archive_path,
+            inner_paths,
+            destination_dir,
+        } => {
+            let destination = PathBuf::from(normalize_path(&destination_dir));
+            extract_archive_selection_to_directory(
+                &archive_path,
+                &inner_paths,
+                &destination,
+                Some(sink),
+            )?;
             Ok(Some(normalize_path(&destination.to_string_lossy())))
         }
     }

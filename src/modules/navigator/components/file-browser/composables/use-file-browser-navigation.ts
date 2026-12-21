@@ -45,6 +45,7 @@ import {
 } from '@/utils/virtual-locations';
 import { isRemotePath, parseRemotePath } from '@/utils/remote-paths';
 import { isArchivePath } from '@/utils/archive-paths';
+import { translateArchiveErrorMessage } from '@/utils/translate-archive-error-message';
 import { subscribeRemoteLocationRefs } from '@/utils/remote-location-refs';
 import {
   applyHostKeyTrust,
@@ -1042,7 +1043,9 @@ export function useFileBrowserNavigation(
       // 远程 `RemoteError` 序列化成**普通对象** `{ kind, message }`，走 `String()` 得到
       // 字面量 `[object Object]` —— 认证失败时用户看到的就是这一串。
       // `describeRemoteError` 对本地错误的行为与原来完全一致，只多认一种形状。
-      const errorMessage = describeRemoteError(caughtError);
+      // FORK-MODIFICATION（批次 100）：归档浏览失败（加密 / 分卷 / 不支持格式）把
+      // 后端原始英文错误归成可翻译文案，其余错误原样透传。
+      const errorMessage = translateArchiveErrorMessage(describeRemoteError(caughtError));
       error.value = errorMessage;
 
       // 这次读盘失败了，缓存里那份多半已经过期（目录多半被删了）。

@@ -72,6 +72,11 @@ describe('isFileBrowserFilterTypingKey', () => {
     expect(isFileBrowserFilterTypingKey(' ')).toBe(false);
     expect(isFileBrowserFilterTypingKey('-')).toBe(false);
   });
+
+  // 批次 100：窗口级兜底输入必须能拼出带扩展名的文件名（`data.json`）。
+  it('accepts the dot so dotted file names survive the fallback typing path', () => {
+    expect(isFileBrowserFilterTypingKey('.')).toBe(true);
+  });
 });
 
 describe('useFileBrowserFilter', () => {

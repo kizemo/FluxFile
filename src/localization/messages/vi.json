@@ -1518,7 +1518,10 @@
       "errors": {
         "destinationInsideSelectedFolder": "Tệp lưu trữ đích nằm trong một thư mục đã chọn",
         "wrongPassword": "Mật khẩu không đúng. Không thể giải mã tệp nén.",
-        "encodingError": "Không thể giải mã tên tệp bằng bảng mã đã chọn."
+        "encodingError": "Không thể giải mã tên tệp bằng bảng mã đã chọn.",
+        "encryptedArchive": "This archive is encrypted and cannot be browsed directly. Extract it with the password first.",
+        "unsupportedFormat": "This archive format cannot be browsed as a folder.",
+        "damagedOrIncompleteArchive": "The archive is damaged, incomplete, or missing split volumes."
       },
       "optionsDialog": {
         "title": "Tùy chọn giải nén tệp nén",

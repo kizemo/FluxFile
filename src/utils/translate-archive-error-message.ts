@@ -14,6 +14,9 @@ export const ARCHIVE_ERROR_CODE_WRONG_PASSWORD
 const LEGACY_EN_DESTINATION_INSIDE_SELECTED_FOLDER
   = 'Destination archive is inside a selected folder';
 
+// 与 src-tauri/src/archive/browse.rs 的 `ARCHIVE_ERROR_BROWSE_UNSUPPORTED` 保持一致。
+const ARCHIVE_ERROR_MARKER_BROWSE_UNSUPPORTED = '__ARCHIVE_BROWSE_UNSUPPORTED__';
+
 export function translateArchiveErrorMessage(raw: string): string {
   const trimmed = raw.trim();
 
@@ -34,6 +37,29 @@ export function translateArchiveErrorMessage(raw: string): string {
 
   if (/encoding/i.test(trimmed)) {
     return i18n.global.t('fileBrowser.archive.errors.encodingError');
+  }
+
+  // FORK-MODIFICATION（批次 100）：浏览归档失败时后端给的是原始库错误 / 固定标记，
+  // 直接上屏是英文技术串。这里归成可翻译文案：
+  //   加密（7z/rar 加密头需要密码）→ 提示先密码解压
+  //   不支持的格式 → 格式不可浏览
+  //   其余打开/读取失败（损坏、分卷缺失）→ 压缩包损坏或不完整
+  if (
+    trimmed.includes(ARCHIVE_ERROR_MARKER_BROWSE_UNSUPPORTED)
+    || /unsupported|not supported/i.test(trimmed)
+  ) {
+    return i18n.global.t('fileBrowser.archive.errors.unsupportedFormat');
+  }
+
+  if (/password|encrypted|decrypt/i.test(trimmed)) {
+    return i18n.global.t('fileBrowser.archive.errors.encryptedArchive');
+  }
+
+  if (
+    /failed to (open|read)|invalid zip archive|could not find central directory|unexpected eof|unexpected end of file/i.test(trimmed)
+    && !/no such file|os error 2|cannot find the file/i.test(trimmed)
+  ) {
+    return i18n.global.t('fileBrowser.archive.errors.damagedOrIncompleteArchive');
   }
 
   return raw;

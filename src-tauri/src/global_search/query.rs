@@ -1857,6 +1857,19 @@ pub(super) fn search_directory_recursive_blocking_with_base_dir(
         );
     }
 
+    // FORK-MODIFICATION（批次 100）：归档路径（`sfm://archive/<归档>::<内部路径>`）
+    // 不是本地路径，`root.is_dir()` 恒为 false。旧行为直接返回空结果，表现为
+    // 「归档内搜子目录永远搜不到」。改走归档目录树做递归粗筛，路径保持归档协议形式。
+    if crate::archive::browse::is_archive_path(&root_path) {
+        return search_archive_directory_recursive(
+            &root_path,
+            &query,
+            max_depth,
+            limit,
+            typo_tolerance,
+        );
+    }
+
     if !root.is_dir() {
         return Ok(Vec::new());
     }
@@ -2041,6 +2054,103 @@ pub(super) fn search_directory_recursive_blocking_with_base_dir(
     });
 
     let mut results: Vec<GlobalSearchResultEntry> = matched.into_iter().map(|(_, entry)| entry).collect();
+
+    if results.len() > effective_limit {
+        results.truncate(effective_limit);
+    }
+
+    Ok(results)
+}
+
+/// 归档目录内递归检索：与本地目录走同一套粗筛（子串 + 可选容错）与过滤谓词，
+/// 条目来自归档目录树，路径是完整的 `sfm://archive/...` 协议路径。
+fn search_archive_directory_recursive(
+    root_path: &str,
+    query: &str,
+    max_depth: u32,
+    limit: u32,
+    typo_tolerance: bool,
+) -> Result<Vec<GlobalSearchResultEntry>, String> {
+    let parsed = parse_query_filters(query)?;
+    let free_text = parsed.text;
+    let filters = parsed.filters;
+    let normalized_query = normalize_case(&free_text);
+    let effective_limit = limit.max(1) as usize;
+    let collection_cap = effective_limit.saturating_mul(200).max(100_000);
+    let match_cap = effective_limit.saturating_mul(4).max(200);
+
+    let descendants = crate::archive::browse::collect_archive_descendants(
+        root_path,
+        max_depth,
+        collection_cap,
+    )?;
+
+    let mut matched: Vec<(f32, GlobalSearchResultEntry)> = Vec::new();
+    for hit in descendants {
+        let is_substring_hit = normalized_query.is_empty()
+            || normalize_case(&hit.name).contains(&normalized_query);
+
+        let is_typo_hit = !is_substring_hit && typo_tolerance && {
+            let score = calculate_similarity_score(&normalized_query, &hit.name);
+            score >= TYPO_TOLERANCE_COEFFICIENT_THRESHOLD
+        };
+
+        if !is_substring_hit && !is_typo_hit {
+            continue;
+        }
+
+        let name_score = if normalized_query.is_empty() {
+            1.0_f32
+        } else {
+            calculate_similarity_score(&normalized_query, &hit.name)
+        };
+
+        let result = GlobalSearchResultEntry {
+            name: hit.name,
+            ext: hit.ext,
+            path: hit.path,
+            size: if hit.is_file { hit.size } else { 0 },
+            item_count: hit.item_count,
+            modified_time: hit.modified_time,
+            accessed_time: 0,
+            created_time: 0,
+            mime: None,
+            is_file: hit.is_file,
+            is_dir: hit.is_dir,
+            is_symlink: false,
+            is_hidden: hit.is_hidden,
+            score: name_score,
+        };
+
+        let filter_candidate = FilterCandidate {
+            name: &result.name,
+            path: &result.path,
+            ext: result.ext.as_deref(),
+            is_file: result.is_file,
+            is_dir: result.is_dir,
+            size: result.size,
+            modified_time: result.modified_time,
+        };
+        if !matches_filters(&filters, &filter_candidate) {
+            continue;
+        }
+
+        matched.push((name_score, result));
+
+        if matched.len() >= match_cap {
+            break;
+        }
+    }
+
+    matched.par_sort_by(|(score_a, entry_a), (score_b, entry_b)| {
+        score_b
+            .partial_cmp(score_a)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| entry_a.path.cmp(&entry_b.path))
+    });
+
+    let mut results: Vec<GlobalSearchResultEntry> =
+        matched.into_iter().map(|(_, entry)| entry).collect();
 
     if results.len() > effective_limit {
         results.truncate(effective_limit);

@@ -1518,7 +1518,10 @@
       "errors": {
         "destinationInsideSelectedFolder": "Hedef arşiv seçilen bir klasörün içinde",
         "wrongPassword": "Yanlış parola. Arşiv şifresi çözülemedi.",
-        "encodingError": "Seçilen kodlama ile dosya adları çözülemedi."
+        "encodingError": "Seçilen kodlama ile dosya adları çözülemedi.",
+        "encryptedArchive": "This archive is encrypted and cannot be browsed directly. Extract it with the password first.",
+        "unsupportedFormat": "This archive format cannot be browsed as a folder.",
+        "damagedOrIncompleteArchive": "The archive is damaged, incomplete, or missing split volumes."
       },
       "optionsDialog": {
         "title": "Arşiv çıkarma seçenekleri",

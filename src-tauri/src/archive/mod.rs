@@ -6,6 +6,7 @@ pub mod browse;
 pub mod compress;
 pub mod encoding;
 pub mod extract;
+pub mod extract_selection;
 pub mod formats;
 pub mod jobs;
 

@@ -1520,7 +1520,10 @@
       "errors": {
         "destinationInsideSelectedFolder": "Das Ziel-Archiv liegt in einem ausgewählten Ordner",
         "wrongPassword": "Falsches Passwort. Das Archiv konnte nicht entschlüsselt werden.",
-        "encodingError": "Dateinamen konnten mit der gewählten Kodierung nicht dekodiert werden."
+        "encodingError": "Dateinamen konnten mit der gewählten Kodierung nicht dekodiert werden.",
+        "encryptedArchive": "This archive is encrypted and cannot be browsed directly. Extract it with the password first.",
+        "unsupportedFormat": "This archive format cannot be browsed as a folder.",
+        "damagedOrIncompleteArchive": "The archive is damaged, incomplete, or missing split volumes."
       },
       "optionsDialog": {
         "title": "Archiv-Entpackoptionen",
