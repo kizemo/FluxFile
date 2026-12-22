@@ -21,7 +21,7 @@ interface UseFileBrowserLinkMetadataOptions {
   currentPath: ComputedRef<string>;
   directoryEntries: ComputedRef<DirEntry[]>;
   visibleRows: ComputedRef<FileBrowserVirtualRow[]>;
-  layout: () => 'list' | 'grid' | 'tree' | undefined;
+  layout: () => 'list' | 'grid' | 'tree' | 'photos' | undefined;
 }
 
 const VISIBLE_METADATA_REQUEST_DELAY_MS = 50;

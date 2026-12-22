@@ -46,12 +46,14 @@ import ArchiveOptionsDialog, { type ArchiveOptions } from './archive-options-dia
 // FORK-MODIFICATION 2026-12-04（用户需求）：「位置」页个人文件条目的「自定义」弹窗。
 import FileBrowserPersonalDirectoryEditor from './file-browser-personal-directory-editor.vue';
 import { refreshPersonalLocationEntries } from '@/utils/personal-directories';
+// FORK-MODIFICATION 2026-12-21（P2-2）：布局三态循环 + 分组逻辑。
+import { getNextNavigatorLayout } from './utils/file-browser-photo-groups';
 
 const props = withDefaults(defineProps<{
   tab?: Tab;
   paneIndex?: number;
-  // FORK-MODIFICATION: 'tree' added for tree view (issue #499)
-  layout?: 'list' | 'grid' | 'tree';
+  // FORK-MODIFICATION: 'tree' added for tree view (issue #499); 'photos' added 2026-12-21 (P2-2)
+  layout?: 'list' | 'grid' | 'tree' | 'photos';
   externalEntries?: DirEntry[];
   basePath?: string;
   hideToolbar?: boolean;
@@ -103,7 +105,7 @@ function getScrollStateKey(): string | undefined {
 //
 // 必须声明在 `useFileBrowser` 之前：下面把 `layout` 传成了 `() => effectiveLayout.value`，
 // 放晚了就是在 setup 期间引用还处于 TDZ 的 const。
-const effectiveLayout = computed<'list' | 'grid' | 'tree' | undefined>(() => (
+const effectiveLayout = computed<'list' | 'grid' | 'tree' | 'photos' | undefined>(() => (
   props.tab?.pendingForceListLayout ? 'list' : props.layout
 ));
 
@@ -212,15 +214,23 @@ const forcedListLayout = useForcedListLayout({
   currentPath: fb.currentPath,
 });
 
-const currentLayout = computed<'list' | 'grid'>(() => (
-  effectiveLayout.value === 'grid' ? 'grid' : 'list'
-));
+// FORK-MODIFICATION 2026-12-21（P2-2）：三态循环 list → grid → photos → list。
+// tree 由侧栏树独立控制，不在这个 toggle 里；遇到 tree 时按 list 处理，点一下切到 grid。
+const currentLayout = computed<'list' | 'grid' | 'photos'>(() => {
+  if (effectiveLayout.value === 'grid') return 'grid';
+  if (effectiveLayout.value === 'photos') return 'photos';
+  return 'list';
+});
 
-async function setLayout(target: 'list' | 'grid') {
+async function setLayout(target: 'list' | 'grid' | 'photos') {
   // 总是 per-folder：让不同选项卡的目录独立记忆各自视图。
   // 如需切回全局一致，可走 navigator-toolbar-actions ⋮ 菜单「设置作用域」Tab。
   forcedListLayout.release();
   await persistForScope('folder', { layout: target });
+}
+
+function toggleLayout() {
+  return setLayout(getNextNavigatorLayout(currentLayout.value));
 }
 
 function openAddressBarEditor(mode: AddressBarEditorMode) {
@@ -461,7 +471,7 @@ defineExpose({
       @create-new-directory="fb.openNewItemDialog('directory')"
       @create-new-file="fb.openNewItemDialog('file')"
       @filter-input-focused="fb.clearFilterInputFocusRequest"
-      @toggle-layout="setLayout(currentLayout === 'grid' ? 'list' : 'grid')"
+      @toggle-layout="toggleLayout"
       @swap-panes="emit('swapPanes')"
     />
     <AddressBarEditorDialog

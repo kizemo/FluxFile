@@ -698,7 +698,7 @@ async function handleExtensionAction(registration: ContextMenuItemRegistration) 
 
 /* FORK-MODIFICATION: 批次 65（W-18）—— 递归搜索失败提示。
    详情用省略号截断，完整文案在 tooltip 里 —— 状态栏只有 32px 高，
-   后端原文可能很长（「云盘目录递归检索失败（sfm://remote/…）：…」）。 */
+   后端原文可能很长（「云盘目录递归检索失败（ftp://…）：…」）。 */
 
 .file-browser-status-bar__recursive-error {
   display: flex;

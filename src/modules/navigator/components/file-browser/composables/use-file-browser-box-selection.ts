@@ -88,7 +88,7 @@ function applyEdgeAutoScroll(
 
 export function useFileBrowserBoxSelection(options: {
   enabled: ComputedRef<boolean>;
-  layout: () => 'list' | 'grid' | 'tree' | undefined;
+  layout: () => 'list' | 'grid' | 'tree' | 'photos' | undefined;
   paneElementRef: Ref<HTMLElement | null>;
   scrollViewportRef: Ref<HTMLElement | null>;
   entriesContainerRef: Ref<HTMLElement | null>;

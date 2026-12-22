@@ -700,4 +700,106 @@ describe('address bar editor dialog', () => {
     expect(rows[1].attributes('data-last-child')).toBe('true');
     wrapper.unmount();
   });
+
+  it('opens the virtual locations page typed from search mode', async () => {
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === 'path_exists_with_timeout') {
+        return false;
+      }
+
+      return true;
+    });
+
+    const wrapper = mountAddressBarEditor();
+    await openEditor(wrapper, 'entry');
+    const input = wrapper.get('input');
+    await input.setValue('shell:MyComputerFolder');
+    await waitForSuggestionDebounce();
+    await input.trigger('keydown', {
+      key: 'Enter',
+    });
+    await flushPromises();
+
+    expect(invokeMock).not.toHaveBeenCalledWith('path_exists_with_timeout', expect.objectContaining({
+      path: 'shell:MyComputerFolder',
+    }));
+    expect(wrapper.emitted('openDirectory')).toEqual([['shell:MyComputerFolder']]);
+    wrapper.unmount();
+  });
+
+  it('opens a typed remote path when the local exists check fails', async () => {
+    const remotePath = 'sftp://conn-a/pub';
+    invokeMock.mockImplementation(async (command: string, args?: { path?: string }) => {
+      if (command === 'path_exists_with_timeout') {
+        return false;
+      }
+
+      if (command === 'remote_read_dir' && args?.path === remotePath) {
+        return emptyDirectory(remotePath);
+      }
+
+      if (command === 'remote_stat_dir_entry' && args?.path === remotePath) {
+        return directoryEntryForPath(remotePath);
+      }
+
+      throw new Error(`Unexpected command: ${command} (${args?.path ?? ''})`);
+    });
+
+    const wrapper = mountAddressBarEditor();
+    await openEditor(wrapper, 'entry');
+    const input = wrapper.get('input');
+    await input.setValue(remotePath);
+    await waitForSuggestionDebounce();
+    await input.trigger('keydown', {
+      key: 'Enter',
+    });
+    await flushPromises();
+
+    expect(invokeMock).not.toHaveBeenCalledWith('path_exists_with_timeout', expect.objectContaining({
+      path: remotePath,
+    }));
+    expect(invokeMock).toHaveBeenCalledWith('remote_read_dir', expect.objectContaining({
+      path: remotePath,
+    }));
+    expect(wrapper.emitted('openDirectory')).toEqual([[remotePath]]);
+    wrapper.unmount();
+  });
+
+  it('opens a typed archive inner directory when the local exists check fails', async () => {
+    const archiveDocsPath = 'C:/Users/aleks/a.zip/docs';
+    invokeMock.mockImplementation(async (command: string, args?: { path?: string }) => {
+      if (command === 'path_exists_with_timeout') {
+        return false;
+      }
+
+      if (command === 'read_dir' && args?.path === archiveDocsPath) {
+        return emptyDirectory(archiveDocsPath);
+      }
+
+      if (command === 'get_dir_entry_with_timeout' && args?.path === archiveDocsPath) {
+        return directoryEntryForPath(archiveDocsPath);
+      }
+
+      throw new Error(`Unexpected command: ${command} (${args?.path ?? ''})`);
+    });
+
+    const wrapper = mountAddressBarEditor();
+    await openEditor(wrapper, 'entry');
+    const input = wrapper.get('input');
+    await input.setValue(archiveDocsPath);
+    await waitForSuggestionDebounce();
+    await input.trigger('keydown', {
+      key: 'Enter',
+    });
+    await flushPromises();
+
+    expect(invokeMock).not.toHaveBeenCalledWith('path_exists_with_timeout', expect.objectContaining({
+      path: archiveDocsPath,
+    }));
+    expect(invokeMock).toHaveBeenCalledWith('read_dir', expect.objectContaining({
+      path: archiveDocsPath,
+    }));
+    expect(wrapper.emitted('openDirectory')).toEqual([[archiveDocsPath]]);
+    wrapper.unmount();
+  });
 });

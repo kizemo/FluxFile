@@ -30,7 +30,7 @@ import {
 } from '@/modules/navigator/utils/remote-tree-roots';
 
 const CONN = 'e2b24ab525544dc7adeb5cedb192179b';
-const REMOTE_INITIAL = `sfm://remote/${CONN}/vol1/@team/study_platform/wp_root`;
+const REMOTE_INITIAL = `ftp://${CONN}/vol1/@team/study_platform/wp_root`;
 const REMOTE_CWD = `${REMOTE_INITIAL}/wp-content`;
 
 const DRIVE_PATHS = ['C:/', 'D:/', 'E:/'];

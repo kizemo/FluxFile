@@ -38,18 +38,29 @@ describe('toCompareLocation', () => {
   });
 
   it('把远程路径拆成连接 id 与远端路径', () => {
-    expect(toCompareLocation('sfm://remote/conn-a/pub/docs')).toEqual({
+    expect(toCompareLocation('ftp://conn-a/pub/docs')).toEqual({
       type: 'remote',
       connectionId: 'conn-a',
       path: '/pub/docs',
+      scheme: 'ftp',
+    });
+  });
+
+  it('远程路径保留自己的协议前缀（sftp 不塌成 ftp）', () => {
+    expect(toCompareLocation('sftp://conn-a/pub')).toEqual({
+      type: 'remote',
+      connectionId: 'conn-a',
+      path: '/pub',
+      scheme: 'sftp',
     });
   });
 
   it('远程连接根解析成根路径', () => {
-    expect(toCompareLocation('sfm://remote/conn-a')).toEqual({
+    expect(toCompareLocation('ftp://conn-a')).toEqual({
       type: 'remote',
       connectionId: 'conn-a',
       path: '/',
+      scheme: 'ftp',
     });
   });
 
@@ -58,8 +69,8 @@ describe('toCompareLocation', () => {
   });
 
   it('非法远程路径返回 null 而不是半截结果', () => {
-    expect(toCompareLocation('sfm://remote/')).toBeNull();
-    expect(toCompareLocation('sfm://remote/conn/../etc')).toBeNull();
+    expect(toCompareLocation('ftp://')).toBeNull();
+    expect(toCompareLocation('ftp://conn/../etc')).toBeNull();
   });
 });
 
@@ -71,13 +82,13 @@ describe('compareLocationLabel', () => {
     })).toBe('C:/x');
   });
 
-  it('远程显示 sfm:// 形式', () => {
+  it('远程显示标准协议形式', () => {
     expect(compareLocationLabel({
       type: 'remote',
       connectionId: 'c',
       path: '/p',
     }))
-      .toBe('sfm://remote/c/p');
+      .toBe('ftp://c/p');
   });
 });
 

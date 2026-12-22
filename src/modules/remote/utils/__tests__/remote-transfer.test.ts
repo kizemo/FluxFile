@@ -129,7 +129,7 @@ describe('远程传输的 invoke 参数名契约', () => {
   it('remote_upload_paths 传的键与 Rust 参数名逐条对上', async () => {
     await uploadPathsToRemote(
       ['C:/Users/Duanyi/a.txt', 'C:/Users/Duanyi/b.txt'],
-      'sfm://remote/conn-1/dir',
+      'ftp://conn-1/dir',
       ['C:/Users/Duanyi/a.txt'],
       'job-1',
     );
@@ -140,14 +140,14 @@ describe('远程传输的 invoke 参数名契约', () => {
     expect(command).toBe('remote_upload_paths');
     expect(Object.keys(payload).sort()).toEqual([...expected].sort());
     expect(payload.localPaths).toEqual(['C:/Users/Duanyi/a.txt', 'C:/Users/Duanyi/b.txt']);
-    expect(payload.remoteDir).toBe('sfm://remote/conn-1/dir');
+    expect(payload.remoteDir).toBe('ftp://conn-1/dir');
     expect(payload.overwritePaths).toEqual(['C:/Users/Duanyi/a.txt']);
     expect(payload.jobId).toBe('job-1');
   });
 
   it('remote_download_paths 传的键与 Rust 参数名逐条对上', async () => {
     await downloadPathsFromRemote(
-      ['sfm://remote/conn-1/a.txt'],
+      ['ftp://conn-1/a.txt'],
       'C:/Users/Duanyi',
       [],
       'job-2',
@@ -158,21 +158,21 @@ describe('远程传输的 invoke 参数名契约', () => {
 
     expect(command).toBe('remote_download_paths');
     expect(Object.keys(payload).sort()).toEqual([...expected].sort());
-    expect(payload.remotePaths).toEqual(['sfm://remote/conn-1/a.txt']);
+    expect(payload.remotePaths).toEqual(['ftp://conn-1/a.txt']);
     expect(payload.localDir).toBe('C:/Users/Duanyi');
     expect(payload.overwritePaths).toEqual([]);
     expect(payload.jobId).toBe('job-2');
   });
 
   it('remote_chmod 传的键与 Rust 参数名逐条对上', async () => {
-    await setRemotePermissions('sfm://remote/conn-1/a.txt', 0o754, true);
+    await setRemotePermissions('ftp://conn-1/a.txt', 0o754, true);
 
     const { command, payload } = lastCall();
     const expected = rustParameterNames('remote_chmod').map(toTauriArgumentKey);
 
     expect(command).toBe('remote_chmod');
     expect(Object.keys(payload).sort()).toEqual([...expected].sort());
-    expect(payload.remotePath).toBe('sfm://remote/conn-1/a.txt');
+    expect(payload.remotePath).toBe('ftp://conn-1/a.txt');
     expect(payload.mode).toBe(0o754);
     expect(payload.recursive).toBe(true);
   });
@@ -180,7 +180,7 @@ describe('远程传输的 invoke 参数名契约', () => {
   it('remote_get_permissions 传的键是 `path` —— Rust 参数名没有下划线，camelCase 之后仍然是 path', async () => {
     invokeMock.mockResolvedValue(0o644);
 
-    await getRemotePermissions('sfm://remote/conn-1/a.txt');
+    await getRemotePermissions('ftp://conn-1/a.txt');
 
     const { command, payload } = lastCall();
     const expected = rustParameterNames('remote_get_permissions').map(toTauriArgumentKey);
@@ -188,7 +188,7 @@ describe('远程传输的 invoke 参数名契约', () => {
     expect(command).toBe('remote_get_permissions');
     expect(expected).toEqual(['path']);
     expect(Object.keys(payload)).toEqual(['path']);
-    expect(payload.path).toBe('sfm://remote/conn-1/a.txt');
+    expect(payload.path).toBe('ftp://conn-1/a.txt');
   });
 
   it('四个命令都真的注册进了 lib.rs 的 invoke handler', () => {

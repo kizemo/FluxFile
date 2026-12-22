@@ -257,10 +257,10 @@ const treeViewport = ref<HTMLElement | null>(null);
 const fallbackHighlightPath = ref<string | null>(null);
 
 function findRowElementByPath(viewport: HTMLElement, path: string): HTMLElement | null {
-  for (const child of Array.from(viewport.children)) {
-    const row = child as HTMLElement;
+  const rowsInViewport = viewport.querySelectorAll<HTMLElement>('[data-tree-path]');
 
-    if (row.dataset?.treePath === path) {
+  for (const row of Array.from(rowsInViewport)) {
+    if (row.dataset.treePath === path) {
       return row;
     }
   }
@@ -475,48 +475,53 @@ function getRowIcon(row: {
           class="file-tree-view__scroll"
           data-e2e-root="file-tree-view-scroll"
         >
-          <div
-            v-for="row in rows"
-            :key="row.path"
-            class="file-tree-row"
-            :class="{
-              'file-tree-row--selected': isRowSelected(row.path),
-              'file-tree-row--loading': isRowLoading(row.path),
-              'file-tree-row--error': isRowLoadError(row.path),
-            }"
-            :style="{ paddingLeft: `${row.depth * 16 + 8}px` }"
-            :aria-expanded="row.isDirectory ? row.isExpanded : undefined"
-            :data-tree-path="row.path"
-            :data-selected="isRowSelected(row.path) || undefined"
-            :title="row.path"
-            @click="onRowClick(row)"
-            @contextmenu="openContextMenu(row)"
-          >
-            <component
-              :is="row.isDirectory && row.isExpanded ? ChevronDownIcon : ChevronRightIcon"
-              v-if="row.isDirectory"
-              :size="14"
-              class="file-tree-row__chevron"
-              @click.stop="onChevronClick(row)"
-            />
-            <span
-              v-else
-              class="file-tree-row__spacer"
-            />
-            <component
-              :is="getRowIcon(row)"
-              :size="14"
-            />
-            <span
-              class="file-tree-row__name"
-              :title="row.name"
-            >{{ row.name }}</span>
-            <span
-              v-if="isRowLoadError(row.path)"
-              class="file-tree-row__error-marker"
-              title="Failed to load children"
-            >{{ LOAD_ERROR_MARK }}</span>
-          </div>
+          <!-- FORK-MODIFICATION 2026-12-22（手风琴式目录树）：
+               TransitionGroup 不生成额外包裹元素，原有的直接子行结构保持不变，
+               展开/收起时新增行淡入、移除行淡出、下方行平滑让位。 -->
+          <TransitionGroup name="file-tree">
+            <div
+              v-for="row in rows"
+              :key="row.path"
+              class="file-tree-row"
+              :class="{
+                'file-tree-row--selected': isRowSelected(row.path),
+                'file-tree-row--loading': isRowLoading(row.path),
+                'file-tree-row--error': isRowLoadError(row.path),
+              }"
+              :style="{ paddingLeft: `${row.depth * 16 + 8}px` }"
+              :aria-expanded="row.isDirectory ? row.isExpanded : undefined"
+              :data-tree-path="row.path"
+              :data-selected="isRowSelected(row.path) || undefined"
+              :title="row.path"
+              @click="onRowClick(row)"
+              @contextmenu="openContextMenu(row)"
+            >
+              <component
+                :is="row.isDirectory && row.isExpanded ? ChevronDownIcon : ChevronRightIcon"
+                v-if="row.isDirectory"
+                :size="14"
+                class="file-tree-row__chevron"
+                @click.stop="onChevronClick(row)"
+              />
+              <span
+                v-else
+                class="file-tree-row__spacer"
+              />
+              <component
+                :is="getRowIcon(row)"
+                :size="14"
+              />
+              <span
+                class="file-tree-row__name"
+                :title="row.name"
+              >{{ row.name }}</span>
+              <span
+                v-if="isRowLoadError(row.path)"
+                class="file-tree-row__error-marker"
+                title="Failed to load children"
+              >{{ LOAD_ERROR_MARK }}</span>
+            </div>
+          </TransitionGroup>
         </div>
       </div>
     </ContextMenuTrigger>
@@ -631,6 +636,24 @@ function getRowIcon(row: {
   cursor: pointer;
   gap: 4px;
   user-select: none;
+}
+
+/* FORK-MODIFICATION 2026-12-22：手风琴式展开/收起过渡。 */
+.file-tree-enter-active,
+.file-tree-leave-active {
+  transition:
+    opacity 180ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.file-tree-enter-from,
+.file-tree-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+.file-tree-move {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .file-tree-row:hover {

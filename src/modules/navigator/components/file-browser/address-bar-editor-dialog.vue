@@ -45,8 +45,10 @@ import { usePlatformStore } from '@/stores/runtime/platform';
 import { useDirSizesStore } from '@/stores/runtime/dir-sizes';
 import { matchesShortcut, useShortcutsStore } from '@/stores/runtime/shortcuts';
 import { resolveNavigableItemTarget } from '@/utils/resolve-navigable-item-target';
+import { isArchiveLocationPath } from '@/utils/archive-paths';
 import { expandLeadingTilde } from '@/utils/expand-leading-tilde';
 import normalizePath, { canonicalizePath, getPathDisplayName } from '@/utils/normalize-path';
+import { isRemotePath } from '@/utils/remote-paths';
 import {
   resolveDirEntry,
   resolveDirectoryContents,
@@ -421,6 +423,12 @@ async function getDirEntry(path: string): Promise<DirEntry> {
 
 async function invokePathExistsForAddressBar(pathArgument: string): Promise<boolean> {
   if (virtualLocationPathExists(pathArgument)) {
+    return true;
+  }
+
+  // 远程与归档内部路径不在本机文件系统上，Rust 的 `Path::exists()` 必为 false；
+  // 它们是否可打开由后续的读取/解析分支判定，这里先把它们归为「路径」而不是搜索词。
+  if (isRemotePath(pathArgument) || isArchiveLocationPath(pathArgument)) {
     return true;
   }
 

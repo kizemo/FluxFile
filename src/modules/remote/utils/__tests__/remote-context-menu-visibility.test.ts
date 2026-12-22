@@ -38,8 +38,8 @@ function makeEntry(path: string, isDir = false): DirEntry {
 
 const LOCAL_FILE = makeEntry('C:/Users/Duanyi/notes.txt');
 const LOCAL_DIR = makeEntry('C:/Users/Duanyi/project', true);
-const REMOTE_FILE = makeEntry('sfm://remote/conn-1/docs/readme.md');
-const REMOTE_DIR = makeEntry('sfm://remote/conn-1/docs', true);
+const REMOTE_FILE = makeEntry('ftp://conn-1/docs/readme.md');
+const REMOTE_DIR = makeEntry('ftp://conn-1/docs', true);
 
 describe('protocolSupportsPermissions', () => {
   it('只有 SFTP 支持改权限', () => {
@@ -219,7 +219,7 @@ describe('isRemoteDeleteActionVisible', () => {
    * 说明判定确实只看路径 —— 也就说明**权限位根本没有进到判定里**。
    */
   it('判定只看路径 —— 条目的其它属性不影响结论', () => {
-    const plain = makeEntry('sfm://remote/conn-1/locked.txt');
+    const plain = makeEntry('ftp://conn-1/locked.txt');
     const decorated: DirEntry = {
       ...plain,
       size: 999_999,
@@ -248,7 +248,7 @@ describe('resolveSelectionProtocol', () => {
 
     expect(
       resolveSelectionProtocol(
-        [REMOTE_FILE, makeEntry('sfm://remote/conn-2/a.txt')],
+        [REMOTE_FILE, makeEntry('ftp://conn-2/a.txt')],
         id => protocols[id],
       ),
     ).toBe('ftp');

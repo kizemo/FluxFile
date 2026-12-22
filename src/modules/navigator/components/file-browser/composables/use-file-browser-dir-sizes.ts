@@ -71,7 +71,7 @@ export function useFileBrowserDirSizes(options: UseFileBrowserDirSizesOptions) {
 
     // AFM fork: 远程连接（FTP/SFTP/S3/WebDAV）与虚拟目录一样没有本地目录尺寸
     // 机制，直接清空可见集，避免对远程路径发起本地扫描。上游仅判虚拟目录。
-    // FORK-MODIFICATION（批次 100）：归档路径（`sfm://archive/...`）改由后端按归档
+    // FORK-MODIFICATION（批次 100）：归档路径（`<归档本机路径>/<包内路径>`）改由后端按归档
     // 目录树统计大小，不再在这里跳过。
     if (isVirtualDirectoryPath(currentPath) || isRemotePath(currentPath)) {
       directorySizeWatch.sync([]);

@@ -17,12 +17,26 @@
 //
 // 所以这个模块是**唯一**判定 shell 路径的地方，其它模块一律原样透传。
 
+// FORK-MODIFICATION 2026-12-22（批次 110）：`shell:MyComputerFolder`（位置 / 此电脑页）
+// 需要 import `virtual-path-constants`。那个模块**零依赖**，不会形成循环引用。
+import { isVirtualLocationPath } from '@/utils/virtual-path-constants';
+
 /** shell 命名空间路径的前缀（大小写不敏感）。 */
 const SHELL_NAMESPACE_PREFIXES = ['::{', 'shell:'];
 
 /** 判定一个路径是不是 Windows shell 命名空间路径。 */
 export function isShellPath(path: string): boolean {
   if (!path) {
+    return false;
+  }
+
+  // FORK-MODIFICATION 2026-12-22（批次 110）：`shell:MyComputerFolder` 同样以 `shell:`
+  // 开头，但它**不是** shell 命名空间里的设备路径 —— 它是「位置 / 此电脑」虚拟页的地址，
+  // 由 `isVirtualLocationPath` 那一支接管。
+  //
+  // 不排除的话会出两个问题：① 规范化时把它当不透明标识符原样透传（尾斜杠都不能剥）；
+  // ② 显示名变成 `MyComputerFolder` 而不是「位置」。
+  if (isVirtualLocationPath(path)) {
     return false;
   }
 

@@ -982,7 +982,7 @@ describe('useInit startup restoration', () => {
 
       expect(openOrFocusTabGroupMock).toHaveBeenCalledWith(devicePath, { source: 'launch' });
       // 「位置」页兜底没有顶掉设备候选。
-      expect(openOrFocusTabGroupMock).not.toHaveBeenCalledWith('sfm://locations', expect.anything());
+      expect(openOrFocusTabGroupMock).not.toHaveBeenCalledWith('shell:MyComputerFolder', expect.anything());
       expect(routerPushMock).toHaveBeenCalledWith({ name: 'navigator' });
       expect(toastCustomMock).not.toHaveBeenCalled();
     });

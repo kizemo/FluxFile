@@ -58,7 +58,7 @@ export function clearRemoteTransferTargets(): void {
 export interface RemoteTransferTargets {
   /** 本地那一格当前所在的本地目录。 */
   localPanePath: Ref<string | null>;
-  /** 远程那一格当前所在的远程目录（`sfm://remote/<id>/...`）。 */
+  /** 远程那一格当前所在的远程目录（`ftp://<id>/...`）。 */
   remotePanePath: Ref<string | null>;
 }
 

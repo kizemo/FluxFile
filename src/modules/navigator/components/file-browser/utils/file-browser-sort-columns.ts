@@ -44,7 +44,8 @@ export const FILE_BROWSER_AVAILABLE_SPACE_LABEL_KEY = 'fileBrowser.availableSpac
 
 export type FileBrowserListColumnLabelId = ListSortColumn | 'linkTarget' | 'availableSpace';
 
-export type NavigatorSortLayout = 'list' | 'grid' | 'compact-list' | 'tree' | undefined;
+// FORK-MODIFICATION 2026-12-21（P2-2）：photos 加入布局枚举；它不参与常规 list/grid 排序。
+export type NavigatorSortLayout = 'list' | 'grid' | 'compact-list' | 'tree' | 'photos' | undefined;
 
 export type NavigatorSortSettingKeys = {
   column: 'navigator.listSortColumn' | 'navigator.gridSortColumn';

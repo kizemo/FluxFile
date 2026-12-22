@@ -28,7 +28,7 @@ import { useCopyMoveWithConflicts } from '@/composables/use-copy-move-with-confl
 // FORK-MODIFICATION 2026-11-06：「粘贴快捷方式」的执行封装。
 import { usePasteShortcut } from '@/composables/use-paste-shortcut';
 import normalizePath, { getParentDirectory, joinPath, toNativePathSeparators } from '@/utils/normalize-path';
-import { isArchivePath } from '@/utils/archive-paths';
+import { isArchiveLocationPath } from '@/utils/archive-paths';
 import { isVirtualLocationPath } from '@/utils/virtual-locations';
 import {
   arePathsEquivalent,
@@ -92,7 +92,7 @@ import {
 } from '@/modules/navigator/components/file-browser/utils/file-browser-inline-rename';
 // FORK-MODIFICATION 2026-10-26：粘到远程面板走远程通道。
 //
-// 旧行为是把 `sfm://remote/...` 丢给本地复制引擎，引擎拿 `Path::exists()`
+// 旧行为是把 `ftp://...` 丢给本地复制引擎，引擎拿 `Path::exists()`
 // 问本地文件系统 —— 永远问不到，于是报一句
 // 「Destination path does not exist」，用户完全看不懂。
 // 现在这一趟由远程通道自己处理，**绝不再落回本地复制**。
@@ -129,7 +129,7 @@ export function useFileBrowserSelection(
   onRequestFavoriteCategoryDialog: (entries: DirEntry[]) => void,
   // FORK-MODIFICATION 2026-10-27：就地改名要等刷新落地才能继续导航，允许它返回 Promise。
   onRefresh: () => void | Promise<void>,
-  layout?: () => 'list' | 'grid' | 'tree' | undefined,
+  layout?: () => 'list' | 'grid' | 'tree' | 'photos' | undefined,
   // FORK-MODIFICATION 2026-11-09（用户反馈：删除成功后目录不实时更新）：
   // 删除成功后的乐观更新回调，先把已删路径从本地列表剔除，再靠 onRefresh 校准。
   // 放在最后一位是为了不破坏既有按位置传参的调用点。
@@ -680,7 +680,7 @@ export function useFileBrowserSelection(
   async function pasteItems(destinationPath?: string): Promise<boolean> {
     const targetPath = destinationPath || currentPathRef.value;
 
-    if (isVirtualLocationPath(targetPath) || isArchivePath(targetPath)) {
+    if (isVirtualLocationPath(targetPath) || isArchiveLocationPath(targetPath)) {
       return false;
     }
 
@@ -798,7 +798,7 @@ export function useFileBrowserSelection(
     // 有条目时远程通道能拿到「名字 / 是不是目录」，没有就退回按路径末段推。
     sourceItems?: DirEntry[],
   ): Promise<boolean> {
-    if (isVirtualLocationPath(targetPath) || isArchivePath(targetPath)) {
+    if (isVirtualLocationPath(targetPath) || isArchiveLocationPath(targetPath)) {
       return false;
     }
 
@@ -1113,7 +1113,7 @@ export function useFileBrowserSelection(
 
     // FORK-MODIFICATION 2026-10-20：远程条目走**远程**改名通道。
     //
-    // 本地的 `rename_item` 对 `sfm://remote/...` 只会得到一个「路径不存在」——
+    // 本地的 `rename_item` 对 `ftp://...` 只会得到一个「路径不存在」——
     // 那不是「功能没做」，是**接错了通道**。
     if (isRemotePath(entry.path)) {
       return confirmRemoteRename(entry, trimmedName, inlineTrigger);
@@ -1406,14 +1406,14 @@ export function useFileBrowserSelection(
       ? targetPaths
       : [currentPathRef.value];
 
-    if (directoryPaths.some(directoryPath => isVirtualLocationPath(directoryPath) || isArchivePath(directoryPath))) {
+    if (directoryPaths.some(directoryPath => isVirtualLocationPath(directoryPath) || isArchiveLocationPath(directoryPath))) {
       return false;
     }
 
     // FORK-MODIFICATION 2026-10-20：远程目标走**远程**通道。
     //
-    // 本地的 `create_item` 拿 `sfm://remote/...` 去问文件系统引擎，
-    // 只会得到一句 `Directory does not exist: sfm://remote/...` ——
+    // 本地的 `create_item` 拿 `ftp://...` 去问文件系统引擎，
+    // 只会得到一句 `Directory does not exist: ftp://...` ——
     // 那是「接错了通道」，不是「远程不支持建目录」。
     //
     // **「新建文件」在远程侧是永久非目标**（规格 §1），所以这里要明确报错，
@@ -1583,7 +1583,7 @@ export function useFileBrowserSelection(
       // FORK-MODIFICATION 2026-10-20：远程删除。
       //
       // 刻意**不复用**上面的 `delete` / `delete-permanently`：
-      // 那两个走的是本地通道（回收箱 / 本地永久删除），对 `sfm://remote/...` 路径
+      // 那两个走的是本地通道（回收箱 / 本地永久删除），对 `ftp://...` 路径
       // 只会得到一个「路径不存在」。远程只有一个「删除」动作。
       case 'remote-delete':
         if (entries.length > 0) {

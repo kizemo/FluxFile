@@ -90,7 +90,7 @@ describe('useFileDisplaySource', () => {
   });
 
   it('loads archive entries through read_file_binary as blob urls with a guessed mime type', async () => {
-    const archivePath = 'sfm://archive/C:/media/photo.zip::docs/photo.png';
+    const archivePath = 'C:/media/photo.zip/docs/photo.png';
     const path = ref(archivePath);
     const { sourceUrl } = mountFileDisplaySource(path);
 
@@ -108,8 +108,8 @@ describe('useFileDisplaySource', () => {
   it('prefers an explicit mime type and falls back to the extension for generic mime types', async () => {
     mockInvoke.mockResolvedValue([1, 2, 3]);
 
-    await createArchiveEntryBlobUrl('sfm://archive/C:/media/photo.zip::docs/clip.mp4', 'video/x-custom');
-    await createArchiveEntryBlobUrl('sfm://archive/C:/media/photo.zip::docs/clip.mp4', 'application/octet-stream');
+    await createArchiveEntryBlobUrl('C:/media/photo.zip/docs/clip.mp4', 'video/x-custom');
+    await createArchiveEntryBlobUrl('C:/media/photo.zip/docs/clip.mp4', 'application/octet-stream');
 
     const firstBlob = mockCreateObjectUrl.mock.calls[0]?.[0];
     const secondBlob = mockCreateObjectUrl.mock.calls[1]?.[0];
@@ -126,12 +126,12 @@ describe('useFileDisplaySource', () => {
       .mockReturnValueOnce('blob:archive-first')
       .mockReturnValueOnce('blob:archive-second');
 
-    const path = ref('sfm://archive/C:/media/photo.zip::docs/first.png');
+    const path = ref('C:/media/photo.zip/docs/first.png');
     const { sourceUrl } = mountFileDisplaySource(path);
     await flushPromises();
     expect(sourceUrl.value).toBe('blob:archive-first');
 
-    path.value = 'sfm://archive/C:/media/photo.zip::docs/second.png';
+    path.value = 'C:/media/photo.zip/docs/second.png';
     await flushPromises();
 
     expect(mockRevokeObjectUrl).toHaveBeenCalledWith('blob:archive-first');
@@ -140,7 +140,7 @@ describe('useFileDisplaySource', () => {
 
   it('does not load archive entries while disabled and loads once enabled', async () => {
     const enabled = ref(false);
-    const path = ref('sfm://archive/C:/media/photo.zip::docs/photo.pdf');
+    const path = ref('C:/media/photo.zip/docs/photo.pdf');
     const { sourceUrl } = mountFileDisplaySource(path, { enabled });
 
     await nextTick();
@@ -152,13 +152,13 @@ describe('useFileDisplaySource', () => {
 
     expect(mockInvoke).toHaveBeenCalledWith(
       'read_file_binary',
-      { path: 'sfm://archive/C:/media/photo.zip::docs/photo.pdf' },
+      { path: 'C:/media/photo.zip/docs/photo.pdf' },
     );
     expect(sourceUrl.value).toBe('blob:archive-entry');
   });
 
   it('can delegate archive resolution to a custom loader', async () => {
-    const path = ref('sfm://archive/C:/media/photo.zip::docs/photo.psd');
+    const path = ref('C:/media/photo.zip/docs/photo.psd');
     const resolveArchiveUrl = vi.fn(async (archivePath: string) => {
       void archivePath;
       return 'asset://C:/cache/preview.png';
@@ -174,7 +174,7 @@ describe('useFileDisplaySource', () => {
   });
 
   it('revokes the owned blob url on unmount', async () => {
-    const path = ref('sfm://archive/C:/media/photo.zip::docs/photo.png');
+    const path = ref('C:/media/photo.zip/docs/photo.png');
     const { wrapper } = mountFileDisplaySource(path);
 
     await flushPromises();
@@ -186,10 +186,10 @@ describe('useFileDisplaySource', () => {
 
 describe('preview mime helpers', () => {
   it('guesses mime types from archive entry extensions', () => {
-    expect(guessPreviewMimeType('sfm://archive/C:/a.zip::docs/photo.PSD')).toBe('image/vnd.adobe.photoshop');
-    expect(guessPreviewMimeType('sfm://archive/C:/a.zip::docs/clip.mp4')).toBe('video/mp4');
-    expect(guessPreviewMimeType('sfm://archive/C:/a.zip::docs/readme.pdf?download=1')).toBe('application/pdf');
-    expect(guessPreviewMimeType('sfm://archive/C:/a.zip::docs/unknown')).toBe('application/octet-stream');
+    expect(guessPreviewMimeType('C:/a.zip/docs/photo.PSD')).toBe('image/vnd.adobe.photoshop');
+    expect(guessPreviewMimeType('C:/a.zip/docs/clip.mp4')).toBe('video/mp4');
+    expect(guessPreviewMimeType('C:/a.zip/docs/readme.pdf?download=1')).toBe('application/pdf');
+    expect(guessPreviewMimeType('C:/a.zip/docs/unknown')).toBe('application/octet-stream');
   });
 
   it('respects non-generic explicit mime types', () => {

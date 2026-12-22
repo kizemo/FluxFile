@@ -3,7 +3,7 @@
 // Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 
 import type { RemoteConnection, RemoteProtocol } from '@/types/remote';
-import { buildRemoteConnectionPath } from '@/utils/remote-paths';
+import { buildRemoteConnectionPath, getRemoteProtocolUrlScheme } from '@/utils/remote-paths';
 
 /**
  * 「位置」页里的一条远程条目。
@@ -46,7 +46,12 @@ const remoteLocationRefsListeners = new Set<RemoteLocationRefsListener>();
  */
 export function setRemoteLocationRefs(connectionList: RemoteConnection[]): void {
   const nextRefs = connectionList.flatMap((connection) => {
-    const path = buildRemoteConnectionPath(connection.id);
+    // FORK-MODIFICATION 2026-12-22（批次 110）：连接根的 scheme 由连接协议决定 ——
+    // 一条 SFTP 连接不能挂到 `ftp://` 下面去。
+    const path = buildRemoteConnectionPath(
+      connection.id,
+      getRemoteProtocolUrlScheme(connection.protocol),
+    );
 
     // 非法 id 会得到 null，直接跳过 —— 宁可少一条，也不要造一条点开就报错的条目。
     return path

@@ -44,7 +44,7 @@ import {
   getLocationsEntriesDisplaySignature,
 } from '@/utils/virtual-locations';
 import { isRemotePath, parseRemotePath } from '@/utils/remote-paths';
-import { isArchivePath } from '@/utils/archive-paths';
+import { isArchiveLocationPath } from '@/utils/archive-paths';
 import { translateArchiveErrorMessage } from '@/utils/translate-archive-error-message';
 import { subscribeRemoteLocationRefs } from '@/utils/remote-location-refs';
 import {
@@ -276,18 +276,18 @@ export function useFileBrowserNavigation(
    * 控制台刷一串本地路径 stat 失败的日志，而用户完全不知道发生了什么。
    *
    * 监听同理：`watch_directory` 盯的是本地 inotify/ReadDirectoryChangesW，
-   * 它对 `sfm://remote/...` 根本没有对应的 OS 句柄，永远不会触发事件。
+   * 它对 `ftp://...` 根本没有对应的 OS 句柄，永远不会触发事件。
    */
   function requiresLocalDirectorySideWork(path: string): boolean {
     // FORK-MODIFICATION 2026-12-19（批次 90）：归档内部路径是内存只读视图，
     // 不能挂本地目录监听，也不能跑本地子目录大小统计。
-    return !isVirtualDirectoryPath(path) && !isRemotePath(path) && !isArchivePath(path);
+    return !isVirtualDirectoryPath(path) && !isRemotePath(path) && !isArchiveLocationPath(path);
   }
 
   /**
    * FORK-MODIFICATION 2026-10-18：远程目录卡片要显示**连接名**而不是连接 id（阶段 2 需求 1）。
    *
-   * 远程路径的「显示名」是 `sfm://remote/<uuid>`，而 uuid 是 `createRemoteConnectionId()`
+   * 远程路径的「显示名」是 `ftp://<uuid>`，而 uuid 是 `createRemoteConnectionId()`
    * 生成的随机串。改动前标签页上写的就是那串 uuid，用户完全对不上是哪台机器。
    *
    * 查不到连接就退回 `getPathDisplayName` 的原结果，而不是空串 ——
@@ -1202,7 +1202,7 @@ export function useFileBrowserNavigation(
         // `error.value`，它一被清掉，远程读失败就彻底没有任何可见反馈。
         //
         // 本地路径保持原行为：本地目录打不开时兜底回默认目录仍是既有期望。
-        if (!isRemotePath(currentTab.path) && !isArchivePath(currentTab.path)) {
+        if (!isRemotePath(currentTab.path) && !isArchiveLocationPath(currentTab.path)) {
           await navigateToDefaultDirectory();
         }
       }

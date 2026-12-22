@@ -200,7 +200,7 @@ export interface FileBrowserVirtualRowSection {
 }
 
 export interface FileBrowserVirtualRowModel {
-  layout: 'list' | 'grid' | 'tree' | undefined;
+  layout: 'list' | 'grid' | 'tree' | 'photos' | undefined;
   /** 行总数（区隔行也算一行） */
   rowCount: number;
   /** 每行的起始偏移（虚拟内容坐标） */
@@ -263,7 +263,7 @@ function getEntryDescriptionHeight(
 
 export interface FileBrowserVirtualRowModelOptions {
   entries: readonly DirEntry[];
-  layout: 'list' | 'grid' | 'tree' | undefined;
+  layout: 'list' | 'grid' | 'tree' | 'photos' | undefined;
   /** 网格列数（其它布局忽略） */
   columnCount: number;
   /** 网格卡片之间的间距（其它布局忽略） */

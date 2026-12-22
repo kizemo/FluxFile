@@ -165,7 +165,7 @@ vi.mock('@/utils/document-selection', () => ({
 
 import { useFileBrowserSelection } from '../use-file-browser-selection';
 
-const DUPLICATE_PATH = 'sfm://remote/conn-a/photos/IMG_0001.jpg';
+const DUPLICATE_PATH = 'ftp://conn-a/photos/IMG_0001.jpg';
 
 function createEntry(overrides: Partial<DirEntry> = {}): DirEntry {
   return {
@@ -188,7 +188,7 @@ function createEntry(overrides: Partial<DirEntry> = {}): DirEntry {
 
 function createHarness(entries: DirEntry[]) {
   const entriesRef = ref<DirEntry[]>(entries);
-  const currentPathRef = ref('sfm://remote/conn-a/photos');
+  const currentPathRef = ref('ftp://conn-a/photos');
   const onSelect = vi.fn();
 
   const selection = useFileBrowserSelection(
@@ -288,7 +288,7 @@ describe('远程网盘同名条目的选中判定', () => {
     const { first, second } = createDuplicatePair();
     const other = createEntry({
       name: 'IMG_0002.jpg',
-      path: 'sfm://remote/conn-a/photos/IMG_0002.jpg',
+      path: 'ftp://conn-a/photos/IMG_0002.jpg',
       entry_id: 'aliyun:file-c',
     });
     const { selection } = createHarness([first, second, other]);

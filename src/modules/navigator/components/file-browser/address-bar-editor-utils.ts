@@ -5,7 +5,9 @@
 import type { DirContents, DirEntry } from '@/types/dir-entry';
 import type { DriveInfo } from '@/types/drive-info';
 import type { HistoryItem, ItemTag, TaggedItem } from '@/types/user-stats';
+import { isArchiveLocationPath } from '@/utils/archive-paths';
 import { expandLeadingTilde } from '@/utils/expand-leading-tilde';
+import { isRemotePath, isRemoteRootPath, parseRemotePath } from '@/utils/remote-paths';
 import normalizePath, {
   canonicalizePath,
   getParentPath,
@@ -331,7 +333,7 @@ export function ensureAddressBarDirectoryQuery(path: string): string {
  * 缓存键和「尾斜杠 = 浏览目录内」语义的依赖项，不能动。
  *
  * 但地址栏输入框和建议行是 Windows 上的原生体验，应该显示 `C:\Users\...`。
- * 带 `://` 的虚拟 / 远程路径（`sfm://remote/...`）原样保留 ——
+ * 带 `://` 的虚拟 / 远程路径（`ftp://...`）原样保留 ——
  * 那里的 `/` 是协议语义，换成 `\` 会得到一个根本打不开的路径。
  */
 export function toAddressBarDisplayPath(path: string, isWindows: boolean): string {
@@ -358,6 +360,16 @@ export function addressBarTrimmedQueryLooksLikeFilesystemPath(trimmedNormalizedQ
   }
 
   const normalized = normalizePath(trimmedNormalizedQuery);
+
+  // 虚拟位置页（`shell:MyComputerFolder`）、远程路径（`sftp://<连接>/<路径>`）
+  // 与归档内部路径（`.../a.zip/docs`）同样是「路径」，不能当成搜索词。
+  if (isVirtualLocationPath(normalized) || isRemotePath(trimmedNormalizedQuery)) {
+    return true;
+  }
+
+  if (isArchiveLocationPath(normalized)) {
+    return true;
+  }
 
   if (normalized.startsWith('//')) {
     return true;
@@ -798,6 +810,19 @@ export async function resolveAddressBarTypedTarget(
 
   if (!trimmed || trimmed.endsWith(':')) {
     return { kind: 'none' };
+  }
+
+  // 远程路径（`sftp://<连接id>/<远端路径>`、远程根 `ftp://`）不在本机文件系统上，
+  // `getDirEntry` 的本地 stat 必然失败；回车应直接把它交给导航层解析。
+  if (isRemotePath(trimmed)) {
+    if (!isRemoteRootPath(trimmed) && parseRemotePath(trimmed) === null) {
+      return { kind: 'none' };
+    }
+
+    return {
+      kind: 'directory',
+      path: trimmed,
+    };
   }
 
   try {

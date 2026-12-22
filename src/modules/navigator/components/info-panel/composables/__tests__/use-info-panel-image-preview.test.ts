@@ -226,7 +226,7 @@ describe('useInfoPanelImagePreview', () => {
   it('loads archive entry images through read_file_binary as blob urls', async () => {
     mockInvoke.mockResolvedValue([1, 2, 3, 4]);
     const entry = createImageEntry('png');
-    entry.path = 'sfm://archive/C:/media/photo.zip::docs/photo.png';
+    entry.path = 'C:/media/photo.zip/docs/photo.png';
     entry.mime = 'image/png';
 
     const selectedEntry = ref<DirEntry | null>(entry);
@@ -254,9 +254,9 @@ describe('useInfoPanelImagePreview', () => {
       .mockReturnValueOnce('blob:archive-second');
 
     const first = createImageEntry('png');
-    first.path = 'sfm://archive/C:/media/photo.zip::docs/first.png';
+    first.path = 'C:/media/photo.zip/docs/first.png';
     const second = createImageEntry('jpg');
-    second.path = 'sfm://archive/C:/media/photo.zip::docs/second.jpg';
+    second.path = 'C:/media/photo.zip/docs/second.jpg';
 
     const selectedEntry = ref<DirEntry | null>(first);
     const preview = mountInfoPanelImagePreview(selectedEntry);
@@ -274,7 +274,7 @@ describe('useInfoPanelImagePreview', () => {
   it('keeps existing local image behavior after visiting an archive image', async () => {
     mockInvoke.mockResolvedValue([1, 2, 3]);
     const archiveEntry = createImageEntry('png');
-    archiveEntry.path = 'sfm://archive/C:/media/photo.zip::docs/photo.png';
+    archiveEntry.path = 'C:/media/photo.zip/docs/photo.png';
 
     const selectedEntry = ref<DirEntry | null>(archiveEntry);
     const preview = mountInfoPanelImagePreview(selectedEntry);
@@ -292,7 +292,7 @@ describe('useInfoPanelImagePreview', () => {
   it('renders archive PSD entries through the backend preview cache instead of blob urls', async () => {
     mockInvoke.mockResolvedValue('C:/cache/archive-preview.png');
     const entry = createImageEntry('psd');
-    entry.path = 'sfm://archive/C:/media/art.zip::docs/photo.psd';
+    entry.path = 'C:/media/art.zip/docs/photo.psd';
     entry.mime = 'image/vnd.adobe.photoshop';
 
     const selectedEntry = ref<DirEntry | null>(entry);
@@ -319,7 +319,7 @@ describe('useInfoPanelImagePreview', () => {
       .mockReturnValueOnce('blob:archive-pdf');
 
     const videoEntry = createImageEntry('mp4');
-    videoEntry.path = 'sfm://archive/C:/media/demo.zip::media/clip.mp4';
+    videoEntry.path = 'C:/media/demo.zip/media/clip.mp4';
     videoEntry.mime = 'application/octet-stream';
 
     const selectedEntry = ref<DirEntry | null>(videoEntry);
@@ -330,7 +330,7 @@ describe('useInfoPanelImagePreview', () => {
     expect(mockCreateObjectUrl.mock.calls[0]?.[0]?.type).toBe('video/mp4');
 
     const pdfEntry = createImageEntry('pdf');
-    pdfEntry.path = 'sfm://archive/C:/media/demo.zip::docs/viewer.pdf';
+    pdfEntry.path = 'C:/media/demo.zip/docs/viewer.pdf';
     pdfEntry.mime = null;
 
     selectedEntry.value = pdfEntry;
@@ -345,7 +345,7 @@ describe('useInfoPanelImagePreview', () => {
     mockInvoke.mockResolvedValue([1, 2, 3]);
     const enabled = ref(false);
     const entry = createImageEntry('png');
-    entry.path = 'sfm://archive/C:/media/photo.zip::docs/photo.png';
+    entry.path = 'C:/media/photo.zip/docs/photo.png';
 
     const selectedEntry = ref<DirEntry | null>(entry);
     const preview = mountInfoPanelImagePreview(selectedEntry, { enabled });

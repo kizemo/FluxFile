@@ -31,10 +31,10 @@ const forwarded = useForwardProps(props);
 }
 
 .sigma-ui-collapsible-content[data-state="open"] {
-  animation: sigma-ui-collapsible-down 0.2s ease-out;
+  animation: sigma-ui-collapsible-down 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .sigma-ui-collapsible-content[data-state="closed"] {
-  animation: sigma-ui-collapsible-up 0.2s ease-out;
+  animation: sigma-ui-collapsible-up 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 </style>

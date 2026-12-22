@@ -6,7 +6,7 @@ import { shallowRef, triggerRef } from 'vue';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import type { DirEntry } from '@/types/dir-entry';
 import { isRemotePath } from '@/utils/remote-paths';
-import { isArchivePath } from '@/utils/archive-paths';
+import { isArchiveLocationPath } from '@/utils/archive-paths';
 import { getFileBrowserEntryKey } from '@/modules/navigator/components/file-browser/utils/file-browser-entry-key';
 
 export const IMAGE_THUMBNAIL_MAX_DIMENSION = 384;
@@ -84,7 +84,7 @@ function getImageThumbnailKey(entry: DirEntry, maxDimension: number): string {
 }
 
 /**
- * 远程网盘（`sfm://remote/...`）的图片**不能**用服务端回的签名直链当 `<img src>`：
+ * 远程网盘（`ftp://...`）的图片**不能**用服务端回的签名直链当 `<img src>`：
  * 直链要走公网 CDN 且带时效签名，WebView2 里跨源取图实测拿不到像素（批次 32 判定）。
  * 所以远程条目改走 Rust 代理命令 `remote_generate_thumbnail`：
  * 后端取字节 → 解码 → 落本地缓存目录 `remote-image-thumbnails` → 回一个本地文件路径，
@@ -114,7 +114,7 @@ export function isShellNamespacePath(path: string): boolean {
 }
 
 function canGenerateImageThumbnailPlaceholder(entry: DirEntry): boolean {
-  // 远程网盘条目的原图字节读不到（`sfm://remote/...` 不是文件系统路径），
+  // 远程网盘条目的原图字节读不到（`ftp://...` 不是文件系统路径），
   // 拿它做占位图必然失败 ⇒ 远程条目的占位图一律不做。
   if (isRemotePath(entry.path)) {
     return false;
@@ -128,10 +128,10 @@ function canGenerateImageThumbnailPlaceholder(entry: DirEntry): boolean {
     return false;
   }
 
-  // 归档协议路径（`sfm://archive/...`）也不是文件系统路径：`convertFileSrc` 取不到
+  // 归档协议路径（`<归档本机路径>/<包内路径>`）也不是文件系统路径：`convertFileSrc` 取不到
   // 归档条目字节 ⇒ 占位图通道关掉，归档图片由后端 `generate_image_thumbnail` 的
   // 归档分支解码，等待期留给 spinner。
-  if (isArchivePath(entry.path)) {
+  if (isArchiveLocationPath(entry.path)) {
     return false;
   }
 

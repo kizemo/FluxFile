@@ -170,8 +170,8 @@ describe('normalizePath', () => {
   });
 
   it('formats the virtual locations path with and without translation', () => {
-    expect(getPathDisplayName('sfm://locations')).toBe('Locations');
-    expect(getPathDisplayName('sfm://locations', key => `t:${key}`)).toBe('t:locations');
+    expect(getPathDisplayName('shell:MyComputerFolder')).toBe('Locations');
+    expect(getPathDisplayName('shell:MyComputerFolder', key => `t:${key}`)).toBe('t:locations');
   });
 
   it('formats display path values for root paths', () => {
@@ -197,8 +197,8 @@ describe('toNativePathSeparators', () => {
   });
 
   it('keeps remote and virtual protocol paths untouched', () => {
-    expect(toNativePathSeparators('sfm://remote/c/x', true)).toBe('sfm://remote/c/x');
-    expect(toNativePathSeparators('sfm://locations', true)).toBe('sfm://locations');
+    expect(toNativePathSeparators('ftp://c/x', true)).toBe('ftp://c/x');
+    expect(toNativePathSeparators('shell:MyComputerFolder', true)).toBe('shell:MyComputerFolder');
   });
 
   it('keeps empty paths empty', () => {
@@ -285,9 +285,9 @@ describe('shell 命名空间路径', () => {
 
 // FORK-MODIFICATION 2026-12-19（批次 90）：归档路径的父级 / 末段 / 包含判定。
 describe('归档路径在 normalize-path 中的处理', () => {
-  const archiveRoot = 'sfm://archive/C:/Users/demo/stuff.zip::';
-  const archiveDocs = 'sfm://archive/C:/Users/demo/stuff.zip::docs';
-  const archiveFile = 'sfm://archive/C:/Users/demo/stuff.zip::docs/readme.txt';
+  const archiveRoot = 'C:/Users/demo/stuff.zip/';
+  const archiveDocs = 'C:/Users/demo/stuff.zip/docs';
+  const archiveFile = 'C:/Users/demo/stuff.zip/docs/readme.txt';
 
   it('末段名取归档文件名或内部末段', () => {
     expect(getPathLeafName(archiveRoot)).toBe('stuff.zip');
@@ -306,9 +306,9 @@ describe('归档路径在 normalize-path 中的处理', () => {
     expect(isSameOrDescendantPath(archiveFile, archiveRoot)).toBe(true);
     expect(isSameOrDescendantPath(archiveFile, archiveDocs)).toBe(true);
     expect(isSameOrDescendantPath(archiveDocs, archiveDocs)).toBe(true);
-    expect(isSameOrDescendantPath(archiveFile, 'sfm://archive/C:/Users/demo/stuff.zip::docs2')).toBe(false);
-    expect(isSameOrDescendantPath(archiveFile, 'sfm://archive/C:/Users/demo/other.zip::')).toBe(false);
+    expect(isSameOrDescendantPath(archiveFile, 'C:/Users/demo/stuff.zip/docs2')).toBe(false);
+    expect(isSameOrDescendantPath(archiveFile, 'C:/Users/demo/other.zip/')).toBe(false);
     expect(isSameOrDescendantPath(archiveRoot, archiveFile)).toBe(false);
-    expect(isSameOrDescendantPath(archiveFile, 'sfm://archive/c:/users/demo/STUFF.zip::docs')).toBe(true);
+    expect(isSameOrDescendantPath(archiveFile, 'c:/users/demo/STUFF.zip/docs')).toBe(true);
   });
 });

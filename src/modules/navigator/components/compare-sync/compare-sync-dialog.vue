@@ -60,7 +60,7 @@ import type {
  */
 const props = defineProps<{
   open: boolean;
-  /** 左侧窗格当前路径（本地或 `sfm://remote/...`）。 */
+  /** 左侧窗格当前路径（本地或 `ftp://...`）。 */
   leftPath?: string;
   /** 右侧窗格当前路径。 */
   rightPath?: string;

@@ -495,7 +495,7 @@ const {
   () => canUseFolderSettingsForActivePath.value,
 );
 
-function getLayoutForPath(path: string | undefined): 'list' | 'grid' | 'tree' {
+function getLayoutForPath(path: string | undefined): 'list' | 'grid' | 'tree' | 'photos' {
   return resolveForPath(path).layout;
 }
 

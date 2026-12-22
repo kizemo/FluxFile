@@ -75,7 +75,7 @@ describe('file lock actions visibility', () => {
   });
 
   it('hides both actions for remote entries', () => {
-    const entries = [createEntry('sfm://remote/conn-a/pub/file.txt', false)];
+    const entries = [createEntry('ftp://conn-a/pub/file.txt', false)];
 
     expect(isContextMenuActionVisible('unlock', entries, { platform: 'windows' })).toBe(false);
     expect(isContextMenuActionVisible('force-delete', entries, { platform: 'windows' })).toBe(false);

@@ -88,6 +88,11 @@ const scopedSettings = computed(() => (
     : globalSnapshot.value
 ));
 const currentLayout = computed(() => scopedSettings.value.layout);
+// FORK-MODIFICATION 2026-12-21（P2-2）：photos 视图的排序由分组逻辑固定为时间倒序，
+// 不走这里的 list/grid 排序设置；传给排序控件时按 list 处理。
+const sortLayoutForControls = computed<'list' | 'grid' | 'tree'>(() => (
+  currentLayout.value === 'photos' ? 'list' : currentLayout.value
+));
 const showHiddenFiles = computed(() => scopedSettings.value.showHiddenFiles);
 const infoPanelDynamicSize = computed(() => (
   userSettingsStore.userSettings.navigator.infoPanel.dynamicSize
@@ -270,7 +275,7 @@ function handleSettingsScopeChange(value: string | number) {
                     {{ t('settings.navigator.sorting') }}
                   </div>
                   <NavigatorLayoutSortControls
-                    :sort-layout="currentLayout"
+                    :sort-layout="sortLayoutForControls"
                     :sort-source="scopedSettings"
                     @persist="persistScopedPatch"
                   />

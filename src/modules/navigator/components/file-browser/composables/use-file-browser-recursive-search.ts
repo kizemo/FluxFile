@@ -133,7 +133,7 @@ export function useFileBrowserRecursiveSearch(options: {
   //
   // 这里只做声明，**不改变任何检索口径**：能不能搜到、搜到几条由后端决定，
   // 这里只回答「这次结果覆盖了多大范围」。
-  /** 当前目录是否落在云盘空间（`sfm://remote/...`）。 */
+  /** 当前目录是否落在云盘空间（`ftp://...`）。 */
   const isRemoteScope = computed(() => isRemotePath(options.currentPath.value));
 
   /**

@@ -10,14 +10,16 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { EmptyState } from '@/components/ui/empty-state';
 import FileBrowserGridView from './file-browser-grid-view.vue';
 import FileBrowserListView from './file-browser-list-view.vue';
+// FORK-MODIFICATION 2026-12-21（P2-2）：Photos 视图。
+import FileBrowserPhotosView from './file-browser-photos-view.vue';
 import FileBrowserContextMenu from './file-browser-context-menu.vue';
 import FileBrowserLoading from './file-browser-loading.vue';
 import FileBrowserError from './file-browser-error.vue';
 import { useFileBrowserContext } from './composables/use-file-browser-context';
 
 const props = withDefaults(defineProps<{
-  // FORK-MODIFICATION: 'tree' added for tree view (issue #499)
-  layout?: 'list' | 'grid' | 'tree';
+  // FORK-MODIFICATION: 'tree' added for tree view (issue #499); 'photos' added 2026-12-21 (P2-2)
+  layout?: 'list' | 'grid' | 'tree' | 'photos';
   trackRelativeTime?: boolean;
 }>(), {
   layout: undefined,
@@ -69,8 +71,11 @@ const { t } = useI18n();
             data-e2e-root="file-browser-entries"
             @contextmenu.self="ctx.handleBackgroundContextMenu"
           >
+            <FileBrowserPhotosView
+              v-if="props.layout === 'photos'"
+            />
             <FileBrowserGridView
-              v-if="props.layout === 'grid'"
+              v-else-if="props.layout === 'grid'"
             />
             <FileBrowserListView
               v-else

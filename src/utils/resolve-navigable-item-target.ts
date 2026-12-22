@@ -4,7 +4,8 @@
 
 import { invoke } from '@tauri-apps/api/core';
 import { isBrowsableArchiveName } from '@/utils/archive-formats';
-import { buildArchivePath, isArchivePath } from '@/utils/archive-paths';
+import { buildArchivePath, isArchiveLocationPath } from '@/utils/archive-paths';
+import { detectLocalArchiveFormat } from '@/utils/archive-sniff';
 import { isShellPath } from '@/utils/shell-paths';
 
 export interface NavigableItemTarget {
@@ -37,7 +38,7 @@ export async function resolveNavigableItemTarget(
   // tar.bz2 / tar.xz / 7z / rar）作为归档文件夹打开。归档内部条目（本身可能也叫 `.zip`）
   // 不递归进入，远程/shell 路径不走本地归档通道。
   if (
-    !isArchivePath(path)
+    !isArchiveLocationPath(path)
     && !path.includes('://')
     && !isShellPath(path)
   ) {
@@ -48,6 +49,20 @@ export async function resolveNavigableItemTarget(
         targetPath: buildArchivePath(path),
         opensAsFile: false,
       };
+    }
+
+    // FORK-MODIFICATION 2026-12-22：扩展名不认识时让后端按文件头兜底嗅探，
+    // 改了名的压缩包（例如 `archive.zip` 改名成 `archive.bin`）也能按归档打开。
+    // `.lnk` 交给下面的快捷方式解析，不做无谓的嗅探调用。
+    if (!leafName.toLowerCase().endsWith('.lnk')) {
+      const sniffedFormat = await detectLocalArchiveFormat(path);
+
+      if (sniffedFormat?.browsable) {
+        return {
+          targetPath: buildArchivePath(path),
+          opensAsFile: false,
+        };
+      }
     }
   }
 

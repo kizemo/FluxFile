@@ -125,7 +125,7 @@ describe('archive image thumbnails', () => {
     const entry: DirEntry = {
       ...createImageEntry('photo.png'),
       ext: 'png',
-      path: 'sfm://archive/C:/fixtures/preview.zip::images/photo.png',
+      path: 'C:/fixtures/preview.zip/images/photo.png',
       mime: 'image/png',
     };
 

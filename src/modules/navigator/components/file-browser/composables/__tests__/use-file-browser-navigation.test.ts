@@ -397,7 +397,7 @@ describe('useFileBrowserNavigation directory data', () => {
   // 在开头无条件把 `error.value` 清成 null，把刚写进去的错误自己抹掉了。
   // 这里守住「远程读失败 = 错误留在原地可见」，且本地路径的兜底行为不变。
   it('keeps the remote read failure visible instead of silently falling back to the default directory', async () => {
-    const remotePath = 'sfm://remote/conn-a/pub';
+    const remotePath = 'ftp://conn-a/pub';
 
     invokeMock.mockImplementation((command: string) => {
       if (command === 'remote_read_dir') {

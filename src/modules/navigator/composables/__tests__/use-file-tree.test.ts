@@ -209,7 +209,7 @@ describe('useFileTree', () => {
   // 旧契约是「祖先不在树里就 addRoot 成新根」。树根改用连接的 `initialPath`
   // 之后（用户 2026-10-19 要求「根显示设置里的远程目录」），`setSelectedPath`
   // 放进 expandedPaths 的整条祖先链里就有了一批**位于根之上**的路径 ——
-  // 根是 `…/wp_root` 时，`sfm://remote/<id>`、`…/vol1`、`…/@team` 都在它上面。
+  // 根是 `…/wp_root` 时，`ftp://<id>`、`…/vol1`、`…/@team` 都在它上面。
   // 按旧契约会把它们立成三个并列的根，正是用户不要的东西。
   //
   // 树从根起步，根之上的层不在树里，所以正确行为是跳过而不是补根。
@@ -223,7 +223,7 @@ describe('useFileTree', () => {
     // 于是永远不去读第二次。展开状态还在（它在 expandedPaths 里），
     // children 永远是 null，看起来就像「远程目录读不出来」。
     const CONN = 'e2b24ab525544dc7adeb5cedb192179b';
-    const ROOT = `sfm://remote/${CONN}/vol1/@team/study_platform/wp_root`;
+    const ROOT = `ftp://${CONN}/vol1/@team/study_platform/wp_root`;
     const rootPaths = ref<string[]>([ROOT]);
     const expanded = ref<Set<string>>(new Set([ROOT]));
     const readDir = vi.fn().mockResolvedValue([
@@ -283,7 +283,7 @@ describe('useFileTree', () => {
   // 这里的变迁是「根换了两轮，而 expanded 自始至终是同一个 Set」。
   it('切回远程格时 expandedPaths 没变 —— 重建出来的根也必须重新读', async () => {
     const CONN = 'e2b24ab525544dc7adeb5cedb192179b';
-    const ROOT = `sfm://remote/${CONN}/vol1/@team/study_platform/wp_root`;
+    const ROOT = `ftp://${CONN}/vol1/@team/study_platform/wp_root`;
     const rootPaths = ref<string[]>([ROOT]);
     // ⭐ 全程是**同一个 Set**，一个元素都不动 —— 这才是真机的行为。
     const expanded = ref<Set<string>>(new Set([ROOT]));
@@ -382,7 +382,7 @@ describe('useFileTree', () => {
 
   it('远程根取 initialPath 时，根之上的远程祖先不会被立成并列的根', async () => {
     const CONN = 'e2b24ab525544dc7adeb5cedb192179b';
-    const ROOT = `sfm://remote/${CONN}/vol1/@team/study_platform/wp_root`;
+    const ROOT = `ftp://${CONN}/vol1/@team/study_platform/wp_root`;
     const expanded = ref<Set<string>>(new Set());
     const readDir = vi.fn().mockResolvedValue([
       {
@@ -400,10 +400,10 @@ describe('useFileTree', () => {
     });
 
     await tree.ensureAncestorsLoaded([
-      `sfm://remote/${CONN}`,
-      `sfm://remote/${CONN}/vol1`,
-      `sfm://remote/${CONN}/vol1/@team`,
-      `sfm://remote/${CONN}/vol1/@team/study_platform`,
+      `ftp://${CONN}`,
+      `ftp://${CONN}/vol1`,
+      `ftp://${CONN}/vol1/@team`,
+      `ftp://${CONN}/vol1/@team/study_platform`,
       ROOT,
     ]);
 
@@ -426,7 +426,7 @@ describe('useFileTree', () => {
     // 树根靠焦点路径立刻算出来，标签要等连接表异步加载完 ——
     // 两边不同步触发，rootPaths 不变，名字就永远停在 basename。
     const CONN = 'e2b24ab525544dc7adeb5cedb192179b';
-    const ROOT = `sfm://remote/${CONN}`;
+    const ROOT = `ftp://${CONN}`;
     const labels = ref<Record<string, string>>({});
     const tree = makeTree({
       rootPaths: [ROOT],

@@ -155,7 +155,7 @@ export function resolveViewportContentWidth(viewport: HTMLElement): number {
  */
 export function createFileBrowserVirtualRows(options: {
   entries: readonly DirEntry[];
-  layout: 'list' | 'grid' | 'tree' | undefined;
+  layout: 'list' | 'grid' | 'tree' | 'photos' | undefined;
   viewportWidth: number;
   entryDescription?: (entry: DirEntry) => string | undefined;
   increaseFileViewGaps?: boolean;
@@ -186,7 +186,7 @@ export function createFileBrowserVirtualRows(options: {
 
 export function useFileBrowserVirtualLayout(options: {
   entries: ComputedRef<DirEntry[]>;
-  layout: () => 'list' | 'grid' | 'tree' | undefined;
+  layout: () => 'list' | 'grid' | 'tree' | 'photos' | undefined;
   entryDescription?: (entry: DirEntry) => string | undefined;
   increaseFileViewGaps?: () => boolean;
   // FORK-MODIFICATION: 缩略图大小档位（影响 list 行高与 grid 卡高/列宽）

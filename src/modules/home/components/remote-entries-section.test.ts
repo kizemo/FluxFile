@@ -160,7 +160,7 @@ describe('位置页的网盘 / 远程连接列表', () => {
     await actions.navigateToNavigator();
     expect(harness.push).toHaveBeenCalledWith({ name: 'navigator' });
 
-    await actions.openPanes(['sfm://remote/netdisk-1/']);
-    expect(harness.openNewTabGroupWithPaths).toHaveBeenCalledWith(['sfm://remote/netdisk-1/']);
+    await actions.openPanes(['ftp://netdisk-1/']);
+    expect(harness.openNewTabGroupWithPaths).toHaveBeenCalledWith(['ftp://netdisk-1/']);
   });
 });

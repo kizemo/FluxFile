@@ -16,9 +16,9 @@ import type {
   ExtensionScopedDirectory,
   ExtensionSidebarItem,
   ExtensionToolbarDropdown,
-} from '@sigma-file-manager/api';
+} from '@fluxfile/api';
 
-export type * from '@sigma-file-manager/api';
+export type * from '@fluxfile/api';
 
 export type ExtensionRegistryEntry = {
   id: string;

@@ -92,7 +92,7 @@ describe('buildAddressBarParts', () => {
       // 改动前：getAddressBarSegments 切出 ['sfm:','remote','c','pub']，
       // 'sfm:' 带冒号被当成 Windows 盘符，拼成 'sfm:/remote/c/pub' —— 一个用户
       // 从没去过的路径。下面每一条 path 都是能真正 navigateTo 的。
-      const parts = buildAddressBarParts('sfm://remote/conn-a/pub/docs', 'windows', 'Locations', context);
+      const parts = buildAddressBarParts('ftp://conn-a/pub/docs', 'windows', 'Locations', context);
 
       expect(parts.map(part => ({
         path: part.path,
@@ -100,39 +100,40 @@ describe('buildAddressBarParts', () => {
         isLast: part.isLast,
       }))).toEqual([
         {
-          path: 'sfm://remote',
+          path: 'ftp://',
           name: 'Remote',
           isLast: false,
         },
         {
-          path: 'sfm://remote/conn-a',
+          path: 'ftp://conn-a',
           name: '速豹堂',
           isLast: false,
         },
         {
-          path: 'sfm://remote/conn-a/pub',
+          path: 'ftp://conn-a/pub',
           name: 'pub',
           isLast: false,
         },
         {
-          path: 'sfm://remote/conn-a/pub/docs',
+          path: 'ftp://conn-a/pub/docs',
           name: 'docs',
           isLast: true,
         },
       ]);
 
-      // 判别点：没有任何一条落进本地盘符拼法（单斜杠的 sfm:/remote/...）。
-      // 注意不能用 startsWith('sfm:/') 判断 —— 正确的 sfm://remote 本身也满足它。
-      expect(parts.every(part => !part.path.startsWith('sfm:/remote'))).toBe(true);
-      expect(parts.every(part => part.path.startsWith('sfm://remote'))).toBe(true);
+      // 判别点：远程层级一律是标准协议 URL —— 既没有退回旧的自定义地址名拼法，
+      // 也没有落进本地盘符拼法（`X:/...`）。
+      expect(parts.every(part => !part.path.startsWith('sfm:'))).toBe(true);
+      expect(parts.every(part => !/^[a-zA-Z]:/.test(part.path))).toBe(true);
+      expect(parts.every(part => part.path.startsWith('ftp://'))).toBe(true);
     });
 
     it('连接根那一级是末级，名字是连接名', () => {
-      const parts = buildAddressBarParts('sfm://remote/conn-a', 'windows', 'Locations', context);
+      const parts = buildAddressBarParts('ftp://conn-a', 'windows', 'Locations', context);
 
       expect(parts.map(part => part.path)).toEqual([
-        'sfm://remote',
-        'sfm://remote/conn-a',
+        'ftp://',
+        'ftp://conn-a',
       ]);
       expect(parts[1]?.name).toBe('速豹堂');
       expect(parts[1]?.isLast).toBe(true);
@@ -141,7 +142,7 @@ describe('buildAddressBarParts', () => {
     it('查不到连接名时退回连接 id，而不是留空', () => {
       // 连接被删掉后 workspace 里可能还留着标签页。空名字会让面包屑出现一个
       // 看得见、点不动的空按钮；uuid 难看但至少能认出是哪一条。
-      const parts = buildAddressBarParts('sfm://remote/conn-gone/pub', 'windows', 'Locations', context);
+      const parts = buildAddressBarParts('ftp://conn-gone/pub', 'windows', 'Locations', context);
 
       expect(parts.map(part => part.name)).toEqual([
         'Remote',
@@ -150,13 +151,13 @@ describe('buildAddressBarParts', () => {
       ]);
     });
 
-    it('sfm://remote 本身只有一级，且不能当拖放目标', () => {
-      // getNavigableParentPath 允许从连接根上到 sfm://remote，
+    it('ftp:// 本身只有一级，且不能当拖放目标', () => {
+      // getNavigableParentPath 允许从连接根上到 ftp://，
       // 所以这一级必须存在，否则「返回上一级」会走进一个没有面包屑的页面。
-      const parts = buildAddressBarParts('sfm://remote', 'windows', 'Locations', context);
+      const parts = buildAddressBarParts('ftp://', 'windows', 'Locations', context);
 
       expect(parts).toHaveLength(1);
-      expect(parts[0]?.path).toBe('sfm://remote');
+      expect(parts[0]?.path).toBe('ftp://');
       expect(parts[0]?.isLast).toBe(true);
       expect(parts[0]?.disableDropTarget).toBe(true);
     });
@@ -164,16 +165,16 @@ describe('buildAddressBarParts', () => {
     it('非法远程路径不产出面包屑', () => {
       // `..` 段让 parseRemotePath 返回 null。`getNavigableParentPath` 对同一批路径
       // 也返回 null —— 一个能点、一个不能点的面包屑比完全没有更糟。
-      expect(buildAddressBarParts('sfm://remote/conn-a/pub/../etc', 'windows', 'Locations', context))
+      expect(buildAddressBarParts('ftp://conn-a/pub/../etc', 'windows', 'Locations', context))
         .toEqual([]);
     });
 
     it('不传远程上下文时退回方案名与连接 id', () => {
       // 组件外的调用方（以及老测试）可以继续用三参数签名，不该在这里崩掉。
-      const parts = buildAddressBarParts('sfm://remote/conn-a/pub', 'windows', 'Locations');
+      const parts = buildAddressBarParts('ftp://conn-a/pub', 'windows', 'Locations');
 
       expect(parts.map(part => part.name)).toEqual([
-        'sfm://remote',
+        'ftp://',
         'conn-a',
         'pub',
       ]);
@@ -183,7 +184,7 @@ describe('buildAddressBarParts', () => {
       const parts = buildAddressBarParts('C:/Users', 'windows', 'Locations');
 
       expect(parts.map(part => part.path)).toEqual([
-        'sfm://locations',
+        'shell:MyComputerFolder',
         'C:/',
         'C:/Users',
       ]);
@@ -242,7 +243,7 @@ describe('buildAddressBarParts', () => {
       const parts = buildAddressBarParts('C:/Users', 'windows', 'Locations');
 
       expect(parts.map(part => part.path)).toEqual([
-        'sfm://locations',
+        'shell:MyComputerFolder',
         'C:/',
         'C:/Users',
       ]);
@@ -386,7 +387,7 @@ describe('buildAddressBarParts', () => {
   describe('归档路径族', () => {
     it('拼出本机各段 + 归档文件名 + 归档内各级', () => {
       const parts = buildAddressBarParts(
-        'sfm://archive/C:/Users/demo/archive.zip::docs/nested',
+        'C:/Users/demo/archive.zip/docs/nested',
         'windows',
         'Locations',
       );
@@ -417,17 +418,17 @@ describe('buildAddressBarParts', () => {
           isLast: false,
         },
         {
-          path: 'sfm://archive/C:/Users/demo/archive.zip::',
+          path: 'C:/Users/demo/archive.zip/',
           name: 'archive.zip',
           isLast: false,
         },
         {
-          path: 'sfm://archive/C:/Users/demo/archive.zip::docs',
+          path: 'C:/Users/demo/archive.zip/docs',
           name: 'docs',
           isLast: false,
         },
         {
-          path: 'sfm://archive/C:/Users/demo/archive.zip::docs/nested',
+          path: 'C:/Users/demo/archive.zip/docs/nested',
           name: 'nested',
           isLast: true,
         },
@@ -437,13 +438,13 @@ describe('buildAddressBarParts', () => {
 
     it('归档根一层的面包屑末段就是归档文件名', () => {
       const parts = buildAddressBarParts(
-        'sfm://archive/C:/Users/demo/archive.zip::',
+        'C:/Users/demo/archive.zip/',
         'windows',
         'Locations',
       );
 
       expect(parts[parts.length - 1]).toMatchObject({
-        path: 'sfm://archive/C:/Users/demo/archive.zip::',
+        path: 'C:/Users/demo/archive.zip/',
         name: 'archive.zip',
         isLast: true,
         disableDropTarget: true,
@@ -452,7 +453,7 @@ describe('buildAddressBarParts', () => {
 
     it('非法内部路径不产出面包屑', () => {
       expect(buildAddressBarParts(
-        'sfm://archive/C:/Users/demo/archive.zip::../secret',
+        'C:/Users/demo/archive.zip/../secret',
         'windows',
         'Locations',
       )).toEqual([]);

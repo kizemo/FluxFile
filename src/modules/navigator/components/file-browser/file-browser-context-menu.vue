@@ -80,7 +80,7 @@ function handleAction(action: Parameters<typeof ctx.onContextMenuAction>[0]) {
     // 之前这三个调用点（这里、状态栏、目录树的条目菜单）都直接 emit，
     // `isActionBlockedByEntryPolicy` 压根没被调用 ——
     // 于是「新建文件」在远程目录里照常出现，点下去得到一句
-    // `Directory does not exist: sfm://remote/...`（交接文档 §7.1）。
+    // `Directory does not exist: ftp://...`（交接文档 §7.1）。
     //
     // 平台传 `null` 是安全的：远程策略在 `getEntryActionPolicy` 里**排第一**，
     // 根本轮不到 `isProtectedSystemPath` 去用平台。

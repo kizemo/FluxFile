@@ -35,6 +35,11 @@ import {
   setDefaultFileManager,
 } from '@/utils/default-file-manager';
 import { canUseDefaultFileManager } from '@/stores/runtime/platform';
+import {
+  loadLegacyPathMigrationOptions,
+  migrateLegacyPathsDeepWithReport,
+  type LegacyPathMigrationOptions,
+} from '@/utils/legacy-path-migration';
 import { locale, platform } from '@tauri-apps/plugin-os';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
@@ -73,6 +78,8 @@ import {
 } from '@/modules/navigator/utils/resolve-navigator-folder-settings';
 // 上游 #578（a7e7d05a）：默认终端设置的默认值构造器。
 import { createDefaultTerminalSettings } from '@/utils/default-terminal';
+// FORK-MODIFICATION 2026-12-21（P2-1 轻量布局编辑器）：布局默认值构造器。
+import { createDefaultLayoutEditorSettings } from '@/modules/settings/utils/layout-editor';
 
 export const USER_SETTINGS_THEME_CHANGED_EVENT = 'user-settings:theme-changed';
 // FORK-MODIFICATION 2026-11-29: 移植上游 #577 —— 记住信息面板的显示状态。
@@ -312,6 +319,13 @@ export const useUserSettingsStore = defineStore('userSettings', () => {
     preventDropdownCloseFocusReturn: false,
     quickAccessOnHover: true,
     quickAccessSectionOrder: ['favorites', 'tagged', 'frequent', 'history'],
+    // FORK-MODIFICATION 2026-12-21（P2-1 轻量布局编辑器）：
+    // 默认「全部可见」—— 升级装机没有落盘这些键时读到的就是全 true，
+    // 界面与先前的模样一致。这个字段必须出现在默认对象里：
+    // 允许键集合（buildAllowedUserSettingsStorageKeys）是从默认对象自动派生的，
+    // 默认对象里没有 ⇒ 读侧不认、写侧也存不进去。
+    // 默认值取自共享 util，避免与设置页 / 单测各抄一份清单后漂移。
+    layoutEditor: createDefaultLayoutEditorSettings(),
     tooltipDelayMs: 0,
     launchAtStartup: false,
     launchAtStartupHidden: false,
@@ -499,7 +513,14 @@ export const useUserSettingsStore = defineStore('userSettings', () => {
     void set('theme', normalizedTheme);
   });
 
-  function applyUserSettingsEntries(settingsEntries: Iterable<[string, unknown]>) {
+  function applyUserSettingsEntries(
+    settingsEntries: Iterable<[string, unknown]>,
+    legacyMigrationOptions?: LegacyPathMigrationOptions,
+  ): Array<[string, unknown]> {
+    // FORK-MODIFICATION 2026-12-22（批次 110）：旧路径协议 → 新路径协议（读时迁移）。
+    // 返回「被改写过、需要写回磁盘」的条目（键是**存储键**，不是内存路径）。
+    const migratedEntries: Array<[string, unknown]> = [];
+
     for (const [key, value] of settingsEntries) {
       if (key === USER_SETTINGS_SCHEMA_VERSION_KEY) {
         continue;
@@ -511,10 +532,18 @@ export const useUserSettingsStore = defineStore('userSettings', () => {
         continue;
       }
 
-      setNestedValue(userSettings.value as Record<string, unknown>, normalizedKey, value);
+      const migrated = migrateLegacyPathsDeepWithReport(value, legacyMigrationOptions);
+
+      if (migrated.changed) {
+        migratedEntries.push([key, migrated.value]);
+      }
+
+      setNestedValue(userSettings.value as Record<string, unknown>, normalizedKey, migrated.value);
     }
 
     normalizeInfusionPagesBlendSettings();
+
+    return migratedEntries;
   }
 
   function normalizeInfusionPagesBlendSettings() {
@@ -533,7 +562,7 @@ export const useUserSettingsStore = defineStore('userSettings', () => {
     }
   }
 
-  async function loadUserSettings() {
+  async function loadUserSettings(legacyMigrationOptions?: LegacyPathMigrationOptions) {
     try {
       const settings = await userSettingsStorage.value?.entries();
 
@@ -541,7 +570,12 @@ export const useUserSettingsStore = defineStore('userSettings', () => {
         return;
       }
 
-      applyUserSettingsEntries(settings);
+      const migratedEntries = applyUserSettingsEntries(settings, legacyMigrationOptions);
+
+      // FORK-MODIFICATION 2026-12-22（批次 110）：迁移过的数据写回磁盘。
+      for (const [key, value] of migratedEntries) {
+        await setUserSettingsStorage(key, value);
+      }
     }
     catch (error) {
       console.error('Failed to load user settings:', error);
@@ -958,7 +992,10 @@ export const useUserSettingsStore = defineStore('userSettings', () => {
     }));
   }
 
-  function hydrateUserSettingsFromBootstrap(bootstrapFile?: StartupStorageFileBootstrap): boolean {
+  async function hydrateUserSettingsFromBootstrap(
+    bootstrapFile?: StartupStorageFileBootstrap,
+    legacyMigrationOptions?: LegacyPathMigrationOptions,
+  ): Promise<boolean> {
     if (!canUseStartupStorageFastPath(bootstrapFile, USER_SETTINGS_SCHEMA_VERSION)) {
       return false;
     }
@@ -966,7 +1003,15 @@ export const useUserSettingsStore = defineStore('userSettings', () => {
     const bootstrapRecord = getStartupStorageRecord(bootstrapFile);
 
     if (bootstrapRecord) {
-      applyUserSettingsEntries(Object.entries(bootstrapRecord));
+      const migratedEntries = applyUserSettingsEntries(
+        Object.entries(bootstrapRecord),
+        legacyMigrationOptions,
+      );
+
+      // FORK-MODIFICATION 2026-12-22（批次 110）：迁移过的数据写回磁盘。
+      for (const [key, value] of migratedEntries) {
+        await setUserSettingsStorage(key, value);
+      }
     }
 
     return true;
@@ -975,7 +1020,13 @@ export const useUserSettingsStore = defineStore('userSettings', () => {
   async function init(bootstrapFile?: StartupStorageFileBootstrap) {
     const resolvedBootstrapFile = bootstrapFile ?? await getStartupStorageFile('userSettings');
     await initUserSettings();
-    const loadedFromBootstrap = hydrateUserSettingsFromBootstrap(resolvedBootstrapFile);
+
+    // FORK-MODIFICATION 2026-12-22（批次 110）：迁移要先拿到「连接 id → scheme」。
+    const legacyMigrationOptions = await loadLegacyPathMigrationOptions();
+    const loadedFromBootstrap = await hydrateUserSettingsFromBootstrap(
+      resolvedBootstrapFile,
+      legacyMigrationOptions,
+    );
 
     if (!loadedFromBootstrap && userSettingsStorage.value) {
       try {
@@ -987,7 +1038,7 @@ export const useUserSettingsStore = defineStore('userSettings', () => {
     }
 
     if (!loadedFromBootstrap) {
-      await loadUserSettings();
+      await loadUserSettings(legacyMigrationOptions);
     }
 
     initTheme();

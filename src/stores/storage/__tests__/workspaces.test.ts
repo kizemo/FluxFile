@@ -711,7 +711,7 @@ describe('workspaces storage duplicate tabs', () => {
     await workspacesStore.addNewTabGroup();
 
     const newTab = workspacesStore.currentWorkspace?.tabGroups.at(-1)?.[0];
-    expect(newTab?.path).toBe('sfm://locations');
+    expect(newTab?.path).toBe('shell:MyComputerFolder');
   });
 
   it('opens a pathless new tab at a custom default directory that exists', async () => {
@@ -774,7 +774,7 @@ describe('workspaces storage duplicate tabs', () => {
     await workspacesStore.closeTabGroup([deletedTab]);
     workspacesStore.handlePathsDeleted(['C:/Users/aleks/Deleted']);
 
-    expect(workspacesStore.closedTabGroupHistory[0]?.tabGroup[0]?.path).toBe('sfm://locations');
+    expect(workspacesStore.closedTabGroupHistory[0]?.tabGroup[0]?.path).toBe('shell:MyComputerFolder');
   });
 
   it('creates the last-tab fallback at the configured default directory', async () => {

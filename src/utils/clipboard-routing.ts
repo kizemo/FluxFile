@@ -14,7 +14,7 @@ import { isRemotePath } from '@/utils/remote-paths';
  * ## 为什么远程条目不能进系统剪贴板
  *
  * 系统剪贴板的文件列表是 CF_HDROP —— 只认真实绝对路径。
- * `sfm://remote/conn-a/pub/x.jpg` 不是本机路径，写进去是**静默失败**：
+ * `ftp://conn-a/pub/x.jpg` 不是本机路径，写进去是**静默失败**：
  * 不报错、不留痕，用户以为复制成功了。更糟的是下一次粘贴时，
  * `pasteItems` 会先读系统剪贴板，读到上次真实复制的本地文件
  * ⇒ 应用内剪贴板里的远程条目被**遮蔽**，Ctrl+V 粘出完全无关的东西。

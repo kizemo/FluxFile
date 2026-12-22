@@ -25,7 +25,8 @@ const props = withDefaults(defineProps<{
   focusFilterInput: boolean;
   isSplitView?: boolean;
   // FORK-MODIFICATION: 需求反馈 2 —— layout toggle forwarded from file-browser.vue
-  currentLayout: 'list' | 'grid';
+  // FORK-MODIFICATION 2026-12-21（P2-2）：三态 list / grid / photos。
+  currentLayout: 'list' | 'grid' | 'photos';
   /**
    * FORK-MODIFICATION 2026-10-20：当前目录的路径。
    *

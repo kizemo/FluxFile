@@ -15,7 +15,7 @@ export function useFileBrowserKeyboardNavigation(options: {
   selectedEntries: Ref<DirEntry[]>;
   lastSelectedEntry: Ref<DirEntry | null>;
   focusedEntry: Ref<DirEntry | null>;
-  layout: () => 'list' | 'grid' | 'tree' | undefined;
+  layout: () => 'list' | 'grid' | 'tree' | 'photos' | undefined;
   /**
    * FORK-MODIFICATION 2026-10-27：导航落点已经应用之后的回调。
    * 连续改名模式用它把落点条目切进「就地编辑态」。

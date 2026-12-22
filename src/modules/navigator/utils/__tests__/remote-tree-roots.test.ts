@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { resolveRemoteTreeRoot, resolveTreeRoots } from '../remote-tree-roots';
 
 const CONN = 'e2b24ab525544dc7adeb5cedb192179b';
-const REMOTE_ROOT = `sfm://remote/${CONN}`;
+const REMOTE_ROOT = `ftp://${CONN}`;
 /** 用户这条连接在设置里的初始目录（WordPress 站点根）。 */
 const INITIAL = '/vol1/@team/study_platform/wp_root';
 const REMOTE_INITIAL = `${REMOTE_ROOT}/vol1/@team/study_platform/wp_root`;
@@ -62,7 +62,7 @@ describe('焦点在本地时：行为一个字没变', () => {
 
 describe('焦点在远程时：根是设置里的那个目录，标签是连接名', () => {
   it('根取 initialPath，不是连接根', () => {
-    const result = resolve(`sfm://remote/${CONN}/vol1`);
+    const result = resolve(`ftp://${CONN}/vol1`);
 
     // 上一轮这里取的是连接根，理由是「根跟着焦点换会不停重建」。
     // 那个顾虑针对的是「当前目录」；initialPath 是连接配置里的固定值，
@@ -79,13 +79,13 @@ describe('焦点在远程时：根是设置里的那个目录，标签是连接�
   });
 
   it('标签用连接名，不是连接 id', () => {
-    const result = resolve(`sfm://remote/${CONN}/vol1`);
+    const result = resolve(`ftp://${CONN}/vol1`);
 
     expect(result.rootLabels).toEqual({ [REMOTE_INITIAL]: '速豹堂' });
   });
 
   it('盘符此时不再作为根', () => {
-    const result = resolve(`sfm://remote/${CONN}/vol1`);
+    const result = resolve(`ftp://${CONN}/vol1`);
 
     expect(result.rootPaths).not.toContain('C:/');
     expect(result.rootLabels['C:/']).toBeUndefined();
@@ -93,7 +93,7 @@ describe('焦点在远程时：根是设置里的那个目录，标签是连接�
 
   it('连接名缺失时退回连接 id，不显示空白', () => {
     const result = resolveTreeRoots({
-      activePath: `sfm://remote/${CONN}/vol1`,
+      activePath: `ftp://${CONN}/vol1`,
       drivePaths: DRIVE_PATHS,
       driveLabels: DRIVE_LABELS,
       connectionsById: {
@@ -109,7 +109,7 @@ describe('焦点在远程时：根是设置里的那个目录，标签是连接�
 
   it('连接名是空白串时也退回连接 id', () => {
     const result = resolveTreeRoots({
-      activePath: `sfm://remote/${CONN}/vol1`,
+      activePath: `ftp://${CONN}/vol1`,
       drivePaths: DRIVE_PATHS,
       driveLabels: DRIVE_LABELS,
       connectionsById: {
@@ -156,8 +156,8 @@ describe('resolveRemoteTreeRoot · initialPath 各种拿不到的情况都退回
 
 describe('非法连接 id 退回盘符，而不是让树变空', () => {
   it.each([
-    ['空连接 id', 'sfm://remote/'],
-    ['只有 scheme 没有 id', 'sfm://remote'],
+    ['空连接 id', 'ftp://'],
+    ['只有 scheme 没有 id', 'ftp://'],
     ['空串', ''],
   ])('%s → 退回盘符', (_label, activePath) => {
     const result = resolveTreeRoots({
@@ -175,10 +175,10 @@ describe('非法连接 id 退回盘符，而不是让树变空', () => {
   });
 
   it('连接 id 里带斜杠不是非法 —— 它是「另一个连接」', () => {
-    // `sfm://remote/a/b` 解析成连接 `a` 的 `/b`，`parseRemotePath` 按首个斜杠切分。
+    // `ftp://a/b` 解析成连接 `a` 的 `/b`，`parseRemotePath` 按首个斜杠切分。
     // 写成「非法」会逼着实现去拒绝一条合法路径，那是把解析器的职责抢过来。
     const result = resolveTreeRoots({
-      activePath: 'sfm://remote/a/b',
+      activePath: 'ftp://a/b',
       drivePaths: DRIVE_PATHS,
       driveLabels: DRIVE_LABELS,
       connectionsById: {
@@ -189,13 +189,13 @@ describe('非法连接 id 退回盘符，而不是让树变空', () => {
       },
     });
 
-    expect(result.rootPaths).toEqual(['sfm://remote/a/data']);
-    expect(result.rootLabels).toEqual({ 'sfm://remote/a/data': 'A 连接' });
+    expect(result.rootPaths).toEqual(['ftp://a/data']);
+    expect(result.rootLabels).toEqual({ 'ftp://a/data': 'A 连接' });
   });
 
   it('连接表里根本没有这条连接时退回连接根，而不是空树', () => {
     const result = resolveTreeRoots({
-      activePath: `sfm://remote/${CONN}/vol1`,
+      activePath: `ftp://${CONN}/vol1`,
       drivePaths: DRIVE_PATHS,
       driveLabels: DRIVE_LABELS,
       connectionsById: {},
@@ -351,7 +351,7 @@ describe('焦点在本地时：盘符之后追加 shell 设备根', () => {
 
 describe('焦点在远程时：设备不进远程树（要求 ①）', () => {
   it('远程分支优先，deviceRoots 一个都不接', () => {
-    const result = resolveDevices(`sfm://remote/${CONN}/vol1`, [
+    const result = resolveDevices(`ftp://${CONN}/vol1`, [
       {
         path: PHONE_ROOT,
         label: PHONE_LABEL,
@@ -365,7 +365,7 @@ describe('焦点在远程时：设备不进远程树（要求 ①）', () => {
 
   it('非法连接 id 退回本地时，设备根照样接上（退回的是本地分支，不是空树）', () => {
     const result = resolveTreeRoots({
-      activePath: 'sfm://remote/',
+      activePath: 'ftp://',
       drivePaths: DRIVE_PATHS,
       driveLabels: DRIVE_LABELS,
       connectionsById: CONNECTIONS,

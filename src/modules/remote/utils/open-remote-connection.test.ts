@@ -59,7 +59,7 @@ describe('从导航栏连一个远程连接', () => {
 
     await openRemoteConnection(makeConnection({ localPath: 'E:/website_sbt' }), actions);
 
-    expect(calls).toEqual(['navigate', 'openPanes:E:/website_sbt|sfm://remote/c1']);
+    expect(calls).toEqual(['navigate', 'openPanes:E:/website_sbt|sftp://c1']);
   });
 
   it('没有本地目录时只开远端一格，但照样先切页', async () => {
@@ -68,7 +68,7 @@ describe('从导航栏连一个远程连接', () => {
     await openRemoteConnection(makeConnection(), actions);
 
     // 单格不是「不切页的理由」：用户点了就是要看到东西。
-    expect(calls).toEqual(['navigate', 'openPanes:sfm://remote/c1']);
+    expect(calls).toEqual(['navigate', 'openPanes:sftp://c1']);
   });
 
   it('本地目录在左、远端在右，顺序不能反', async () => {
@@ -90,7 +90,7 @@ describe('从导航栏连一个远程连接', () => {
     // 写成两个独立断言，反了的时候两条都会给出可读的名字。
     expect(received).toHaveLength(1);
     expect(received[0][0]).toBe('C:/work');
-    expect(received[0][1]).toBe('sfm://remote/c1');
+    expect(received[0][1]).toBe('sftp://c1');
   });
 
   it.each([
@@ -144,7 +144,7 @@ describe('从导航栏连一个远程连接', () => {
 
 // 2026-10-19 用户实测发现的缺陷：`initialPath` 存了但没人读，
 // 连「速豹堂」（initialPath=/vol1/@team/study_platform/wp_root）打开的
-// 仍然是 `sfm://remote/e2b24ab5…`，每次都要手动翻三层进去。
+// 仍然是 `sftp://e2b24ab5…`，每次都要手动翻三层进去。
 describe('远端那一格落在 initialPath 上，而不是连接根', () => {
   it('双屏时远端格指向配置的初始路径', async () => {
     const { calls, actions } = createRecorder();
@@ -156,7 +156,7 @@ describe('远端那一格落在 initialPath 上，而不是连接根', () => {
 
     expect(calls).toEqual([
       'navigate',
-      'openPanes:E:/website_sbt|sfm://remote/c1/vol1/@team/study_platform/wp_root',
+      'openPanes:E:/website_sbt|sftp://c1/vol1/@team/study_platform/wp_root',
     ]);
   });
 
@@ -167,7 +167,7 @@ describe('远端那一格落在 initialPath 上，而不是连接根', () => {
       initialPath: '/www/wwwroot/default',
     }), actions);
 
-    expect(calls).toEqual(['navigate', 'openPanes:sfm://remote/c1/www/wwwroot/default']);
+    expect(calls).toEqual(['navigate', 'openPanes:sftp://c1/www/wwwroot/default']);
   });
 
   it('initialPath 为 / 时产出与连接根逐字相同', async () => {
@@ -176,8 +176,8 @@ describe('远端那一格落在 initialPath 上，而不是连接根', () => {
     await openRemoteConnection(makeConnection({ initialPath: '/' }), actions);
 
     // 防「改成 buildRemotePath 之后单连接也被波及」：根目录不能多出尾斜杠，
-    // `sfm://remote/c1/` 与 `sfm://remote/c1` 在地址栏与面包屑上是两种显示。
-    expect(calls).toEqual(['navigate', 'openPanes:sfm://remote/c1']);
+    // `sftp://c1/` 与 `sftp://c1` 在地址栏与面包屑上是两种显示。
+    expect(calls).toEqual(['navigate', 'openPanes:sftp://c1']);
   });
 
   it('initialPath 带尾斜杠或连续斜杠时按规范化后的路径开', async () => {
@@ -190,7 +190,7 @@ describe('远端那一格落在 initialPath 上，而不是连接根', () => {
     // 存储侧保存时已经规范化过，这里再过一次是为了防住绕过存储的构造路径。
     expect(calls).toEqual([
       'navigate',
-      'openPanes:sfm://remote/c1/vol1/@team/study_platform/wp_root',
+      'openPanes:sftp://c1/vol1/@team/study_platform/wp_root',
     ]);
   });
 
@@ -204,7 +204,7 @@ describe('远端那一格落在 initialPath 上，而不是连接根', () => {
 
     // 非法路径不能让整次点击变成空操作：用户至少还能看到远程根，
     // 「路径非法」这件事由远端那一格自己去报。
-    expect(calls).toEqual(['navigate', 'openPanes:sfm://remote/c1']);
+    expect(calls).toEqual(['navigate', 'openPanes:sftp://c1']);
   });
 });
 

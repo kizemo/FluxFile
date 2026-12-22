@@ -12,7 +12,7 @@ import {
   getDropTargetRegistry,
   getCrossPaneDropTargetPaneId,
 } from '@/composables/use-drop-target-registry';
-import { isArchivePath } from '@/utils/archive-paths';
+import { isArchiveLocationPath } from '@/utils/archive-paths';
 import { isVirtualLocationPath } from '@/utils/virtual-locations';
 import {
   beginOutboundDragActivationWatch,
@@ -540,7 +540,7 @@ function markSourceDetached(sourcePaneId: number) {
 }
 
 function dropOn(destinationPath: string, operationType?: DragOperationType): boolean {
-  if (!activeSession || !destinationPath || dragState.value.items.length === 0 || isVirtualLocationPath(destinationPath) || isArchivePath(destinationPath)) {
+  if (!activeSession || !destinationPath || dragState.value.items.length === 0 || isVirtualLocationPath(destinationPath) || isArchiveLocationPath(destinationPath)) {
     return false;
   }
 

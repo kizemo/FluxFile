@@ -20,7 +20,7 @@ import {
   resolveInfoPanelPreviewBlockReason,
 } from '@/modules/navigator/components/info-panel/utils/info-panel-preview-gate';
 import { shouldUseImageThumbnail } from '@/modules/navigator/utils/resolve-image-display-src';
-import { isArchivePath } from '@/utils/archive-paths';
+import { isArchiveLocationPath } from '@/utils/archive-paths';
 import type { DirEntry } from '@/types/dir-entry';
 import type { InfoPanelPreviewFileType } from '@/types/user-settings';
 
@@ -68,7 +68,7 @@ export function useInfoPanelPreviewGate(selectedEntry: MaybeRefOrGetter<DirEntry
       autoPreviewFileTypes: userSettingsStore.userSettings.navigator.infoPanel.autoPreviewFileTypes,
       autoPreviewMaxSizeMb: autoPreviewMaxSizeMb.value,
       // 归档内图片没有缩略图，预览总是按原始字节加载（同「加载整文件」计）。
-      imageUsesOriginalFile: isArchivePath(entry.path)
+      imageUsesOriginalFile: isArchiveLocationPath(entry.path)
         || !shouldUseImageThumbnail(
           entry,
           userSettingsStore.userSettings.navigator.infoPanel.showFullSizeImagePreview,

@@ -19,7 +19,7 @@ import {
 } from '@/modules/navigator/utils/resolve-image-display-src';
 import { determineFileType, isPsdPath } from '@/stores/runtime/quick-view';
 import { useUserSettingsStore } from '@/stores/storage/user-settings';
-import { isArchivePath } from '@/utils/archive-paths';
+import { isArchiveLocationPath } from '@/utils/archive-paths';
 import type { DirEntry } from '@/types/dir-entry';
 
 const DEFAULT_INFO_PANEL_THUMBNAIL_SIZE = {
@@ -62,13 +62,13 @@ export function useInfoPanelImagePreview(
   const isArchiveEntry = computed(() => {
     const entry = toValue(selectedEntry);
 
-    return Boolean(entry?.path) && isArchivePath(entry?.path ?? '');
+    return Boolean(entry?.path) && isArchiveLocationPath(entry?.path ?? '');
   });
 
   const archivePreviewPath = computed(() => {
     const entry = toValue(selectedEntry);
 
-    if (!entry?.path || entry.is_dir || !isArchivePath(entry.path)) {
+    if (!entry?.path || entry.is_dir || !isArchiveLocationPath(entry.path)) {
       return '';
     }
 

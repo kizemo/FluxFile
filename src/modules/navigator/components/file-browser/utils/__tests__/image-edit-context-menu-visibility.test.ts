@@ -117,7 +117,7 @@ describe('图片编辑四动作的可见性', () => {
   });
 
   it('远程路径不显示', () => {
-    const entries = [createImageEntry('sfm://remote/conn-a/pub/a.jpg', 'jpg')];
+    const entries = [createImageEntry('ftp://conn-a/pub/a.jpg', 'jpg')];
 
     for (const action of IMAGE_ACTIONS) {
       expect(isContextMenuActionVisible(action, entries, { platform: 'windows' })).toBe(false);

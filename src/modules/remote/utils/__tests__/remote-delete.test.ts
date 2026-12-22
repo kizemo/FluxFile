@@ -47,8 +47,8 @@ function makeEntry(path: string, isDir = false): DirEntry {
   };
 }
 
-const REMOTE_FILE = makeEntry('sfm://remote/conn-1/docs/readme.md');
-const REMOTE_DIR = makeEntry('sfm://remote/conn-1/docs', true);
+const REMOTE_FILE = makeEntry('ftp://conn-1/docs/readme.md');
+const REMOTE_DIR = makeEntry('ftp://conn-1/docs', true);
 
 describe('removeRemotePath', () => {
   beforeEach(() => {
@@ -59,20 +59,20 @@ describe('removeRemotePath', () => {
   it('命令名与参数名都按 Rust 侧的 camelCase 形式', async () => {
     // Rust 侧是 `remote_path` / `is_dir`，Tauri 按「Rust 参数名的 camelCase 形式」
     // 匹配 JS 传进来的键。传 `path` / `is_dir` 会直接报「unknown field」。
-    await removeRemotePath('sfm://remote/conn-1/docs/readme.md', false);
+    await removeRemotePath('ftp://conn-1/docs/readme.md', false);
 
     expect(invokeMock).toHaveBeenCalledTimes(1);
     expect(invokeMock).toHaveBeenCalledWith('remote_remove_path', {
-      remotePath: 'sfm://remote/conn-1/docs/readme.md',
+      remotePath: 'ftp://conn-1/docs/readme.md',
       isDir: false,
     });
   });
 
   it('目录走 isDir = true', async () => {
-    await removeRemotePath('sfm://remote/conn-1/docs', true);
+    await removeRemotePath('ftp://conn-1/docs', true);
 
     expect(invokeMock).toHaveBeenCalledWith('remote_remove_path', {
-      remotePath: 'sfm://remote/conn-1/docs',
+      remotePath: 'ftp://conn-1/docs',
       isDir: true,
     });
   });

@@ -67,8 +67,8 @@ fetchShellDevicesMock.mockResolvedValue([]);
 
 describe('virtual-locations', () => {
   it('detects the locations virtual path', () => {
-    expect(isVirtualLocationPath('sfm://locations')).toBe(true);
-    expect(virtualLocationPathExists('sfm://locations')).toBe(true);
+    expect(isVirtualLocationPath('shell:MyComputerFolder')).toBe(true);
+    expect(virtualLocationPathExists('shell:MyComputerFolder')).toBe(true);
     expect(isVirtualLocationPath('C:/Users')).toBe(false);
   });
 
@@ -82,7 +82,7 @@ describe('virtual-locations', () => {
   });
 
   it('returns display names for virtual directories', () => {
-    expect(getVirtualLocationDisplayName('sfm://locations', key => `t:${key}`)).toBe('t:locations');
+    expect(getVirtualLocationDisplayName('shell:MyComputerFolder', key => `t:${key}`)).toBe('t:locations');
     expect(getVirtualLocationDisplayName('//wsl.localhost', key => `t:${key}`)).toBe('wsl.localhost');
     expect(getVirtualLocationDisplayName('C:/', key => `t:${key}`)).toBeNull();
   });
@@ -292,7 +292,7 @@ describe('virtual-locations', () => {
 
   describe('getNavigableParentPath', () => {
     it('returns null for the virtual locations path', () => {
-      expect(getNavigableParentPath('sfm://locations', 'windows')).toBeNull();
+      expect(getNavigableParentPath('shell:MyComputerFolder', 'windows')).toBeNull();
     });
 
     it('maps windows drive roots and wsl mount roots to locations', () => {
@@ -317,30 +317,30 @@ describe('virtual-locations', () => {
     });
 
     it('walks up the remote path family', () => {
-      // 改动前：sfm://remote 的父级是本地 getParentPath 算出来的 'sfm:/'，
-      // 含 .. 的路径会原样带出 'sfm://remote/conn-a/pub/..' —— 两条都是垃圾路径。
+      // 改动前：ftp:// 的父级是本地 getParentPath 算出来的 'sfm:/'，
+      // 含 .. 的路径会原样带出 'ftp://conn-a/pub/..' —— 两条都是垃圾路径。
       // 简单嵌套路径改动前碰巧是对的（字符串切分刚好切对），所以下面两条才是判别点。
-      expect(getNavigableParentPath('sfm://remote/conn-a/pub/docs', 'windows')).toBe('sfm://remote/conn-a/pub');
-      expect(getNavigableParentPath('sfm://remote/conn-a/pub', 'windows')).toBe('sfm://remote/conn-a');
-      expect(getNavigableParentPath('sfm://remote/conn-a', 'windows')).toBe('sfm://remote');
+      expect(getNavigableParentPath('ftp://conn-a/pub/docs', 'windows')).toBe('ftp://conn-a/pub');
+      expect(getNavigableParentPath('ftp://conn-a/pub', 'windows')).toBe('ftp://conn-a');
+      expect(getNavigableParentPath('ftp://conn-a', 'windows')).toBe('ftp://');
       // FORK-MODIFICATION 2026-11-09 反馈 6：改动前这里是 null（「无处可上」）。
       // 远程根现在与 `//wsl.localhost` 同构 —— 上一层是「位置」，
-      // 不然进入 sfm://remote 之后面包屑里没有「位置」、向上按钮失灵。
-      expect(getNavigableParentPath('sfm://remote', 'windows')).toBe(LOCATIONS_VIRTUAL_PATH);
+      // 不然进入 ftp:// 之后面包屑里没有「位置」、向上按钮失灵。
+      expect(getNavigableParentPath('ftp://', 'windows')).toBe(LOCATIONS_VIRTUAL_PATH);
     });
 
     it('refuses to navigate up from an invalid remote path', () => {
       // `..` 段让 parseRemotePath 返回 null。刻意返回 null 而不是放行到本地解析：
-      // canonicalizePath 会把 sfm://remote/... 拆成盘符路径，那是在编造一个
+      // canonicalizePath 会把 ftp://... 拆成盘符路径，那是在编造一个
       // 用户从没去过的目录。宁可「无处可上」，阶段 1 的 command 会给出显式错误。
-      expect(getNavigableParentPath('sfm://remote/conn-a/pub/../etc', 'windows')).toBeNull();
-      expect(getNavigableParentPath('sfm://remote/conn-a/pub/./etc', 'windows')).toBeNull();
+      expect(getNavigableParentPath('ftp://conn-a/pub/../etc', 'windows')).toBeNull();
+      expect(getNavigableParentPath('ftp://conn-a/pub/./etc', 'windows')).toBeNull();
     });
   });
 
   describe('shouldPrependLocationsCrumb', () => {
     it('prepends for locations and windows drive paths', () => {
-      expect(shouldPrependLocationsCrumb('sfm://locations', 'windows')).toBe(true);
+      expect(shouldPrependLocationsCrumb('shell:MyComputerFolder', 'windows')).toBe(true);
       expect(shouldPrependLocationsCrumb('C:/Users', 'windows')).toBe(true);
       expect(shouldPrependLocationsCrumb('//wsl.localhost/Ubuntu/home', 'windows')).toBe(true);
     });
@@ -359,12 +359,12 @@ describe('virtual-locations', () => {
 
   // FORK-MODIFICATION 2026-10-18：远程目录的真实出口（阶段 2 需求 1）。
   //
-  // 这是需求 1 的根因所在：改动前 `sfm://remote/...` 一律落到本地 `read_dir`，
+  // 这是需求 1 的根因所在：改动前 `ftp://...` 一律落到本地 `read_dir`，
   // Rust 拿它去 `fs::metadata` 必然失败，导航器再把失败静默兜底成默认目录 ——
   // 用户看到的就是「点远程连接，右栏变成 C:\Users\...」。
   describe('远程路径分发', () => {
     const remoteContents = {
-      path: 'sfm://remote/conn-a',
+      path: 'ftp://conn-a',
       entries: [],
       total_count: 0,
       dir_count: 0,
@@ -383,11 +383,11 @@ describe('virtual-locations', () => {
     it('远程目录走 remote_read_dir，不再走本地 read_dir', async () => {
       invokeMock.mockResolvedValue(remoteContents);
 
-      const result = await resolveDirectoryContents('sfm://remote/conn-a');
+      const result = await resolveDirectoryContents('ftp://conn-a');
 
       expect(invokeMock).toHaveBeenCalledTimes(1);
       expect(invokeMock).toHaveBeenCalledWith('remote_read_dir', {
-        path: 'sfm://remote/conn-a',
+        path: 'ftp://conn-a',
       });
       expect(result).toBe(remoteContents);
     });
@@ -395,12 +395,12 @@ describe('virtual-locations', () => {
     it('remote_read_dir 的结果原样返回（字段名不做二次加工）', async () => {
       const payload = {
         ...remoteContents,
-        path: 'sfm://remote/conn-a/pub',
+        path: 'ftp://conn-a/pub',
         total_count: 1,
         dir_count: 1,
         entries: [{
           name: 'docs',
-          path: 'sfm://remote/conn-a/pub/docs',
+          path: 'ftp://conn-a/pub/docs',
           is_file: false,
           is_dir: true,
           is_hidden: false,
@@ -416,9 +416,9 @@ describe('virtual-locations', () => {
       };
       invokeMock.mockResolvedValue(payload);
 
-      const result = await resolveDirectoryContents('sfm://remote/conn-a/pub');
+      const result = await resolveDirectoryContents('ftp://conn-a/pub');
 
-      expect(result.entries[0]?.path).toBe('sfm://remote/conn-a/pub/docs');
+      expect(result.entries[0]?.path).toBe('ftp://conn-a/pub/docs');
       expect(result.total_count).toBe(1);
     });
 
@@ -427,29 +427,29 @@ describe('virtual-locations', () => {
       // 传过去只会让后端多出一堆「收到但必须忽略」的字段。
       invokeMock.mockResolvedValue(remoteContents);
 
-      await resolveDirectoryContents('sfm://remote/conn-a', {
+      await resolveDirectoryContents('ftp://conn-a', {
         includeShortcutTargets: true,
         includeHardLinkCounts: true,
       });
 
       expect(invokeMock).toHaveBeenCalledWith('remote_read_dir', {
-        path: 'sfm://remote/conn-a',
+        path: 'ftp://conn-a',
       });
     });
 
     it('远程单个条目走 remote_stat_dir_entry', async () => {
       const entry = {
         name: 'readme.txt',
-        path: 'sfm://remote/conn-a/readme.txt',
+        path: 'ftp://conn-a/readme.txt',
         is_file: true,
         is_dir: false,
       };
       invokeMock.mockResolvedValue(entry);
 
-      const result = await resolveDirEntry('sfm://remote/conn-a/readme.txt');
+      const result = await resolveDirEntry('ftp://conn-a/readme.txt');
 
       expect(invokeMock).toHaveBeenCalledWith('remote_stat_dir_entry', {
-        path: 'sfm://remote/conn-a/readme.txt',
+        path: 'ftp://conn-a/readme.txt',
       });
       expect(result).toBe(entry);
     });
@@ -461,7 +461,7 @@ describe('virtual-locations', () => {
         message: '没有那个条目',
       });
 
-      await expect(resolveDirEntry('sfm://remote/conn-a/nope')).resolves.toBeNull();
+      await expect(resolveDirEntry('ftp://conn-a/nope')).resolves.toBeNull();
     });
 
     it('远程目录读失败时原样抛出 RemoteError 载荷', async () => {
@@ -472,7 +472,7 @@ describe('virtual-locations', () => {
       invokeMock.mockRejectedValue(remoteError);
 
       // 不吞错误：导航器要靠它把「密码错」显示给用户，而不是静默跳走。
-      await expect(resolveDirectoryContents('sfm://remote/conn-a')).rejects.toBe(remoteError);
+      await expect(resolveDirectoryContents('ftp://conn-a')).rejects.toBe(remoteError);
     });
 
     it('本地路径仍然走 read_dir（阳性对照）', async () => {
@@ -574,11 +574,11 @@ describe('virtual-locations', () => {
       });
     });
 
-    // FORK-MODIFICATION 2026-11-09 反馈 6：进入 `sfm://remote`（位置 ⇒ 远程、地址栏分隔符段、
-    // 直接键入该路径）改动前报「不是一条合法的远程路径：sfm://remote」——
+    // FORK-MODIFICATION 2026-11-09 反馈 6：进入 `ftp://`（位置 ⇒ 远程、地址栏分隔符段、
+    // 直接键入该路径）改动前报「不是一条合法的远程路径：ftp://」——
     // 后端 parse_remote_path 要求路径里带连接 id，根路径永远过不了这个校验。
     // 修法是前端在发出 IPC 之前把根分流出来，用本地注册表渲染「所有远程连接」。
-    describe('远程根 sfm://remote', () => {
+    describe('远程根 ftp://', () => {
       const baiduConn: RemoteConnection = {
         id: 'conn-baidu',
         name: '百度网盘',
@@ -611,18 +611,19 @@ describe('virtual-locations', () => {
       });
 
       it('列内容来自本地注册表，一条 IPC 都不发', async () => {
-        const contents = await resolveDirectoryContents('sfm://remote');
+        const contents = await resolveDirectoryContents('ftp://');
 
         expect(invokeMock).not.toHaveBeenCalled();
-        expect(contents.path).toBe('sfm://remote');
+        expect(contents.path).toBe('ftp://');
         expect(contents.entries.map(entry => entry.path)).toEqual([
-          'sfm://remote/conn-baidu',
-          'sfm://remote/conn-ftp',
+          // 连接根的 scheme 跟着连接协议走：网盘是 `baidupan://`，FTP 是 `ftp://`。
+          'baidupan://conn-baidu',
+          'ftp://conn-ftp',
         ]);
       });
 
       it('条目显示连接名并按协议分区，尾斜杠形态同样认作根', async () => {
-        const contents = await resolveDirectoryContents('sfm://remote/');
+        const contents = await resolveDirectoryContents('ftp://');
 
         expect(contents.entries.map(entry => entry.name)).toEqual(['百度网盘', '速豹堂']);
         expect(contents.entries.map(entry => entry.location_group)).toEqual(['netdisk', 'remote']);
@@ -630,11 +631,11 @@ describe('virtual-locations', () => {
       });
 
       it('根的父级是「位置」，且自身能 stat 成目录而不落到本地 get_dir_entry', async () => {
-        expect(getNavigableParentPath('sfm://remote', 'windows')).toBe(LOCATIONS_VIRTUAL_PATH);
+        expect(getNavigableParentPath('ftp://', 'windows')).toBe(LOCATIONS_VIRTUAL_PATH);
 
-        const entry = await resolveDirEntry('sfm://remote');
+        const entry = await resolveDirEntry('ftp://');
 
-        expect(entry?.path).toBe('sfm://remote');
+        expect(entry?.path).toBe('ftp://');
         expect(entry?.is_dir).toBe(true);
         expect(invokeMock).not.toHaveBeenCalled();
       });
@@ -642,21 +643,21 @@ describe('virtual-locations', () => {
       it('没有配置任何远程连接时根返回空列表，而不是报错', async () => {
         setRemoteLocationRefs([]);
 
-        const contents = await resolveDirectoryContents('sfm://remote');
+        const contents = await resolveDirectoryContents('ftp://');
 
         expect(contents.entries).toEqual([]);
-        expect(contents.path).toBe('sfm://remote');
+        expect(contents.path).toBe('ftp://');
       });
 
       it('带连接 id 的路径照旧下发 remote_read_dir（阳性对照，证明分流没有吃掉正常分支）', async () => {
         invokeMock.mockResolvedValue({
-          path: 'sfm://remote/conn-ftp',
+          path: 'ftp://conn-ftp',
           entries: [],
         });
 
-        await resolveDirectoryContents('sfm://remote/conn-ftp');
+        await resolveDirectoryContents('ftp://conn-ftp');
 
-        expect(invokeMock).toHaveBeenCalledWith('remote_read_dir', { path: 'sfm://remote/conn-ftp' });
+        expect(invokeMock).toHaveBeenCalledWith('remote_read_dir', { path: 'ftp://conn-ftp' });
       });
     });
 

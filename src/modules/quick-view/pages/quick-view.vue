@@ -51,7 +51,7 @@ import {
   stepImageZoom,
   wheelImageZoom,
 } from '@/modules/quick-view/utils/image-zoom';
-import { isArchivePath } from '@/utils/archive-paths';
+import { isArchiveLocationPath } from '@/utils/archive-paths';
 import {
   decodeTextFileBytesWithEncoding,
   encodeTextFileBytes,
@@ -295,7 +295,7 @@ const canSaveText = computed(() => {
   if (
     !currentFilePath.value
     || determineFileType(currentFilePath.value) !== 'text'
-    || isArchivePath(currentFilePath.value)
+    || isArchiveLocationPath(currentFilePath.value)
   ) {
     return false;
   }
@@ -317,7 +317,7 @@ const canSaveText = computed(() => {
 const textEditorReadOnly = computed(
   () => textWasTruncated.value
     || !textSaveRoundTripSafe.value
-    || (!!currentFilePath.value && isArchivePath(currentFilePath.value)),
+    || (!!currentFilePath.value && isArchiveLocationPath(currentFilePath.value)),
 );
 
 const isMarkdownQuickView = computed(() => {
@@ -1093,7 +1093,7 @@ async function revertTextChanges() {
 async function saveTextFile() {
   const path = currentFilePath.value;
 
-  if (!path || isHttpOrHttpsUrl(path) || isArchivePath(path) || determineFileType(path) !== 'text' || textWasTruncated.value || !canSaveText.value) {
+  if (!path || isHttpOrHttpsUrl(path) || isArchiveLocationPath(path) || determineFileType(path) !== 'text' || textWasTruncated.value || !canSaveText.value) {
     return;
   }
 

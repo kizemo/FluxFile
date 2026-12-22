@@ -116,6 +116,15 @@ describe('addressBarTrimmedQueryLooksLikeFilesystemPath', () => {
     expect(addressBarTrimmedQueryLooksLikeFilesystemPath('~$Budget.xlsx')).toBe(false);
     expect(addressBarTrimmedQueryLooksLikeFilesystemPath('notes~')).toBe(false);
   });
+
+  it('recognizes virtual location pages, remote paths and archive inner paths', () => {
+    expect(addressBarTrimmedQueryLooksLikeFilesystemPath('shell:MyComputerFolder')).toBe(true);
+    expect(addressBarTrimmedQueryLooksLikeFilesystemPath('shell:mycomputerfolder')).toBe(true);
+    expect(addressBarTrimmedQueryLooksLikeFilesystemPath('sftp://conn-a/pub')).toBe(true);
+    expect(addressBarTrimmedQueryLooksLikeFilesystemPath('ftp://')).toBe(true);
+    expect(addressBarTrimmedQueryLooksLikeFilesystemPath('C:/Users/demo/a.zip/')).toBe(true);
+    expect(addressBarTrimmedQueryLooksLikeFilesystemPath('C:/Users/demo/a.zip/docs')).toBe(true);
+  });
 });
 
 describe('address bar tilde path mode', () => {
@@ -1010,6 +1019,27 @@ describe('address bar editor utils', () => {
     });
   });
 
+  it('resolves a typed remote path into a directory target without local stat', async () => {
+    const getDirEntry = vi.fn();
+    const lookup = {
+      readDir: vi.fn(),
+      getDirEntry,
+    };
+
+    await expect(resolveAddressBarTypedTarget('sftp://conn-a/pub', lookup)).resolves.toEqual({
+      kind: 'directory',
+      path: 'sftp://conn-a/pub',
+    });
+    await expect(resolveAddressBarTypedTarget('ftp://', lookup)).resolves.toEqual({
+      kind: 'directory',
+      path: 'ftp://',
+    });
+    await expect(resolveAddressBarTypedTarget('sftp://conn-a/../escape', lookup)).resolves.toEqual({
+      kind: 'none',
+    });
+    expect(getDirEntry).not.toHaveBeenCalled();
+  });
+
   it('reports no target for an empty or unresolvable query', async () => {
     await expect(resolveAddressBarTypedTarget('', {
       readDir: vi.fn(),
@@ -1020,6 +1050,46 @@ describe('address bar editor utils', () => {
       readDir: vi.fn(),
       getDirEntry: vi.fn().mockRejectedValue(new Error('missing')),
     })).resolves.toEqual({ kind: 'none' });
+  });
+
+  it('resolves a virtual location page into a navigate target', async () => {
+    const target = await resolveAddressBarTypedTarget('shell:MyComputerFolder', {
+      readDir: vi.fn(),
+      getDirEntry: vi.fn().mockResolvedValue(entry('shell:MyComputerFolder', {
+        name: 'Locations',
+      })),
+    });
+
+    expect(target).toEqual({
+      kind: 'directory',
+      path: 'shell:MyComputerFolder',
+    });
+  });
+
+  it('resolves a typed remote path and an archive inner directory', async () => {
+    const remotePath = 'sftp://conn-a/pub';
+    const remoteTarget = await resolveAddressBarTypedTarget(remotePath, {
+      readDir: vi.fn(),
+      getDirEntry: vi.fn().mockResolvedValue(entry(remotePath)),
+    });
+
+    expect(remoteTarget).toEqual({
+      kind: 'directory',
+      path: remotePath,
+    });
+
+    const archivePath = 'C:/Users/demo/a.zip/docs';
+    const archiveTarget = await resolveAddressBarTypedTarget(archivePath, {
+      readDir: vi.fn(),
+      getDirEntry: vi.fn().mockResolvedValue(entry(archivePath, {
+        name: 'docs',
+      })),
+    });
+
+    expect(archiveTarget).toEqual({
+      kind: 'directory',
+      path: archivePath,
+    });
   });
 
   it('puts the target directory first, then subdirectories, then files', async () => {
@@ -1066,6 +1136,57 @@ describe('address bar editor utils', () => {
     expect(state.groups[1].items.map(item => item.depth)).toEqual([1, 1, 1, 1]);
   });
 
+  it('lists the virtual locations page as a directory', async () => {
+    const readDir = vi.fn().mockResolvedValue(dirContents('shell:MyComputerFolder', [
+      entry('C:/', { name: 'C:' }),
+    ]));
+
+    const state = await resolveAddressBarSuggestions({
+      query: 'shell:MyComputerFolder',
+      mode: 'path',
+      currentPath: 'C:/Folder',
+      directoryGroupLabel: 'Directory entries',
+      exactGroupLabel: 'Exact match',
+      resultsGroupLabel: 'Results',
+      entryModeGroups: [],
+      lastDirectoryEntries: [],
+      lookup: {
+        readDir,
+        getDirEntry: vi.fn(),
+      },
+      createSearchMatcher: searchMatcher,
+    });
+
+    expect(readDir).toHaveBeenCalledWith('shell:MyComputerFolder');
+    expect(state.kind).toBe('directory');
+    expect(state.directoryPath).toBe('shell:MyComputerFolder');
+  });
+
+  it('browses a remote path instead of falling back to search when readDir rejects', async () => {
+    const readDir = vi.fn().mockRejectedValue(new Error('offline'));
+    const getDirEntry = vi.fn().mockResolvedValue(entry('sftp://conn-a/pub'));
+
+    const state = await resolveAddressBarSuggestions({
+      query: 'sftp://conn-a/pub',
+      mode: 'path',
+      currentPath: 'C:/Folder',
+      directoryGroupLabel: 'Directory entries',
+      exactGroupLabel: 'Exact match',
+      resultsGroupLabel: 'Results',
+      entryModeGroups: [],
+      lastDirectoryEntries: [],
+      lookup: {
+        readDir,
+        getDirEntry,
+      },
+      createSearchMatcher: searchMatcher,
+    });
+
+    expect(readDir).toHaveBeenCalledWith('sftp://conn-a/pub');
+    expect(state.kind).toBe('exact');
+    expect(state.exactEntry?.path).toBe('sftp://conn-a/pub');
+  });
+
   it('builds a target group that holds exactly the directory itself', () => {
     const group = createTargetDirectorySuggestionGroup('F:/target');
 
@@ -1102,7 +1223,7 @@ describe('toAddressBarDisplayPath', () => {
   });
 
   it('keeps virtual remote paths untouched', () => {
-    expect(toAddressBarDisplayPath('sfm://remote/share', true)).toBe('sfm://remote/share');
+    expect(toAddressBarDisplayPath('ftp://share', true)).toBe('ftp://share');
   });
 
   it('keeps forward slashes on non-windows platforms', () => {

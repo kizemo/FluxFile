@@ -58,7 +58,7 @@ describe('useContextMenuItems virtual locations', () => {
 
   // FORK-MODIFICATION 2026-12-20（批次 98）：归档内条目只读，写操作入口全部抑制。
   it('suppresses write actions for archive selections', () => {
-    const archiveDir = createDirectoryEntry('sfm://archive/C:/Users/Duanyi/b97-fixture/preview.zip::docs');
+    const archiveDir = createDirectoryEntry('C:/Users/Duanyi/b97-fixture/preview.zip/docs');
     const selectedEntries = ref([archiveDir]);
     const {
       hasArchiveSelection,

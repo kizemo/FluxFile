@@ -35,7 +35,7 @@ const { t } = useI18n();
 const remoteConnectionsStore = useRemoteConnectionsStore();
 
 /**
- * 给用户看的**远端路径**，不是 `sfm://remote/<连接id>/...` 那个内部 URL。
+ * 给用户看的**远端路径**，不是 `ftp://<连接id>/...` 那个内部 URL。
  *
  * 连接 id 是一串 32 位十六进制，用户看不懂也不需要看懂；
  * 真正要确认的是「服务器上的哪个路径会被删掉」。

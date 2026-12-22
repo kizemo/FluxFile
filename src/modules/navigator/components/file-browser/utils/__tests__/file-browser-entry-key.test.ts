@@ -18,7 +18,7 @@ function createEntry(overrides: Partial<DirEntry> = {}): DirEntry {
   return {
     name: 'IMG_0001.jpg',
     ext: 'jpg',
-    path: 'sfm://remote/conn-a/photos/IMG_0001.jpg',
+    path: 'ftp://conn-a/photos/IMG_0001.jpg',
     size: 1024,
     item_count: null,
     modified_time: 0,

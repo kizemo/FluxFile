@@ -27,7 +27,7 @@ const WITHOUT_LOCAL = connection();
 
 describe('resolveRemoteOpenPanes', () => {
   it('有本地目录时左本地右远端，顺序不能反', () => {
-    const panes = resolveRemoteOpenPanes('sfm://remote/c1/pub', [WITH_LOCAL]);
+    const panes = resolveRemoteOpenPanes('ftp://c1/pub', [WITH_LOCAL]);
 
     expect(panes).toEqual([
       {
@@ -35,16 +35,16 @@ describe('resolveRemoteOpenPanes', () => {
         role: 'local',
       },
       {
-        path: 'sfm://remote/c1/pub',
+        path: 'ftp://c1/pub',
         role: 'remote',
       },
     ]);
   });
 
   it('没有本地目录时只摆一格远端', () => {
-    expect(resolveRemoteOpenPanes('sfm://remote/c1/pub', [WITHOUT_LOCAL])).toEqual([
+    expect(resolveRemoteOpenPanes('ftp://c1/pub', [WITHOUT_LOCAL])).toEqual([
       {
-        path: 'sfm://remote/c1/pub',
+        path: 'ftp://c1/pub',
         role: 'remote',
       },
     ]);
@@ -55,7 +55,7 @@ describe('resolveRemoteOpenPanes', () => {
     ['空串', ''],
     ['纯空白', '   '],
   ])('本地目录是%s时视为不摆双屏', (_label, localPath) => {
-    const panes = resolveRemoteOpenPanes('sfm://remote/c1/pub', [
+    const panes = resolveRemoteOpenPanes('ftp://c1/pub', [
       connection({ localPath: localPath as string | undefined }),
     ]);
 
@@ -63,7 +63,7 @@ describe('resolveRemoteOpenPanes', () => {
   });
 
   it('本地目录前后空白会被裁掉', () => {
-    const panes = resolveRemoteOpenPanes('sfm://remote/c1/pub', [
+    const panes = resolveRemoteOpenPanes('ftp://c1/pub', [
       connection({ localPath: '  C:/data  ' }),
     ]);
 
@@ -73,9 +73,9 @@ describe('resolveRemoteOpenPanes', () => {
   /// 连接查不到时退化成空数组的话，标签页会开不出来 ——
   /// 用户看到的是「点了没反应」，而不是「这条连接没了」。
   it('连接不存在时仍然返回一格，让调用方去报错', () => {
-    expect(resolveRemoteOpenPanes('sfm://remote/missing/pub', [WITH_LOCAL])).toEqual([
+    expect(resolveRemoteOpenPanes('ftp://missing/pub', [WITH_LOCAL])).toEqual([
       {
-        path: 'sfm://remote/missing/pub',
+        path: 'ftp://missing/pub',
         role: 'remote',
       },
     ]);
@@ -91,11 +91,11 @@ describe('resolveRemoteOpenPanes', () => {
   });
 
   it('远端根路径也照常摆双屏', () => {
-    expect(resolveRemoteOpenPanes('sfm://remote/c1', [WITH_LOCAL])).toHaveLength(2);
+    expect(resolveRemoteOpenPanes('ftp://c1', [WITH_LOCAL])).toHaveLength(2);
   });
 
   it('只认 id 匹配的那条连接', () => {
-    const panes = resolveRemoteOpenPanes('sfm://remote/c2/pub', [
+    const panes = resolveRemoteOpenPanes('ftp://c2/pub', [
       WITH_LOCAL,
       connection({
         id: 'c2',
@@ -113,8 +113,8 @@ describe('resolveRemoteOpenPanes', () => {
     // C:/same 不是远程路径，走单格分支；用一条真正的远程路径再验一次
     expect(panes).toHaveLength(1);
 
-    const remotePanes = resolveRemoteOpenPanes('sfm://remote/c1', [
-      connection({ localPath: 'sfm://remote/c1' }),
+    const remotePanes = resolveRemoteOpenPanes('ftp://c1', [
+      connection({ localPath: 'ftp://c1' }),
     ]);
     expect(remotePanes).toHaveLength(2);
   });
@@ -122,7 +122,7 @@ describe('resolveRemoteOpenPanes', () => {
 
 describe('shouldOpenRemoteAsSplit', () => {
   it('与 resolveRemoteOpenPanes 的格数一致', () => {
-    expect(shouldOpenRemoteAsSplit('sfm://remote/c1/pub', [WITH_LOCAL])).toBe(true);
-    expect(shouldOpenRemoteAsSplit('sfm://remote/c1/pub', [WITHOUT_LOCAL])).toBe(false);
+    expect(shouldOpenRemoteAsSplit('ftp://c1/pub', [WITH_LOCAL])).toBe(true);
+    expect(shouldOpenRemoteAsSplit('ftp://c1/pub', [WITHOUT_LOCAL])).toBe(false);
   });
 });

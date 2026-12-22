@@ -30,6 +30,8 @@ export function getNavigatorFolderLayoutName(
 ): NavigatorFolderLayoutName {
   if (layoutName === 'grid') return 'grid';
   if (layoutName === 'tree') return 'tree';
+  // FORK-MODIFICATION 2026-12-21（P2-2）：识别 photos 布局。
+  if (layoutName === 'photos') return 'photos';
   return 'list';
 }
 
@@ -44,6 +46,11 @@ export function toNavigatorFolderLayoutType(
     title: 'treeLayout',
     name: 'tree',
   };
+  // FORK-MODIFICATION 2026-12-21（P2-2）：产出 photos 布局类型。
+  if (layoutName === 'photos') return {
+    title: 'photosLayout',
+    name: 'photos',
+  };
   return {
     title: 'listLayout',
     name: 'list',
@@ -55,7 +62,8 @@ function isListSortDirection(value: unknown): value is ListSortDirection {
 }
 
 function isNavigatorFolderLayoutName(value: unknown): value is NavigatorFolderLayoutName {
-  return value === 'list' || value === 'grid' || value === 'tree';
+  // FORK-MODIFICATION 2026-12-21（P2-2）：photos 加入合法布局名。
+  return value === 'list' || value === 'grid' || value === 'tree' || value === 'photos';
 }
 
 function resolveFolderLayoutName(value: unknown, fallback: NavigatorFolderLayoutName): NavigatorFolderLayoutName {

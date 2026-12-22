@@ -59,18 +59,18 @@ import { resolveThumbnailMetrics } from '../utils/file-browser-thumbnail-sizes';
 
 function createNavigatorSortSettingsComputed(
   getSource: () => NavigatorSortSource,
-  layout: () => 'list' | 'grid' | 'tree' | undefined,
+  layout: () => 'list' | 'grid' | 'tree' | 'photos' | undefined,
 ) {
   return computed(() => getNavigatorSortSettingsForLayout(getSource(), layout()));
 }
 
-function shouldApplyNavigatorSort(layout: 'list' | 'grid' | 'tree' | undefined) {
+function shouldApplyNavigatorSort(layout: 'list' | 'grid' | 'tree' | 'photos' | undefined) {
   return layout === 'list' || layout === 'grid';
 }
 
 export interface UseFileBrowserOptions {
   tab: () => Tab | undefined;
-  layout: () => 'list' | 'grid' | 'tree' | undefined;
+  layout: () => 'list' | 'grid' | 'tree' | 'photos' | undefined;
   externalEntries?: () => DirEntry[];
   basePath?: () => string;
   onSelectedEntriesChange: (entries: DirEntry[]) => void;

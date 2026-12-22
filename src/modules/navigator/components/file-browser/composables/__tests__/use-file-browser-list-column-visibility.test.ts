@@ -91,7 +91,7 @@ describe('useFileBrowserListColumnVisibility', () => {
   });
 
   it('位置页：日期列不在，「可用空间」在', () => {
-    const harness = createHarness(ref('sfm://locations'));
+    const harness = createHarness(ref('shell:MyComputerFolder'));
 
     expect(harness.visibility.modified).toBe(false);
     expect(harness.visibility.availableSpace).toBe(true);
@@ -106,7 +106,7 @@ describe('useFileBrowserListColumnVisibility', () => {
     expect(harness.visibility.modified).toBe(true);
     expect(harness.visibility.availableSpace).toBe(false);
 
-    currentPath.value = 'sfm://locations';
+    currentPath.value = 'shell:MyComputerFolder';
     await nextTick();
 
     expect(harness.visibility.modified).toBe(false);
@@ -120,7 +120,7 @@ describe('useFileBrowserListColumnVisibility', () => {
   });
 
   it('全局偏好本身不被改掉', () => {
-    createHarness(ref('sfm://locations'));
+    createHarness(ref('shell:MyComputerFolder'));
 
     expect(userSettingsStoreMock.userSettings.navigator.listColumnVisibility.modified).toBe(true);
     expect(userSettingsStoreMock.userSettings.navigator.listColumnVisibility.availableSpace).toBe(true);

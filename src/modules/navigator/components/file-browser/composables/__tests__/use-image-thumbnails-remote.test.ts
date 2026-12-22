@@ -31,7 +31,7 @@ import {
   useImageThumbnails,
 } from '../use-image-thumbnails';
 
-const REMOTE_PATH = 'sfm://remote/conn-a/photos/IMG_0001.jpg';
+const REMOTE_PATH = 'ftp://conn-a/photos/IMG_0001.jpg';
 const REMOTE_THUMBNAIL = 'https://example.invalid/thumb.jpg?sign=abc';
 
 function createRemoteEntry(overrides: Partial<DirEntry> = {}): DirEntry {
@@ -137,11 +137,11 @@ describe('远程网盘图片缩略图（Rust 代理）', () => {
     const thumbnails = useImageThumbnails();
     const first = createRemoteEntry({
       entry_id: 'aliyun:file-a',
-      path: 'sfm://remote/conn-a/photos/IMG_0001.jpg',
+      path: 'ftp://conn-a/photos/IMG_0001.jpg',
     });
     const second = createRemoteEntry({
       entry_id: 'aliyun:file-b',
-      path: 'sfm://remote/conn-a/photos/2024/IMG_0001.jpg',
+      path: 'ftp://conn-a/photos/2024/IMG_0001.jpg',
       modified_time: 456,
     });
     mockInvoke.mockImplementation((command: string, args: { path: string }) => {
@@ -156,8 +156,8 @@ describe('远程网盘图片缩略图（Rust 代理）', () => {
     await flushThumbnailWork();
 
     const paths = mockInvoke.mock.calls.map(([, args]) => (args as { path: string }).path);
-    expect(paths).toContain('sfm://remote/conn-a/photos/IMG_0001.jpg');
-    expect(paths).toContain('sfm://remote/conn-a/photos/2024/IMG_0001.jpg');
+    expect(paths).toContain('ftp://conn-a/photos/IMG_0001.jpg');
+    expect(paths).toContain('ftp://conn-a/photos/2024/IMG_0001.jpg');
     expect(thumbnails.getImageThumbnail(first)).toBe('asset://C:/cache/remote-image-thumbnails/first.png');
     expect(thumbnails.getImageThumbnail(second)).toBe('asset://C:/cache/remote-image-thumbnails/second.png');
   });
@@ -177,7 +177,7 @@ describe('远程网盘图片缩略图（Rust 代理）', () => {
     const folder = createRemoteEntry({
       name: 'Photos',
       ext: '',
-      path: 'sfm://remote/conn-a/photos',
+      path: 'ftp://conn-a/photos',
       is_file: false,
       is_dir: true,
     });

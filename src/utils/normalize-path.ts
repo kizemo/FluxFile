@@ -8,9 +8,15 @@ import { getShellParentPath, isShellPath } from '@/utils/shell-paths';
 import {
   getArchiveDisplayName,
   getArchiveParentPath,
-  isArchivePath,
+  isArchiveLocationPath,
   parseArchivePath,
 } from '@/utils/archive-paths';
+import {
+  getRemoteParentPath,
+  isRemotePath,
+  isRemoteRootPath,
+  REMOTE_ROOT_PATH,
+} from '@/utils/remote-paths';
 
 // FORK-MODIFICATION 2026-11-19（批次 23）：shell 命名空间路径**不规范化**。
 //
@@ -48,6 +54,33 @@ export function canonicalizePath(path: string): string {
   // shell 路径连尾斜杠都不能剥 —— 它整体就是一个标识符。
   if (isShellPath(path)) {
     return path;
+  }
+
+  // FORK-MODIFICATION 2026-12-22（批次 110）：远程路径保留 `scheme://` 形态。
+  //
+  // 通用逻辑会把 `ftp://` 的尾斜杠剥成 `ftp:` —— 那不是一个路径，只是一个带冒号的
+  // 怪字符串。连接根 `ftp://<id>/` 则应当剥成 `ftp://<id>`。
+  if (isRemotePath(path)) {
+    if (isRemoteRootPath(path)) {
+      return REMOTE_ROOT_PATH;
+    }
+
+    return normalizePath(path).replace(/\/+$/, '') || REMOTE_ROOT_PATH;
+  }
+
+  // FORK-MODIFICATION 2026-12-22（批次 110）：归档根必须**保留尾斜杠**。
+  //
+  // 归档根写作 `C:/Users/demo/a.zip/`，那个尾斜杠是「这一层是归档内部、
+  // 而不是本机那个 .zip 文件」的唯一区别 —— 剥掉之后 `isArchiveLocationPath`
+  // 会把它降级成一个普通本机文件。
+  if (isArchiveLocationPath(path)) {
+    const parsedArchive = parseArchivePath(path);
+
+    if (parsedArchive !== null) {
+      return parsedArchive.innerPath
+        ? `${parsedArchive.archivePath}/${parsedArchive.innerPath}`
+        : `${parsedArchive.archivePath}/`;
+    }
   }
 
   const normalizedPath = normalizePath(path);
@@ -134,8 +167,14 @@ export function getPathLeafName(path: string): string {
     return '';
   }
 
+  // FORK-MODIFICATION 2026-12-22（批次 110）：远程根 `ftp://` 没有「末段」——
+  // 通用切分会把 `ftp:` 当成名字显示出来。
+  if (isRemoteRootPath(path)) {
+    return '';
+  }
+
   // FORK-MODIFICATION 2026-12-19（批次 90）：归档路径按协议切分显示名。
-  if (isArchivePath(path)) {
+  if (isArchiveLocationPath(path)) {
     return getArchiveDisplayName(path);
   }
 
@@ -155,8 +194,20 @@ export function getParentPath(path: string): string | null {
     return getShellParentPath(path);
   }
 
+  // FORK-MODIFICATION 2026-12-22（批次 110）：远程路径的父级交给 `remote-paths` 算。
+  //
+  // 不能走通用切分：连接根 `ftp://<id>` 的父级是远程空间根 `ftp://`，
+  // 通用切分会把 `ftp://` 砍成 `ftp:`。
+  if (isRemotePath(path)) {
+    if (isRemoteRootPath(path)) {
+      return null;
+    }
+
+    return getRemoteParentPath(path);
+  }
+
   // FORK-MODIFICATION 2026-12-19（批次 90）：归档路径父级（内部逐级上移，归档根回到所在目录）。
-  if (isArchivePath(path)) {
+  if (isArchiveLocationPath(path)) {
     return getArchiveParentPath(path);
   }
 
@@ -214,8 +265,11 @@ export function joinPath(parentPath: string, childName: string): string {
 }
 
 export function isSameOrDescendantPath(childPath: string, parentPath: string): boolean {
-  // FORK-MODIFICATION 2026-12-19（批次 90）：归档路径按「同归档 + 内部路径前缀」判定。
-  if (isArchivePath(childPath) || isArchivePath(parentPath)) {
+  // FORK-MODIFICATION 2026-12-22（批次 110）：归档分支只认**已经位于归档内部**的路径。
+  //
+  // 用宽松判据的话，本机那个 `C:/Data/a.zip` 文件也会被拉进归档分支，
+  // 于是 `isSameOrDescendantPath('C:/Data/a.zip', 'C:/')` 会返回 false。
+  if (isArchiveLocationPath(childPath) || isArchiveLocationPath(parentPath)) {
     const parsedChild = parseArchivePath(childPath);
     const parsedParent = parseArchivePath(parentPath);
 
@@ -324,13 +378,16 @@ export function getPathDisplayValue(path: string): string {
  *
  * 应用内部统一用正斜杠 —— 后端 `normalize_path` 与前端 `normalizePath`
  * 都把 `\` 归一成 `/`。那是**内部表示**，因为比较键、缓存键、远程路径
- * （`sfm://remote/...` 里的 `/` 是协议语义）全都依赖它。
+ * （`ftp://conn/pub` 里的 `/` 是协议语义）全都依赖它。
  *
  * 但**给人看的**路径、**复制到剪贴板的**路径必须是原生写法：
  * Windows 是 `C:\Users\...`，macOS / Linux 是 `/Users/...`。
  *
- * ⚠️ 带 `://` 的路径（`sfm://remote/...`、`sfm://locations`）原样保留 ——
- * 那里面的 `/` 不是本地路径分隔符，换成 `\` 会得到一个根本打不开的路径。
+ * ⚠️ 两类路径原样保留 ——
+ *   · 带 `://` 的远程路径（`ftp://conn/pub`）：那里的 `/` 不是本地路径分隔符，
+ *     换成 `\` 会得到一个根本打不开的路径；
+ *   · 归档路径（`C:/Data/a.zip/docs`）：包内路径的 `/` 是归档协议语义，
+ *     换成 `\` 同样会破坏它。
  */
 export function toNativePathSeparators(path: string, isWindows: boolean): string {
   if (!isWindows || !path) {
@@ -338,6 +395,11 @@ export function toNativePathSeparators(path: string, isWindows: boolean): string
   }
 
   if (path.includes('://')) {
+    return path;
+  }
+
+  // FORK-MODIFICATION 2026-12-22（批次 110）：归档路径保持正斜杠。
+  if (isArchiveLocationPath(path)) {
     return path;
   }
 

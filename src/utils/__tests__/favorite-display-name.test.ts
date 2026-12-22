@@ -42,7 +42,7 @@ describe('resolveFavoriteDisplayName', () => {
       return `T:${key}`;
     }
 
-    expect(resolveFavoriteDisplayName('sfm://locations', '', translate)).toBe('T:locations');
+    expect(resolveFavoriteDisplayName('shell:MyComputerFolder', '', translate)).toBe('T:locations');
   });
 
   // 判别性用例：虚拟位置没有文件名，别名必须压过翻译出来的标签。
@@ -51,6 +51,6 @@ describe('resolveFavoriteDisplayName', () => {
       return `T:${key}`;
     }
 
-    expect(resolveFavoriteDisplayName('sfm://locations', '我的位置', translate)).toBe('我的位置');
+    expect(resolveFavoriteDisplayName('shell:MyComputerFolder', '我的位置', translate)).toBe('我的位置');
   });
 });

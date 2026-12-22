@@ -37,6 +37,11 @@ import { getTagsByIdsInListOrder } from '@/utils/item-tag-order';
 import { reconcileMissingTagDefinitions as mergeTagDefinitionsFromTaggedItems } from '@/utils/reconcile-user-stats-tags';
 import { haveSameKeyOrder, haveSameKeys } from '@/utils/reorder-matching-items';
 import { isVirtualLocationPath } from '@/utils/virtual-path-constants';
+import {
+  loadLegacyPathMigrationOptions,
+  migrateLegacyPathsDeepWithReport,
+  type LegacyPathMigrationOptions,
+} from '@/utils/legacy-path-migration';
 
 const HISTORY_MAX_ITEMS = 100;
 const FREQUENT_ITEMS_MAX = 100;
@@ -88,11 +93,17 @@ export const useUserStatsStore = defineStore('userStats', () => {
     }
   }
 
-  async function loadStats() {
+  // FORK-MODIFICATION 2026-12-22（批次 110）：读盘时迁移过旧路径协议 ⇒ 需要写回。
+  let legacyPathMigrationDirty = false;
+
+  async function loadStats(legacyMigrationOptions?: LegacyPathMigrationOptions) {
     try {
       const storedStats = await userStatsStorage.value?.entries();
 
-      applyStatsRecord(storedStats ? Object.fromEntries(storedStats) : null);
+      applyStatsRecord(
+        storedStats ? Object.fromEntries(storedStats) : null,
+        legacyMigrationOptions,
+      );
       await deduplicateHistory();
     }
     catch (error) {
@@ -100,14 +111,24 @@ export const useUserStatsStore = defineStore('userStats', () => {
     }
   }
 
-  function applyStatsRecord(statsRecord: Record<string, unknown> | null) {
+  function applyStatsRecord(
+    statsRecord: Record<string, unknown> | null,
+    legacyMigrationOptions?: LegacyPathMigrationOptions,
+  ) {
     if (!statsRecord) {
       return;
     }
 
+    // FORK-MODIFICATION 2026-12-22（批次 110）：旧路径协议 → 新路径协议（读时迁移）。
+    const migratedStats = migrateLegacyPathsDeepWithReport(statsRecord, legacyMigrationOptions);
+
+    if (migratedStats.changed) {
+      legacyPathMigrationDirty = true;
+    }
+
     for (const key of USER_STATS_TOP_LEVEL_KEYS) {
-      if (Object.hasOwn(statsRecord, key)) {
-        (userStats.value as Record<string, unknown>)[key] = statsRecord[key];
+      if (Object.hasOwn(migratedStats.value, key)) {
+        (userStats.value as Record<string, unknown>)[key] = migratedStats.value[key];
       }
     }
 
@@ -120,12 +141,15 @@ export const useUserStatsStore = defineStore('userStats', () => {
     );
   }
 
-  async function loadStatsFromBootstrap(bootstrapFile?: StartupStorageFileBootstrap): Promise<boolean> {
+  async function loadStatsFromBootstrap(
+    bootstrapFile?: StartupStorageFileBootstrap,
+    legacyMigrationOptions?: LegacyPathMigrationOptions,
+  ): Promise<boolean> {
     if (!canUseStartupStorageFastPath(bootstrapFile)) {
       return false;
     }
 
-    applyStatsRecord(getStartupStorageRecord(bootstrapFile));
+    applyStatsRecord(getStartupStorageRecord(bootstrapFile), legacyMigrationOptions);
     await deduplicateHistory();
     return true;
   }
@@ -1151,10 +1175,19 @@ export const useUserStatsStore = defineStore('userStats', () => {
   async function init(bootstrapFile?: StartupStorageFileBootstrap) {
     const resolvedBootstrapFile = bootstrapFile ?? await getStartupStorageFile('userStats');
     await initStorage();
-    const loadedFromBootstrap = await loadStatsFromBootstrap(resolvedBootstrapFile);
+
+    // FORK-MODIFICATION 2026-12-22（批次 110）：迁移要先拿到「连接 id → scheme」。
+    const legacyMigrationOptions = await loadLegacyPathMigrationOptions();
+    const loadedFromBootstrap = await loadStatsFromBootstrap(resolvedBootstrapFile, legacyMigrationOptions);
 
     if (!loadedFromBootstrap) {
-      await loadStats();
+      await loadStats(legacyMigrationOptions);
+    }
+
+    // FORK-MODIFICATION 2026-12-22（批次 110）：迁移过的数据写回磁盘，
+    // 下次启动就不会再看到旧协议写法。
+    if (legacyPathMigrationDirty) {
+      await saveStats();
     }
 
     await reconcileMissingTagDefinitions();

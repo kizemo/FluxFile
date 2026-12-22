@@ -31,6 +31,7 @@ import {
   FolderPlusIcon,
   HomeIcon,
   ImageIcon,
+  ImagesIcon,
   LayoutGridIcon,
   ListIcon,
   RefreshCwIcon,
@@ -38,6 +39,8 @@ import {
 import { useTextDirection } from '@/composables/use-text-direction';
 import FileBrowserThumbnailSizeDialog from './file-browser-thumbnail-size-dialog.vue';
 import type { ThumbnailSize } from './types';
+// FORK-MODIFICATION 2026-12-21（P2-2）：三态循环的目标视图判定。
+import { getNextNavigatorLayout, type NavigatorLayoutCycle } from './utils/file-browser-photo-groups';
 
 const props = defineProps<{
   canGoBack: boolean;
@@ -45,7 +48,8 @@ const props = defineProps<{
   canGoUp: boolean;
   isLoading: boolean;
   // FORK-MODIFICATION: layout toggle moved here from window toolbar (issue TBD)
-  currentLayout: 'list' | 'grid';
+  // FORK-MODIFICATION 2026-12-21（P2-2）：三态 list / grid / photos。
+  currentLayout: NavigatorLayoutCycle;
   /**
    * FORK-MODIFICATION 2026-10-20：当前目录能不能「新建空文件」。远程一律不行。
    *
@@ -75,8 +79,9 @@ const forwardHistoryIcon = computed(() => isRtl.value ? ArrowLeftIcon : ArrowRig
 
 // 图标语义：显示当前所在视图（与 Windows 资源管理器一致）。
 // aria-label 显示将切到的目标视图。详见 docs/superpowers/specs/2026-10-12-navigator-polish-pack-design.md §5.2。
-const isGridLayout = computed(() => props.currentLayout === 'grid');
-const nextLayoutLabelKey = computed(() => isGridLayout.value ? 'list' : 'grid');
+// FORK-MODIFICATION 2026-12-21（P2-2）：三态循环 list → grid → photos → list。
+const nextLayoutCycle = computed(() => getNextNavigatorLayout(props.currentLayout));
+const nextLayoutLabelKey = computed(() => nextLayoutCycle.value);
 
 // FORK-MODIFICATION: 缩略图大小三档弹窗入口（紧跟 layout toggle 按钮）。
 const userSettingsStore = useUserSettingsStore();
@@ -207,7 +212,11 @@ function openThumbnailSizeDialog() {
           @click="emit('toggle-layout')"
         >
           <LayoutGridIcon
-            v-if="isGridLayout"
+            v-if="currentLayout === 'grid'"
+            class="file-browser-toolbar-nav-buttons__icon file-browser-toolbar-nav-buttons__icon--view"
+          />
+          <ImagesIcon
+            v-else-if="currentLayout === 'photos'"
             class="file-browser-toolbar-nav-buttons__icon file-browser-toolbar-nav-buttons__icon--view"
           />
           <ListIcon
@@ -309,7 +318,12 @@ function openThumbnailSizeDialog() {
           @click="emit('toggle-layout')"
         >
           <LayoutGridIcon
-            v-if="isGridLayout"
+            v-if="currentLayout === 'grid'"
+            :size="14"
+            class="file-browser-toolbar-nav-buttons__icon--view"
+          />
+          <ImagesIcon
+            v-else-if="currentLayout === 'photos'"
             :size="14"
             class="file-browser-toolbar-nav-buttons__icon--view"
           />
@@ -318,7 +332,7 @@ function openThumbnailSizeDialog() {
             :size="14"
             class="file-browser-toolbar-nav-buttons__icon--view"
           />
-          {{ isGridLayout ? t('list') : t('grid') }}
+          {{ t(nextLayoutLabelKey) }}
         </DropdownMenuItem>
         <!-- FORK-MODIFICATION: 缩略图大小此前只挂在宽屏那排图标上，
              窄屏折叠进「⋯」后就找不到了。位置对齐宽屏的顺序：紧跟在视图切换之后。 -->

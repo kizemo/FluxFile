@@ -248,6 +248,8 @@ export const useSettingsStore = defineStore('settings', () => {
       { default: FontsSection },
       { default: DropdownFocusSection },
       { default: QuickAccessHoverSection },
+      // FORK-MODIFICATION 2026-12-21（P2-1 轻量布局编辑器）
+      { default: LayoutEditorSection },
       { default: TooltipsSection },
       { default: ClipboardSection },
       { default: InfoPanelSection },
@@ -286,6 +288,8 @@ export const useSettingsStore = defineStore('settings', () => {
       import('@/modules/settings/ui/categories/appearance/fonts.vue'),
       import('@/modules/settings/ui/categories/appearance/dropdown-focus.vue'),
       import('@/modules/settings/ui/categories/appearance/quick-access-hover.vue'),
+      // FORK-MODIFICATION 2026-12-21（P2-1 轻量布局编辑器）
+      import('@/modules/settings/ui/categories/appearance/layout-editor.vue'),
       import('@/modules/settings/ui/categories/appearance/tooltips.vue'),
       import('@/modules/settings/ui/categories/appearance/clipboard.vue'),
       import('@/modules/settings/ui/categories/appearance/info-panel.vue'),
@@ -432,6 +436,14 @@ export const useSettingsStore = defineStore('settings', () => {
         titleKey: 'settings.uiElements.quickAccessOnHover',
         tags: 'settingsTags.quickAccess',
         component: markRaw(QuickAccessHoverSection),
+        category: 'appearance',
+      },
+      // FORK-MODIFICATION 2026-12-21（P2-1 轻量布局编辑器）
+      {
+        key: 'layoutEditor',
+        titleKey: 'settings.layoutEditor.title',
+        tags: 'settingsTags.layoutEditor',
+        component: markRaw(LayoutEditorSection),
         category: 'appearance',
       },
       {

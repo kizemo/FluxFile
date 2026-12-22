@@ -7,14 +7,14 @@ import type { ContextMenuAction } from '@/modules/navigator/components/file-brow
 import { isProtectedSystemPath } from '@/utils/is-protected-system-path';
 import { isVirtualDirectoryPath } from '@/utils/virtual-path-constants';
 import { isRemotePath } from '@/utils/remote-paths';
-import { isArchivePath } from '@/utils/archive-paths';
+import { isArchiveLocationPath } from '@/utils/archive-paths';
 
 export type EntryActionPolicy = 'virtual-location' | 'remote' | 'archive' | 'system-mount-root' | 'normal';
 
 /**
  * FORK-MODIFICATION 2026-12-20（批次 98）：归档内条目只读策略。
  *
- * 归档协议路径（`sfm://archive/<归档路径>::<内部路径>`）里的条目不是
+ * 归档协议路径（`<归档路径>/<内部路径>`）里的条目不是
  * 可原地写入的本机文件。写操作、删除、重命名、图片原地编辑这些动作
  * 要么语义不成立，要么会把归档里的条目当成真实路径去操作而失败。
  * 只放行只读 / 导出类动作：复制、复制路径、打开方式、属性、收藏、
@@ -143,10 +143,10 @@ const REMOTE_PHASE0_BLOCKED_ACTIONS = new Set<ContextMenuAction>([
 ]);
 
 export function getEntryActionPolicy(path: string, platform: string | null): EntryActionPolicy {
-  // `remote` 必须排在最前。当前 `sfm://remote/...` 既不匹配 `isVirtualDirectoryPath`
+  // `remote` 必须排在最前。当前 `ftp://...` 既不匹配 `isVirtualDirectoryPath`
   // 也不匹配 `isProtectedSystemPath`，会一路落到 `normal` —— 那个策略对
   // delete / rename / copy **全部放行**，正是最不能落到的地方。
-  // 后续阶段 1 把 `sfm://remote` 接进 `isVirtualDirectoryPath` 之后，
+  // 后续阶段 1 把 `ftp://` 接进 `isVirtualDirectoryPath` 之后，
   // 这个顺序也不会打架。
   if (isRemotePath(path)) {
     return 'remote';
@@ -157,7 +157,7 @@ export function getEntryActionPolicy(path: string, platform: string | null): Ent
   }
 
   // FORK-MODIFICATION 2026-12-20（批次 98）：归档协议路径也是只读虚拟位置。
-  if (isArchivePath(path)) {
+  if (isArchiveLocationPath(path)) {
     return 'archive';
   }
 
@@ -173,7 +173,7 @@ export function isSelectionVirtualLocation(entries: DirEntry[]): boolean {
 }
 
 export function isSelectionArchive(entries: DirEntry[]): boolean {
-  return entries.some(entry => isArchivePath(entry.path));
+  return entries.some(entry => isArchiveLocationPath(entry.path));
 }
 
 export function isActionBlockedByEntryPolicy(

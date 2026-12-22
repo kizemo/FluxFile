@@ -132,7 +132,7 @@ const { start: startDragHoverOpenTimer, stop: stopDragHoverOpenTimer } = useTime
 /**
  * 远程标签页的标题与副标题（2026-11-08）。
  *
- * 远程路径长这样：`sfm://remote/<连接id>/<远端路径>`。而 `getPathDisplayName`
+ * 远程路径长这样：`ftp://<连接id>/<远端路径>`。而 `getPathDisplayName`
  * 对普通路径取的是叶子名 —— 对远程路径来说叶子就是那串连接 id，
  * 于是标签页上摆的是「0736c40a51db4fd19f711c0b6934f103」，
  * 用户完全看不出那是自己的百度网盘（用户 2026-11-08）。
@@ -158,7 +158,7 @@ function getRemoteTabLabels(path: string) {
 /**
  * 标签页的副标题（悬停提示里的第二行）。
  *
- * 远程路径原本摆的是 `sfm://remote/<连接id>` —— 一串用户看不懂也不需要看的
+ * 远程路径原本摆的是 `ftp://<连接id>` —— 一串用户看不懂也不需要看的
  * 技术串。这里换成远端自己的路径（`/`、`/prompts`），
  * 连接名已经在标题那一行了，不必再重复一遍。
  */

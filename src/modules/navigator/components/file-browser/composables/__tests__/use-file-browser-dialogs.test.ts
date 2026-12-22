@@ -39,7 +39,7 @@ vi.mock('@/components/ui/toaster', () => ({
 
 import { useFileBrowserDialogs, type FileBrowserRenameState } from '../use-file-browser-dialogs';
 
-const REMOTE_DIR = 'sfm://remote/conn-1/docs';
+const REMOTE_DIR = 'ftp://conn-1/docs';
 const LOCAL_DIR = 'C:/Users/Duanyi';
 
 function createDialogs(currentPath: string) {

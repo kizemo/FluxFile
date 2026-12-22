@@ -389,7 +389,7 @@ describe('FileBrowserTreeView — filesystem mutation reaches the tree (v6.5)', 
 // 这里钉的是**接线**：找没找对行、滚没滚对容器、该不该滚。
 describe('FileBrowserTreeView — 定位到当前目录（高亮 + 滚动）', () => {
   const CONN = 'e2b24ab525544dc7adeb5cedb192179b';
-  const REMOTE_ROOT = `sfm://remote/${CONN}/vol1/@team/study_platform/wp_root`;
+  const REMOTE_ROOT = `ftp://${CONN}/vol1/@team/study_platform/wp_root`;
   const REMOTE_CWD = `${REMOTE_ROOT}/wp-content`;
 
   beforeEach(() => {
@@ -461,7 +461,9 @@ describe('FileBrowserTreeView — 定位到当前目录（高亮 + 滚动）', (
         // `getBoundingClientRect().top` 减去容器顶边就是「行在可视区里的偏移」。
         // 桩若返回固定值，第二次定位会拿同一个偏移再加一次 —— 滚动量被叠加
         // （124 → 248），测出来的是假象。
-        const scrolled = parent ? parent.scrollTop : 0;
+        // 行可能被 TransitionGroup 包一层容器，滚动宿主按最近的滚动容器取。
+        const scrollHost = this.closest('.file-tree-view__scroll') ?? parent;
+        const scrolled = scrollHost ? scrollHost.scrollTop : 0;
         const top = index * rowSpacing - scrolled;
 
         return {

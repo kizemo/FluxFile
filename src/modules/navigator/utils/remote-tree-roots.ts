@@ -18,6 +18,7 @@ import {
   normalizeRemotePath,
   parseRemotePath,
 } from '@/utils/remote-paths';
+import type { RemoteUrlScheme } from '@/utils/remote-paths';
 // FORK-MODIFICATION 2026-11-19（批次 24）：设备根缺标签时的兜底口径。
 import { getShellPathDisplayName } from '@/utils/shell-paths';
 
@@ -29,7 +30,7 @@ export interface TreeConnectionInfo {
    * 连接配置里的初始目录（远端路径，恒以 `/` 开头）。
    *
    * FORK-MODIFICATION 2026-10-19（用户第二次要求）：
-   * 树根取**这个目录**，而不是连接根 `sfm://remote/<id>`。
+   * 树根取**这个目录**，而不是连接根 `ftp://<id>`。
    *
    * 上一轮我取连接根，理由是「根跟着焦点每跳一次就换，树会不停重建」。
    * 那个顾虑针对的是「当前目录」——它确实每跳一次就换。`initialPath` 不一样：
@@ -129,12 +130,17 @@ function resolveLocalTreeRoots(input: TreeRootsInput): TreeRootsResult {
  *
  * `initialPath` 可能不存在（连接表还没加载完）、为空、或非法（`.` / `..` 段、
  * 连字符 id 之类），这些情况都退回连接根 —— 宁可根浅一点，也不要树变成空的。
+ *
+ * FORK-MODIFICATION 2026-12-22（批次 110）：`scheme` 由调用方给出 ——
+ * 树根必须是焦点路径的**祖先**，所以它必须用同一个协议前缀，
+ * 否则一条 SFTP 连接会在树里挂到 `ftp://` 下面去。
  */
 export function resolveRemoteTreeRoot(
   connectionId: string,
   initialPath?: string,
+  scheme: RemoteUrlScheme = 'ftp',
 ): string | null {
-  const fallback = buildRemoteConnectionPath(connectionId);
+  const fallback = buildRemoteConnectionPath(connectionId, scheme);
 
   if (typeof initialPath !== 'string') {
     return fallback;
@@ -148,7 +154,7 @@ export function resolveRemoteTreeRoot(
 
   // buildRemotePath 在连接 id 非法时返回 null；那种 id 上面的 fallback 也一定是
   // null（同一套校验），所以这里返回 fallback 即可，外层仍会判空。
-  return buildRemotePath(connectionId, normalized) ?? fallback;
+  return buildRemotePath(connectionId, normalized, scheme) ?? fallback;
 }
 
 /**
@@ -206,9 +212,16 @@ export function shouldDriveTreeSelection(
  * 焦点不在远程（或 id 解析不出来）→ 回盘符列表，不让树变成空的。
  */
 export function resolveTreeRoots(input: TreeRootsInput): TreeRootsResult {
-  const remoteConnectionId = parseRemotePath(input.activePath ?? '')?.connectionId ?? null;
+  // FORK-MODIFICATION 2026-12-22（批次 110）：scheme 取自**焦点路径自身** ——
+  // 焦点在 `sftp://conn/vol1` 时，树根也必须是 `sftp://conn/...`。
+  const parsedActivePath = parseRemotePath(input.activePath ?? '');
+  const remoteConnectionId = parsedActivePath?.connectionId ?? null;
   const remoteRoot = remoteConnectionId
-    ? resolveRemoteTreeRoot(remoteConnectionId, input.connectionsById[remoteConnectionId]?.initialPath)
+    ? resolveRemoteTreeRoot(
+        remoteConnectionId,
+        input.connectionsById[remoteConnectionId]?.initialPath,
+        parsedActivePath?.scheme ?? 'ftp',
+      )
     : null;
 
   // 焦点不在远程 → 本地树根 =「盘符 + shell 设备」（批次 24）。

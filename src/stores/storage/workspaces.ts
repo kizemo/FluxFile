@@ -25,6 +25,11 @@ import {
 } from '@/utils/launch-dismissed';
 import { collectVolumeCloseTargets } from '@/utils/volume-removal';
 import {
+  loadLegacyPathMigrationOptions,
+  migrateLegacyPathsDeepWithReport,
+  type LegacyPathMigrationOptions,
+} from '@/utils/legacy-path-migration';
+import {
   isVirtualLocationPath,
   resolveDirEntry,
   resolveDirectoryContents,
@@ -1205,7 +1210,10 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
     }
   }
 
-  async function loadWorkspaces() {
+  // FORK-MODIFICATION 2026-12-22（批次 110）：读盘时迁移过旧路径协议 ⇒ 需要写回。
+  let legacyPathMigrationDirty = false;
+
+  async function loadWorkspaces(legacyMigrationOptions?: LegacyPathMigrationOptions) {
     try {
       const storedWorkspacesValue = await workspacesStorage.value?.get<unknown>('workspaces');
       const storedCurrentTabGroupIndex = await workspacesStorage.value?.get<number>('currentTabGroupIndex');
@@ -1213,10 +1221,24 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
         DISMISSED_LAUNCH_PATHS_STORAGE_KEY,
       );
 
-      // FORK-MODIFICATION (2026-12-17)：读回「关闭记忆」（非引导路径）。
-      dismissedLaunchPaths.value = parseDismissedLaunchPaths(storedDismissedLaunchPaths);
+      // FORK-MODIFICATION 2026-12-22（批次 110）：旧路径协议 → 新路径协议（读时迁移）。
+      const migratedWorkspaces = migrateLegacyPathsDeepWithReport(
+        storedWorkspacesValue,
+        legacyMigrationOptions,
+      );
+      const migratedDismissedLaunchPaths = migrateLegacyPathsDeepWithReport(
+        storedDismissedLaunchPaths,
+        legacyMigrationOptions,
+      );
 
-      return applyLoadedWorkspaces(storedWorkspacesValue, storedCurrentTabGroupIndex);
+      legacyPathMigrationDirty = legacyPathMigrationDirty
+        || migratedWorkspaces.changed
+        || migratedDismissedLaunchPaths.changed;
+
+      // FORK-MODIFICATION (2026-12-17)：读回「关闭记忆」（非引导路径）。
+      dismissedLaunchPaths.value = parseDismissedLaunchPaths(migratedDismissedLaunchPaths.value);
+
+      return applyLoadedWorkspaces(migratedWorkspaces.value, storedCurrentTabGroupIndex);
     }
     catch (error) {
       console.error('Failed to load workspaces:', error);
@@ -1291,7 +1313,10 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
     return true;
   }
 
-  function loadWorkspacesFromBootstrap(bootstrapFile?: StartupStorageFileBootstrap): boolean | null {
+  function loadWorkspacesFromBootstrap(
+    bootstrapFile?: StartupStorageFileBootstrap,
+    legacyMigrationOptions?: LegacyPathMigrationOptions,
+  ): boolean | null {
     if (!canUseStartupStorageFastPath(bootstrapFile, WORKSPACES_SCHEMA_VERSION)) {
       return null;
     }
@@ -1302,15 +1327,27 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
       return false;
     }
 
+    // FORK-MODIFICATION 2026-12-22（批次 110）：旧路径协议 → 新路径协议（读时迁移）。
+    const migratedWorkspaces = migrateLegacyPathsDeepWithReport(
+      bootstrapRecord.workspaces,
+      legacyMigrationOptions,
+    );
+    const migratedDismissedLaunchPaths = migrateLegacyPathsDeepWithReport(
+      bootstrapRecord[DISMISSED_LAUNCH_PATHS_STORAGE_KEY],
+      legacyMigrationOptions,
+    );
+
+    legacyPathMigrationDirty = legacyPathMigrationDirty
+      || migratedWorkspaces.changed
+      || migratedDismissedLaunchPaths.changed;
+
     // FORK-MODIFICATION (2026-12-17)：关闭记忆与会话数据在同一个存储文件里，
     // 引导已经把整个文件带过来了 ⇒ 这里直接取，**不额外读盘**
     // （引导路径的意义就是不读存储文件，多读一次会把启动快路径废掉）。
-    dismissedLaunchPaths.value = parseDismissedLaunchPaths(
-      bootstrapRecord[DISMISSED_LAUNCH_PATHS_STORAGE_KEY],
-    );
+    dismissedLaunchPaths.value = parseDismissedLaunchPaths(migratedDismissedLaunchPaths.value);
 
     return applyLoadedWorkspaces(
-      bootstrapRecord.workspaces,
+      migratedWorkspaces.value,
       bootstrapRecord.currentTabGroupIndex,
     );
   }
@@ -1323,14 +1360,17 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
       const resolvedBootstrapFile = bootstrapFile ?? await getStartupStorageFile('workspaces');
       await initStorage();
 
-      let loaded = loadWorkspacesFromBootstrap(resolvedBootstrapFile);
+      // FORK-MODIFICATION 2026-12-22（批次 110）：迁移要先拿到「连接 id → scheme」。
+      const legacyMigrationOptions = await loadLegacyPathMigrationOptions();
+
+      let loaded = loadWorkspacesFromBootstrap(resolvedBootstrapFile, legacyMigrationOptions);
 
       if (loaded === null) {
         if (workspacesStorage.value) {
           await migrateWorkspacesStorage(workspacesStorage.value);
         }
 
-        loaded = await loadWorkspaces();
+        loaded = await loadWorkspaces(legacyMigrationOptions);
       }
 
       if (!loaded) {
@@ -1338,6 +1378,12 @@ export const useWorkspacesStore = defineStore('workspaces', () => {
       }
 
       isInitialized.value = true;
+
+      // FORK-MODIFICATION 2026-12-22（批次 110）：迁移过的数据写回磁盘，
+      // 下次启动就不会再看到旧协议写法。
+      if (legacyPathMigrationDirty) {
+        await saveWorkspaces();
+      }
 
       if (options?.loadInitialTabGroup !== false) {
         await loadCurrentTabGroup();

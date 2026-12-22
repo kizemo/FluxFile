@@ -82,7 +82,7 @@ export function canCreateItemIn(itemType: 'directory' | 'file', directoryPaths: 
 /**
  * 拼出「某个远程目录下的某个条目」的完整路径。
  *
- * 远程根（`sfm://remote/<连接id>`）也要能拼 ——
+ * 远程根（`ftp://<连接id>`）也要能拼 ——
  * `parseRemotePath` 把它解析成 `remotePath = '/'`，
  * 拼的时候要还原成 `/<名字>` 而不是 `//<名字>`。
  */
@@ -93,7 +93,7 @@ export function buildRemoteChildPath(parentPath: string, name: string): string |
     return null;
   }
 
-  return buildRemotePath(parsed.connectionId, `${parsed.remotePath}/${name}`);
+  return buildRemotePath(parsed.connectionId, `${parsed.remotePath}/${name}`, parsed.scheme);
 }
 
 /**
@@ -173,5 +173,5 @@ export function remotePathAfterRename(entryPath: string, newName: string): strin
   const lastSeparator = parsed.remotePath.lastIndexOf('/');
   const parent = lastSeparator <= 0 ? '/' : parsed.remotePath.slice(0, lastSeparator);
 
-  return buildRemotePath(parsed.connectionId, `${parent}/${newName}`);
+  return buildRemotePath(parsed.connectionId, `${parent}/${newName}`, parsed.scheme);
 }

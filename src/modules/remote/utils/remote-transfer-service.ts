@@ -52,7 +52,7 @@ import {
 
 /** 参与传输的一个条目。 */
 export interface RemoteTransferItem {
-  /** 完整路径：上传时是本地路径，下载时是 `sfm://remote/...`。 */
+  /** 完整路径：上传时是本地路径，下载时是 `ftp://...`。 */
   path: string;
   /** 显示用的名字。 */
   name: string;
@@ -70,7 +70,7 @@ const READ_DIR_OPTIONS = {
  * 把目录条目映射成传输条目。
  *
  * 名字**用条目自带的 `name`**，不用路径末段 —— 远端路径
- * `sfm://remote/<id>/var/www/x` 的末段是 `x`，但那只是路径的巧合，
+ * `ftp://<id>/var/www/x` 的末段是 `x`，但那只是路径的巧合，
  * 条目名才是用户看到、也正是远端目录里那个名字。
  */
 export function toRemoteTransferItems(entries: DirEntry[]): RemoteTransferItem[] {
@@ -85,7 +85,7 @@ export function toRemoteTransferItems(entries: DirEntry[]): RemoteTransferItem[]
 /**
  * 只知道路径时的降级映射。
  *
- * 名字取路径末段（`basenameFromPath` 对 `sfm://remote/...` 与本地路径都成立）；
+ * 名字取路径末段（`basenameFromPath` 对 `ftp://...` 与本地路径都成立）；
  * 类型未知，按文件算 —— 这个字段**只用于对话框里的图标**，
  * 不参与任何判定（后端自己扫目录树，名字才是判定的依据）。
  */
@@ -358,7 +358,7 @@ export async function uploadItemsToRemote(
  * - `false` = 远程通道处理了，但**没成功**（用户取消、权限不足、传输失败）。
  *
  * **返回 `false` 时绝不能落回本地复制** —— 本地复制引擎拿到
- * `sfm://remote/...` 只会问文件系统「这个目录在不在」，
+ * `ftp://...` 只会问文件系统「这个目录在不在」，
  * 然后报一句毫无意义的 `Destination path does not exist`。
  */
 export async function handleRemotePaste(

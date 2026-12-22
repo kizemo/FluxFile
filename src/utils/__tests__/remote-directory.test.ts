@@ -85,24 +85,24 @@ describe('remote-directory', () => {
 
   describe('command 契约', () => {
     it('列目录用 remote_read_dir，只传 path', async () => {
-      invokeMock.mockResolvedValue({ path: 'sfm://remote/c' });
+      invokeMock.mockResolvedValue({ path: 'ftp://c' });
 
-      await readRemoteDirectory('sfm://remote/c');
+      await readRemoteDirectory('ftp://c');
 
       expect(REMOTE_READ_DIR_COMMAND).toBe('remote_read_dir');
       expect(invokeMock).toHaveBeenCalledWith('remote_read_dir', {
-        path: 'sfm://remote/c',
+        path: 'ftp://c',
       });
     });
 
     it('取条目用 remote_stat_dir_entry', async () => {
       invokeMock.mockResolvedValue({ name: 'a.txt' });
 
-      await statRemoteEntry('sfm://remote/c/a.txt');
+      await statRemoteEntry('ftp://c/a.txt');
 
       expect(REMOTE_STAT_COMMAND).toBe('remote_stat_dir_entry');
       expect(invokeMock).toHaveBeenCalledWith('remote_stat_dir_entry', {
-        path: 'sfm://remote/c/a.txt',
+        path: 'ftp://c/a.txt',
       });
     });
 
@@ -114,8 +114,8 @@ describe('remote-directory', () => {
         message: '没有那个条目',
       });
 
-      await expect(statRemoteEntry('sfm://remote/c/nope')).resolves.toBeNull();
-      await expect(readRemoteDirectory('sfm://remote/c')).rejects.toEqual({
+      await expect(statRemoteEntry('ftp://c/nope')).resolves.toBeNull();
+      await expect(readRemoteDirectory('ftp://c')).rejects.toEqual({
         kind: 'not_found',
         message: '没有那个条目',
       });
@@ -161,7 +161,7 @@ describe('remote-directory', () => {
 
       expect(buildHostKeyTrustPrompt(
         caught,
-        'sfm://remote/c',
+        'ftp://c',
         {
           ...connection,
           protocol: 'ftps_explicit',
@@ -171,7 +171,7 @@ describe('remote-directory', () => {
 
       expect(buildHostKeyTrustPrompt(
         caught,
-        'sfm://remote/c',
+        'ftp://c',
         {
           ...connection,
           protocol: 'ftps_implicit',
@@ -189,7 +189,7 @@ describe('remote-directory', () => {
           fingerprint: 'SHA256:aaa',
           keyType: 'Ed25519',
         },
-        'sfm://remote/c',
+        'ftp://c',
         {
           ...connection,
           protocol: 'ftp',
@@ -205,12 +205,12 @@ describe('remote-directory', () => {
           fingerprint: 'SHA256:aaa',
           keyType: 'Ed25519',
         },
-        'sfm://remote/c/var/www',
+        'ftp://c/var/www',
         connection,
       );
 
       expect(prompt).toEqual({
-        path: 'sfm://remote/c/var/www',
+        path: 'ftp://c/var/www',
         host: '192.168.1.9',
         port: 22,
         fingerprint: 'SHA256:aaa',
@@ -231,7 +231,7 @@ describe('remote-directory', () => {
           expectedFingerprint: 'SHA256:old',
           keyType: 'Ed25519',
         },
-        'sfm://remote/c',
+        'ftp://c',
         connection,
       );
 
@@ -250,7 +250,7 @@ describe('remote-directory', () => {
           fingerprint: 'SHA256:aaa',
           keyType: 'Ed25519',
         },
-        'sfm://remote/c',
+        'ftp://c',
         connection,
       );
 
@@ -264,7 +264,7 @@ describe('remote-directory', () => {
           message: 'x',
           fingerprint: 'SHA256:aaa',
         },
-        'sfm://remote/c',
+        'ftp://c',
         connection,
       );
 
@@ -279,7 +279,7 @@ describe('remote-directory', () => {
           kind: 'auth',
           message: '密码错误',
         },
-        'sfm://remote/c',
+        'ftp://c',
         connection,
       )).toBeNull();
 
@@ -288,7 +288,7 @@ describe('remote-directory', () => {
           kind: 'unreachable',
           message: '连不上',
         },
-        'sfm://remote/c',
+        'ftp://c',
         connection,
       )).toBeNull();
     });
@@ -301,7 +301,7 @@ describe('remote-directory', () => {
           kind: 'host_key_unknown',
           message: 'x',
         },
-        'sfm://remote/c',
+        'ftp://c',
         connection,
       )).toBeNull();
     });
@@ -316,7 +316,7 @@ describe('remote-directory', () => {
           fingerprint: 'SHA256:aaa',
           keyType: 'Ed25519',
         },
-        'sfm://remote/c',
+        'ftp://c',
         undefined,
       )).toBeNull();
     });
@@ -330,13 +330,13 @@ describe('remote-directory', () => {
       };
 
       expect(buildHostKeyTrustPrompt(caught, 'C:\\Users\\Duanyi', connection)).toBeNull();
-      expect(buildHostKeyTrustPrompt(caught, 'sfm://remote/other', connection)).toBeNull();
+      expect(buildHostKeyTrustPrompt(caught, 'ftp://other', connection)).toBeNull();
     });
   });
 
   describe('applyHostKeyTrust', () => {
     const prompt: HostKeyTrustPrompt = {
-      path: 'sfm://remote/c',
+      path: 'ftp://c',
       host: '192.168.1.9',
       port: 22,
       fingerprint: 'SHA256:aaa',

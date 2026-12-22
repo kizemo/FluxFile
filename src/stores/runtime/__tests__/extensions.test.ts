@@ -3,7 +3,7 @@
 // Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 
 import {
-  beforeEach, describe, expect, it, vi,
+  afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import type { ApiExtensionManifest, ExtensionManifest } from '@/types/extension';
@@ -844,6 +844,9 @@ describe('extensions runtime store', () => {
       'test.video',
       installedManifest,
       'onStartup',
+      expect.objectContaining({
+        onFatalError: expect.any(Function),
+      }),
     );
     expect(storageStore.extensionsData.installedExtensions['test.video']?.manifest.version).toBe('1.0.0');
     expect(storageStore.extensionsData.installedExtensions['test.video']?.settings.customSettings).toEqual({
@@ -1101,5 +1104,91 @@ describe('extensions runtime store', () => {
       source: 'user',
       scope: 'global',
     }));
+  });
+});
+
+describe('extensions worker recovery', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    commandRegistrations.splice(0, commandRegistrations.length);
+    keybindingRegistrations.splice(0, keybindingRegistrations.length);
+    sidebarRegistrations.splice(0, sidebarRegistrations.length);
+    loadExtensionRuntimeMock.mockReset();
+    unloadExtensionRuntimeMock.mockReset();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('restarts a crashed worker with backoff and halts after the restart budget', async () => {
+    const manifest = createManifest();
+    installTestExtension(manifest);
+    const fatalHandlers: Array<(error: Error) => void> = [];
+
+    loadExtensionRuntimeMock.mockImplementation(async (
+      _extensionId: string,
+      _manifest: ExtensionManifest,
+      _activationEvent: string,
+      options?: { onFatalError?: (error: Error) => void },
+    ) => {
+      if (options?.onFatalError) {
+        fatalHandlers.push(options.onFatalError);
+      }
+    });
+
+    const extensionsStore = useExtensionsStore();
+    await extensionsStore.loadExtension(manifest.id, 'onStartup');
+    expect(loadExtensionRuntimeMock).toHaveBeenCalledTimes(1);
+    expect(fatalHandlers).toHaveLength(1);
+
+    vi.useFakeTimers();
+
+    fatalHandlers[0]!(new Error('crash 1'));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(unloadExtensionRuntimeMock).toHaveBeenCalledWith(manifest.id, { skipDeactivate: true });
+    expect(loadExtensionRuntimeMock).toHaveBeenCalledTimes(2);
+    expect(fatalHandlers).toHaveLength(2);
+
+    fatalHandlers[1]!(new Error('crash 2'));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(loadExtensionRuntimeMock).toHaveBeenCalledTimes(3);
+
+    fatalHandlers[2]!(new Error('crash 3'));
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(loadExtensionRuntimeMock).toHaveBeenCalledTimes(4);
+
+    // 第四次故障超过重启预算，熔断后不再自动拉起。
+    fatalHandlers[3]!(new Error('crash 4'));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(loadExtensionRuntimeMock).toHaveBeenCalledTimes(4);
+  });
+
+  it('cancels a pending restart when the user unloads the extension', async () => {
+    const manifest = createManifest();
+    installTestExtension(manifest);
+    const fatalHandlers: Array<(error: Error) => void> = [];
+
+    loadExtensionRuntimeMock.mockImplementation(async (
+      _extensionId: string,
+      _manifest: ExtensionManifest,
+      _activationEvent: string,
+      options?: { onFatalError?: (error: Error) => void },
+    ) => {
+      if (options?.onFatalError) {
+        fatalHandlers.push(options.onFatalError);
+      }
+    });
+
+    const extensionsStore = useExtensionsStore();
+    await extensionsStore.loadExtension(manifest.id, 'onStartup');
+
+    vi.useFakeTimers();
+    fatalHandlers[0]!(new Error('crash'));
+    await extensionsStore.unloadExtension(manifest.id);
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(unloadExtensionRuntimeMock).toHaveBeenCalledWith(manifest.id);
+    expect(loadExtensionRuntimeMock).toHaveBeenCalledTimes(1);
   });
 });

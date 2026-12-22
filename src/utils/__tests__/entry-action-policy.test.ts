@@ -91,13 +91,13 @@ describe('entry-action-policy', () => {
 
   describe('remote policy', () => {
     it('classifies remote paths as remote, not as virtual or mount root', () => {
-      expect(getEntryActionPolicy('sfm://remote/conn-a', 'windows')).toBe('remote');
-      expect(getEntryActionPolicy('sfm://remote/conn-a/pub', 'windows')).toBe('remote');
-      expect(getEntryActionPolicy('sfm://remote', 'windows')).toBe('remote');
+      expect(getEntryActionPolicy('ftp://conn-a', 'windows')).toBe('remote');
+      expect(getEntryActionPolicy('ftp://conn-a/pub', 'windows')).toBe('remote');
+      expect(getEntryActionPolicy('ftp://', 'windows')).toBe('remote');
     });
 
     it('blocks every non-navigation action on remote paths in phase 0', () => {
-      const entries = [createEntry('sfm://remote/conn-a/pub')];
+      const entries = [createEntry('ftp://conn-a/pub')];
 
       expect(isActionBlockedByEntryPolicy('delete', entries, 'windows')).toBe(true);
       expect(isActionBlockedByEntryPolicy('paste', entries, 'windows')).toBe(true);
@@ -120,7 +120,7 @@ describe('entry-action-policy', () => {
      * - `copy` 落地由 `handleRemotePaste → downloadItemsFromRemote` 完成，是真功能。
      */
     it('lets remote copy through but keeps cut and paste blocked', () => {
-      const entries = [createEntry('sfm://remote/conn-a/pub')];
+      const entries = [createEntry('ftp://conn-a/pub')];
 
       expect(isActionBlockedByEntryPolicy('copy', entries, 'windows')).toBe(false);
       expect(isActionBlockedByEntryPolicy('cut', entries, 'windows')).toBe(true);
@@ -136,7 +136,7 @@ describe('entry-action-policy', () => {
      * 少放一条就少一个用户想用的功能。
      */
     it('lets remote rename and remote create-directory through', () => {
-      const entries = [createEntry('sfm://remote/conn-a/pub')];
+      const entries = [createEntry('ftp://conn-a/pub')];
 
       expect(isActionBlockedByEntryPolicy('rename', entries, 'windows')).toBe(false);
       expect(isActionBlockedByEntryPolicy('create-directory', entries, 'windows')).toBe(false);
@@ -150,7 +150,7 @@ describe('entry-action-policy', () => {
      * 「新建文件」被顺手放行也不会有任何用例变红。
      */
     it('keeps remote create-file blocked forever', () => {
-      const entries = [createEntry('sfm://remote/conn-a/pub')];
+      const entries = [createEntry('ftp://conn-a/pub')];
 
       expect(isActionBlockedByEntryPolicy('create-file', entries, 'windows')).toBe(true);
     });
@@ -160,7 +160,7 @@ describe('entry-action-policy', () => {
      * 那是本地文件写操作（原地旋转 / 翻转），远程写操作走的是另一套通道。
      */
     it('blocks the image edit actions on remote paths', () => {
-      const entries = [createEntry('sfm://remote/conn-a/pub')];
+      const entries = [createEntry('ftp://conn-a/pub')];
 
       expect(isActionBlockedByEntryPolicy('rotate-image-left', entries, 'windows')).toBe(true);
       expect(isActionBlockedByEntryPolicy('rotate-image-right', entries, 'windows')).toBe(true);
@@ -176,7 +176,7 @@ describe('entry-action-policy', () => {
      * 所以只要有一个远程条目，就该整体挡住。
      */
     it('takes the strictest policy when a selection mixes remote and normal entries', () => {
-      const mixed = [createEntry('C:/Users'), createEntry('sfm://remote/conn-a/pub')];
+      const mixed = [createEntry('C:/Users'), createEntry('ftp://conn-a/pub')];
 
       expect(isActionBlockedByEntryPolicy('delete', mixed, 'windows')).toBe(true);
       expect(isActionBlockedByEntryPolicy('copy', mixed, 'windows')).toBe(true);
@@ -196,7 +196,7 @@ describe('entry-action-policy', () => {
      * 写操作 / 删除 / 原地图片编辑必须屏蔽，只读 / 导出类动作放行。
      */
     it('classifies archive paths as archive and detects archive selections', () => {
-      const archiveEntry = createEntry('sfm://archive/C:/Users/Duanyi/b97-fixture/preview.zip::docs/readme.txt');
+      const archiveEntry = createEntry('C:/Users/Duanyi/b97-fixture/preview.zip/docs/readme.txt');
 
       expect(getEntryActionPolicy(archiveEntry.path, 'windows')).toBe('archive');
       expect(isSelectionArchive([archiveEntry])).toBe(true);
@@ -204,7 +204,7 @@ describe('entry-action-policy', () => {
     });
 
     it('blocks write actions on archive entries but keeps read-only actions available', () => {
-      const entries = [createEntry('sfm://archive/C:/Users/Duanyi/b97-fixture/preview.zip::docs/readme.txt')];
+      const entries = [createEntry('C:/Users/Duanyi/b97-fixture/preview.zip/docs/readme.txt')];
 
       for (const action of [
         'rename',
@@ -253,7 +253,7 @@ describe('entry-action-policy', () => {
      * 完整的事实：**远程能删，但走的不是「移至垃圾箱」那条路**。
      */
     it('lets the dedicated remote-delete action through on remote paths', () => {
-      const entries = [createEntry('sfm://remote/conn-a/pub')];
+      const entries = [createEntry('ftp://conn-a/pub')];
 
       expect(isActionBlockedByEntryPolicy('remote-delete', entries, 'windows')).toBe(false);
       // 本地的两个删除动作仍然屏蔽：远程没有回收箱。

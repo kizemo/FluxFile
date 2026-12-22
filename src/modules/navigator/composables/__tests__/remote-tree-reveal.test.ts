@@ -29,7 +29,7 @@ import { useFileTree } from '@/modules/navigator/composables/use-file-tree';
 import type { DirEntry } from '@/types/dir-entry';
 
 const CONN = 'e2b24ab525544dc7adeb5cedb192179b';
-const REMOTE_ROOT = `sfm://remote/${CONN}/vol1/@team/study_platform/wp_root`;
+const REMOTE_ROOT = `ftp://${CONN}/vol1/@team/study_platform/wp_root`;
 const REMOTE_CWD = `${REMOTE_ROOT}/wp-content`;
 
 /** wp_root 的真实内容：有子目录，也有散落的 php 文件（用户截图里的形状）。 */
@@ -149,11 +149,11 @@ describe('远程目录树：定位到当前目录', () => {
 
     store.setSelectedPath(REMOTE_CWD);
 
-    const aboveRoot = `sfm://remote/${CONN}/vol1/@team/study_platform`;
+    const aboveRoot = `ftp://${CONN}/vol1/@team/study_platform`;
 
     expect(store.isExpanded(aboveRoot)).toBe(true);
     // 连接根也进了集合，但树里没有它 —— useFileTree 的 isAboveAnyRoot 会挡掉。
-    expect(store.isExpanded(`sfm://remote/${CONN}`)).toBe(true);
+    expect(store.isExpanded(`ftp://${CONN}`)).toBe(true);
   });
 
   it('store 的祖先链能让远程根下的当前目录真的渲染成「展开」', async () => {

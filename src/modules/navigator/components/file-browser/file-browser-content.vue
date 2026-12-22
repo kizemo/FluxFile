@@ -23,8 +23,8 @@ import {
 } from './utils/file-browser-layout-gaps';
 
 const props = withDefaults(defineProps<{
-  // FORK-MODIFICATION: 'tree' added for tree view (issue #499)
-  layout?: 'list' | 'grid' | 'tree';
+  // FORK-MODIFICATION: 'tree' added for tree view (issue #499); 'photos' added 2026-12-21 (P2-2)
+  layout?: 'list' | 'grid' | 'tree' | 'photos';
   trackRelativeTime?: boolean;
   // FORK-MODIFICATION: 2026-10-16 —— 搜索态。搜索中才渲染选项条，
   // 平时浏览目录时不占那一行高度。

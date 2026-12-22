@@ -227,6 +227,20 @@ export type ClipboardSettings = {
 // 点击这两个 section 会切到仪表盘对应页签，见 `useRestoredActiveTab` 的反向 watch。
 export type QuickAccessSectionId = 'favorites' | 'tagged' | 'frequent' | 'history';
 
+// FORK-MODIFICATION 2026-12-21（P2-1 轻量布局编辑器）：
+// 侧栏区块 / 工具栏按钮的显隐。id 用稳定的字符串字面量，不存标题或图标
+// （标题与图标会变，id 才是稳定标识）。读取侧一律按「不等于 false 即可见」
+// 兜底，见 @/modules/settings/utils/layout-editor —— 这样升级装机缺键时
+// 保持现状，不会凭空把区块藏起来。
+export type LayoutSidebarSectionId = 'quickAccess' | 'personal' | 'remote' | 'drives';
+
+export type LayoutToolbarButtonId = 'commandPalette' | 'lanShare' | 'statusCenter' | 'globalSearch';
+
+export type LayoutEditorSettings = {
+  sidebarSections: Record<LayoutSidebarSectionId, boolean>;
+  toolbarButtons: Record<LayoutToolbarButtonId, boolean>;
+};
+
 export type UserSettings = {
   language: LocalizationLanguage;
   theme: Theme;
@@ -259,6 +273,10 @@ export type UserSettings = {
   preventDropdownCloseFocusReturn: boolean;
   quickAccessOnHover: boolean;
   quickAccessSectionOrder: QuickAccessSectionId[];
+  // FORK-MODIFICATION 2026-12-21（P2-1 轻量布局编辑器）：
+  // 必须出现在默认对象里 —— 允许键集合（buildAllowedUserSettingsStorageKeys）
+  // 从默认对象派生，缺了它读侧不认、写侧也存不进去。
+  layoutEditor: LayoutEditorSettings;
   tooltipDelayMs: number;
   launchAtStartup: boolean;
   launchAtStartupHidden: boolean;
@@ -418,7 +436,8 @@ export type DefaultDirectorySettings = {
 
 export type SplitViewMode = 'split' | 'linked';
 
-export type NavigatorFolderLayoutName = 'list' | 'grid' | 'tree';
+// FORK-MODIFICATION 2026-12-21（P2-2 Photos 视图）：新增 photos 布局（行为借鉴 Arke）。
+export type NavigatorFolderLayoutName = 'list' | 'grid' | 'tree' | 'photos';
 
 export type NavigatorFolderSettings = {
   layout: NavigatorFolderLayoutName;
@@ -492,8 +511,9 @@ export type InfoPanelAutoPreviewFileTypes = Record<InfoPanelPreviewFileType, boo
 
 export type NavigatorLayout = {
   type: {
-    title: 'compactListLayout' | 'listLayout' | 'gridLayout' | 'treeLayout';
-    name: 'compact-list' | 'list' | 'grid' | 'tree';
+    // FORK-MODIFICATION 2026-12-21（P2-2）：photosLayout / photos 加入布局枚举。
+    title: 'compactListLayout' | 'listLayout' | 'gridLayout' | 'treeLayout' | 'photosLayout';
+    name: 'compact-list' | 'list' | 'grid' | 'tree' | 'photos';
   };
   dirItemOptions: {
     title: {

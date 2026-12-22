@@ -101,7 +101,7 @@ export function sortFileBrowserEntries(
   const getLinkSortFields = tagContext?.getLinkSortFields;
 
   return [...items].sort((entryA, entryB) => {
-    // FORK-MODIFICATION: 验收反馈 2026-10-13 — locations 视图（sfm://locations）
+    // FORK-MODIFICATION: 验收反馈 2026-10-13 — locations 视图（shell:MyComputerFolder）
     // 按盘符序号排序：C → D → E → F ...，而不是按显示名（"Win (C:)" 会排到
     // "photos (G:)" 前面 —— 用户原话"按磁盘序号排序"）。
     //

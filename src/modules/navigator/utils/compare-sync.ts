@@ -31,7 +31,7 @@ export function defaultCompareCriteria(): CompareCriteria {
 /**
  * 把面板上的路径变成比较的一侧。
  *
- * 远程路径（`sfm://remote/<连接id>/<远端路径>`）拆成「连接 id + 远端路径」，
+ * 远程路径（`<scheme>://<连接id>/<远端路径>`）拆成「连接 id + 远端路径」，
  * 其余一律当本地路径。**路径非法时返回 `null`** —— 宁可让界面报「这个路径
  * 用不了」，也不要拿一个半截的路径去比较然后报一句看不懂的错。
  */
@@ -53,6 +53,9 @@ export function toCompareLocation(path: string): CompareLocation | null {
       type: 'remote',
       connectionId: parsed.connectionId,
       path: parsed.remotePath,
+      // FORK-MODIFICATION 2026-12-22（批次 110）：scheme 跟着路径走，
+      // 显示时才能拼回正确的协议前缀。
+      scheme: parsed.scheme,
     };
   }
 
@@ -65,7 +68,11 @@ export function toCompareLocation(path: string): CompareLocation | null {
 /** 一侧在界面上的显示名。 */
 export function compareLocationLabel(location: CompareLocation): string {
   if (location.type === 'remote') {
-    return `sfm://remote/${location.connectionId}${location.path}`;
+    // FORK-MODIFICATION 2026-12-22（批次 110）：远程侧显示标准协议 URL。
+    // scheme 缺失时退回 `ftp` —— 老数据（迁移前落盘的比较记录）没有这个字段。
+    const scheme = location.scheme ?? 'ftp';
+
+    return `${scheme}://${location.connectionId}${location.path}`;
   }
 
   return location.path;

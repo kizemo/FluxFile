@@ -120,8 +120,13 @@ describe('file-browser-toolbar-nav-buttons · layout toggle', () => {
     expect(wrapper.find('[data-test="toggle-layout-button"]').attributes('aria-label')).toBe('grid');
   });
 
-  it('aria-label shows the toggle TARGET (list when current layout is grid)', () => {
+  it('aria-label shows the toggle TARGET (photos when current layout is grid)', () => {
     const wrapper = mountNavButtons({ currentLayout: 'grid' });
+    expect(wrapper.find('[data-test="toggle-layout-button"]').attributes('aria-label')).toBe('photos');
+  });
+
+  it('aria-label shows the toggle TARGET (list when current layout is photos)', () => {
+    const wrapper = mountNavButtons({ currentLayout: 'photos' });
     expect(wrapper.find('[data-test="toggle-layout-button"]').attributes('aria-label')).toBe('list');
   });
 

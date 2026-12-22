@@ -85,7 +85,7 @@ function makeEntry(path: string, name: string, group: DirEntry['location_group']
 
 const personalEntry = makeEntry('C:/Users/Test/Desktop', 'Desktop', 'personal');
 const deviceEntry = makeEntry('shell:device', 'Phone', 'devices');
-const remoteEntry = makeEntry('sfm://remote/conn-1', 'Server', 'remote');
+const remoteEntry = makeEntry('ftp://conn-1', 'Server', 'remote');
 
 beforeEach(() => {
   vi.clearAllMocks();

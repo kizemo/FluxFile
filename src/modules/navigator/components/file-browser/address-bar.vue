@@ -79,7 +79,7 @@ const { shellPathChain } = useShellPathChain(() => props.currentPath);
 const shellDeviceEntries = computed(() => shellDevices.value.map(shellDeviceInfoToDirEntry));
 const locationsDirectoryItems = computed(() => {
   // 下拉要显示**连接名**而不是 32 位 ID（用户 2026-11-09 反馈 5）：
-  // 远程条目在地址栏里是 `sfm://remote/<uuid>`，`getPathDisplayName()` 只能回显末段 ID。
+  // 远程条目在地址栏里是 `ftp://<uuid>`，`getPathDisplayName()` 只能回显末段 ID。
   // `entry.name` 与「位置」页同源（remote-location-refs 里就是用户起的连接名）。
   return buildLocationsDirectoryFromDrives(
     drives.value,

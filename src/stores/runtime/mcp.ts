@@ -65,6 +65,26 @@ export interface McpDeployOutcome {
   changed: boolean;
 }
 
+/** 「每次审批」档下等待用户确认的写操作请求。字段与 Rust `WriteApproval` 一一对应。 */
+export interface McpWriteApproval {
+  id: string;
+  tool: string;
+  summary: string;
+  argsFingerprint: string;
+  createdAtMs: number;
+  expiresAtMs: number;
+  status: 'pending' | 'approved' | 'denied';
+}
+
+/** 命令树条目：前端命令面板同步给 Rust，供 MCP 工具与启动器端点枚举。 */
+export interface McpCommandTreeEntry {
+  id: string;
+  title: string;
+  extensionId: string;
+  shortcut?: string | null;
+  source?: string | null;
+}
+
 export const useMcpStore = defineStore('mcp', () => {
   const status = ref<McpStatus>({
     running: false,
@@ -77,6 +97,7 @@ export const useMcpStore = defineStore('mcp', () => {
   });
 
   const auditLog = ref<McpAuditEntry[]>([]);
+  const pendingApprovals = ref<McpWriteApproval[]>([]);
   const clients = ref<McpClientState[]>([]);
   const isLoading = ref(false);
   const isApplying = ref(false);
@@ -184,6 +205,47 @@ export const useMcpStore = defineStore('mcp', () => {
     }
   }
 
+  /** 读取「每次审批」档下的待确认写操作。读失败保留上一次列表，不伪造「没有待审批」。 */
+  async function refreshPendingApprovals(): Promise<void> {
+    try {
+      pendingApprovals.value = await invoke<McpWriteApproval[]>('mcp_list_pending_approvals');
+    }
+    catch {
+      // 保持原值：读不到不等于没有请求。
+    }
+  }
+
+  /** 批准或拒绝一条待审批写操作。批准只对同一工具 + 同一组参数生效一次。 */
+  async function resolveApproval(requestId: string, approved: boolean): Promise<boolean> {
+    try {
+      await invoke('mcp_resolve_approval', {
+        requestId,
+        approved,
+      });
+      errorMessage.value = null;
+      await refreshPendingApprovals();
+      return true;
+    }
+    catch (error) {
+      errorMessage.value = String(error);
+      await refreshPendingApprovals();
+      return false;
+    }
+  }
+
+  /**
+   * 把命令树同步给 Rust。失败不抛：MCP / 启动器是可选功能，
+   * 同步失败不该影响命令面板本身。
+   */
+  async function syncCommandTree(entries: McpCommandTreeEntry[]): Promise<void> {
+    try {
+      await invoke('mcp_sync_command_tree', { entries });
+    }
+    catch (error) {
+      console.warn('[mcp] failed to sync command tree:', error);
+    }
+  }
+
   /**
    * 读各客户端的部署现状。
    *
@@ -244,6 +306,7 @@ export const useMcpStore = defineStore('mcp', () => {
   return {
     status,
     auditLog,
+    pendingApprovals,
     clients,
     isLoading,
     isApplying,
@@ -258,6 +321,9 @@ export const useMcpStore = defineStore('mcp', () => {
     rotateToken,
     fetchClientConfig,
     syncFavorites,
+    refreshPendingApprovals,
+    resolveApproval,
+    syncCommandTree,
     installClient,
     uninstallClient,
   };

@@ -18,6 +18,16 @@ export type CompareLocation
     type: 'remote';
     connectionId: string;
     path: string;
+    /**
+     * 远程侧的协议 scheme（`ftp` / `ftps` / `sftp` / `baidupan` / …）。
+     *
+     * FORK-MODIFICATION 2026-12-22（批次 110）：远程路径的前缀换成了标准协议 URL，
+     * 显示时要按真实 scheme 拼，不能一律写 `ftp`。
+     *
+     * **只用于前端显示**：后端 `LocationRef` 不认这个字段（serde 默认忽略未知字段），
+     * 后端侧的权威仍然是连接表里的 `protocol`。
+     */
+    scheme?: string;
   };
 
 /** 条目种类。 */

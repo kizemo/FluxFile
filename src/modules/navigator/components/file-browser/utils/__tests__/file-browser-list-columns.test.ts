@@ -313,7 +313,7 @@ describe('file-browser-list-columns', () => {
     it('位置页把「修改时间」「创建时间」都藏起来', () => {
       // 位置页列的是磁盘，磁盘既没有修改时间也没有创建时间，
       // 那一列整列都是 `-`。
-      const hidden = getListColumnIdsHiddenForPath('sfm://locations');
+      const hidden = getListColumnIdsHiddenForPath('shell:MyComputerFolder');
 
       expect(hidden.size).toBeGreaterThan(0);
       expect(hidden.has('modified')).toBe(true);
@@ -321,7 +321,7 @@ describe('file-browser-list-columns', () => {
     });
 
     it('位置页保留「可用空间」', () => {
-      expect(getListColumnIdsHiddenForPath('sfm://locations').has('availableSpace')).toBe(false);
+      expect(getListColumnIdsHiddenForPath('shell:MyComputerFolder').has('availableSpace')).toBe(false);
     });
 
     it('普通目录把「可用空间」藏起来', () => {
@@ -340,7 +340,7 @@ describe('file-browser-list-columns', () => {
     });
 
     it('位置页算出来的可见性里没有日期列，其它列照旧', () => {
-      const visibility = applyListColumnVisibilityForPath(defaultVisibility, 'sfm://locations');
+      const visibility = applyListColumnVisibilityForPath(defaultVisibility, 'shell:MyComputerFolder');
 
       expect(visibility.modified).toBe(false);
       expect(visibility.created).toBe(false);
@@ -363,7 +363,7 @@ describe('file-browser-list-columns', () => {
     it('不修改传进来的那一份 —— 全局偏好不能被这一页改掉', () => {
       // 就地改的话，用户在位置页关掉一次「修改时间」，
       // 换个普通文件夹就再也回不来了。
-      const visibility = applyListColumnVisibilityForPath(defaultVisibility, 'sfm://locations');
+      const visibility = applyListColumnVisibilityForPath(defaultVisibility, 'shell:MyComputerFolder');
 
       expect(visibility).not.toBe(defaultVisibility);
       expect(defaultVisibility.modified).toBe(true);
@@ -376,7 +376,7 @@ describe('file-browser-list-columns', () => {
         modified: false,
       };
 
-      const visibility = applyListColumnVisibilityForPath(hiddenAlready, 'sfm://locations');
+      const visibility = applyListColumnVisibilityForPath(hiddenAlready, 'shell:MyComputerFolder');
 
       expect(visibility.modified).toBe(false);
       expect(visibility.created).toBe(false);
@@ -384,7 +384,7 @@ describe('file-browser-list-columns', () => {
 
     it('位置页的可见列里真的没有「修改时间」，却有「可用空间」', () => {
       // 前面几条只验了规则本身；这一条验「规则接上去之后列真的不见了」。
-      const visibility = applyListColumnVisibilityForPath(defaultVisibility, 'sfm://locations');
+      const visibility = applyListColumnVisibilityForPath(defaultVisibility, 'shell:MyComputerFolder');
       const columnIds = getVisibleListColumnDefinitions(visibility).map(definition => definition.id);
 
       expect(columnIds).not.toContain('modified');

@@ -47,8 +47,8 @@ export function getPathLastSegment(path: string): string {
 /**
  * 上级目录。已经在根上返回 `null` —— 对应关系不越出根。
  *
- * 「根」的两种：本地盘符根 `E:/`，远程连接根 `sfm://remote/<连接id>`。
- * 注意 `getRemoteParentPath` 在连接根上返回的是 `sfm://remote`（去掉 `/<连接id>`），
+ * 「根」的两种：本地盘符根 `E:/`，远程连接根 `ftp://<连接id>`。
+ * 注意 `getRemoteParentPath` 在连接根上返回的是 `ftp://`（去掉 `/<连接id>`），
  * 那不是一条能进树的路径，所以这里要自己先挡一道。
  */
 export function getPathParent(path: string): string | null {
@@ -82,7 +82,7 @@ export function appendPathSegment(currentPath: string, name: string): string | n
   const parsed = parseRemotePath(currentPath);
 
   if (parsed) {
-    return buildRemotePath(parsed.connectionId, `${parsed.remotePath}/${name}`);
+    return buildRemotePath(parsed.connectionId, `${parsed.remotePath}/${name}`, parsed.scheme);
   }
 
   // 本地：剥掉尾斜杠再接，盘符根 `E:/` 因此会得到 `E:/name` 而不是 `E:name`。
@@ -103,7 +103,7 @@ export function appendPathSegment(currentPath: string, name: string): string | n
  * 这就是用户说的「建立固定的关联」：关联不是配置出来的，
  * 是两格真正同步成功过的事实 —— 那种对应关系才敢信。
  *
- * key 就是路径本身。远程路径带 `sfm://` 前缀，和本地路径不会撞。
+ * key 就是路径本身。远程路径带标准协议前缀（`ftp://` / `sftp://`…），和本地路径不会撞。
  */
 export type LinkedPanePairs = Map<string, string>;
 

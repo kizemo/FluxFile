@@ -234,3 +234,84 @@ describe('mcp 一键部署', () => {
     expect(store.deployingClient).toBeNull();
   });
 });
+
+describe('mcp 写审批与命令树同步', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    invokeMock.mockReset();
+  });
+
+  const PENDING_APPROVAL = {
+    id: 'req-1',
+    tool: 'copy_entries',
+    summary: '复制 2 项到 D:\\dest',
+    argsFingerprint: 'fp-1',
+    createdAtMs: 1000,
+    expiresAtMs: 121000,
+    status: 'pending' as const,
+  };
+
+  it('keeps the last known approvals when polling fails', async () => {
+    // 读不到不等于没有待审批 —— 清空会让用户以为请求被处理了。
+    invokeMock.mockResolvedValueOnce([PENDING_APPROVAL]);
+    const store = useMcpStore();
+    await store.refreshPendingApprovals();
+    expect(store.pendingApprovals).toHaveLength(1);
+
+    invokeMock.mockRejectedValueOnce(new Error('offline'));
+    await store.refreshPendingApprovals();
+
+    expect(store.pendingApprovals).toHaveLength(1);
+  });
+
+  it('resolves an approval and refreshes the pending list', async () => {
+    invokeMock.mockResolvedValueOnce(undefined);
+    invokeMock.mockResolvedValueOnce([]);
+    const store = useMcpStore();
+
+    const ok = await store.resolveApproval('req-1', true);
+
+    expect(ok).toBe(true);
+    expect(invokeMock).toHaveBeenCalledWith('mcp_resolve_approval', {
+      requestId: 'req-1',
+      approved: true,
+    });
+    expect(invokeMock).toHaveBeenLastCalledWith('mcp_list_pending_approvals');
+    expect(store.pendingApprovals).toEqual([]);
+  });
+
+  it('reports a resolve failure and re-reads the queue', async () => {
+    invokeMock.mockRejectedValueOnce(new Error('request expired'));
+    invokeMock.mockResolvedValueOnce([PENDING_APPROVAL]);
+    const store = useMcpStore();
+
+    const ok = await store.resolveApproval('req-1', false);
+
+    expect(ok).toBe(false);
+    expect(store.errorMessage).toContain('request expired');
+    expect(store.pendingApprovals).toHaveLength(1);
+  });
+
+  it('passes the command tree to Rust under the entries key', async () => {
+    invokeMock.mockResolvedValueOnce(undefined);
+    const store = useMcpStore();
+    const entries = [{
+      id: 'builtin.toggleHidden',
+      title: 'Toggle hidden files',
+      extensionId: 'sigma',
+      shortcut: 'Ctrl+H',
+      source: 'builtin',
+    }];
+
+    await store.syncCommandTree(entries);
+
+    expect(invokeMock).toHaveBeenCalledWith('mcp_sync_command_tree', { entries });
+  });
+
+  it('swallows command tree sync failures', async () => {
+    invokeMock.mockRejectedValue(new Error('not running'));
+    const store = useMcpStore();
+
+    await expect(store.syncCommandTree([])).resolves.toBeUndefined();
+  });
+});

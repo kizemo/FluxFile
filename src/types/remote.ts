@@ -59,7 +59,7 @@ export type RemoteProxyConfig
 
 /** 一条已保存的远程连接。**不含密码**，只有指向密文的 `credentialKey`。 */
 export interface RemoteConnection {
-  /** uuid v4 simple。不得含正反斜杠 —— 它要嵌进 `sfm://remote/<id>/...`。 */
+  /** uuid v4 simple。不得含正反斜杠 —— 它要嵌进 `ftp://<id>/...`。 */
   id: string;
   name: string;
   protocol: RemoteProtocol;
@@ -408,7 +408,7 @@ export interface RemoteTestConnectionRequest {
  *
  * **凭据键就等于连接 id** —— 一条连接一份凭据，不另起一套编号。
  * 用 uuid v4 simple 的 32 位十六进制：不含正反斜杠，长度固定，没有 `/` 就能安全嵌进
- * `sfm://remote/<id>/...`。
+ * `ftp://<id>/...`。
  */
 export function createRemoteConnectionId(): string {
   const globalCrypto = globalThis.crypto;

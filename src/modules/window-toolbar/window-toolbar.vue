@@ -16,6 +16,9 @@ import CommandPaletteToolbarButton from '@/modules/extensions/components/command
 import { ProgressiveBlur, type ProgressiveBlurLayer } from '@/components/ui/progressive-blur';
 import { clearDocumentTextSelection } from '@/utils/document-selection';
 import { useAppWindowStore } from '@/stores/runtime/app-window';
+import { useUserSettingsStore } from '@/stores/storage/user-settings';
+// FORK-MODIFICATION 2026-12-21（P2-1 轻量布局编辑器）：工具栏按钮显隐。
+import { isToolbarButtonVisible } from '@/modules/settings/utils/layout-editor';
 
 interface ToolbarDragSession {
   pointerId: number;
@@ -30,6 +33,8 @@ const WINDOW_DRAG_EXCLUDED_SELECTOR = '.tab-bar';
 const route = useRoute();
 const appWindow = getCurrentWindow();
 const appWindowStore = useAppWindowStore();
+// FORK-MODIFICATION 2026-12-21（P2-1 轻量布局编辑器）：工具栏按钮显隐。
+const userSettingsStore = useUserSettingsStore();
 
 let toolbarDragSession: ToolbarDragSession | null = null;
 let shouldSuppressNextToolbarClick = false;
@@ -43,12 +48,26 @@ const isBlurred = computed(() => {
   return route.name === 'extensions';
 });
 
-const shouldShowGlobalSearchButton = computed(() => {
-  return route.name === 'home' || route.name === 'navigator';
+// FORK-MODIFICATION 2026-12-21（P2-1 轻量布局编辑器）：
+// 每一颗按钮的显示 = 「路由本来允不允许」 AND 「用户在布局编辑器里没有关掉它」。
+// 判据走 isToolbarButtonVisible（缺省视为可见），升级装机缺键时保持原样。
+const layoutEditor = computed(() => userSettingsStore.userSettings.layoutEditor);
+
+const shouldShowCommandPaletteButton = computed(() => {
+  return isToolbarButtonVisible(layoutEditor.value, 'commandPalette');
 });
 
-const shouldShowNavigatorToolbarExtras = computed(() => {
-  return route.name === 'navigator';
+const shouldShowGlobalSearchButton = computed(() => {
+  const routeAllows = route.name === 'home' || route.name === 'navigator';
+  return routeAllows && isToolbarButtonVisible(layoutEditor.value, 'globalSearch');
+});
+
+const shouldShowLanShareButton = computed(() => {
+  return route.name === 'navigator' && isToolbarButtonVisible(layoutEditor.value, 'lanShare');
+});
+
+const shouldShowStatusCenterButton = computed(() => {
+  return route.name === 'navigator' && isToolbarButtonVisible(layoutEditor.value, 'statusCenter');
 });
 
 const toolbarProgressiveBlurLayers: ProgressiveBlurLayer[] = [
@@ -213,14 +232,15 @@ onBeforeUnmount(() => {
       @pointerdown.capture="handleToolbarPointerDown"
     >
       <LanShareReplaceDialog />
-      <CommandPaletteToolbarButton />
+      <!-- FORK-MODIFICATION 2026-12-21（P2-1 轻量布局编辑器）：按钮显隐。 -->
+      <CommandPaletteToolbarButton v-if="shouldShowCommandPaletteButton" />
       <div class="window-toolbar-extension-embed-teleport-target" />
       <div class="window-toolbar-primary-teleport-target" />
       <Spacer class="window-toolbar-spacer" />
       <div class="window-toolbar-secondary-teleport-target" />
       <div class="window-toolbar-tertiary">
-        <LanShareToolbarButton v-if="shouldShowNavigatorToolbarExtras" />
-        <StatusCenterToolbarButton v-if="shouldShowNavigatorToolbarExtras" />
+        <LanShareToolbarButton v-if="shouldShowLanShareButton" />
+        <StatusCenterToolbarButton v-if="shouldShowStatusCenterButton" />
         <GlobalSearchToolbarButton v-if="shouldShowGlobalSearchButton" />
       </div>
       <WindowActions />

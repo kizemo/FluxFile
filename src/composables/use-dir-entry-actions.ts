@@ -131,7 +131,7 @@ export function useDirEntryActions() {
     const systemClipboard = await clipboardStore.readSystemClipboardFiles();
 
     // FORK-MODIFICATION 2026-11-11 (batch 9, R2): 系统剪贴板里若只有我们自己的
-    // `sfm://remote/…` URI（本机根本不存在的「路径」），它不许遮蔽应用内剪贴板。
+    // `ftp://…` URI（本机根本不存在的「路径」），它不许遮蔽应用内剪贴板。
     // 真机 2026-11-11 13:35：网盘内 Ctrl+C 把远程 URI 写进了系统剪贴板，
     // 本函数从此只看系统剪贴板、永不进入应用内分支 ⇒ 本地窗格 Ctrl+V 毫无反应
     // （用户报的「复制粘贴无效」）。这类残留按「空」处理：远程内容一律走
@@ -373,7 +373,7 @@ export function useDirEntryActions() {
     }
 
     // FORK-MODIFICATION 2026-10-20：远程条目走**远程**改名通道。
-    // 本地的 `rename_item` 对 `sfm://remote/...` 只会得到一句「路径不存在」。
+    // 本地的 `rename_item` 对 `ftp://...` 只会得到一句「路径不存在」。
     if (isRemotePath(entry.path)) {
       const result = await renameRemoteEntry(entry, trimmedName);
 
@@ -499,8 +499,8 @@ export function useDirEntryActions() {
     }
 
     // FORK-MODIFICATION 2026-10-20：远程目标走**远程**通道。
-    // 本地的 `create_item` 拿 `sfm://remote/...` 去问文件系统引擎，
-    // 只会得到一句 `Directory does not exist: sfm://remote/...`。
+    // 本地的 `create_item` 拿 `ftp://...` 去问文件系统引擎，
+    // 只会得到一句 `Directory does not exist: ftp://...`。
     //
     // **「新建文件」在远程侧是永久非目标**（规格 §1）——
     // 这里必须明确报错，而不是静默失败。

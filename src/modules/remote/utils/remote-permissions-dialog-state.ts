@@ -13,7 +13,7 @@
 import { ref, type Ref } from 'vue';
 
 export interface RemotePermissionsTarget {
-  /** `sfm://remote/<id>/<path>` 形式的完整路径。 */
+  /** `ftp://<id>/<path>` 形式的完整路径。 */
   path: string;
   /** 显示用的名字。 */
   name: string;

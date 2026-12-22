@@ -34,7 +34,7 @@ import {
   useFileBrowserRecursiveSearch,
 } from '../use-file-browser-recursive-search';
 
-const BACKEND_ERROR = '云盘目录递归检索失败（sfm://remote/conn-a/docs）：该连接当前没有勾选「加入全局检索」，索引层不可见。请先在设置的云盘连接里勾选它。';
+const BACKEND_ERROR = '云盘目录递归检索失败（ftp://conn-a/docs）：该连接当前没有勾选「加入全局检索」，索引层不可见。请先在设置的云盘连接里勾选它。';
 
 const RECURSIVE_ENTRY = {
   name: '分析报告.txt',
@@ -108,7 +108,7 @@ describe('useFileBrowserRecursiveSearch · 批次 65（W-18）', () => {
 
   it('后端报错原文被接住，不再静默降级', async () => {
     invokeMock.mockRejectedValue(BACKEND_ERROR);
-    const { holder, filterQuery } = mountComposable('sfm://remote/conn-a/docs');
+    const { holder, filterQuery } = mountComposable('ftp://conn-a/docs');
 
     filterQuery.value = '分析';
     await flushDebouncedSearch();
@@ -116,7 +116,7 @@ describe('useFileBrowserRecursiveSearch · 批次 65（W-18）', () => {
     expect(invokeMock).toHaveBeenCalledTimes(1);
     expect(invokeMock.mock.calls[0][0]).toBe('search_directory_recursive');
     expect(invokeMock.mock.calls[0][1]).toMatchObject({
-      rootPath: 'sfm://remote/conn-a/docs',
+      rootPath: 'ftp://conn-a/docs',
       query: '分析',
     });
     expect(holder.state!.recursiveSearchError.value).toBe(BACKEND_ERROR);
@@ -124,7 +124,7 @@ describe('useFileBrowserRecursiveSearch · 批次 65（W-18）', () => {
 
   it('后端成功时旧的错误提示被清掉', async () => {
     invokeMock.mockRejectedValueOnce(BACKEND_ERROR);
-    const { holder, filterQuery } = mountComposable('sfm://remote/conn-a/docs');
+    const { holder, filterQuery } = mountComposable('ftp://conn-a/docs');
 
     filterQuery.value = '分析';
     await flushDebouncedSearch();
@@ -141,7 +141,7 @@ describe('useFileBrowserRecursiveSearch · 批次 65（W-18）', () => {
 
   it('查询清空后错误提示不再成立，被清掉', async () => {
     invokeMock.mockRejectedValue(BACKEND_ERROR);
-    const { holder, filterQuery } = mountComposable('sfm://remote/conn-a/docs');
+    const { holder, filterQuery } = mountComposable('ftp://conn-a/docs');
 
     filterQuery.value = '分析';
     await flushDebouncedSearch();
@@ -155,7 +155,7 @@ describe('useFileBrowserRecursiveSearch · 批次 65（W-18）', () => {
 
   it('递归通道失败时当前层的过滤结果不受影响', async () => {
     invokeMock.mockRejectedValue(BACKEND_ERROR);
-    const { holder, filterQuery } = mountComposable('sfm://remote/conn-a/docs');
+    const { holder, filterQuery } = mountComposable('ftp://conn-a/docs');
 
     filterQuery.value = '分析';
     await flushDebouncedSearch();
@@ -183,7 +183,7 @@ describe('useFileBrowserRecursiveSearch · 批次 65（W-18）', () => {
 
 // FORK-MODIFICATION: 批次 70（W-18）—— 云盘作用域的「范围声明」判定。
 //
-// 声明只在三个条件同时成立时出现：当前目录在云盘（`sfm://remote/...`）、
+// 声明只在三个条件同时成立时出现：当前目录在云盘（`ftp://...`）、
 // 用户确实在搜索、后端没有报错。
 //
 // 判别性要求：好样本（远程 + 成功）与坏样本（本地 / 空查询 / 报错）各跑一次 ——
@@ -200,7 +200,7 @@ describe('useFileBrowserRecursiveSearch · 批次 70（W-18）云盘索引范围
 
   it('远程作用域 + 后端成功 + 有查询 ⇒ 声明成立', async () => {
     invokeMock.mockResolvedValue([RECURSIVE_ENTRY]);
-    const { holder, filterQuery } = mountComposable('sfm://remote/conn-a/docs');
+    const { holder, filterQuery } = mountComposable('ftp://conn-a/docs');
 
     filterQuery.value = '报告';
     await flushDebouncedSearch();
@@ -222,7 +222,7 @@ describe('useFileBrowserRecursiveSearch · 批次 70（W-18）云盘索引范围
   });
 
   it('远程作用域但查询为空 ⇒ 不声明', () => {
-    const { holder } = mountComposable('sfm://remote/conn-a/docs');
+    const { holder } = mountComposable('ftp://conn-a/docs');
 
     expect(holder.state!.isRemoteScope.value).toBe(true);
     expect(holder.state!.recursiveSearchIndexedScope.value).toBe(false);
@@ -230,7 +230,7 @@ describe('useFileBrowserRecursiveSearch · 批次 70（W-18）云盘索引范围
 
   it('远程作用域 + 后端报错 ⇒ 不声明：失败原因优先，两条提示不并列', async () => {
     invokeMock.mockRejectedValue(BACKEND_ERROR);
-    const { holder, filterQuery } = mountComposable('sfm://remote/conn-a/docs');
+    const { holder, filterQuery } = mountComposable('ftp://conn-a/docs');
 
     filterQuery.value = '分析';
     await flushDebouncedSearch();
@@ -241,7 +241,7 @@ describe('useFileBrowserRecursiveSearch · 批次 70（W-18）云盘索引范围
 
   it('路径切回本地后声明随之撤销', async () => {
     invokeMock.mockResolvedValue([RECURSIVE_ENTRY]);
-    const { holder, filterQuery, currentPath } = mountComposable('sfm://remote/conn-a/docs');
+    const { holder, filterQuery, currentPath } = mountComposable('ftp://conn-a/docs');
 
     filterQuery.value = '报告';
     await flushDebouncedSearch();

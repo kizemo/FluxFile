@@ -48,7 +48,7 @@ vi.mock('../composables/use-file-browser-context', () => ({
   }),
 }));
 
-const BACKEND_ERROR = '云盘目录递归检索失败（sfm://remote/conn-a/docs）：该连接当前没有勾选「加入全局检索」，索引层不可见。请先在设置的云盘连接里勾选它。';
+const BACKEND_ERROR = '云盘目录递归检索失败（ftp://conn-a/docs）：该连接当前没有勾选「加入全局检索」，索引层不可见。请先在设置的云盘连接里勾选它。';
 
 const STUBS = {
   Button: true,

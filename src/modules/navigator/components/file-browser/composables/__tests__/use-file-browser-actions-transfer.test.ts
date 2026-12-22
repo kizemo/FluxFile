@@ -101,7 +101,7 @@ const { useFileBrowserActions } = await import('../use-file-browser-actions');
 const { setRemoteTransferTargets } = await import('@/modules/remote/utils/remote-transfer-targets');
 
 const LOCAL_DIR = 'C:/Users/Duanyi/afm-acceptance';
-const REMOTE_DIR = 'sfm://remote/conn-1/vol1/team/upgrade';
+const REMOTE_DIR = 'ftp://conn-1/vol1/team/upgrade';
 
 function makeEntry(path: string, name: string, isDir: boolean): DirEntry {
   return {

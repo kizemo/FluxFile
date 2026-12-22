@@ -9,7 +9,7 @@
 // 引擎的结果**真的进了界面**吗？这组测试把最后一段锁死：
 //
 //   1. 客户端二次过滤（显示文件 / 显示目录）只按条目类型判断，不按路径判断
-//      ⇒ 云盘条目（`sfm://remote/...`）不会被前端悄悄丢掉；
+//      ⇒ 云盘条目（`ftp://...`）不会被前端悄悄丢掉；
 //   2. 按根目录分组不会把云盘条目分丢 ⇒ 它仍然落在某一组里；
 //   3. 结果列表组件真的把云盘条目的**文件名渲染进 DOM**。
 //
@@ -143,7 +143,7 @@ vi.mock('@/modules/navigator/components/file-browser/file-browser-actions-menu.v
 }));
 
 /** 批次 50–54 的真实云盘靶子（阿里云盘连接 646dacdb…）。 */
-const CLOUD_FILE_PATH = 'sfm://remote/646dacdb6ff34af4b26f88dd802baf02/Midjourney 使用心得+关键词分析.mp4';
+const CLOUD_FILE_PATH = 'ftp://646dacdb6ff34af4b26f88dd802baf02/Midjourney 使用心得+关键词分析.mp4';
 const CLOUD_FILE_NAME = 'Midjourney 使用心得+关键词分析.mp4';
 
 function createEntry(path: string, overrides: Partial<DirEntry> = {}): DirEntry {
@@ -159,7 +159,7 @@ function createEntry(path: string, overrides: Partial<DirEntry> = {}): DirEntry 
 }
 
 const CLOUD_FILE: DirEntry = createEntry(CLOUD_FILE_PATH, { name: CLOUD_FILE_NAME });
-const CLOUD_DIR: DirEntry = createEntry('sfm://remote/646dacdb6ff34af4b26f88dd802baf02/视频', {
+const CLOUD_DIR: DirEntry = createEntry('ftp://646dacdb6ff34af4b26f88dd802baf02/视频', {
   name: '视频',
   is_dir: true,
   is_file: false,
@@ -213,7 +213,9 @@ describe('global-search — 云盘条目的界面可见性（批次 55）', () =
     const cloudGroup = groups.find(group => group.entries.some(entry => entry.path === CLOUD_FILE_PATH));
 
     expect(cloudGroup).toBeDefined();
-    expect(cloudGroup?.driveRoot).toBe('/sfm:');
+    // 云盘路径是标准协议 URL（`ftp://<连接 id>/...`）⇒ 按「第一段」归组，
+    // 根是 `/ftp:`（旧协议下是 `/sfm:`）。
+    expect(cloudGroup?.driveRoot).toBe('/ftp:');
     expect(groups).toHaveLength(2);
   });
 

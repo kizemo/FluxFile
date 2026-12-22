@@ -30,7 +30,7 @@ import {
   type MaybeRefOrGetter,
 } from 'vue';
 import type { DirEntry } from '@/types/dir-entry';
-// FORK-MODIFICATION 2026-10-19：祖先回溯要认得 `sfm://remote/<id>` 这个根。
+// FORK-MODIFICATION 2026-10-19：祖先回溯要认得 `ftp://<id>` 这个根。
 import {
   getRemoteParentPath,
   isRemoteConnectionRootPath,
@@ -298,8 +298,8 @@ export function useFileTree(options: UseFileTreeOptions): UseFileTreeApi {
 
     // FORK-MODIFICATION 2026-10-19：远程路径的父级必须由 `parseRemotePath` 算。
     //
-    // 下面那段纯字符串切分会把 `sfm://remote/<id>/vol1` 一路切成
-    // `sfm://remote/<id>` → `sfm://remote` → `sfm:` —— 头两个都不是能列目录的路径，
+    // 下面那段纯字符串切分会把 `ftp://<id>/vol1` 一路切成
+    // `ftp://<id>` → `ftp://` → `sfm:` —— 头两个都不是能列目录的路径，
     // 而最后一个连分隔符都没有，`path` 于是被当成根。祖先回溯会一路走空，
     // 最后落到 `addRoot`，把一条本该显示成子节点的路径立成并列的根。
     if (isRemotePath(path)) {
@@ -330,8 +330,8 @@ export function useFileTree(options: UseFileTreeOptions): UseFileTreeApi {
    *
    * FORK-MODIFICATION 2026-10-19：树根改用连接的 `initialPath` 之后，
    * `expandedPaths` 里会出现树根**上面**的祖先 —— 根是
-   * `sfm://remote/<id>/vol1/@team/study_platform/wp_root` 时，
-   * `sfm://remote/<id>`、`…/vol1`、`…/@team` 都在那个集合里
+   * `ftp://<id>/vol1/@team/study_platform/wp_root` 时，
+   * `ftp://<id>`、`…/vol1`、`…/@team` 都在那个集合里
    * （`setSelectedPath` 把整条祖先链都放进去了，它并不知道树的根在哪）。
    *
    * 这些路径在树里**永远不该出现**：树从根起步，根之上的层不在树里。
@@ -833,7 +833,7 @@ function buildRoots(paths: string[], labels?: Record<string, string>): FileTreeN
 /**
  * 路径的层级数 —— 用来把一组路径排成**父先子后**。
  *
- * 只数分隔符段数：`sfm://remote/<id>/vol1/@team/wp_root/wp-content`
+ * 只数分隔符段数：`ftp://<id>/vol1/@team/wp_root/wp-content`
  * 与 `C:/Users/foo` 都满足「父的段数比子少 1」，排序结果一致。
  * 用段数而不是「字符串长度」：远程路径的段名长度差异很大，
  * 用长度排会把 `.../wp-content` 排到 `.../wp-content/themes` 前面去。

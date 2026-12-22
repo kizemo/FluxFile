@@ -5,12 +5,16 @@
 import { describe, expect, it } from 'vitest';
 import { resolveArchiveSelectionExtractRequest } from '@/utils/archive-selection-extract';
 
-const ARCHIVE = 'sfm://archive/C:/Users/Duanyi/fixture/search.zip';
+// FORK-MODIFICATION 2026-12-22（批次 110）：归档路径协议从
+// `sfm://archive/<包>::<包内路径>` 换成 `<包本机路径>/<包内路径>`，
+// 这里的夹具路径也跟着换（不再有 `::` 分隔符）。
+
+const ARCHIVE = 'C:/Users/Duanyi/fixture/search.zip/';
 
 function entry(name: string, innerPath: string, archive = ARCHIVE) {
   return {
     name,
-    path: `${archive}::${innerPath}`,
+    path: `${archive}${innerPath}`,
   };
 }
 
@@ -44,12 +48,12 @@ describe('resolveArchiveSelectionExtractRequest', () => {
     }])).toBeNull();
     expect(resolveArchiveSelectionExtractRequest([{
       name: 'search.zip',
-      path: `${ARCHIVE}::`,
+      path: ARCHIVE,
     }])).toBeNull();
   });
 
   it('returns null when entries come from different archives', () => {
-    const other = 'sfm://archive/C:/Users/Duanyi/fixture/sizes.zip';
+    const other = 'C:/Users/Duanyi/fixture/sizes.zip/';
 
     expect(resolveArchiveSelectionExtractRequest([
       entry('readme.txt', 'docs/readme.txt'),
@@ -58,7 +62,7 @@ describe('resolveArchiveSelectionExtractRequest', () => {
   });
 
   it('compares drive letters case-insensitively', () => {
-    const lower = 'sfm://archive/c:/users/duanyi/fixture/search.zip';
+    const lower = 'c:/users/duanyi/fixture/search.zip/';
     const request = resolveArchiveSelectionExtractRequest([
       entry('readme.txt', 'docs/readme.txt'),
       entry('guide.txt', 'docs/guide.txt', lower),

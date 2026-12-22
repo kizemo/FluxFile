@@ -5,7 +5,7 @@
 // FORK-MODIFICATION 2026-12-19（批次 94）：统一的「文件显示源」解析。
 //
 // 本地路径走 `convertFileSrc`，http(s) URL 原样透传；归档协议路径
-// （`sfm://archive/...`）没有本机文件可交给 asset 协议，必须先经
+// （`<归档本机路径>/<包内路径>`）没有本机文件可交给 asset 协议，必须先经
 // `read_file_binary` 取字节生成 Blob URL。快速查看、信息栏、打印视图
 // 三个入口共用这里，避免各自维护一份竞态与 revoke 逻辑。
 
@@ -18,7 +18,7 @@ import {
   type Ref,
 } from 'vue';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
-import { isArchivePath } from '@/utils/archive-paths';
+import { isArchiveLocationPath } from '@/utils/archive-paths';
 import { resolvePreviewMimeType } from '@/utils/preview-mime';
 
 const HTTP_URL_PATTERN = /^https?:\/\//i;
@@ -121,7 +121,7 @@ export function useFileDisplaySource(
         return;
       }
 
-      if (!isArchivePath(nextPath)) {
+      if (!isArchiveLocationPath(nextPath)) {
         sourceUrl.value = (options.resolveLocalUrl ?? convertFileSrc)(nextPath);
         return;
       }

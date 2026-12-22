@@ -50,7 +50,7 @@ export function groupFileBrowserEntries(entries: readonly DirEntry[]): GroupedEn
 // ---------------------------------------------------------------------------
 // FORK-MODIFICATION（2026-11-08，用户需求 1）：「位置」页按「分区 / 网盘 / 远程」分组。
 //
-// 「位置」页（`sfm://locations`）里的条目都带 `location_group` 标记，
+// 「位置」页（`shell:MyComputerFolder`）里的条目都带 `location_group` 标记，
 // 普通的「目录 / 图片 / 视频 / 其它」分组对它是**错的** ——
 // 分区里的盘符与网盘条目都是目录，按旧口径会全落进「文件夹」一组。
 //
@@ -137,7 +137,7 @@ export function getFileBrowserGridEntryOrder(entries: readonly DirEntry[]): DirE
 
 export function getFileBrowserVisualEntryOrder(
   entries: readonly DirEntry[],
-  layout: 'list' | 'grid' | 'tree' | undefined,
+  layout: 'list' | 'grid' | 'tree' | 'photos' | undefined,
 ): DirEntry[] {
   // FORK-MODIFICATION: 列表视图也分区了。键盘导航（getNavigationEntries）与
   // Shift 范围选择（getOrderedEntries）都走这里，于是「视觉顺序 / 键盘顺序 /

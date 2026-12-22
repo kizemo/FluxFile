@@ -14,7 +14,7 @@ import {
  * 门禁放行了 `copy` 还不够 —— 真机取证（`t8-item9-verdict.md` 步骤 3/4）显示：
  *
  * 1. `clipboard.ts::setClipboard` → `syncToSystemClipboard()` 会把
- *    `sfm://remote/...` 当**本地路径**喂给 `set_system_clipboard_files`。
+ *    `ftp://...` 当**本地路径**喂给 `set_system_clipboard_files`。
  *    系统剪贴板 CF_HDROP 只认真实绝对路径 ⇒ 这次写入注定无效，
  *    但应用**没有任何提示**，用户以为复制成功了。
  * 2. `use-dir-entry-actions.ts::pasteItems` 先读系统剪贴板。
@@ -30,7 +30,7 @@ import {
 // 单写 `\x` 会让 esbuild 直接 PARSE_ERROR（本轮踩过）。
 const LOCAL_BOOK = 'C:\\downloads\\books.pdf';
 const LOCAL_IMAGE = 'D:\\temp\\x.png';
-const REMOTE_IMAGE = 'sfm://remote/conn-a/pub/x.jpg';
+const REMOTE_IMAGE = 'ftp://conn-a/pub/x.jpg';
 
 describe('clipboard-routing', () => {
   describe('shouldSyncPathsToSystemClipboard', () => {

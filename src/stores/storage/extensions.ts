@@ -32,6 +32,11 @@ import {
   OFFICIAL_MARKET_SOURCE_ID,
   normalizeMarketSourceRecord,
 } from '@/modules/extensions/utils/market-sources';
+import {
+  loadLegacyPathMigrationOptions,
+  migrateLegacyPathsDeepWithReport,
+  type LegacyPathMigrationOptions,
+} from '@/utils/legacy-path-migration';
 import { useUserPathsStore } from './user-paths';
 import {
   canUseStartupStorageFastPath,
@@ -68,10 +73,16 @@ export const useExtensionsStorageStore = defineStore('extensionsStorage', () => 
       storage.value = await new LazyStore(storagePath);
       await storage.value.save();
 
-      const loadedFromBootstrap = loadStorageDataFromBootstrap(resolvedBootstrapFile);
+      // FORK-MODIFICATION 2026-12-22（批次 110）：迁移要先拿到「连接 id → scheme」。
+      const legacyMigrationOptions = await loadLegacyPathMigrationOptions();
+      const loadedFromBootstrap = loadStorageDataFromBootstrap(resolvedBootstrapFile, legacyMigrationOptions);
 
       if (!loadedFromBootstrap) {
-        await loadStorageData();
+        await loadStorageData(legacyMigrationOptions);
+      }
+      else if (legacyPathMigrationDirty) {
+        // FORK-MODIFICATION 2026-12-22（批次 110）：迁移过的数据写回磁盘。
+        await saveStorageData();
       }
 
       isInitialized.value = true;
@@ -81,14 +92,28 @@ export const useExtensionsStorageStore = defineStore('extensionsStorage', () => 
     }
   }
 
-  function applyExtensionsDataRecord(record: Record<string, unknown>) {
-    const installedExtensions = record.installedExtensions as ExtensionStorageData['installedExtensions'] | undefined;
-    const sharedBinaries = record.sharedBinaries as ExtensionStorageData['sharedBinaries'] | undefined;
-    const customBinaryPreferences = record.customBinaryPreferences as ExtensionStorageData['customBinaryPreferences'] | undefined;
-    const registryCache = record.registryCache as ExtensionStorageData['registryCache'] | undefined;
-    const registryCaches = record.registryCaches as ExtensionStorageData['registryCaches'] | undefined;
-    const marketSources = record.marketSources as ExtensionStorageData['marketSources'] | undefined;
-    const recentCommandIds = record.recentCommandIds as ExtensionStorageData['recentCommandIds'] | undefined;
+  // FORK-MODIFICATION 2026-12-22（批次 110）：读盘时迁移过旧路径协议 ⇒ 需要写回。
+  let legacyPathMigrationDirty = false;
+
+  function applyExtensionsDataRecord(
+    record: Record<string, unknown>,
+    legacyMigrationOptions?: LegacyPathMigrationOptions,
+  ) {
+    // FORK-MODIFICATION 2026-12-22（批次 110）：旧路径协议 → 新路径协议（读时迁移）。
+    const migrated = migrateLegacyPathsDeepWithReport(record, legacyMigrationOptions);
+
+    if (migrated.changed) {
+      legacyPathMigrationDirty = true;
+    }
+
+    const migratedRecord = migrated.value;
+    const installedExtensions = migratedRecord.installedExtensions as ExtensionStorageData['installedExtensions'] | undefined;
+    const sharedBinaries = migratedRecord.sharedBinaries as ExtensionStorageData['sharedBinaries'] | undefined;
+    const customBinaryPreferences = migratedRecord.customBinaryPreferences as ExtensionStorageData['customBinaryPreferences'] | undefined;
+    const registryCache = migratedRecord.registryCache as ExtensionStorageData['registryCache'] | undefined;
+    const registryCaches = migratedRecord.registryCaches as ExtensionStorageData['registryCaches'] | undefined;
+    const marketSources = migratedRecord.marketSources as ExtensionStorageData['marketSources'] | undefined;
+    const recentCommandIds = migratedRecord.recentCommandIds as ExtensionStorageData['recentCommandIds'] | undefined;
 
     if (installedExtensions) {
       extensionsData.value.installedExtensions = installedExtensions;
@@ -135,7 +160,7 @@ export const useExtensionsStorageStore = defineStore('extensionsStorage', () => 
     }
   }
 
-  async function loadStorageData(): Promise<void> {
+  async function loadStorageData(legacyMigrationOptions?: LegacyPathMigrationOptions): Promise<void> {
     if (!storage.value) return;
 
     try {
@@ -156,9 +181,12 @@ export const useExtensionsStorageStore = defineStore('extensionsStorage', () => 
         registryCaches,
         marketSources,
         recentCommandIds,
-      });
+      }, legacyMigrationOptions);
 
-      if (sharedBinaryKeyCountBeforeLoad > Object.keys(extensionsData.value.sharedBinaries).length) {
+      if (
+        legacyPathMigrationDirty
+        || sharedBinaryKeyCountBeforeLoad > Object.keys(extensionsData.value.sharedBinaries).length
+      ) {
         await saveStorageData();
       }
     }
@@ -167,7 +195,10 @@ export const useExtensionsStorageStore = defineStore('extensionsStorage', () => 
     }
   }
 
-  function loadStorageDataFromBootstrap(bootstrapFile?: StartupStorageFileBootstrap): boolean {
+  function loadStorageDataFromBootstrap(
+    bootstrapFile?: StartupStorageFileBootstrap,
+    legacyMigrationOptions?: LegacyPathMigrationOptions,
+  ): boolean {
     if (!canUseStartupStorageFastPath(bootstrapFile)) {
       return false;
     }
@@ -178,7 +209,7 @@ export const useExtensionsStorageStore = defineStore('extensionsStorage', () => 
       return true;
     }
 
-    applyExtensionsDataRecord(bootstrapRecord);
+    applyExtensionsDataRecord(bootstrapRecord, legacyMigrationOptions);
     return true;
   }
 

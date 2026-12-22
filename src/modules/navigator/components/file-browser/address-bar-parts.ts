@@ -12,7 +12,7 @@ import {
 import {
   buildArchivePath,
   getArchiveFileName,
-  isArchivePath,
+  isArchiveLocationPath,
   parseArchivePath,
 } from '@/utils/archive-paths';
 import {
@@ -25,8 +25,9 @@ import {
   buildRemoteConnectionPath,
   buildRemotePath,
   isRemotePath,
+  isRemoteRootPath,
   parseRemotePath,
-  REMOTE_SCHEME,
+  REMOTE_ROOT_PATH,
 } from '@/utils/remote-paths';
 import { getShellPathDisplayName, isShellPath } from '@/utils/shell-paths';
 import type { ShellPathCrumb } from '@/types/shell-device';
@@ -48,14 +49,14 @@ export type AddressBarPart = {
  * 这些测试就得整套重写 —— 而面包屑的判别点（路径拼得对不对）跟连接名从哪来无关。
  */
 export interface RemoteBreadcrumbContext {
-  /** `sfm://remote` 那一级的显示名（i18n）。 */
+  /** 远程空间根（`ftp://`）那一级的显示名（i18n）。 */
   rootLabel: string;
   /** 连接 id → 连接名。查不到时退回 id 本身。 */
   connectionNames: Record<string, string>;
 }
 
 const NO_REMOTE_CONTEXT: RemoteBreadcrumbContext = {
-  rootLabel: REMOTE_SCHEME,
+  rootLabel: REMOTE_ROOT_PATH,
   connectionNames: {},
 };
 
@@ -160,10 +161,12 @@ function buildShellAddressBarParts(
 
 /**
  * FORK-MODIFICATION 2026-10-18：远程面包屑（阶段 2 需求 1）。
+ * FORK-MODIFICATION 2026-12-22（批次 110）：协议前缀从自定义地址名 `sfm://remote`
+ * 换成**标准协议 URL**（`ftp://` / `sftp://` / `ftps://` / `baidupan://` / …）。
  *
  * ## 改动前为什么是错的
  *
- * `sfm://remote/c/pub` 走通用分支时，`getAddressBarSegments` 会切出
+ * `ftp://c/pub` 走通用分支时，`getAddressBarSegments` 会切出
  * `['sfm:', 'remote', 'c', 'pub']`，而 `sfm:` 里带冒号，被 `pathSegments[0].includes(':')`
  * 那条当成 **Windows 盘符**，拼成 `sfm:/remote/c/pub` —— 一个用户从没去过的路径。
  * 点面包屑的任何一级都会跳到那里去。
@@ -176,23 +179,29 @@ function buildShellAddressBarParts(
  *
  * ## 层级为什么是「远程 → 连接 → 路径」
  *
- * `getNavigableParentPath` 允许从 `sfm://remote/<id>` 上到 `sfm://remote`，
+ * `getNavigableParentPath` 允许从 `ftp://<id>` 上到 `ftp://`，
  * 所以根这一级必须存在，否则「返回上一级」会走进一个没有面包屑的页面。
+ *
+ * ## scheme 从哪来
+ *
+ * scheme 跟着路径走（`ftp://`、`sftp://`、`ftps://`…），所以每一级都用
+ * **当前路径解析出来的那个 scheme** 重建，不能写死 `ftp` ——
+ * 否则一条 SFTP 连接的面包屑会跳到 `ftp://` 下的同一个连接 id。
  */
 function buildRemoteAddressBarParts(
   path: string,
   context: RemoteBreadcrumbContext,
 ): AddressBarPart[] {
   const rootPart: AddressBarPart = {
-    path: REMOTE_SCHEME,
+    path: REMOTE_ROOT_PATH,
     name: context.rootLabel,
     isLast: false,
     disableDropTarget: true,
   };
 
-  // `sfm://remote` 本身不是一个连接，`parseRemotePath` 对它返回 null，
+  // `ftp://` 本身不是一个连接，`parseRemotePath` 对它返回 null，
   // 所以必须先于解析单独处理。
-  if (path === REMOTE_SCHEME) {
+  if (isRemoteRootPath(path)) {
     return [{
       ...rootPart,
       isLast: true,
@@ -212,7 +221,7 @@ function buildRemoteAddressBarParts(
     ? []
     : parsed.remotePath.slice(1).split('/');
 
-  const connectionPath = buildRemoteConnectionPath(parsed.connectionId);
+  const connectionPath = buildRemoteConnectionPath(parsed.connectionId, parsed.scheme);
 
   if (connectionPath === null) {
     return [];
@@ -230,7 +239,11 @@ function buildRemoteAddressBarParts(
   ];
 
   segments.forEach((segment, index) => {
-    const partialPath = buildRemotePath(parsed.connectionId, `/${segments.slice(0, index + 1).join('/')}`);
+    const partialPath = buildRemotePath(
+      parsed.connectionId,
+      `/${segments.slice(0, index + 1).join('/')}`,
+      parsed.scheme,
+    );
 
     if (partialPath === null) {
       return;
@@ -266,7 +279,7 @@ export function buildAddressBarParts(
   }
 
   // 必须排在 `canonicalizePath` 之前：canonicalizePath 会把尾斜杠剥掉，
-  // 通用分支会把 `sfm:` 当盘符（见 buildRemoteAddressBarParts 的注释）。
+  // 通用分支会把 `ftp:` 当盘符（见 buildRemoteAddressBarParts 的注释）。
   if (isRemotePath(currentPath)) {
     return buildRemoteAddressBarParts(currentPath, remoteContext);
   }
@@ -283,7 +296,10 @@ export function buildAddressBarParts(
   }
 
   // FORK-MODIFICATION 2026-12-19（批次 90）：归档路径面包屑 = 本机所在目录各级 + 归档文件名 + 内部各级。
-  if (isArchivePath(currentPath)) {
+  //
+  // FORK-MODIFICATION 2026-12-22（批次 110）：用严格谓词 `isArchiveLocationPath` ——
+  // 本机那个 `C:/Data/a.zip` **文件**不该走归档面包屑（它就是普通文件）。
+  if (isArchiveLocationPath(currentPath)) {
     const parsed = parseArchivePath(currentPath);
 
     if (parsed === null) {

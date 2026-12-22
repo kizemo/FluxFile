@@ -35,7 +35,7 @@ export type ExtendedVirtualEntry = {
 /**
  * 「位置」页的分区归类（用户 2026-11-08 需求 1）。
  *
- * 只有 `sfm://locations` 这个虚拟目录里的条目会带这个标记：
+ * 只有 `shell:MyComputerFolder` 这个虚拟目录里的条目会带这个标记：
  * - `drives`：盘符 / 分区
  * - `devices`：shell 设备（手机 / MTP 便携设备，批次 23）—— 它们不是卷
  * - `netdisk`：网盘连接（当前是百度网盘）
@@ -80,7 +80,7 @@ export type DirEntry = {
   thumbnail_url?: string | null;
   hard_link_count?: number | null;
   /**
-   * 「位置」页分区标记。只有 `sfm://locations` 里的条目会带，详见 `LocationGroup`。
+   * 「位置」页分区标记。只有 `shell:MyComputerFolder` 里的条目会带，详见 `LocationGroup`。
    */
   location_group?: LocationGroup | null;
   /**

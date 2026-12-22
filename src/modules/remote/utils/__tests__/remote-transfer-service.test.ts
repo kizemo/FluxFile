@@ -14,7 +14,7 @@
 //    现在先问一句「要不要覆盖」，而且这一次问的决定对**整批**生效。
 //
 // 3. **粘到远程面板报 `Destination path does not exist`** ——
-//    旧实现把 `sfm://remote/...` 丢给本地复制引擎。
+//    旧实现把 `ftp://...` 丢给本地复制引擎。
 //    现在这一趟必须由远程通道自己吃掉，**绝不能落回本地复制**。
 //
 // 每条用例都带**阴性对照**：不满足条件时，确认那一侧**没有**被调用，
@@ -123,7 +123,7 @@ const {
   toRemoteTransferItems,
 } = await import('../remote-transfer-service');
 
-const REMOTE_DIR = 'sfm://remote/conn-1/var/www/wordpress';
+const REMOTE_DIR = 'ftp://conn-1/var/www/wordpress';
 
 interface InvokeCall {
   command: string;
@@ -626,7 +626,7 @@ describe('远程传输编排层', () => {
         isDirectory: false,
         size: 10,
       }],
-      'sfm://remote/conn-2/var/www',
+      'ftp://conn-2/var/www',
     );
 
     expect(outcome).toBe(false);
@@ -676,9 +676,9 @@ describe('远程传输编排层', () => {
   });
 
   it('只有路径时 → 名字取路径末段（远程路径也成立）', () => {
-    expect(remoteTransferItemsFromPaths(['sfm://remote/conn-1/var/www/index.html'])).toEqual([
+    expect(remoteTransferItemsFromPaths(['ftp://conn-1/var/www/index.html'])).toEqual([
       {
-        path: 'sfm://remote/conn-1/var/www/index.html',
+        path: 'ftp://conn-1/var/www/index.html',
         name: 'index.html',
         isDirectory: false,
         size: null,

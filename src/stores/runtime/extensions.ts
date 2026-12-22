@@ -88,7 +88,8 @@ import {
 } from '@/modules/extensions/utils/toast-utils';
 import { filterReachableRegistryEntries } from '@/modules/extensions/utils/registry-utils';
 import { syncManifestBinariesForExtension } from '@/modules/extensions/runtime/manifest-binaries';
-import { setWorkerDiagnosticSink } from '@/modules/extensions/runtime/worker-diagnostics';
+import { createExtensionSupervisor } from '@/modules/extensions/runtime/extension-supervisor';
+import { recordWorkerDiagnostic, setWorkerDiagnosticSink } from '@/modules/extensions/runtime/worker-diagnostics';
 import { createPersistingWorkerDiagnosticSink } from '@/modules/extensions/utils/worker-diagnostic-persistence';
 import { reconcileCustomBinaryPreferences } from '@/modules/extensions/utils/reconcile-custom-binary-preferences';
 import {
@@ -132,6 +133,10 @@ export const useExtensionsStore = defineStore('extensions', () => {
   setWorkerDiagnosticSink(
     createPersistingWorkerDiagnosticSink(storageStore),
   );
+
+  // P2-4：扩展 worker 崩溃/挂死时的自动拉起策略（退避 + 熔断）。
+  const extensionWorkerSupervisor = createExtensionSupervisor();
+  const extensionWorkerRestartTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   const registry = ref<MergedExtensionRegistry | null>(null);
   const registryFetchedAt = ref<number | null>(null);
@@ -1758,9 +1763,91 @@ export const useExtensionsStore = defineStore('extensions', () => {
     manifest: ExtensionManifest,
     activationEvent: ExtensionActivationEvent,
   ): Promise<void> {
-    await loadExtensionRuntime(extensionId, manifest, activationEvent);
+    await loadExtensionRuntime(extensionId, manifest, activationEvent, {
+      onFatalError: (error) => {
+        scheduleExtensionRuntimeRestart(extensionId, error);
+      },
+    });
 
     syncRegistrationsFromApi();
+  }
+
+  function scheduleExtensionRuntimeRestart(extensionId: string, error: Error): void {
+    recordWorkerDiagnostic({
+      extensionId,
+      stage: 'runtime.fatal',
+      level: 'error',
+      message: error.message,
+      detail: error.stack ?? '',
+    });
+
+    if (extensionWorkerRestartTimers.has(extensionId)) {
+      return;
+    }
+
+    const decision = extensionWorkerSupervisor.recordFailure(extensionId);
+
+    if (decision.action === 'halt') {
+      recordWorkerDiagnostic({
+        extensionId,
+        stage: 'runtime.restart.halted',
+        level: 'error',
+        message: `circuit open after ${decision.failuresInWindow} runtime failures in the restart window`,
+      });
+      return;
+    }
+
+    recordWorkerDiagnostic({
+      extensionId,
+      stage: 'runtime.restart.scheduled',
+      message: `attempt ${decision.attempt} in ${decision.delayMs} ms`,
+    });
+
+    const timer = setTimeout(() => {
+      extensionWorkerRestartTimers.delete(extensionId);
+      void restartExtensionAfterRuntimeFailure(extensionId, decision.attempt);
+    }, decision.delayMs);
+
+    extensionWorkerRestartTimers.set(extensionId, timer);
+  }
+
+  async function restartExtensionAfterRuntimeFailure(
+    extensionId: string,
+    attempt: number,
+  ): Promise<void> {
+    const loaded = loadedExtensions.value.get(extensionId);
+    const installed = installedExtensions.value.find(extension => extension.id === extensionId);
+
+    if (!loaded || !installed || !installed.enabled) {
+      return;
+    }
+
+    const activationEvent = loaded.activationEvent ?? 'onStartup';
+
+    try {
+      await unloadExtension(extensionId, {
+        preserveSupervisorState: true,
+        skipDeactivate: true,
+      });
+      await loadExtensionForEvent(extensionId, installed.manifest, activationEvent);
+      recordWorkerDiagnostic({
+        extensionId,
+        stage: 'runtime.restart.ok',
+        message: `runtime restarted (attempt ${attempt})`,
+      });
+    }
+    catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+
+      recordWorkerDiagnostic({
+        extensionId,
+        stage: 'runtime.restart.failed',
+        level: 'error',
+        message,
+      });
+
+      scheduleExtensionRuntimeRestart(extensionId, new Error(`runtime restart failed: ${message}`));
+    }
   }
 
   function syncRegistrationsFromApi(): void {
@@ -1854,7 +1941,24 @@ export const useExtensionsStore = defineStore('extensions', () => {
     }
   }
 
-  async function unloadExtension(extensionId: string): Promise<void> {
+  async function unloadExtension(
+    extensionId: string,
+    options?: {
+      preserveSupervisorState?: boolean;
+      skipDeactivate?: boolean;
+    },
+  ): Promise<void> {
+    const restartTimer = extensionWorkerRestartTimers.get(extensionId);
+
+    if (restartTimer !== undefined) {
+      clearTimeout(restartTimer);
+      extensionWorkerRestartTimers.delete(extensionId);
+    }
+
+    if (!options?.preserveSupervisorState) {
+      extensionWorkerSupervisor.reset(extensionId);
+    }
+
     const loaded = loadedExtensions.value.get(extensionId);
 
     if (!loaded) return;
@@ -1862,7 +1966,9 @@ export const useExtensionsStore = defineStore('extensions', () => {
     extensionLoadGeneration.set(extensionId, (extensionLoadGeneration.get(extensionId) ?? 0) + 1);
     pendingExtensionLoads.delete(extensionId);
 
-    await unloadExtensionRuntime(extensionId);
+    await (options?.skipDeactivate
+      ? unloadExtensionRuntime(extensionId, { skipDeactivate: true })
+      : unloadExtensionRuntime(extensionId));
 
     clearExtensionRegistrations(extensionId);
 

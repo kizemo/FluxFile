@@ -12,7 +12,7 @@
 
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-// FORK-MODIFICATION 2026-10-19：祖先链要认得 `sfm://remote/<id>` 这个根。
+// FORK-MODIFICATION 2026-10-19：祖先链要认得 `ftp://<id>` 这个根。
 import {
   getRemoteParentPath,
   isRemoteConnectionRootPath,
@@ -90,9 +90,9 @@ export function parentDirectoryPath(path: string): string | null {
   // Windows drive root: 'C:/', 'C:'
   if (/^[A-Z]:\/?$/i.test(path)) return null;
 
-  // FORK-MODIFICATION 2026-10-19：远程连接根 `sfm://remote/<id>` 就是根。
+  // FORK-MODIFICATION 2026-10-19：远程连接根 `ftp://<id>` 就是根。
   //
-  // 不认它的话，祖先链会一路爬到 `sfm://remote`、`sfm:` —— 这些路径树里根本没有，
+  // 不认它的话，祖先链会一路爬到 `ftp://`、`sfm:` —— 这些路径树里根本没有，
   // `expandedPaths` 装进去之后 `useFileTree` 一个都匹配不上，结果就是
   // 「根出现了但永远展不开」（用户 2026-10-19 实测）。
   if (isRemotePath(path)) {
@@ -175,13 +175,49 @@ export const useFolderTreeStore = defineStore('folderTree', () => {
     expandedPaths.value = next;
   }
 
+  /**
+   * FORK-MODIFICATION 2026-12-22（手风琴式目录树）：
+   * 同一父级下只保留一个展开分支。展开一个目录时，把同层的其它展开项连同
+   * 它们的后代一起收起；收起一个目录时也收起其整棵子树。
+   */
+  function removeDescendantsOf(path: string, target: Set<string>): void {
+    for (const candidate of Array.from(target)) {
+      let parent = parentDirectoryPath(candidate);
+
+      while (parent) {
+        if (parent === path) {
+          target.delete(candidate);
+          break;
+        }
+
+        const nextParent = parentDirectoryPath(parent);
+        if (nextParent === parent) break;
+        parent = nextParent;
+      }
+    }
+  }
+
+  function collapseSiblingBranches(path: string, target: Set<string>): void {
+    const parent = parentDirectoryPath(path);
+
+    for (const candidate of Array.from(target)) {
+      if (candidate === path) continue;
+      if (parentDirectoryPath(candidate) !== parent) continue;
+
+      target.delete(candidate);
+      removeDescendantsOf(candidate, target);
+    }
+  }
+
   function toggleExpanded(path: string): void {
     const next = new Set(expandedPaths.value);
 
     if (next.has(path)) {
       next.delete(path);
+      removeDescendantsOf(path, next);
     }
     else {
+      collapseSiblingBranches(path, next);
       next.add(path);
     }
 
@@ -191,6 +227,7 @@ export const useFolderTreeStore = defineStore('folderTree', () => {
   function expandPath(path: string): void {
     if (expandedPaths.value.has(path)) return;
     const next = new Set(expandedPaths.value);
+    collapseSiblingBranches(path, next);
     next.add(path);
     expandedPaths.value = next;
   }

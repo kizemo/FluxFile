@@ -4,7 +4,9 @@ Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 -->
 
 <script setup lang="ts">
-import { computed, inject, markRaw } from 'vue';
+import {
+  computed, inject, markRaw, ref, watch,
+} from 'vue';
 import { useI18n } from 'vue-i18n';
 import { invoke } from '@tauri-apps/api/core';
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
@@ -22,7 +24,8 @@ import { useArchiveJobsStore } from '@/stores/runtime/archive-jobs';
 import { translateArchiveErrorMessage } from '@/utils/translate-archive-error-message';
 import normalizePath, { getParentPath } from '@/utils/normalize-path';
 import { isExtractableArchiveExtension, archiveDisplayStem } from '@/utils/archive-formats';
-import { isArchivePath } from '@/utils/archive-paths';
+import { isArchiveLocationPath } from '@/utils/archive-paths';
+import { canProbeLocalFileArchive, detectLocalArchiveFormat } from '@/utils/archive-sniff';
 import { resolveArchiveSelectionExtractRequest } from '@/utils/archive-selection-extract';
 
 const props = defineProps<{
@@ -78,7 +81,7 @@ const extractHereDestination = computed(() => {
   return parentDirectoryOfEntry(firstEntry);
 });
 
-const extractableArchiveEntry = computed(() => {
+const selectedSingleFileEntry = computed<DirEntry | null>(() => {
   if (props.selectedEntries.length !== 1) {
     return null;
   }
@@ -91,7 +94,83 @@ const extractableArchiveEntry = computed(() => {
 
   // FORK-MODIFICATION 2026-12-20（批次 102）：归档内条目不是本机归档文件，
   // 整包解压语义不成立（走下面的 archiveSelectionRequest 单条「解压到…」）。
-  if (isArchivePath(entry.path)) {
+  if (isArchiveLocationPath(entry.path)) {
+    return null;
+  }
+
+  return entry;
+});
+
+/**
+ * FORK-MODIFICATION 2026-12-22：扩展名不认识、但可能是改了名的压缩包的单条本地文件。
+ * 这类条目的「解压到」入口要等后端按文件头嗅探确认后再显示。
+ */
+const sniffCandidateEntry = computed<DirEntry | null>(() => {
+  const entry = selectedSingleFileEntry.value;
+
+  if (!entry) {
+    return null;
+  }
+
+  if (isExtractableArchiveExtension((entry.ext ?? '').toLowerCase())) {
+    return null;
+  }
+
+  if (entry.name.toLowerCase().endsWith('.lnk')) {
+    return null;
+  }
+
+  if (!canProbeLocalFileArchive(entry.path)) {
+    return null;
+  }
+
+  return entry;
+});
+
+const sniffedArchiveEntry = ref<DirEntry | null>(null);
+let sniffRequestId = 0;
+
+function sameEntrySnapshot(a: DirEntry | null, b: DirEntry | null): boolean {
+  return a !== null
+    && b !== null
+    && a.path === b.path
+    && a.size === b.size
+    && a.modified_time === b.modified_time;
+}
+
+watch(
+  () => {
+    const entry = sniffCandidateEntry.value;
+    return entry ? `${entry.path}\u0000${entry.size}\u0000${entry.modified_time}` : null;
+  },
+  async () => {
+    const requestId = ++sniffRequestId;
+    sniffedArchiveEntry.value = null;
+
+    const entry = sniffCandidateEntry.value;
+
+    if (!entry) {
+      return;
+    }
+
+    const info = await detectLocalArchiveFormat(entry.path);
+
+    // 选区在等待期间变了就丢弃这次结果，避免把旧条目的嗅探结果套到新条目上。
+    if (requestId !== sniffRequestId) {
+      return;
+    }
+
+    if (info?.extractable) {
+      sniffedArchiveEntry.value = entry;
+    }
+  },
+  { immediate: true },
+);
+
+const extractableArchiveEntry = computed(() => {
+  const entry = selectedSingleFileEntry.value;
+
+  if (!entry) {
     return null;
   }
 
@@ -99,11 +178,16 @@ const extractableArchiveEntry = computed(() => {
 
   // FORK-MODIFICATION 2026-11-30（缺陷三）：以前这里只认 `.zip`，
   // `.rar` / `.7z` / `.tar.gz` 之类的压缩文件右键时没有「解压到」子菜单。
-  if (!isExtractableArchiveExtension(extension)) {
-    return null;
+  if (isExtractableArchiveExtension(extension)) {
+    return entry;
   }
 
-  return entry;
+  // FORK-MODIFICATION 2026-12-22：扩展名不认识时，用后端嗅探结果兜底。
+  if (sameEntrySnapshot(sniffedArchiveEntry.value, entry)) {
+    return entry;
+  }
+
+  return null;
 });
 
 const showExtractSubmenu = computed(() => extractableArchiveEntry.value !== null);
@@ -126,6 +210,11 @@ const showCompressSubmenu = computed(() => {
     const only = props.selectedEntries[0];
 
     if (!only.is_dir && isExtractableArchiveExtension((only.ext ?? '').toLowerCase())) {
+      return false;
+    }
+
+    // 改了名的压缩包同样不该再被当成普通文件去压缩。
+    if (!only.is_dir && sameEntrySnapshot(sniffedArchiveEntry.value, only)) {
       return false;
     }
   }

@@ -23,7 +23,7 @@ import {
 } from '../linked-split-sync';
 
 const CONN = 'e2b24ab525544dc7adeb5cedb192179b';
-const REMOTE_ROOT = `sfm://remote/${CONN}/vol1/@team/study_platform/wp_root`;
+const REMOTE_ROOT = `ftp://${CONN}/vol1/@team/study_platform/wp_root`;
 const LOCAL_ROOT = 'E:/website_sbt';
 
 function panes(left: LinkedPanePosition, right: LinkedPanePosition): LinkedPanePosition[] {
@@ -126,7 +126,7 @@ describe('planLinkedPaneNavigation · 跨本地/远程按目录名对齐', () =>
   it('右格进入 themes，左格收到本地同名子目录', () => {
     const result = planLinkedPaneNavigation({
       fromTabId: 'right',
-      fromPath: `sfm://remote/${CONN}/vol1/@team/study_platform/wp_content/themes`,
+      fromPath: `ftp://${CONN}/vol1/@team/study_platform/wp_content/themes`,
       panes: panes(
         {
           tabId: 'left',
@@ -134,7 +134,7 @@ describe('planLinkedPaneNavigation · 跨本地/远程按目录名对齐', () =>
         },
         {
           tabId: 'right',
-          path: `sfm://remote/${CONN}/vol1/@team/study_platform/wp_content/themes`,
+          path: `ftp://${CONN}/vol1/@team/study_platform/wp_content/themes`,
         },
       ),
       pending: null,
@@ -158,13 +158,13 @@ describe('planLinkedPaneNavigation · 跨本地/远程按目录名对齐', () =>
         },
         {
           tabId: 'right',
-          path: `sfm://remote/${CONN}`,
+          path: `ftp://${CONN}`,
         },
       ),
       pending: null,
     });
 
-    expect(result?.path).toBe(`sfm://remote/${CONN}/wp_root`);
+    expect(result?.path).toBe(`ftp://${CONN}/wp_root`);
   });
 
   it('跨族时只取最后一段，父路径不跟着搬', () => {
@@ -178,13 +178,13 @@ describe('planLinkedPaneNavigation · 跨本地/远程按目录名对齐', () =>
         },
         {
           tabId: 'right',
-          path: `sfm://remote/${CONN}/pub`,
+          path: `ftp://${CONN}/pub`,
         },
       ),
       pending: null,
     });
 
-    expect(result?.path).toBe(`sfm://remote/${CONN}/pub/twentytwenty`);
+    expect(result?.path).toBe(`ftp://${CONN}/pub/twentytwenty`);
   });
 });
 
@@ -216,15 +216,15 @@ describe('planLinkedPaneNavigation · 同族维持旧的绝对路径行为', () 
   it('远程 ↔ 远程：同样跳到同一个绝对目录', () => {
     const result = planLinkedPaneNavigation({
       fromTabId: 'right',
-      fromPath: `sfm://remote/${CONN}/pub/demo`,
+      fromPath: `ftp://${CONN}/pub/demo`,
       panes: panes(
         {
           tabId: 'left',
-          path: `sfm://remote/${CONN}/docs`,
+          path: `ftp://${CONN}/docs`,
         },
         {
           tabId: 'right',
-          path: `sfm://remote/${CONN}/pub/demo`,
+          path: `ftp://${CONN}/pub/demo`,
         },
       ),
       pending: null,
@@ -232,7 +232,7 @@ describe('planLinkedPaneNavigation · 同族维持旧的绝对路径行为', () 
 
     expect(result).toEqual({
       tabId: 'left',
-      path: `sfm://remote/${CONN}/pub/demo`,
+      path: `ftp://${CONN}/pub/demo`,
     });
   });
 });
@@ -365,8 +365,8 @@ describe('getPathLastSegment', () => {
     ['本地路径', 'E:/website_sbt/wp-content', 'wp-content'],
     ['本地尾斜杠', 'E:/website_sbt/wp-content/', 'wp-content'],
     ['本地反斜杠', 'E:\\website_sbt\\wp-content', 'wp-content'],
-    ['远程路径', `sfm://remote/${CONN}/vol1/wp_root`, 'wp_root'],
-    ['远程连接根', `sfm://remote/${CONN}`, ''],
+    ['远程路径', `ftp://${CONN}/vol1/wp_root`, 'wp_root'],
+    ['远程连接根', `ftp://${CONN}`, ''],
   ])('%s 取最后一段', (_label, input, expected) => {
     expect(getPathLastSegment(input)).toBe(expected);
   });
@@ -382,7 +382,7 @@ describe('appendPathSegment', () => {
   });
 
   it('远程路径经 buildRemotePath 拼接而不是字符串硬接', () => {
-    expect(appendPathSegment('sfm://remote/c1/pub', 'docs')).toBe('sfm://remote/c1/pub/docs');
+    expect(appendPathSegment('ftp://c1/pub', 'docs')).toBe('ftp://c1/pub/docs');
   });
 });
 
@@ -408,19 +408,19 @@ describe('getPathParent', () => {
   it.each([
     ['本地盘符根', 'E:/'],
     ['本地盘符根不带斜杠', 'E:'],
-    ['远程连接根', `sfm://remote/${CONN}`],
-    ['远程 scheme 本身', 'sfm://remote'],
+    ['远程连接根', `ftp://${CONN}`],
+    ['远程 scheme 本身', 'ftp://'],
     ['空路径', ''],
   ])('%s 没有上级', (_label, input) => {
     expect(getPathParent(input)).toBeNull();
   });
 
-  it('远程逐级上溯时停在连接根，不会跑到 sfm://remote', () => {
-    // getRemoteParentPath 在连接根上返回的是 `sfm://remote` —— 那不是能进树的路径，
+  it('远程逐级上溯时停在连接根，不会跑到 ftp://', () => {
+    // getRemoteParentPath 在连接根上返回的是 `ftp://` —— 那不是能进树的路径，
     // 所以这里必须自己先挡一道。
     expect(getPathParent(`${REMOTE_ROOT}/wp-content`)).toBe(REMOTE_ROOT);
-    expect(getPathParent(`sfm://remote/${CONN}/vol1`)).toBe(`sfm://remote/${CONN}`);
-    expect(getPathParent(`sfm://remote/${CONN}/vol1/@team`)).toBe(`sfm://remote/${CONN}/vol1`);
+    expect(getPathParent(`ftp://${CONN}/vol1`)).toBe(`ftp://${CONN}`);
+    expect(getPathParent(`ftp://${CONN}/vol1/@team`)).toBe(`ftp://${CONN}/vol1`);
   });
 
   it('POSIX 绝对路径上溯到 /', () => {
