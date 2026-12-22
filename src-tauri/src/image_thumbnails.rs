@@ -34,12 +34,12 @@ const THUMBNAIL_MAX_DIMENSION: u32 = 384;
 /// 2026-10-28 从 5000 收紧到 2000：实测增长约 265 张/天，5000 的上限意味着
 /// 「某一刻全部缩略图被清空、全部重生成」。超限现在按最旧优先淘汰，
 /// 不再整体清空，所以这个数字只决定缓存能长到多大，不再决定体验。
-const MAX_THUMBNAIL_CACHE_ITEM_COUNT: usize = 2000;
+const MAX_THUMBNAIL_CACHE_ITEM_COUNT: usize = 800;
 /// 缩略图缓存的字节数上限（256 MB）。
 ///
 /// 2026-10-28 从 1 GB 收紧到 256 MB：实测 4249 张就占了 434 MB，
 /// 单张中位数 121 KB，1 GB 迟早会撞上。
-const MAX_THUMBNAIL_CACHE_SIZE_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_THUMBNAIL_CACHE_SIZE_BYTES: u64 = 96 * 1024 * 1024;
 const THUMBNAIL_CACHE_LIMIT_CHECK_INTERVAL: usize = 100;
 const MAX_THUMBNAIL_SOURCE_FILE_SIZE_BYTES: u64 = 128 * 1024 * 1024;
 const MAX_THUMBNAIL_SOURCE_DIMENSION: u32 = 32_768;
@@ -68,7 +68,7 @@ const MAX_THUMBNAIL_DECODE_ALLOCATION_BYTES: u64 = 64 * 1024 * 1024;
 ///
 /// 解码是内存尖峰来源，多张大图同时解码峰值会叠加。
 /// 3 是「够用又不打爆」的折中：2 太保守，4 以上并发峰值又会叠加上去。
-const MAX_CONCURRENT_THUMBNAIL_DECODES: usize = 3;
+const MAX_CONCURRENT_THUMBNAIL_DECODES: usize = 2;
 const MAX_ORIGINAL_IMAGE_THUMBNAIL_SOURCE_SIZE_BYTES: u64 = 512 * 1024;
 const MAX_VIDEO_THUMBNAIL_CACHE_BYTES: usize = 2 * 1024 * 1024;
 const IMAGE_THUMBNAIL_RESIZE_FILTER: FilterType = FilterType::Triangle;
@@ -1801,10 +1801,14 @@ mod tests {
     }
 
     /// 限额常量不得被悄悄放宽。
+    ///
+    /// FORK-MODIFICATION 2026-12-22（批次 117）：条目数 2000 → 800、缓存字节上限
+    /// 256 MB → 96 MB（资源占用压降）；解码分配上限 64 MB 不动 —— 它决定**单张大图**
+    /// 解码的内存峰值，与缓存总量是两回事。
     #[test]
     fn thumbnail_cache_limits_stay_tightened() {
-        assert_eq!(MAX_THUMBNAIL_CACHE_ITEM_COUNT, 2000);
-        assert_eq!(MAX_THUMBNAIL_CACHE_SIZE_BYTES, 256 * 1024 * 1024);
+        assert_eq!(MAX_THUMBNAIL_CACHE_ITEM_COUNT, 800);
+        assert_eq!(MAX_THUMBNAIL_CACHE_SIZE_BYTES, 96 * 1024 * 1024);
         assert_eq!(MAX_THUMBNAIL_DECODE_ALLOCATION_BYTES, 64 * 1024 * 1024);
         assert_eq!(
             MAX_THUMBNAIL_SOURCE_PIXELS * 4,
