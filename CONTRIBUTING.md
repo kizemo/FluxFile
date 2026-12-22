@@ -17,12 +17,12 @@ If you want to contribute, or you just want to run the app in dev mode, see the 
 
 1. Switch to required `Node` version.
 
-2. Fork the project and clone it.
+2. Fork the repository on GitHub, and clone your fork.
 
 3. Change working directory and go to the `main` branch
 
 ```
-cd sigma-file-manager
+cd FluxFile
 git switch main
 ```
 

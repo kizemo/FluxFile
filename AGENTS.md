@@ -18,6 +18,7 @@
 - 面向用户的输出一律**简体中文**（细则见 §1）。
 - 品牌名固定 **FluxFile**（2026-12-08 由 Alpha File Manager 更名，仓库 `kizemo/FluxFile`），命名与图标已全部锁定，不再讨论。
 - **受保护常量不得改动**：mDNS 服务名、legacy 数据目录名、Tauri `identifier`（已随更名定为 `com.fluxfile.app`，此后不得再改）。
+- **对外文案不再自称 Fork（2026-12-22 起）**：统一表述为「源自 Sigma File Manager 的独立项目」，不写「fork」「跟随上游同步」；GPL 要求的文件版权头、`LICENSE.md`、`NOTICE.md` 中的衍生与版权事实保留。GitHub 上的 fork 关系跟随状态另见 §2（未脱离前不要写成「不是 fork」）。
 
 #### 验收与构建
 

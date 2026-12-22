@@ -52,7 +52,7 @@
 ```
 
 **最容易踩的认知错误**：把扩展当成「一个网页」。它不是。它没有 DOM，运行在 Worker 里，
-只能通过 `sigma.*` 这一个全局对象访问宿主能力。**凡是需要浏览器能力的地方，先问「有没有对应的 `sigma` 命名空间」**。
+只能通过 `fluxfile.*` 这一个全局对象访问宿主能力。**凡是需要浏览器能力的地方，先问「有没有对应的 `sigma` 命名空间」**。
 
 ### 0.2 双源架构：Marketplace 与 Package 各管一半
 
@@ -131,12 +131,12 @@
 
 | 字段 | 说明 |
 |------|------|
-| `sigmaFileManager` | 必填，宿主版本范围，如 `">=2.0.0"` |
-| `extensionApi` | 可选，`@sigma-file-manager/api` 版本范围。**用了特定版本新增的 API 就必须声明** |
+| `fluxFileManager` | 必填，宿主版本范围（旧名 `sigmaFileManager` 仍兼容），如 `">=2.0.0"` |
+| `extensionApi` | 可选，`@fluxfile/api` 版本范围。**用了特定版本新增的 API 就必须声明** |
 
 `extensionApi` 不满足时：已安装的扩展仍然可见，但在应用升级前**无法启用**；依赖更高版本的商店条目对用户隐藏。
 
-已知门槛值：`sigma.http` → `>=1.10.0`；`sigma.view` → `>=1.11.0`；
+已知门槛值：`fluxfile.http` → `>=1.10.0`；`fluxfile.view` → `>=1.11.0`；
 list-detail 弹窗、剪贴板读 API 同属需要声明的较新能力。
 
 **常用可选字段**：`$schema`（本地 schema 路径，给编辑器校验/补全）、`publisher`、`icon`、`banner`、
@@ -150,19 +150,19 @@ list-detail 弹窗、剪贴板读 API 同属需要声明的较新能力。
 
 | 权限 | 解锁能力 |
 |------|---------|
-| `contextMenu` | `sigma.contextMenu` |
-| `commands` | `sigma.commands` |
+| `contextMenu` | `fluxfile.contextMenu` |
+| `commands` | `fluxfile.commands` |
 | `sidebar` | 侧边栏贡献 |
 | `toolbar` | 工具栏贡献 |
-| `notifications` | `sigma.ui.showNotification()` |
-| `dialogs` | `sigma.ui.showDialog()` 与 `sigma.dialog` |
+| `notifications` | `fluxfile.ui.showNotification()` |
+| `dialogs` | `fluxfile.ui.showDialog()` 与 `fluxfile.dialog` |
 | `fs.read` | 只读文件系统操作 |
 | `fs.write` | 写入与下载 |
-| `shell` | `sigma.shell` 与只读 `sigma.binary` |
-| `clipboard` | `sigma.ui` 下的剪贴板 API |
-| `openUrl` | `sigma.context.openUrl()` |
-| `http` | `sigma.http.request()`，**必须带 host 白名单对象** |
-| `view` | `sigma.view` 布局与排序控制 |
+| `shell` | `fluxfile.shell` 与只读 `fluxfile.binary` |
+| `clipboard` | `fluxfile.ui` 下的剪贴板 API |
+| `openUrl` | `fluxfile.context.openUrl()` |
+| `http` | `fluxfile.http.request()`，**必须带 host 白名单对象** |
+| `view` | `fluxfile.view` 布局与排序控制 |
 
 **三条硬规矩**：
 
@@ -202,22 +202,22 @@ host 白名单的模式规则：scheme 必须 `http`/`https` 且与请求一致�
 | 1 | `\beval\s*\(` | `eval() is not allowed` | 无 |
 | 2 | `\bnew\s+Function\s*\(` | `new Function() is not allowed` | 无 |
 | 3 | `\.constructor\s*\(\s*['"\`]` | `Dynamic code construction via .constructor() is not allowed` | 无 |
-| 4 | `\bdocument\s*\.` | `Direct document access is not allowed` | `sigma.ui.*` |
-| 5 | `\bwindow\s*\.` | `Direct window access is not allowed` | `sigma.*` |
-| 6 | `\blocalStorage\s*\.` | `localStorage is not allowed` | `sigma.storage` |
-| 7 | `\bsessionStorage\s*\.` | `sessionStorage is not allowed` | `sigma.storage` |
-| 8 | `\bindexedDB\s*\.` | `indexedDB is not allowed` | `sigma.storage` / `sigma.fs.storage` |
-| 9 | `\bfetch\s*\(` | `fetch() is not allowed - use sigma.fs instead` | `sigma.http.request()` 或 `sigma.fs` |
-| 10 | `\bXMLHttpRequest\b` | `XMLHttpRequest is not allowed` | `sigma.http.request()` |
+| 4 | `\bdocument\s*\.` | `Direct document access is not allowed` | `fluxfile.ui.*` |
+| 5 | `\bwindow\s*\.` | `Direct window access is not allowed` | `fluxfile.*` |
+| 6 | `\blocalStorage\s*\.` | `localStorage is not allowed` | `fluxfile.storage` |
+| 7 | `\bsessionStorage\s*\.` | `sessionStorage is not allowed` | `fluxfile.storage` |
+| 8 | `\bindexedDB\s*\.` | `indexedDB is not allowed` | `fluxfile.storage` / `fluxfile.fs.storage` |
+| 9 | `\bfetch\s*\(` | `fetch() is not allowed - use fluxfile.fs instead` | `fluxfile.http.request()` 或 `fluxfile.fs` |
+| 10 | `\bXMLHttpRequest\b` | `XMLHttpRequest is not allowed` | `fluxfile.http.request()` |
 | 11 | `\bWebSocket\b` | `WebSocket is not allowed` | 宿主未提供 |
 | 12 | `(?<![\w$.])self\b` | `Direct self access is not allowed` | 无 |
 | 13 | `(?<![\w$.])globalThis\b` | `Direct globalThis access is not allowed` | 无 |
 | 14 | `(?<![\w$.])postMessage\s*\(` | `Direct postMessage() is not allowed` | 无 |
-| 15 | `(?<![\w$.])addEventListener\s*\(` | `Direct addEventListener() is not allowed` | `sigma.context.onPathChange` 等 |
+| 15 | `(?<![\w$.])addEventListener\s*\(` | `Direct addEventListener() is not allowed` | `fluxfile.context.onPathChange` 等 |
 | 16 | `(?<![\w$.])removeEventListener\s*\(` | `Direct removeEventListener() is not allowed` | `dispose()` |
 | 17 | `(?<![\w$.])dispatchEvent\s*\(` | `Direct dispatchEvent() is not allowed` | 无 |
 | 18 | `\bimportScripts\b` | `importScripts is not allowed` | ESM `import` |
-| 19 | `(?<![\w$.])navigator\b` | `Direct navigator access is not allowed` | `sigma.platform.*` |
+| 19 | `(?<![\w$.])navigator\b` | `Direct navigator access is not allowed` | `fluxfile.platform.*` |
 
 来源：`sigma-file-manager/src/modules/extensions/runtime/sandbox.ts:208-285`。
 
@@ -269,7 +269,7 @@ host 白名单的模式规则：scheme 必须 `http`/`https` 且与请求一致�
 |------|------|
 | **`main` 指向的文件必须提交进 git tag** | tag 安装走 **Git 归档** |
 | **宿主不会为用户跑 `npm install` / `npm run build`** | 用户只拿到归档里已有的东西 |
-| **不能发布 `node_modules`** | 体积；且 `@sigma-file-manager/api` 是纯 devDependency，运行时由宿主提供 |
+| **不能发布 `node_modules`** | 体积；且 `@fluxfile/api` 是纯 devDependency，运行时由宿主提供 |
 | **所有运行时资源都要提交** | CSS、字体、图标、`locales/`、`media` 预览图、图标主题引用的图标 |
 | **`media` 资源要瘦** | 这些文件随每次安装和更新一起分发，务必压缩 |
 
@@ -324,9 +324,9 @@ host 白名单的模式规则：scheme 必须 `http`/`https` 且与请求一致�
 |------|--------|------|
 | `contributes.commands[].id` | **短 ID** | `download-video` |
 | `contributes.contextMenu[].id` | **短 ID** | `convert` |
-| `sigma.commands.registerCommand()` | **短 ID** | `{ id: 'download-video' }` |
-| `sigma.contextMenu.registerItem()` | **短 ID** | `{ id: 'convert' }` |
-| `activationEvents` | **全 ID** | `onCommand:sigma.video-downloader.download-video` |
+| `fluxfile.commands.registerCommand()` | **短 ID** | `{ id: 'download-video' }` |
+| `fluxfile.contextMenu.registerItem()` | **短 ID** | `{ id: 'convert' }` |
+| `activationEvents` | **全 ID** | `onCommand:fluxfile.video-downloader.download-video` |
 | `contributes.keybindings[].command` | **不带扩展前缀的命令 ID** | `download-video` |
 
 宿主执行命令面板时用的是 `{extensionId}.{commandId}` 拼出来的全 ID。
@@ -338,14 +338,14 @@ host 白名单的模式规则：scheme 必须 `http`/`https` 且与请求一致�
 
 | 需求 | 用什么 |
 |------|--------|
-| 短反馈 | `sigma.ui.showNotification()` |
-| 确认或单值输入 | `sigma.ui.showDialog()` |
-| 长耗时任务 | `sigma.ui.withProgress()` |
-| 收集表单值 | `sigma.ui.showModal()` |
-| 多字段 + 实时联动校验 | `sigma.ui.createModal({ layout: 'form' })` |
-| 可搜索列表 + 详情面板 | `sigma.ui.createModal({ layout: 'listDetail' })` |
-| 弹窗里拉远程 API 数据 | `sigma.http.request()` + form / list-detail |
-| 响应系统剪贴板变化 | `sigma.ui.onClipboardChange()` |
+| 短反馈 | `fluxfile.ui.showNotification()` |
+| 确认或单值输入 | `fluxfile.ui.showDialog()` |
+| 长耗时任务 | `fluxfile.ui.withProgress()` |
+| 收集表单值 | `fluxfile.ui.showModal()` |
+| 多字段 + 实时联动校验 | `fluxfile.ui.createModal({ layout: 'form' })` |
+| 可搜索列表 + 详情面板 | `fluxfile.ui.createModal({ layout: 'listDetail' })` |
+| 弹窗里拉远程 API 数据 | `fluxfile.http.request()` + form / list-detail |
+| 响应系统剪贴板变化 | `fluxfile.ui.onClipboardChange()` |
 
 **form 布局钩子**：`onSubmit(values, buttonId)`（返回 `false` 可阻止关闭）、
 `onClose`、`onValueChange`、`updateElement`、`setContent`、`setButtons`、`getValues`、`close`。
@@ -361,16 +361,16 @@ host 白名单的模式规则：scheme 必须 `http`/`https` 且与请求一致�
 
 ### 2.4 文件访问：四选一
 
-`sigma.fs` 下有**四套不同的访问模型**，选错会白折腾：
+`fluxfile.fs` 下有**四套不同的访问模型**，选错会白折腾：
 
 | 模型 | 用途 | 关键限制 |
 |------|------|---------|
-| `sigma.fs`（核心） | 用户已导航到 / 已选中的绝对路径 | **宿主按会话内的用户交互范围收窄访问**；范围外的任意绝对路径会被拒 |
-| `sigma.fs.private` | 扩展目录内的文件 | 路径相对扩展根，**不能含 `.` 或 `..` 段** |
-| `sigma.fs.storage` | **扩展自有持久文件**（缓存、生成物、导入的用户数据） | 需要 `deleteFile` / `importFile` |
-| `sigma.fs.scoped` | 扩展自己的存储目录**之外**、由用户授权的目录 | 先 `requestDirectoryAccess()` 弹窗授权 |
+| `fluxfile.fs`（核心） | 用户已导航到 / 已选中的绝对路径 | **宿主按会话内的用户交互范围收窄访问**；范围外的任意绝对路径会被拒 |
+| `fluxfile.fs.private` | 扩展目录内的文件 | 路径相对扩展根，**不能含 `.` 或 `..` 段** |
+| `fluxfile.fs.storage` | **扩展自有持久文件**（缓存、生成物、导入的用户数据） | 需要 `deleteFile` / `importFile` |
+| `fluxfile.fs.scoped` | 扩展自己的存储目录**之外**、由用户授权的目录 | 先 `requestDirectoryAccess()` 弹窗授权 |
 
-**默认选 `sigma.fs.storage`。** 核心 `sigma.fs` 的会话范围限制是最容易在
+**默认选 `fluxfile.fs.storage`。** 核心 `fluxfile.fs` 的会话范围限制是最容易在
 「我本地跑得好好的，用户那边报 Access denied」这类问题上翻车的选择。
 
 要访问用户自有存储目录之外的位置，走 `requestDirectoryAccess({ permission, title, defaultPath })`，
@@ -378,11 +378,11 @@ host 白名单的模式规则：scheme 必须 `http`/`https` 且与请求一致�
 
 ### 2.5 网络与外部二进制
 
-**网络**：优先 `sigma.http.request()`，不要 shell 出去跑 `curl`，也不要自己打包 HTTP 客户端。
+**网络**：优先 `fluxfile.http.request()`，不要 shell 出去跑 `curl`，也不要自己打包 HTTP 客户端。
 宿主负责强制白名单、屏蔽敏感头、限制 10 MB、校验重定向。
 
 ```ts
-const response = await sigma.http.request({
+const response = await fluxfile.http.request({
   url: 'https://api.example.com/items',
   method: 'GET',
   query: { page: 1 },
@@ -401,7 +401,7 @@ const payload = JSON.parse(new TextDecoder().decode(response.body));
 > `response.body` 是 `Uint8Array`，必须**完整**解码后再 parse，不要先截断。
 
 **外部二进制**（`ffmpeg`、`yt-dlp`、`deno` 等）：声明在 `package.json > binaries`，
-运行时用 `sigma.binary.getPath(id)` / `getInfo(id)` 解析。**宿主在安装和更新时负责下载、校验、缓存、清理。**
+运行时用 `fluxfile.binary.getPath(id)` / `getInfo(id)` 解析。**宿主在安装和更新时负责下载、校验、缓存、清理。**
 
 资产字段：`downloadUrl`（**精确 URL**）、`integrity`（`sha256:<64位十六进制>`，必填）、
 `archive`（是否需解压）、`executable`、`platform`、`arch`。
@@ -425,7 +425,7 @@ const payload = JSON.parse(new TextDecoder().decode(response.body));
 
 **`onInstall` 与取消传播**：用户取消二进制下载时，宿主会中止安装并自动回滚。
 如果你的 `onInstall` 在二进制装完后还有后续工作，**不要用 try/catch 把取消吞掉**——
-当 `sigma.runtime.isExtensionInstallCancelledError(error)` 为真时，让它抛出去或重新抛出。
+当 `fluxfile.runtime.isExtensionInstallCancelledError(error)` 为真时，让它抛出去或重新抛出。
 
 ### 2.6 国际化
 
@@ -434,10 +434,10 @@ const payload = JSON.parse(new TextDecoder().decode(response.body));
 推荐模式：
 
 ```ts
-const t = sigma.i18n.extensionT;
+const t = fluxfile.i18n.extensionT;
 
 export async function activate() {
-  await sigma.i18n.mergeFromPath('locales');   // 读取 locales/{locale}.json
+  await fluxfile.i18n.mergeFromPath('locales');   // 读取 locales/{locale}.json
 }
 ```
 
@@ -445,13 +445,13 @@ export async function activate() {
 `extensionT` 在缺键时返回 `fallback`，再缺则返回 key 本身。
 各 `locales/*.json` 之间 **key 必须一致**。
 
-宿主自身的 key 用 `sigma.i18n.t()`，如 `extensions.loadingExtension`。
+宿主自身的 key 用 `fluxfile.i18n.t()`，如 `extensions.loadingExtension`。
 
 ### 2.7 平台与路径
 
-- `sigma.platform`：`os` / `arch` / `pathSeparator` / `isWindows` / `isMacos` / `isLinux` / `joinPath(...)`。
+- `fluxfile.platform`：`os` / `arch` / `pathSeparator` / `isWindows` / `isMacos` / `isLinux` / `joinPath(...)`。
   **按平台分支行为、按平台规则拼路径**，不要自己判断反斜杠。
-- `sigma.path`：纯字符串工具 `dirname` / `basename` / `extname`，不触平台、跨平台一致。
+- `fluxfile.path`：纯字符串工具 `dirname` / `basename` / `extname`，不触平台、跨平台一致。
 - 只支持部分平台的扩展，**必须在清单里用 `platforms` 显式声明**。
 
 ### 2.8 生命周期与资源清理
@@ -614,7 +614,7 @@ export function deactivate() {
 |---|---------|
 | C1 | 网络请求、文件操作、外部进程的失败**都被显式捕获**并给出可操作提示 |
 | C2 | 执行文件系统 / shell / 网络动作**之前**先校验来自命令参数、prompt、自定义弹窗的输入 |
-| C3 | 所有用户可见文案走 `sigma.i18n`，`locales/*.json` 各语言 key 一致 |
+| C3 | 所有用户可见文案走 `fluxfile.i18n`，`locales/*.json` 各语言 key 一致 |
 | C4 | `deactivate()` 释放了不由运行时托管的长期资源 |
 | C5 | 用户可见字符串在 17 个语言包中都有对应值（宿主有 17 种语言） |
 | C6 | 扩展详情页有 `media` 预览，且资源体积已优化 |
@@ -632,7 +632,7 @@ export function deactivate() {
 | D6 | `featured` 未被设为 `true`（除非维护者已同意） |
 | D7 | 无恶意代码、无未授权数据采集 |
 | D8 | 许可证文件与 SPDX 标识一致；第三方资源已署名/授权 |
-| D9 | `engines.sigmaFileManager` 真实反映兼容性；用了新 API 则 `engines.extensionApi` 已声明 |
+| D9 | `engines.fluxFileManager` 真实反映兼容性；用了新 API 则 `engines.extensionApi` 已声明 |
 | D10 | 依赖外部工具的，全部声明在 `binaries` 且每个资产可校验 |
 | D11 | `releaseMetadata`（若用）的 `integrity` 是**该版本 release ZIP 的真实 SHA-256**，已重新计算 |
 | D12 | 无重复市场条目 |
@@ -676,11 +676,11 @@ export function deactivate() {
 
 | 症状 | 说明 |
 |------|------|
-| `fetch() is not allowed` | 用 `sigma.http.request()`（需 `http` 权限 + hosts 白名单）或 `sigma.fs` |
-| `localStorage` / `indexedDB` is not allowed | 用 `sigma.storage`（结构化值）/ `sigma.fs.storage`（文件） |
-| `Direct navigator access` | 用 `sigma.platform.*` |
-| `Direct document/window access` | 用 `sigma.ui.*` / `sigma.dialog` |
-| `Direct addEventListener()` | 用 `sigma.context.onPathChange` / `onSelectionChange` / `onClipboardChange` / `sigma.settings.onChange` |
+| `fetch() is not allowed` | 用 `fluxfile.http.request()`（需 `http` 权限 + hosts 白名单）或 `fluxfile.fs` |
+| `localStorage` / `indexedDB` is not allowed | 用 `fluxfile.storage`（结构化值）/ `fluxfile.fs.storage`（文件） |
+| `Direct navigator access` | 用 `fluxfile.platform.*` |
+| `Direct document/window access` | 用 `fluxfile.ui.*` / `fluxfile.dialog` |
+| `Direct addEventListener()` | 用 `fluxfile.context.onPathChange` / `onSelectionChange` / `onClipboardChange` / `fluxfile.settings.onChange` |
 | `Direct self access`（**代码里**） | 注意：注释里的 `self` 已不再触发（宿主剥离注释后再扫描）；检查模板字符串插值 |
 
 ### 5.3 权限相关
@@ -694,14 +694,14 @@ export function deactivate() {
 | `Request header "Cookie" is not allowed` | `Cookie` / `Host` / `Content-Length` 被屏蔽，移除 |
 | 请求成功但 JSON 解析失败 | 解析了截断的 body。用完整 `response.body` |
 | 任意命名空间 `permissionDenied` | 加对应权限并**重装** |
-| `sigma.binary.getPath()` 返回 `null` | ① `binaries[].id` 与 `getPath(id)` 参数一致；② 当前平台/架构有对应 asset；③ `integrity` 是合法 `sha256:<64 hex>` 且与实际文件匹配 |
+| `fluxfile.binary.getPath()` 返回 `null` | ① `binaries[].id` 与 `getPath(id)` 参数一致；② 当前平台/架构有对应 asset；③ `integrity` 是合法 `sha256:<64 hex>` 且与实际文件匹配 |
 
 ### 5.4 行为相关
 
 | 症状 | 处理 |
 |------|------|
 | `setLayout/setSorting` 不生效 | 确认加了 `view` 权限并**重装**；注意它改的是**全应用**导航器设置，不是当前目录 |
-| schema 对 sidebar `url` 报 `format: uri` | 升级 `@sigma-file-manager/api`。旧 schema 错把相对路径要求成完整 URI |
+| schema 对 sidebar `url` 报 `format: uri` | 升级 `@fluxfile/api`。旧 schema 错把相对路径要求成完整 URI |
 | 主题 / 图标主题扩展要求 `main` | 不需要。只贡献主题的 `api` 扩展可省略 `main`，也不需要空 `index.js` |
 | `install` 大小异常 | `node_modules` 进了 tag 树 |
 | 用了 CDN 依赖导致离线不可用 | 自带本地资源 |
@@ -713,7 +713,7 @@ export function deactivate() {
 
 ```json
 {
-  "$schema": "./node_modules/@sigma-file-manager/api/manifest.schema.json",
+  "$schema": "./node_modules/@fluxfile/api/manifest.schema.json",
   "id": "your-name.my-extension",
   "name": "My Extension",
   "version": "1.0.0",
@@ -729,7 +729,7 @@ export function deactivate() {
   "categories": ["Productivity"],
   "tags": ["keyword1", "keyword2"],
   "engines": {
-    "sigmaFileManager": ">=2.0.0",
+    "fluxFileManager": ">=2.0.0",
     "extensionApi": ">=1.11.0"
   },
   "activationEvents": ["onStartup"],
@@ -752,30 +752,30 @@ export function deactivate() {
 对应的最小 `src/index.ts`：
 
 ```ts
-const t = sigma.i18n.extensionT;
+const t = fluxfile.i18n.extensionT;
 
 export async function activate(context) {
-  await sigma.i18n.mergeFromPath('locales');
+  await fluxfile.i18n.mergeFromPath('locales');
 
-  sigma.commands.registerCommand(
+  fluxfile.commands.registerCommand(
     { id: 'run', title: t('run.title') },
     async () => {
-      const entries = sigma.context.getSelectedEntries();
+      const entries = fluxfile.context.getSelectedEntries();
       if (entries.length === 0) {
-        sigma.ui.showNotification({ title: t('noSelection'), type: 'warning' });
+        fluxfile.ui.showNotification({ title: t('noSelection'), type: 'warning' });
         return;
       }
       try {
         await doWork(entries);
-        sigma.ui.showNotification({ title: t('done'), type: 'success' });
+        fluxfile.ui.showNotification({ title: t('done'), type: 'success' });
       }
       catch (error) {
-        sigma.ui.showNotification({ title: t('failed'), type: 'error', description: String(error) });
+        fluxfile.ui.showNotification({ title: t('failed'), type: 'error', description: String(error) });
       }
     },
   );
 
-  sigma.contextMenu.registerItem(
+  fluxfile.contextMenu.registerItem(
     { id: 'run', title: t('run.title') },
     async (ctx) => {
       // ctx.selectedEntries: { path, name, isDirectory, size?, extension? }[]
@@ -840,7 +840,7 @@ Tauri `identifier` 为 `com.sigma-file-manager.app`。相对于上游，扩展�
 | 官方开发文档（wiki） | https://github.com/sigma-hub/sfm-marketplace/wiki |
 | 官方模板 | https://github.com/sigma-hub/sfm-extension-template |
 | 官方市场 | https://github.com/sigma-hub/sfm-marketplace |
-| 扩展 API 包 | https://www.npmjs.com/package/@sigma-file-manager/api |
+| 扩展 API 包 | https://www.npmjs.com/package/@fluxfile/api |
 | 上游仓库 | https://github.com/aleksey-hoffman/sigma-file-manager |
 | Lucide 图标（UI 用） | https://lucide.dev/icons/ |
 | 宿主沙箱实现 | 本工作区 `sigma-file-manager/src/modules/extensions/runtime/sandbox.ts` |
