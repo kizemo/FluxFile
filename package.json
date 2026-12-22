@@ -59,7 +59,7 @@
     "verify:publish-quarantine": "node ./scripts/verify-publish-bundle-quarantine.mjs",
     "release:github": "node ./scripts/release-publish.mjs github",
     "flatpak:build": "bash ./flatpak/build-flatpak.sh",
-    "tauri:gen-icons": "tauri icon ./src/assets/icons/logo-1024x1024-dark.png",
+    "tauri:gen-icons": "tauri icon ./src/assets/icons/logo-1024x1024.png",
     "tauri:cargo-update": "cd ./src-tauri && cargo update",
     "tauri:cargo-build": "npm run sync-version && cd ./src-tauri && cargo build",
     "sync-i18n": "npx tsx ./scripts/sync-i18n.js",
