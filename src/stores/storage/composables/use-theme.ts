@@ -5,8 +5,9 @@
 import {
   ref, computed, type Ref, type ComputedRef, watchEffect,
 } from 'vue';
-import type { BuiltinThemeId, Theme } from '@/types/user-settings';
+import type { AccentColorId, BuiltinThemeId, Theme } from '@/types/user-settings';
 import { DEFAULT_THEME_ID, findThemeOption, parseThemeId } from '@/modules/themes/registry';
+import { resolveAccentVariables } from '@/modules/themes/accents';
 import { useExtensionsStorageStore } from '@/stores/storage/extensions';
 
 export type ThemeTransitionOrigin = {
@@ -30,6 +31,8 @@ export function useTheme(
   themeSettingRef: Ref<Theme> | ComputedRef<Theme>,
   transitionOriginRef?: Ref<ThemeTransitionOrigin | null> | ComputedRef<ThemeTransitionOrigin | null>,
   transitionsEnabledRef?: Ref<boolean> | ComputedRef<boolean>,
+  // FORK-MODIFICATION 2026-12-22（批次 116）：主色调（可选，缺省 = 跟随主题）。
+  accentSettingRef?: Ref<AccentColorId> | ComputedRef<AccentColorId>,
 ) {
   const extensionsStorageStore = useExtensionsStorageStore();
   const currentTheme = ref<'light' | 'dark'>('dark');
@@ -186,9 +189,30 @@ export function useTheme(
       .catch(() => undefined);
   }
 
-  function applyTheme(theme: Theme) {
-    clearThemeVariables();
+  /**
+   * FORK-MODIFICATION 2026-12-22（批次 116）：把主色调（accent）叠在主题变量之上。
+   *
+   * 同一个内联属性写两次是**后写覆盖先写** ⇒ 顺序必须是
+   * 「先主题自己的变量 → 再 accent 变量」（见 `applyTheme`）。
+   *
+   * accent 走的是同一个 `applyThemeVariables`，因此也会进
+   * `appliedThemeVariables` 集合 ⇒ `clearThemeVariables()` 会把它们一起清掉，
+   * 换回「跟随主题」时不会残留上一套主色调。
+   *
+   * `resolveAccentVariables` 返回 null（'theme' / 非法取值）= 不覆盖，
+   * 这时一个 accent 变量都不写。
+   */
+  function applyAccentVariables(accentId: AccentColorId) {
+    const accentVariables = resolveAccentVariables(accentId, currentTheme.value === 'dark');
 
+    if (!accentVariables) {
+      return;
+    }
+
+    applyThemeVariables(accentVariables);
+  }
+
+  function applyThemeBase(theme: Theme) {
     const themeOption = findThemeOption(
       theme,
       extensionsStorageStore.extensionsData.installedExtensions,
@@ -226,12 +250,20 @@ export function useTheme(
     applyCssThemeId(undefined);
   }
 
-  function setTheme(theme: Theme) {
+  function applyTheme(theme: Theme, accentId: AccentColorId) {
+    clearThemeVariables();
+
+    // 顺序：先主题自己的变量，**再** accent 变量（同属性后写覆盖先写）。
+    applyThemeBase(theme);
+    applyAccentVariables(accentId);
+  }
+
+  function setTheme(theme: Theme, accentId: AccentColorId = accentSettingRef?.value ?? 'theme') {
     if ((transitionsEnabledRef?.value ?? true) && hasAppliedTheme && theme !== appliedTheme) {
-      runThemeTransition(() => applyTheme(theme));
+      runThemeTransition(() => applyTheme(theme, accentId));
     }
     else {
-      applyTheme(theme);
+      applyTheme(theme, accentId);
     }
 
     hasAppliedTheme = true;
@@ -246,11 +278,19 @@ export function useTheme(
     const parsedTheme = parseThemeId(themeSettingRef.value);
 
     if (parsedTheme?.source === 'builtin' && parsedTheme.builtinThemeId === 'system') {
+      const accentId = accentSettingRef?.value ?? 'theme';
+
+      // 明暗换了，accent 的浅色 / 深色两套值也得跟着换。
+      function applySystemTheme() {
+        applyBaseTheme(event.matches ? 'dark' : 'light');
+        applyAccentVariables(accentId);
+      }
+
       if (transitionsEnabledRef?.value ?? true) {
-        runThemeTransition(() => applyBaseTheme(event.matches ? 'dark' : 'light'));
+        runThemeTransition(applySystemTheme);
       }
       else {
-        applyBaseTheme(event.matches ? 'dark' : 'light');
+        applySystemTheme();
       }
     }
   }
@@ -262,7 +302,12 @@ export function useTheme(
   }
 
   watchEffect(() => {
-    setTheme(themeSettingRef.value);
+    // FORK-MODIFICATION 2026-12-22（批次 116）：主色调也要参与依赖登记。
+    // View Transition 的回调是**异步**执行的，只在 `applyTheme` 内部读
+    // accent 的话依赖登记不到，换主色调不会重新应用 ⇒ 这里显式读一次。
+    const accentId = accentSettingRef?.value ?? 'theme';
+
+    setTheme(themeSettingRef.value, accentId);
   });
 
   init();

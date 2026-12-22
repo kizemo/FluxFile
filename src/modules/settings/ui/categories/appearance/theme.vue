@@ -12,12 +12,14 @@ import {
 } from '@/modules/themes/registry';
 // FORK-MODIFICATION 2026-10-29（AFM UI 重设计）：三套品牌重设计主题。
 import { isAfmThemeId, type AfmThemeId } from '@/modules/themes/afm-themes';
+// FORK-MODIFICATION 2026-12-22（批次 116）：主色调（accent color）预设。
+import { ACCENT_COLOR_IDS } from '@/modules/themes/accents';
 import { useExtensionsStorageStore } from '@/stores/storage/extensions';
 import { useUserSettingsStore } from '@/stores/storage/user-settings';
-import type { Theme } from '@/types/user-settings';
+import type { AccentColorId, Theme } from '@/types/user-settings';
 import { useI18n } from 'vue-i18n';
 import { computed } from 'vue';
-import { SunMoonIcon } from '@lucide/vue';
+import { PaletteIcon, SunMoonIcon } from '@lucide/vue';
 import type { ComboboxHighlightPayload } from '@/components/base/combobox-utils';
 
 type ThemeSelectOption = {
@@ -29,6 +31,12 @@ type ThemeSelectOption = {
 type ThemeSelectOptionGroup = {
   heading?: string;
   options: ThemeSelectOption[];
+};
+
+// FORK-MODIFICATION 2026-12-22（批次 116）：主色调选项。
+type AccentSelectOption = {
+  name: string;
+  value: AccentColorId;
 };
 
 const extensionsStorageStore = useExtensionsStorageStore();
@@ -87,6 +95,9 @@ function getAfmThemeName(themeId: AfmThemeId): string {
       return t('settings.homeBannerEffects.theme.afmThemes.vividLight');
     case 'afm-cool-light':
       return t('settings.homeBannerEffects.theme.afmThemes.coolLight');
+    // FORK-MODIFICATION 2026-12-22（批次 116 · 方向 A「柔光通透」）：第 5 套 AFM 主题。
+    case 'afm-soft-light':
+      return t('settings.homeBannerEffects.theme.afmThemes.softLight');
   }
 
   return '';
@@ -157,6 +168,28 @@ const selectedTheme = computed({
   },
 });
 
+// FORK-MODIFICATION 2026-12-22（批次 116）：主色调选项。
+// 顺序 = ACCENT_COLOR_IDS 的顺序，第一项是「跟随主题」。
+const accentColorOptions = computed<AccentSelectOption[]>(() => {
+  return ACCENT_COLOR_IDS.map(id => ({
+    name: t(`settings.homeBannerEffects.theme.accentColor.options.${id}`),
+    value: id,
+  }));
+});
+
+const selectedAccentColor = computed({
+  get: () => {
+    return accentColorOptions.value.find(
+      option => option.value === userSettingsStore.userSettings.accentColor,
+    ) ?? accentColorOptions.value[0];
+  },
+  set: (option) => {
+    if (option) {
+      userSettingsStore.set('accentColor', option.value);
+    }
+  },
+});
+
 function setThemeTransitionOrigin(element: HTMLElement) {
   const { left, top, width, height } = element.getBoundingClientRect();
 
@@ -193,6 +226,22 @@ function onThemeComboboxSelect(payload: { ref: HTMLElement }) {
       :close-on-select="false"
       @keyboard-highlight="onThemeComboboxKeyboardHighlight"
       @select="onThemeComboboxSelect"
+    />
+  </SettingsItem>
+
+  <!-- FORK-MODIFICATION 2026-12-22（批次 116）：主色调。
+       「跟随主题」= 不覆盖主题自己的主色；其余取值 = 叠一层主色调变量。 -->
+  <SettingsItem
+    :title="t('settings.homeBannerEffects.theme.accentColor.title')"
+    :description="t('settings.homeBannerEffects.theme.accentColor.description')"
+    :icon="PaletteIcon"
+  >
+    <BaseCombobox
+      v-model="selectedAccentColor"
+      :options="accentColorOptions"
+      by="value"
+      :search-placeholder="t('search')"
+      :empty-text="t('noData')"
     />
   </SettingsItem>
 </template>

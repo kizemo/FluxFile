@@ -244,6 +244,10 @@ export type LayoutEditorSettings = {
 export type UserSettings = {
   language: LocalizationLanguage;
   theme: Theme;
+  // FORK-MODIFICATION 2026-12-22（批次 116）：主色调。
+  // 「跟随主题」= 不做任何覆盖，让主题自己的主色说话；
+  // 其余取值 = 在主题变量之上再叠一层主色调变量（换主色调即换全站外观）。
+  accentColor: AccentColorId;
   text: TextSettings;
   transparentToolbars: boolean;
   dateTime: DateTime;
@@ -333,8 +337,23 @@ export type BuiltinThemeId
     | 'afm-warm-light'
     | 'afm-warm-dark'
     | 'afm-vivid-light'
-    | 'afm-cool-light';
+    | 'afm-cool-light'
+    // FORK-MODIFICATION 2026-12-22（批次 116 · 方向 A「柔光通透」）：
+    // 新增的第 5 套 AFM 主题。原有四套与经典暗色主题全部保留，可在设置页自行选择。
+    | 'afm-soft-light';
 export type Theme = BuiltinThemeId | `extension:${string}:${string}`;
+
+// FORK-MODIFICATION 2026-12-22（批次 116）：主色调取值。
+// 'theme' = 跟随主题（不覆盖，主题自己的主色说话）；
+// 其余 = 预置的搭配色（暖橙 / 湖蓝 / 翠绿 / 紫罗兰 / 樱粉 / 琥珀）。
+export type AccentColorId
+  = | 'theme'
+    | 'orange'
+    | 'blue'
+    | 'green'
+    | 'purple'
+    | 'pink'
+    | 'amber';
 export type NavigatorIconTheme = string;
 
 export type DateTime = {

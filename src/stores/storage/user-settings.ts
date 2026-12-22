@@ -112,6 +112,11 @@ export const useUserSettingsStore = defineStore('userSettings', () => {
       isRtl: false,
     },
     theme: 'afm-warm-light',
+    // FORK-MODIFICATION 2026-12-22（批次 116）：主色调，默认暖橙。
+    // 这个字段必须出现在**默认对象**里：
+    // 允许键集合（buildAllowedUserSettingsStorageKeys）是从默认对象自动派生的，
+    // 默认对象里没有 ⇒ 读侧不认、写侧也存不进去。
+    accentColor: 'orange',
     text: {
       font: 'system-ui',
       // FORK-MODIFICATION: 字体大小三档（需求 3，2026-10-31）。
@@ -487,7 +492,9 @@ export const useUserSettingsStore = defineStore('userSettings', () => {
       extensionsStorageStore.extensionsData.installedExtensions,
     );
   });
-  const { setTheme } = useTheme(themeSettingRef, themeTransitionOrigin, themeTransitionsEnabled);
+  // FORK-MODIFICATION 2026-12-22（批次 116）：主色调。'theme' = 跟随主题（不覆盖）。
+  const accentSettingRef = computed(() => userSettings.value.accentColor);
+  const { setTheme } = useTheme(themeSettingRef, themeTransitionOrigin, themeTransitionsEnabled, accentSettingRef);
 
   watch(
     () => [
