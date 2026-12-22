@@ -3,7 +3,7 @@
 // Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 
 import { invoke } from '@tauri-apps/api/core';
-import type { ExtensionClipboardImagePayload, ExtensionClipboardSnapshot } from '@sigma-file-manager/api';
+import type { ExtensionClipboardImagePayload, ExtensionClipboardSnapshot } from '@fluxfile/api';
 import {
   buildFingerprint,
   buildImageContentFingerprint,

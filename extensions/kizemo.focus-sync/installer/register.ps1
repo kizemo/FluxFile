@@ -200,7 +200,7 @@ $kizemoManifest = [ordered]@{
     main         = 'dist/index.js'
     type         = 'module'
     engines      = [ordered]@{
-        sigmaFileManager = '>=2.2.0'
+        fluxFileManager = '>=2.2.0'
         extensionApi     = '>=1.0.0'
     }
     permissions  = @(

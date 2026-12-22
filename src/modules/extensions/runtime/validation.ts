@@ -535,8 +535,11 @@ export function assertValidManifestData(data: unknown): asserts data is Extensio
     }
   }
 
-  if (!isObjectRecord(data.engines) || !isNonEmptyString(data.engines.sigmaFileManager)) {
-    throw new Error('Invalid manifest: engines.sigmaFileManager is required');
+  if (
+    !isObjectRecord(data.engines)
+    || (!isNonEmptyString(data.engines.fluxFileManager) && !isNonEmptyString(data.engines.sigmaFileManager))
+  ) {
+    throw new Error('Invalid manifest: engines.fluxFileManager is required');
   }
 
   if (

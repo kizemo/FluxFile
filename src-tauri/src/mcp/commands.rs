@@ -8,13 +8,14 @@
 
 use serde::Serialize;
 
+use super::approvals::WriteApproval;
 use super::audit::{read_entries_in, AuditEntry};
 use super::auth;
 use super::clients::{self, DeployOutcome, McpClientKind};
 use super::permission::AgentMode;
 use super::server::{self, McpStatus};
 use super::tools::FavoriteCategory;
-use super::MCP_RUNTIME;
+use super::{CommandTreeEntry, MCP_RUNTIME};
 
 /// FORK-MODIFICATION 2026-10-20：移植上游 8908e214。
 /// 走后端统一解析点，隔离的 e2e 实例才不会读到用户真实的 MCP 客户端配置。
@@ -43,6 +44,12 @@ pub async fn mcp_set_mode(app: tauri::AppHandle, mode: String) -> Result<McpStat
 
     if parsed == AgentMode::Off {
         server::stop().await?;
+    }
+
+    // 离开「每次审批」档时清掉遗留的待审批请求与已批准未消费的授权，
+    // 避免切回审批档后旧授权突然生效。
+    if parsed != AgentMode::AskEachTime {
+        MCP_RUNTIME.approvals().clear();
     }
 
     MCP_RUNTIME.set_mode(parsed);
@@ -96,6 +103,24 @@ pub async fn mcp_rotate_token(app: tauri::AppHandle) -> Result<McpStatus, String
 #[tauri::command]
 pub fn mcp_sync_favorites(categories: Vec<FavoriteCategory>) {
     MCP_RUNTIME.set_favorites(categories);
+}
+
+/// 前端把命令面板的命令树同步给 Rust —— MCP 工具与启动器端点共用这一棵树。
+#[tauri::command]
+pub fn mcp_sync_command_tree(entries: Vec<CommandTreeEntry>) {
+    MCP_RUNTIME.set_command_tree(entries);
+}
+
+/// 列出「每次审批」档下等待用户确认的写操作请求。
+#[tauri::command]
+pub fn mcp_list_pending_approvals() -> Vec<WriteApproval> {
+    MCP_RUNTIME.approvals().list_pending()
+}
+
+/// 批准或拒绝一条待审批写操作。批准只对同一工具 + 同一组参数生效一次。
+#[tauri::command]
+pub fn mcp_resolve_approval(request_id: String, approved: bool) -> Result<WriteApproval, String> {
+    MCP_RUNTIME.approvals().resolve(&request_id, approved)
 }
 
 /// 一个客户端的部署现状，回给设置页渲染按钮状态。

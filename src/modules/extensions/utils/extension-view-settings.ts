@@ -8,7 +8,7 @@ import type {
   ExtensionViewSortColumn,
   ExtensionViewSortDirection,
   ExtensionViewSorting,
-} from '@sigma-file-manager/api';
+} from '@fluxfile/api';
 import type {
   ListSortColumn,
   ListSortDirection,
@@ -88,7 +88,7 @@ export function getNavigatorSortLayoutForViewLayout(
 
 export function readExtensionViewLayout(navigator: UserSettingsNavigator): ExtensionViewLayout {
   // FORK-MODIFICATION: navigator supports 'tree' (issue #499) but the
-  // @sigma-file-manager/api ExtensionViewLayout union hasn't been widened
+  // @fluxfile/api ExtensionViewLayout union hasn't been widened
   // yet. Tree layout has no extension-equivalent (extensions are list/grid
   // only), so callers should fall back to a sensible default before calling
   // here. Narrow with a runtime guard to keep this type-safe.

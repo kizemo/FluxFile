@@ -9,6 +9,17 @@ export type WorkerResponseMessage = {
   error?: string;
 };
 
+/** 看门狗心跳请求：宿主定期发给 worker，用来发现事件循环被卡死的 worker。 */
+export type HostPingMessage = {
+  type: 'ping';
+  id: string;
+};
+
+export type WorkerPongMessage = {
+  type: 'pong';
+  id: string;
+};
+
 export type WorkerHandlerInvokeMessage = {
   type: 'invoke-worker-handler';
   callId: string;
@@ -48,6 +59,7 @@ export type WorkerShellCompleteMessage = {
 
 export type HostToWorkerMessage
   = | WorkerResponseMessage
+    | HostPingMessage
     | WorkerHandlerInvokeMessage
     | WorkerListenerEmitMessage
     | WorkerModalEventMessage
@@ -248,6 +260,7 @@ export type HostDeactivateMessage = {
 
 export type WorkerToHostMessage
   = | WorkerResponseMessage
+    | WorkerPongMessage
     | HostBridgeCallMessage
     | HostRegisterCommandMessage
     | HostRegisterContextMenuItemMessage

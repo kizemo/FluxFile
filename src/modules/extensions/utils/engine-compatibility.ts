@@ -31,7 +31,7 @@ export function checkEngineCompatibility(
     };
   }
 
-  const appRequirement = manifest.engines.sigmaFileManager;
+  const appRequirement = manifest.engines.fluxFileManager ?? manifest.engines.sigmaFileManager ?? '';
   const extensionApiRequirement = manifest.engines.extensionApi;
   const isAppCompatible = isVersionCompatibleWithRange(context.appVersion, appRequirement);
   const isExtensionApiCompatible = !extensionApiRequirement

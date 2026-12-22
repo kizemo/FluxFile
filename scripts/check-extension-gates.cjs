@@ -31,7 +31,8 @@ if (fs.existsSync(mainPath)) {
 
 // Gate 3: engines 用 >= 而不是 ^
 const eng = manifest.engines || {};
-add('engines.sigmaFileManager no caret', !String(eng.sigmaFileManager || '').includes('^'), eng.sigmaFileManager);
+const appEngineRange = eng.fluxFileManager ?? eng.sigmaFileManager;
+add('engines.fluxFileManager no caret', Boolean(appEngineRange) && !String(appEngineRange).includes('^'), appEngineRange);
 add('engines.extensionApi no caret', !String(eng.extensionApi || '').includes('^'), eng.extensionApi);
 
 // Gate 4: 注册状态

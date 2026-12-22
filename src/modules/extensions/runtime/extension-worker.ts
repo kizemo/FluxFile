@@ -939,7 +939,7 @@ async function initializeExtensionModule(entryUrl: string): Promise<void> {
   }) as string;
   workerI18n.global.locale.value = locale as typeof workerI18n.global.locale.value;
 
-  const sigma = createBridge() as Record<string, unknown>;
+  const fluxfile = createBridge() as Record<string, unknown>;
 
   const [
     os,
@@ -975,7 +975,7 @@ async function initializeExtensionModule(entryUrl: string): Promise<void> {
     }),
   ]);
 
-  sigma.platform = {
+  fluxfile.platform = {
     joinPath: (...segments: string[]) => postRequest('bridge-call', {
       method: 'platform.joinPath',
       args: segments,
@@ -988,10 +988,17 @@ async function initializeExtensionModule(entryUrl: string): Promise<void> {
     isLinux,
   };
 
+  Object.defineProperty(workerScope, 'fluxfile', {
+    configurable: true,
+    writable: false,
+    value: fluxfile,
+  });
+
+  // Legacy alias for extensions written against the previous API namespace.
   Object.defineProperty(workerScope, 'sigma', {
     configurable: true,
     writable: false,
-    value: sigma,
+    value: fluxfile,
   });
 
   restrictWorkerGlobals();
@@ -1027,6 +1034,14 @@ async function handleWorkerMessage(message: HostToWorkerMessage): Promise<void> 
     }
 
     pending.resolve(message.result);
+    return;
+  }
+
+  if (message.type === 'ping') {
+    emitToHost({
+      type: 'pong',
+      id: message.id,
+    });
     return;
   }
 

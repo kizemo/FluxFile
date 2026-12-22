@@ -2,7 +2,7 @@
 // License: GNU GPLv3 or later. See the license file in the project root for more information.
 // Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 
-import type { SigmaExtensionAPI } from '@/modules/extensions/api';
+import type { FluxFileExtensionAPI } from '@/modules/extensions/api';
 import { ensureClipboardChangeBridge } from '@/modules/extensions/api/clipboard-change-bridge';
 import type { Disposable, ExtensionActivateContext, ModalHandle } from '@/types/extension';
 import { createExtensionApiMethodMap } from '@/modules/extensions/runtime/api-method-map';
@@ -22,6 +22,29 @@ import type {
 type PendingRequest = {
   resolve: (value: unknown) => void;
   reject: (reason?: unknown) => void;
+  timer?: ReturnType<typeof setTimeout>;
+};
+
+export const DEFAULT_WORKER_REQUEST_TIMEOUT_MS = 15_000;
+export const DEFAULT_WORKER_HANDLER_TIMEOUT_MS = 30_000;
+export const DEFAULT_WORKER_HEARTBEAT_INTERVAL_MS = 10_000;
+export const DEFAULT_WORKER_HEARTBEAT_TIMEOUT_MS = 5_000;
+
+export type WorkerHostOptions = {
+  extensionId?: string;
+  /** initialize / activate / deactivate 请求的超时；<= 0 关闭超时。 */
+  requestTimeoutMs?: number;
+  /** 调用扩展命令/事件处理器时的超时；<= 0 关闭超时。 */
+  handlerTimeoutMs?: number;
+  /** 心跳发送间隔；<= 0 关闭心跳。 */
+  heartbeatIntervalMs?: number;
+  /** 发出 ping 后等待 pong 的超时。 */
+  heartbeatTimeoutMs?: number;
+  /**
+   * worker 在 initialize 成功之后出现致命故障（请求超时、心跳超时、onerror）时调用。
+   * 由上层决定是否重启；本模块只负责报告一次并停掉心跳。
+   */
+  onFatalError?: (error: Error) => void;
 };
 
 type HostProgressTask = {
@@ -31,7 +54,7 @@ type HostProgressTask = {
   disposeCancellation: () => void;
 };
 
-type HostShellTask = Awaited<ReturnType<SigmaExtensionAPI['shell']['runWithProgress']>>;
+type HostShellTask = Awaited<ReturnType<FluxFileExtensionAPI['shell']['runWithProgress']>>;
 
 export type WorkerHost = {
   initialize: (entryUrl: string) => Promise<void>;
@@ -45,31 +68,17 @@ function createWorker(): SandboxedWorker {
   return createSandboxedWorker(new URL(extensionWorkerUrl, window.location.href).href);
 }
 
-function postWorkerRequest<T>(
-  worker: SandboxedWorker,
-  pendingRequests: Map<string, PendingRequest>,
-  message: Record<string, unknown>,
-): Promise<T> {
-  const id = createRequestId('worker');
-  worker.postMessage({
-    ...message,
-    id,
-  });
-
-  return new Promise<T>((resolve, reject) => {
-    pendingRequests.set(id, {
-      resolve: value => resolve(value as T),
-      reject,
-    });
-  });
-}
-
 export function createWorkerHost(
-  api: SigmaExtensionAPI,
-  options?: { extensionId?: string },
+  api: FluxFileExtensionAPI,
+  options?: WorkerHostOptions,
 ): WorkerHost {
   const methodMap = createExtensionApiMethodMap(api);
   const diagnosticExtensionId = options?.extensionId ?? 'unknown';
+  const requestTimeoutMs = options?.requestTimeoutMs ?? DEFAULT_WORKER_REQUEST_TIMEOUT_MS;
+  const handlerTimeoutMs = options?.handlerTimeoutMs ?? DEFAULT_WORKER_HANDLER_TIMEOUT_MS;
+  const heartbeatIntervalMs = options?.heartbeatIntervalMs ?? DEFAULT_WORKER_HEARTBEAT_INTERVAL_MS;
+  const heartbeatTimeoutMs = options?.heartbeatTimeoutMs ?? DEFAULT_WORKER_HEARTBEAT_TIMEOUT_MS;
+  const onFatalError = options?.onFatalError;
   const worker = createWorker();
   const pendingRequests = new Map<string, PendingRequest>();
   const pendingHandlerCalls = new Map<string, PendingRequest>();
@@ -77,6 +86,192 @@ export function createWorkerHost(
   const modalHandles = new Map<string, ModalHandle>();
   const activeProgressTasks = new Map<string, HostProgressTask>();
   const activeShellTasks = new Map<string, HostShellTask>();
+  let initialized = false;
+  let destroyed = false;
+  let fatalReported = false;
+  let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  let heartbeatTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingPingId: string | null = null;
+
+  function stopHeartbeat(): void {
+    if (heartbeatTimer !== null) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+
+    if (heartbeatTimeoutTimer !== null) {
+      clearTimeout(heartbeatTimeoutTimer);
+      heartbeatTimeoutTimer = null;
+    }
+
+    pendingPingId = null;
+  }
+
+  function notifyFatal(error: Error): void {
+    // initialize 成功之前的失败由加载流程本身处理；只有运行中的 worker 才需要自动拉起。
+    if (destroyed || fatalReported || !initialized) {
+      return;
+    }
+
+    fatalReported = true;
+    stopHeartbeat();
+    onFatalError?.(error);
+  }
+
+  function sendHeartbeatPing(): void {
+    if (destroyed || fatalReported || pendingPingId) {
+      return;
+    }
+
+    const id = createRequestId('ping');
+    pendingPingId = id;
+    heartbeatTimeoutTimer = setTimeout(() => {
+      if (pendingPingId !== id) {
+        return;
+      }
+
+      pendingPingId = null;
+      heartbeatTimeoutTimer = null;
+      const error = new Error(`Extension worker heartbeat timed out after ${heartbeatTimeoutMs} ms`);
+
+      recordWorkerDiagnostic({
+        extensionId: diagnosticExtensionId,
+        stage: 'worker.heartbeat.timeout',
+        level: 'error',
+        message: error.message,
+      });
+
+      failWorker(error);
+    }, heartbeatTimeoutMs);
+
+    worker.postMessage({
+      type: 'ping',
+      id,
+    } satisfies HostToWorkerMessage);
+  }
+
+  function startHeartbeat(): void {
+    stopHeartbeat();
+
+    if (
+      destroyed
+      || fatalReported
+      || heartbeatIntervalMs <= 0
+      || heartbeatTimeoutMs <= 0
+    ) {
+      return;
+    }
+
+    heartbeatTimer = setInterval(sendHeartbeatPing, heartbeatIntervalMs);
+  }
+
+  function clearPendingTimer(pending: PendingRequest): void {
+    if (pending.timer !== undefined) {
+      clearTimeout(pending.timer);
+      pending.timer = undefined;
+    }
+  }
+
+  function failWorker(error: Error): void {
+    rejectAllPending(error);
+    notifyFatal(error);
+  }
+
+  function postWorkerRequest<T>(message: Record<string, unknown>): Promise<T> {
+    const id = createRequestId('worker');
+
+    return new Promise<T>((resolve, reject) => {
+      const pending: PendingRequest = {
+        resolve: (value) => {
+          clearPendingTimer(pending);
+          resolve(value as T);
+        },
+        reject: (reason) => {
+          clearPendingTimer(pending);
+          reject(reason);
+        },
+      };
+
+      if (requestTimeoutMs > 0) {
+        pending.timer = setTimeout(() => {
+          if (!pendingRequests.has(id)) {
+            return;
+          }
+
+          pendingRequests.delete(id);
+          const error = new Error(
+            `Extension worker request timed out after ${requestTimeoutMs} ms: ${String(message.type)}`,
+          );
+
+          recordWorkerDiagnostic({
+            extensionId: diagnosticExtensionId,
+            stage: 'worker.timeout',
+            level: 'error',
+            message: error.message,
+            detail: `request=${String(message.type)}`,
+          });
+
+          pending.reject(error);
+          failWorker(error);
+        }, requestTimeoutMs);
+      }
+
+      pendingRequests.set(id, pending);
+      worker.postMessage({
+        ...message,
+        id,
+      });
+    });
+  }
+
+  function invokeWorkerHandler(handlerId: string, args: unknown[]): Promise<unknown> {
+    const callId = createRequestId('handler');
+
+    return new Promise<unknown>((resolve, reject) => {
+      const pending: PendingRequest = {
+        resolve: (value) => {
+          clearPendingTimer(pending);
+          resolve(value);
+        },
+        reject: (reason) => {
+          clearPendingTimer(pending);
+          reject(reason);
+        },
+      };
+
+      if (handlerTimeoutMs > 0) {
+        pending.timer = setTimeout(() => {
+          if (!pendingHandlerCalls.has(callId)) {
+            return;
+          }
+
+          pendingHandlerCalls.delete(callId);
+          const error = new Error(
+            `Extension worker handler timed out after ${handlerTimeoutMs} ms`,
+          );
+
+          recordWorkerDiagnostic({
+            extensionId: diagnosticExtensionId,
+            stage: 'worker.handler.timeout',
+            level: 'error',
+            message: error.message,
+            detail: `handler=${handlerId}`,
+          });
+
+          pending.reject(error);
+          failWorker(error);
+        }, handlerTimeoutMs);
+      }
+
+      pendingHandlerCalls.set(callId, pending);
+      worker.postMessage({
+        type: 'invoke-worker-handler',
+        callId,
+        handlerId,
+        args,
+      } satisfies HostToWorkerMessage);
+    });
+  }
 
   /**
    * Without this, a worker that fails to load rejects nobody: every
@@ -85,12 +280,14 @@ export function createWorkerHost(
    */
   function rejectAllPending(error: Error): void {
     for (const pending of pendingRequests.values()) {
+      clearPendingTimer(pending);
       pending.reject(error);
     }
 
     pendingRequests.clear();
 
     for (const pending of pendingHandlerCalls.values()) {
+      clearPendingTimer(pending);
       pending.reject(error);
     }
 
@@ -100,7 +297,7 @@ export function createWorkerHost(
   worker.onsetuperror = (error) => {
     const setupError = error instanceof Error ? error : new Error(String(error));
 
-    rejectAllPending(setupError);
+    failWorker(setupError);
   };
 
   worker.onerror = (event: ErrorEvent) => {
@@ -119,7 +316,7 @@ export function createWorkerHost(
       detail: detailParts.join(' | '),
     });
 
-    rejectAllPending(new Error(`Extension worker error: ${message}`));
+    failWorker(new Error(`Extension worker error: ${message}`));
   };
 
   worker.onmessageerror = (event: MessageEvent) => {
@@ -133,13 +330,26 @@ export function createWorkerHost(
       detail: String(event?.data ?? ''),
     });
 
-    rejectAllPending(new Error(message));
+    failWorker(new Error(message));
   };
 
   worker.onmessage = async (event: MessageEvent<WorkerRuntimeMessage>) => {
     const message = event.data;
 
     if (!message || typeof message !== 'object') {
+      return;
+    }
+
+    if (message.type === 'pong') {
+      if (pendingPingId === message.id) {
+        pendingPingId = null;
+
+        if (heartbeatTimeoutTimer !== null) {
+          clearTimeout(heartbeatTimeoutTimer);
+          heartbeatTimeoutTimer = null;
+        }
+      }
+
       return;
     }
 
@@ -192,24 +402,6 @@ export function createWorkerHost(
         result: error ? undefined : cloneBridgeResult(result),
         error,
       } satisfies HostToWorkerMessage);
-    }
-
-    function invokeWorkerHandler(handlerId: string, args: unknown[]): Promise<unknown> {
-      const callId = createRequestId('handler');
-
-      worker.postMessage({
-        type: 'invoke-worker-handler',
-        callId,
-        handlerId,
-        args,
-      } satisfies HostToWorkerMessage);
-
-      return new Promise<unknown>((resolve, reject) => {
-        pendingHandlerCalls.set(callId, {
-          resolve,
-          reject,
-        });
-      });
     }
 
     try {
@@ -532,10 +724,13 @@ export function createWorkerHost(
       });
 
       try {
-        await postWorkerRequest<void>(worker, pendingRequests, {
+        await postWorkerRequest<void>({
           type: 'initialize',
           entryUrl,
         });
+
+        initialized = true;
+        startHeartbeat();
 
         recordWorkerDiagnostic({
           extensionId: diagnosticExtensionId,
@@ -565,7 +760,7 @@ export function createWorkerHost(
       });
 
       try {
-        await postWorkerRequest<void>(worker, pendingRequests, {
+        await postWorkerRequest<void>({
           type: 'activate',
           context,
         });
@@ -591,7 +786,7 @@ export function createWorkerHost(
       }
     },
     deactivate() {
-      return postWorkerRequest<void>(worker, pendingRequests, {
+      return postWorkerRequest<void>({
         type: 'deactivate',
       });
     },
@@ -612,6 +807,9 @@ export function createWorkerHost(
         message: 'terminating worker',
       });
 
+      destroyed = true;
+      stopHeartbeat();
+
       for (const disposable of resourceDisposables.values()) {
         disposable.dispose();
       }
@@ -621,12 +819,14 @@ export function createWorkerHost(
       const destroyError = new Error('Extension worker destroyed');
 
       for (const pending of pendingRequests.values()) {
+        clearPendingTimer(pending);
         pending.reject(destroyError);
       }
 
       pendingRequests.clear();
 
       for (const pending of pendingHandlerCalls.values()) {
+        clearPendingTimer(pending);
         pending.reject(destroyError);
       }
 

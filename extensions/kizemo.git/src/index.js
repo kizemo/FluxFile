@@ -2,8 +2,8 @@
 // Git 工具扩展：为 Alpha File Manager 提供仓库初始化、克隆、抓取、拉取、推送、
 // 同步、分支与提交浏览，以及把仓库交给外部 IDE 打开的能力。
 //
-// 运行环境是宿主提供的 Web Worker 沙箱：只能通过 `sigma` 命名空间访问能力，
-// 没有 DOM、没有网络 API、没有任务队列。所有 git 调用都走 `sigma.shell`。
+// 运行环境是宿主提供的 Web Worker 沙箱：只能通过 `fluxfile` 命名空间访问能力，
+// 没有 DOM、没有网络 API、没有任务队列。所有 git 调用都走 `fluxfile.shell`。
 
 import { FALLBACKS } from './generated-fallbacks.js';
 
@@ -50,7 +50,7 @@ function interpolate(template, params) {
  */
 function tr(key, params) {
   try {
-    const value = sigma.i18n.extensionT(key, params);
+    const value = fluxfile.i18n.extensionT(key, params);
     if (typeof value === 'string' && value && value !== key) {
       return value;
     }
@@ -67,7 +67,7 @@ function tr(key, params) {
 
 async function readStorage(key) {
   try {
-    const value = await sigma.storage.get(key);
+    const value = await fluxfile.storage.get(key);
     return typeof value === 'string' ? value : null;
   }
   catch {
@@ -77,7 +77,7 @@ async function readStorage(key) {
 
 async function writeStorage(key, value) {
   try {
-    await sigma.storage.set(key, value);
+    await fluxfile.storage.set(key, value);
   }
   catch {
     // 写失败不影响本次操作。
@@ -86,7 +86,7 @@ async function writeStorage(key, value) {
 
 function notify(type, subtitle, description) {
   try {
-    sigma.ui.showNotification({
+    fluxfile.ui.showNotification({
       title: tr('extensionName'),
       subtitle,
       description,
@@ -100,7 +100,7 @@ function notify(type, subtitle, description) {
 
 async function showInfo(title, message) {
   try {
-    await sigma.ui.showDialog({ type: 'info', title, message });
+    await fluxfile.ui.showDialog({ type: 'info', title, message });
   }
   catch {
     notify('info', title, message);
@@ -109,7 +109,7 @@ async function showInfo(title, message) {
 
 async function askPrompt(title, message, defaultValue) {
   try {
-    const result = await sigma.ui.showDialog({
+    const result = await fluxfile.ui.showDialog({
       type: 'prompt',
       title,
       message,
@@ -130,7 +130,7 @@ async function askPrompt(title, message, defaultValue) {
 
 async function currentPath() {
   try {
-    const value = await sigma.context.getCurrentPath();
+    const value = await fluxfile.context.getCurrentPath();
     if (value) {
       lastKnownPath = value;
       return value;
@@ -177,7 +177,7 @@ function directoryOfEntry(entry) {
 // ---------------------------------------------------------------- git 调用
 
 async function runGitPlain(directory, args) {
-  const result = await sigma.shell.run('git', ['-C', directory, ...args]);
+  const result = await fluxfile.shell.run('git', ['-C', directory, ...args]);
   return {
     code: typeof result.code === 'number' ? result.code : -1,
     stdout: typeof result.stdout === 'string' ? result.stdout : '',
@@ -190,20 +190,20 @@ async function runGitPlain(directory, args) {
  * 三条分支各自只启动一次 git 进程：不会因为「降级」而把同一条命令跑两遍。
  */
 async function runGitWithProgress(directory, args, subtitle) {
-  const canStream = typeof sigma.shell.runWithProgress === 'function';
-  const canWrap = typeof sigma.ui.withProgress === 'function';
+  const canStream = typeof fluxfile.shell.runWithProgress === 'function';
+  const canWrap = typeof fluxfile.ui.withProgress === 'function';
 
   if (!canWrap) {
     return runGitPlain(directory, args);
   }
 
-  return sigma.ui.withProgress(
+  return fluxfile.ui.withProgress(
     { subtitle, location: 'statusBar', cancellable: true },
     async (progress) => {
       if (!canStream) {
         return runGitPlain(directory, args);
       }
-      const handle = await sigma.shell.runWithProgress(
+      const handle = await fluxfile.shell.runWithProgress(
         'git',
         ['-C', directory, ...args],
         (payload) => {
@@ -561,7 +561,7 @@ async function openInIde(directory) {
   }
   const command = await ideCommand();
   try {
-    const result = await sigma.shell.run(command, [target]);
+    const result = await fluxfile.shell.run(command, [target]);
     if (result && result.code !== 0) {
       notify('error', tr('ide.title'), failureText(result, 'ide.failed'));
       return;
@@ -608,14 +608,14 @@ const COMMANDS = [
 
 export async function activate() {
   try {
-    await sigma.i18n.mergeFromPath('locales');
+    await fluxfile.i18n.mergeFromPath('locales');
   }
   catch {
     // 语言包合并失败时用内置文案兜底。
   }
 
   try {
-    const value = await sigma.context.getCurrentPath();
+    const value = await fluxfile.context.getCurrentPath();
     if (value) {
       lastKnownPath = value;
     }
@@ -625,7 +625,7 @@ export async function activate() {
   }
 
   try {
-    track(sigma.context.onPathChange((path) => {
+    track(fluxfile.context.onPathChange((path) => {
       lastKnownPath = path || null;
     }));
   }
@@ -635,7 +635,7 @@ export async function activate() {
 
   for (const [id, titleKey, handler] of COMMANDS) {
     try {
-      track(sigma.commands.registerCommand({ id, title: tr(titleKey) }, handler));
+      track(fluxfile.commands.registerCommand({ id, title: tr(titleKey) }, handler));
     }
     catch {
       // 单条命令注册失败不影响其余命令。
@@ -644,7 +644,7 @@ export async function activate() {
 
   try {
     track(
-      sigma.contextMenu.registerItem(
+      fluxfile.contextMenu.registerItem(
         { id: 'openInIde', title: tr('context.openInIde'), when: { entryType: 'directory' } },
         showOpenInIde,
       ),
@@ -656,7 +656,7 @@ export async function activate() {
 
   try {
     track(
-      sigma.contextMenu.registerItem(
+      fluxfile.contextMenu.registerItem(
         { id: 'init', title: tr('context.init'), when: { entryType: 'directory' } },
         showInit,
       ),

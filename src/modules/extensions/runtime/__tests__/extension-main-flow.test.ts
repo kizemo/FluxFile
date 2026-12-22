@@ -159,6 +159,25 @@ describe('extension main flow', () => {
     }
   });
 
+  it('forwards the fatal worker callback to the worker host', async () => {
+    mockFilesystem('export function activate() {}');
+    const onFatalError = vi.fn();
+
+    await loadExtensionRuntime('sample.extension', createManifest(), 'onStartup', {
+      onFatalError,
+    });
+
+    const workerOptions = createWorkerHostMock.mock.calls[0]?.[1] as {
+      extensionId?: string;
+      onFatalError?: (error: Error) => void;
+    };
+
+    expect(workerOptions.extensionId).toBe('sample.extension');
+    const fatalError = new Error('worker died');
+    workerOptions.onFatalError?.(fatalError);
+    expect(onFatalError).toHaveBeenCalledWith(fatalError);
+  });
+
   it('tears down the worker on disable/uninstall', async () => {
     mockFilesystem('export function activate() {}');
     await loadExtensionRuntime('sample.extension', createManifest(), 'onStartup');

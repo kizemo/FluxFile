@@ -411,4 +411,88 @@ describe('extension runtime loader', () => {
 
     expect(destroyWorkerMock).toHaveBeenCalledTimes(1);
   });
+
+  it('reports iframe fatal errors to the runtime callback and cleans up on unload', async () => {
+    invokeMock.mockImplementation(async (command: string) => {
+      switch (command) {
+        case 'get_extension_path':
+          return '/extensions/test.video';
+        case 'get_extension_storage_path':
+          return '/storage/test.video';
+        default:
+          throw new Error(`Unexpected invoke command: ${command}`);
+      }
+    });
+
+    const onFatalError = vi.fn();
+    const loadPromise = loadExtensionRuntime(
+      'test.video',
+      {
+        ...createManifest(),
+        extensionType: 'iframe',
+      } as unknown as ExtensionManifest,
+      'onStartup',
+      { onFatalError },
+    );
+
+    await vi.waitFor(() => {
+      expect(document.querySelector('#extension-iframe-test\\.video')).not.toBeNull();
+    });
+
+    const iframe = document.querySelector('#extension-iframe-test\\.video') as HTMLIFrameElement;
+    iframe.dispatchEvent(new Event('load'));
+    const runtime = await loadPromise;
+
+    expect(runtime.iframeElement).toBe(iframe);
+
+    window.dispatchEvent(new MessageEvent('message', {
+      data: {
+        type: 'fatal-error',
+        message: 'iframe crashed',
+      },
+      origin: runtime.iframeOrigin ?? 'null',
+      source: iframe.contentWindow,
+    }));
+
+    expect(onFatalError).toHaveBeenCalledTimes(1);
+    expect(onFatalError.mock.calls[0]?.[0]?.message).toContain('iframe crashed');
+
+    await unloadExtensionRuntime('test.video');
+    expect(document.querySelector('#extension-iframe-test\\.video')).toBeNull();
+  });
+
+  it('rejects iframe extensions when the iframe never finishes loading', async () => {
+    vi.useFakeTimers();
+
+    try {
+      invokeMock.mockImplementation(async (command: string) => {
+        switch (command) {
+          case 'get_extension_path':
+            return '/extensions/test.video';
+          case 'get_extension_storage_path':
+            return '/storage/test.video';
+          default:
+            throw new Error(`Unexpected invoke command: ${command}`);
+        }
+      });
+
+      const loadPromise = loadExtensionRuntime(
+        'test.video',
+        {
+          ...createManifest(),
+          extensionType: 'iframe',
+        } as unknown as ExtensionManifest,
+        'onStartup',
+      );
+      const rejection = expect(loadPromise).rejects.toThrow('timed out after 15000 ms: load');
+      await vi.advanceTimersByTimeAsync(15_000);
+      await rejection;
+
+      expect(document.querySelector('#extension-iframe-test\\.video')).toBeNull();
+      expect(getLoadedRuntime('test.video')).toBeUndefined();
+    }
+    finally {
+      vi.useRealTimers();
+    }
+  });
 });

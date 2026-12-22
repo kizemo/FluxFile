@@ -2,7 +2,7 @@
 // License: GNU GPLv3 or later. See the license file in the project root for more information.
 // Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 
-import type { SigmaExtensionAPI } from '@sigma-file-manager/api';
+import type { FluxFileExtensionAPI } from '@fluxfile/api';
 import type { ExtensionPermission } from '@/types/extension';
 import { freezeObject } from '@/modules/extensions/runtime/sandbox';
 import { createExtensionContext } from '@/modules/extensions/api/extension-context';
@@ -25,8 +25,8 @@ import { createViewAPI } from '@/modules/extensions/api/create-view-api';
 import { createI18nAPI, type ExtensionLocaleMessages } from '@/modules/extensions/api/create-i18n-api';
 import { isExtensionInstallCancelledError } from '@/modules/extensions/utils/install-cancellation-error';
 
-export type RuntimeExtensionAPI = SigmaExtensionAPI & {
-  i18n: SigmaExtensionAPI['i18n'] & {
+export type RuntimeExtensionAPI = FluxFileExtensionAPI & {
+  i18n: FluxFileExtensionAPI['i18n'] & {
     getLocale(): string;
     loadFromPath(basePath: string): Promise<ExtensionLocaleMessages>;
   };

@@ -2,12 +2,12 @@
 // License: GNU GPLv3 or later. See the license file in the project root for more information.
 // Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 
-import type { SigmaExtensionAPI } from '@/modules/extensions/api';
+import type { FluxFileExtensionAPI } from '@/modules/extensions/api';
 
 export type ExtensionApiMethodMap = Record<string, (...args: unknown[]) => unknown>;
 
-export function createExtensionApiMethodMap(api: SigmaExtensionAPI): ExtensionApiMethodMap {
-  const internalI18n = api.i18n as SigmaExtensionAPI['i18n'] & {
+export function createExtensionApiMethodMap(api: FluxFileExtensionAPI): ExtensionApiMethodMap {
+  const internalI18n = api.i18n as FluxFileExtensionAPI['i18n'] & {
     getLocale?: () => string;
     loadFromPath?: (basePath: string) => Promise<Record<string, Record<string, string>>>;
   };

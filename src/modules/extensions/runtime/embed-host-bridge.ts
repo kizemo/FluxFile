@@ -2,7 +2,7 @@
 // License: GNU GPLv3 or later. See the license file in the project root for more information.
 // Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 
-import type { SigmaExtensionAPI } from '@/modules/extensions/api';
+import type { FluxFileExtensionAPI } from '@/modules/extensions/api';
 import type { ModalHandle } from '@/types/extension';
 import { ensureClipboardChangeBridge } from '@/modules/extensions/api/clipboard-change-bridge';
 
@@ -127,7 +127,7 @@ async function dispatchEmbedModalEvent(
 
 export async function handleEmbedBridgeMessage(
   extensionId: string,
-  api: SigmaExtensionAPI,
+  api: FluxFileExtensionAPI,
   message: EmbedBridgeMessage,
   postMessageToEmbed: EmbedPostMessage,
 ): Promise<void> {

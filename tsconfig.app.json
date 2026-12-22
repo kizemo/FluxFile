@@ -8,7 +8,7 @@
     "paths": {
       "@shared/*": ["./src-shared/*"],
       "@/*": ["./src/*"],
-      "@sigma-file-manager/api": ["./packages/api/index.d.ts"]
+      "@fluxfile/api": ["./packages/api/index.d.ts"]
     }
   }
 }

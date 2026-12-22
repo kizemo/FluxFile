@@ -161,6 +161,21 @@ pub fn extract_bearer(headers: &axum::http::HeaderMap) -> Option<String> {
     }
 }
 
+/// 启动器端点（Listary 等）常不便自定义请求头，允许从查询串 `?token=` 取凭据。
+/// 只认 `token` 参数；token 本身是 UUID simple（十六进制），无需百分号解码。
+pub fn extract_query_token(query: Option<&str>) -> Option<String> {
+    let query = query?;
+    for pair in query.split('&') {
+        let Some((key, value)) = pair.split_once('=') else {
+            continue;
+        };
+        if key == "token" && !value.is_empty() {
+            return Some(value.to_string());
+        }
+    }
+    None
+}
+
 /// 常量时间比较，避免通过响应耗时逐字节试探 token。
 pub fn token_matches(provided: &str, expected: &str) -> bool {
     let provided = provided.as_bytes();

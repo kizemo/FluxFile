@@ -69,6 +69,37 @@ describe('checkEngineCompatibility', () => {
 
     expect(result.isCompatible).toBe(true);
   });
+
+  it('uses the primary fluxFileManager requirement when present', () => {
+    const result = checkEngineCompatibility(
+      createManifest({
+        fluxFileManager: '>=5.1.3',
+      }),
+      {
+        appVersion: '5.1.3',
+        extensionApiVersion: '1.11.0',
+      },
+    );
+
+    expect(result.isCompatible).toBe(true);
+    expect(result.appRequirement).toBe('>=5.1.3');
+  });
+
+  it('prefers fluxFileManager over the legacy sigmaFileManager alias', () => {
+    const result = checkEngineCompatibility(
+      createManifest({
+        fluxFileManager: '>=5.1.3',
+        sigmaFileManager: '>=1.0.0',
+      }),
+      {
+        appVersion: '5.1.2',
+        extensionApiVersion: '1.11.0',
+      },
+    );
+
+    expect(result.isCompatible).toBe(false);
+    expect(result.appRequirement).toBe('>=5.1.3');
+  });
 });
 
 describe('isExtensionVisibleInMarketplace', () => {

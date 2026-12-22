@@ -1,5 +1,7 @@
 declare global {
-  const sigma: SigmaExtensionAPI;
+  const fluxfile: FluxFileExtensionAPI;
+  /** @deprecated Use `fluxfile`. Kept as a compatibility alias for one release cycle. */
+  const sigma: FluxFileExtensionAPI;
 }
 
 export type ExtensionType = 'api' | 'iframe' | 'webview';
@@ -233,7 +235,10 @@ export interface ExtensionContributions {
 }
 
 export interface ExtensionEngines {
-  sigmaFileManager: string;
+  /** Required FluxFile version range. At least one of this or the legacy `sigmaFileManager` must be set. */
+  fluxFileManager?: string;
+  /** @deprecated Legacy alias for `fluxFileManager`; still accepted for compatibility. */
+  sigmaFileManager?: string;
   extensionApi?: string;
 }
 
@@ -616,7 +621,7 @@ export interface PlatformInfo {
   isLinux: boolean;
 }
 
-export interface SigmaExtensionAPI {
+export interface FluxFileExtensionAPI {
   i18n: {
     t(key: string, params?: Record<string, string | number>): string;
     mergeMessages(messages: Record<string, Record<string, string>>): void;
@@ -901,5 +906,8 @@ export interface ExtensionModule {
   activate?(context: ExtensionActivationContext): Promise<void> | void;
   deactivate?(): Promise<void> | void;
 }
+
+/** @deprecated Use `FluxFileExtensionAPI`. Retained as a compatibility alias. */
+export type SigmaExtensionAPI = FluxFileExtensionAPI;
 
 export {};

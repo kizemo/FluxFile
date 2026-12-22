@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://raw.githubusercontent.com/aleksey-hoffman/sigma-file-manager/main/packages/api/manifest.schema.json",
-  "title": "Sigma File Manager Extension Manifest",
-  "description": "Schema for Sigma File Manager extension package.json files",
+  "$id": "https://raw.githubusercontent.com/kizemo/FluxFile/main/packages/api/manifest.schema.json",
+  "title": "FluxFile Extension Manifest",
+  "description": "Schema for FluxFile extension package.json files",
   "type": "object",
   "required": [
     "id",
@@ -752,17 +752,30 @@
     "engines": {
       "type": "object",
       "description": "Version constraints",
-      "required": [
-        "sigmaFileManager"
+      "anyOf": [
+        {
+          "required": [
+            "fluxFileManager"
+          ]
+        },
+        {
+          "required": [
+            "sigmaFileManager"
+          ]
+        }
       ],
       "properties": {
+        "fluxFileManager": {
+          "type": "string",
+          "description": "Required FluxFile version range"
+        },
         "sigmaFileManager": {
           "type": "string",
-          "description": "Required Sigma File Manager version range"
+          "description": "Legacy alias for fluxFileManager; still accepted for compatibility"
         },
         "extensionApi": {
           "type": "string",
-          "description": "Required @sigma-file-manager/api version range"
+          "description": "Required @fluxfile/api version range"
         }
       }
     }

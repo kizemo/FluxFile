@@ -27,16 +27,16 @@
 这些是宿主扩展沙箱的硬约束，直接决定了实现方式：
 
 1. **只能在 Web Worker 里跑**，没有 DOM、没有 `fetch`、没有定时器以外的后门。
-   所有能力通过 `sigma` 命名空间访问。
-2. **`sigma.shell.run` 只接受裸命令名**。宿主拒绝绝对路径的可执行文件
+   所有能力通过 `fluxfile` 命名空间访问。
+2. **`fluxfile.shell.run` 只接受裸命令名**。宿主拒绝绝对路径的可执行文件
    （`C:\Program Files\...\git.exe` 会被判 Access denied），所以 git 一律用
    `git`，IDE 一律用命令名（`code` / `cursor`）。
-3. **`sigma.shell.run` 没有 cwd 参数**，宿主不会调用 `current_dir()`，
+3. **`fluxfile.shell.run` 没有 cwd 参数**，宿主不会调用 `current_dir()`，
    因此所有 git 调用都要带 `-C <目录>`。
 4. **`sigma.shell.runWithProgress` 逐行回传输出**，适合放进
-   `sigma.ui.withProgress` 的状态栏进度里。降级路径（宿主没有进度 API）也只会
+   `fluxfile.ui.withProgress` 的状态栏进度里。降级路径（宿主没有进度 API）也只会
    启动一次 git 进程，不会重复执行同一条命令。
-5. **`sigma.context.getCurrentPath()` 可能返回 null**，
+5. **`fluxfile.context.getCurrentPath()` 可能返回 null**，
    所以扩展额外维护了 `onPathChange` 记下来的上一次路径，
    并在仍然拿不到时弹窗询问用户。
 6. **扩展必须自带打包产物**。宿主把 `dist/index.js` 当 Blob 模块导入，

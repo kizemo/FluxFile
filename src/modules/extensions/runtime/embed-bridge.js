@@ -266,7 +266,7 @@ try {
 }
 catch {}
 
-const sigma = {
+const fluxfile = {
   commands: {
     executeCommand: (commandId, ...args) => callHost('commands.executeCommand', commandId, ...args),
     getBuiltinCommands: () => callHost('commands.getBuiltinCommands'),
@@ -698,7 +698,8 @@ try {
   }
   const container = document.getElementById('app');
   await mod.mount(container, {
-    sigma,
+    fluxfile,
+    sigma: fluxfile,
     extensionId,
     toolbarContainer: {},
   });

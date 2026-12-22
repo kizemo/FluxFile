@@ -6,7 +6,7 @@ import type {
   ExtensionViewLayout,
   ExtensionViewSetSortingOptions,
   ExtensionViewSorting,
-} from '@sigma-file-manager/api';
+} from '@fluxfile/api';
 import type { ExtensionContext } from '@/modules/extensions/api/extension-context';
 import { useUserSettingsStore } from '@/stores/storage/user-settings';
 import {

@@ -58,7 +58,7 @@ export type ExtensionWithManifest = ExtensionRegistryEntry & {
   isPlatformCompatible: boolean;
   isEngineCompatible: boolean;
   engineRequirements?: {
-    sigmaFileManager: string;
+    fluxFileManager: string;
     extensionApi?: string;
   };
   engineCompatibility?: EngineCompatibilityResult | null;
@@ -138,7 +138,7 @@ export function useExtensions() {
     }
 
     return {
-      sigmaFileManager: manifest.engines.sigmaFileManager,
+      fluxFileManager: manifest.engines.fluxFileManager ?? manifest.engines.sigmaFileManager ?? '',
       ...(manifest.engines.extensionApi ? { extensionApi: manifest.engines.extensionApi } : {}),
     };
   }

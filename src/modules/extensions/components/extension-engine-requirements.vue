@@ -11,7 +11,7 @@ import type { EngineCompatibilityResult } from '@/modules/extensions/utils/engin
 
 defineProps<{
   engineRequirements?: {
-    sigmaFileManager: string;
+    fluxFileManager: string;
     extensionApi?: string;
   };
   engineCompatibility?: EngineCompatibilityResult | null;
@@ -58,7 +58,7 @@ const { t } = useI18n();
     </span>
     <div class="extension-engine-requirements__values">
       <span class="extension-engine-requirements__value">
-        {{ t('extensions.requiresSigmaFileManager') }}: {{ engineRequirements.sigmaFileManager }}
+        {{ t('extensions.requiresSigmaFileManager') }}: {{ engineRequirements.fluxFileManager }}
       </span>
       <span
         v-if="engineRequirements.extensionApi"

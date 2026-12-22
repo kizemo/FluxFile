@@ -2,7 +2,7 @@
 // License: GNU GPLv3 or later. See the license file in the project root for more information.
 // Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 
-export type { SigmaExtensionAPI } from '@sigma-file-manager/api';
+export type { FluxFileExtensionAPI } from '@fluxfile/api';
 
 export {
   initPlatformInfo,

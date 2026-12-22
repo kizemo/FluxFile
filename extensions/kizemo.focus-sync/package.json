@@ -2,9 +2,9 @@
   "id": "kizemo.focus-sync",
   "name": "Focus Sync",
   "version": "0.6.6",
-  "description": "Listary-style global focus sync. The sidecar runs as a child process of Alpha File Manager and exits with the app.",
+  "description": "Listary-style global focus sync. The sidecar runs as a child process of FluxFile and exits with the app.",
   "publisher": {
-    "name": "Alpha File Manager",
+    "name": "FluxFile",
     "url": "https://github.com/kizemo"
   },
   "repository": "https://github.com/kizemo/focus-sync",
@@ -24,7 +24,7 @@
   "main": "dist/index.js",
   "type": "module",
   "engines": {
-    "sigmaFileManager": ">=2.2.0",
+    "fluxFileManager": ">=2.2.0",
     "extensionApi": ">=1.0.0"
   },
   "permissions": [

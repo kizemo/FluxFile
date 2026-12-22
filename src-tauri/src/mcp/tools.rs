@@ -19,8 +19,10 @@ use rmcp::model::{ServerCapabilities, ServerConfig};
 use rmcp::{schemars, tool, tool_handler, tool_router, ErrorData, ServerHandler};
 use serde::{Deserialize, Serialize};
 
+use super::approvals::authorize_write;
 use super::audit::AuditOutcome;
 use super::permission::{denial_payload, AgentMode};
+use super::CommandTreeEntry;
 use super::McpRuntime;
 
 /// 单次列目录最多返回多少条。超出会显式告诉 agent 被截断了 ——
@@ -66,6 +68,34 @@ pub struct SearchFilesRequest {
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct GetDirectorySizeRequest {
     /// 要计算大小的目录绝对路径。结果带缓存。
+    pub path: String,
+}
+
+#[derive(Debug, Deserialize, Serialize, schemars::JsonSchema)]
+pub struct CopyEntriesRequest {
+    /// 要复制的源文件 / 目录绝对路径列表。
+    pub source_paths: Vec<String>,
+    /// 目标目录绝对路径（必须已存在）。
+    pub destination_path: String,
+    /// 冲突处理：`auto-rename`（默认，自动改名）、`skip`（跳过）或 `replace`（覆盖）。
+    #[serde(default)]
+    pub conflict_resolution: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize, schemars::JsonSchema)]
+pub struct MoveEntriesRequest {
+    /// 要移动的源文件 / 目录绝对路径列表。
+    pub source_paths: Vec<String>,
+    /// 目标目录绝对路径（必须已存在）。
+    pub destination_path: String,
+    /// 冲突处理：`auto-rename`（默认，自动改名）、`skip`（跳过）或 `replace`（覆盖）。
+    #[serde(default)]
+    pub conflict_resolution: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize, schemars::JsonSchema)]
+pub struct OpenEntryRequest {
+    /// 要用系统默认程序打开的本地路径。
     pub path: String,
 }
 
@@ -115,6 +145,29 @@ impl AlphaMcpServer {
                 .unwrap_or_else(|_| "MCP 权限不足".to_string()),
             None,
         ))
+    }
+
+    /// 写操作授权：与启动器端点共用 `authorize_write` 的同一套口径。
+    /// `args_fingerprint` 是工具 + 规范化参数的指纹，审批档下批准只对同一指纹生效。
+    fn require_write(
+        &self,
+        tool_name: &str,
+        args_fingerprint: &str,
+        summary: &str,
+    ) -> Result<(), ErrorData> {
+        let mode = self.current_mode();
+        match authorize_write(self.runtime.approvals(), mode, tool_name, args_fingerprint, summary) {
+            Ok(()) => Ok(()),
+            Err(payload) => {
+                self.record(
+                    tool_name,
+                    summary,
+                    AuditOutcome::Denied,
+                    Some(payload.to_string()),
+                );
+                Err(ErrorData::invalid_params(payload.to_string(), None))
+            }
+        }
     }
 
     fn record(&self, tool_name: &str, summary: impl Into<String>, outcome: AuditOutcome, detail: Option<String>) {
@@ -261,7 +314,7 @@ impl AlphaMcpServer {
     #[tool(
         description = "按文件名搜索文件。默认走已建索引的全局搜索（带拼写容错与排除规则）；\
                        指定 directory 时在该目录子树内递归搜索（默认 9 层，仅限本地目录；\
-                       云盘路径 sfm://remote/... 会明确报错，云盘文件请走默认的全局索引检索）。"
+                       云盘路径（ftp://、sftp:// 等标准协议 URL）会明确报错，云盘文件请走默认的全局索引检索）。"
     )]
     async fn search_files(
         &self,
@@ -401,6 +454,175 @@ impl AlphaMcpServer {
 
         Ok(self.ok_json("get_favorites", summary, serde_json::json!(payload)))
     }
+
+    #[tool(description = "列出 FluxFile 的命令树：命令 id、标题、来源与当前快捷键。只读，供无障碍 / 外部集成枚举。")]
+    async fn get_command_tree(&self) -> Result<String, ErrorData> {
+        self.require_read("get_command_tree")?;
+
+        let commands = self.runtime.command_tree();
+        let payload = serde_json::json!({
+            "count": commands.len(),
+            "commands": commands,
+        });
+        Ok(self.ok_json("get_command_tree", format!("{} 个命令", commands.len()), payload))
+    }
+
+    #[tool(description = "复制文件或目录到目标目录。写操作：只读档会被拒绝，每次审批档需要用户先确认。\n冲突默认自动改名（auto-rename），可指定 skip 或 replace。")]
+    async fn copy_entries(
+        &self,
+        Parameters(request): Parameters<CopyEntriesRequest>,
+    ) -> Result<String, ErrorData> {
+        let sources: Vec<String> = request
+            .source_paths
+            .into_iter()
+            .map(|path| path.trim().to_string())
+            .filter(|path| !path.is_empty())
+            .collect();
+        if sources.is_empty() {
+            return Err(self.fail_json("copy_entries", "", "source_paths 不能为空"));
+        }
+        let destination = request.destination_path.trim().to_string();
+        if destination.is_empty() {
+            return Err(self.fail_json("copy_entries", "", "destination_path 不能为空"));
+        }
+        let resolution = request
+            .conflict_resolution
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or("auto-rename")
+            .to_string();
+
+        let summary = format!("{} 项 -> {}", sources.len(), destination);
+        let fingerprint = serde_json::json!({
+            "tool": "copy_entries",
+            "sources": &sources,
+            "destination": destination,
+            "conflict": resolution,
+        })
+        .to_string();
+        self.require_write("copy_entries", &fingerprint, &summary)?;
+
+        let (sources, destination, resolution) = (sources, destination, resolution);
+        let (result, _) = tokio::task::spawn_blocking(move || {
+            let mut progress: Option<&mut dyn FnMut(u32, String, Option<u64>, Option<u64>)> = None;
+            crate::file_operations::copy_items_impl(
+                sources,
+                destination,
+                Some(resolution),
+                None,
+                None,
+                &mut progress,
+            )
+        })
+        .await
+        .map_err(|error| self.fail_json("copy_entries", summary.clone(), format!("任务失败: {error}")))?;
+
+        self.finish_transfer("copy_entries", summary, result)
+    }
+
+    #[tool(description = "移动文件或目录到目标目录。写操作：只读档会被拒绝，每次审批档需要用户先确认。\n冲突默认自动改名（auto-rename），可指定 skip 或 replace。")]
+    async fn move_entries(
+        &self,
+        Parameters(request): Parameters<MoveEntriesRequest>,
+    ) -> Result<String, ErrorData> {
+        let sources: Vec<String> = request
+            .source_paths
+            .into_iter()
+            .map(|path| path.trim().to_string())
+            .filter(|path| !path.is_empty())
+            .collect();
+        if sources.is_empty() {
+            return Err(self.fail_json("move_entries", "", "source_paths 不能为空"));
+        }
+        let destination = request.destination_path.trim().to_string();
+        if destination.is_empty() {
+            return Err(self.fail_json("move_entries", "", "destination_path 不能为空"));
+        }
+        let resolution = request
+            .conflict_resolution
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or("auto-rename")
+            .to_string();
+
+        let summary = format!("{} 项 -> {}", sources.len(), destination);
+        let fingerprint = serde_json::json!({
+            "tool": "move_entries",
+            "sources": &sources,
+            "destination": destination,
+            "conflict": resolution,
+        })
+        .to_string();
+        self.require_write("move_entries", &fingerprint, &summary)?;
+
+        let (sources, destination, resolution) = (sources, destination, resolution);
+        let (result, _) = tokio::task::spawn_blocking(move || {
+            let mut progress: Option<&mut dyn FnMut(u32, String, Option<u64>, Option<u64>)> = None;
+            crate::file_operations::move_items_impl(
+                sources,
+                destination,
+                Some(resolution),
+                None,
+                None,
+                &mut progress,
+            )
+        })
+        .await
+        .map_err(|error| self.fail_json("move_entries", summary.clone(), format!("任务失败: {error}")))?;
+
+        self.finish_transfer("move_entries", summary, result)
+    }
+
+    #[tool(description = "用系统默认程序打开本地路径。写操作：只读档会被拒绝，每次审批档需要用户先确认。")]
+    async fn open_entry(
+        &self,
+        Parameters(request): Parameters<OpenEntryRequest>,
+    ) -> Result<String, ErrorData> {
+        let path = request.path.trim().to_string();
+        if path.is_empty() {
+            return Err(self.fail_json("open_entry", "", "path 不能为空"));
+        }
+        if !std::path::Path::new(&path).exists() {
+            return Err(self.fail_json("open_entry", path.clone(), format!("路径不存在: {path}")));
+        }
+        let fingerprint = serde_json::json!({ "tool": "open_entry", "path": path }).to_string();
+        self.require_write("open_entry", &fingerprint, &path)?;
+
+        let result = crate::open_with::open_local_path_with_default(&path);
+        if !result.success {
+            return Err(self.fail_json(
+                "open_entry",
+                path,
+                result.error.unwrap_or_else(|| "打开失败".to_string()),
+            ));
+        }
+        Ok(self.ok_json("open_entry", path.clone(), serde_json::json!({ "success": true, "path": path })))
+    }
+
+    fn finish_transfer(
+        &self,
+        tool_name: &str,
+        summary: String,
+        result: crate::file_operations::FileOperationResult,
+    ) -> Result<String, ErrorData> {
+        if !result.success {
+            return Err(self.fail_json(
+                tool_name,
+                summary,
+                result.error.unwrap_or_else(|| "操作失败".to_string()),
+            ));
+        }
+        let payload = serde_json::json!({
+            "success": true,
+            "copiedCount": result.copied_count.unwrap_or(0),
+            "failedCount": result.failed_count.unwrap_or(0),
+            "skippedCount": result.skipped_count.unwrap_or(0),
+            "movedPaths": result.moved_paths,
+        });
+        Ok(self.ok_json(tool_name, summary, payload))
+    }
 }
 
 /// `#[tool_handler]` 是必须的：它把上面 `#[tool_router]` 收集到的工具挂进
@@ -410,9 +632,9 @@ impl AlphaMcpServer {
 impl ServerHandler for AlphaMcpServer {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build()).with_instructions(
-            "FluxFile 的本地只读工具集。列目录、盘符、可挂载设备、\
-             已建索引的全局搜索（带拼写容错与排除规则）、目录大小、收藏分类。\
-             所有工具均为只读，不会修改任何文件。",
+            "FluxFile 的本地工具集。只读工具：列目录、盘符、可挂载设备、\
+             已建索引的全局搜索（带拼写容错与排除规则）、目录大小、收藏分类、命令树。\
+             写工具（复制 / 移动 / 打开）受权限档位门控：只读档拒绝，每次审批档需用户在应用内确认。",
         )
     }
 }
@@ -615,5 +837,141 @@ mod tests {
             .expect_err("没有 AppHandle 时搜索必须失败");
 
         assert!(error.message.to_string().contains("启动"));
+    }
+
+    #[tokio::test]
+    async fn command_tree_is_served_in_read_only_mode() {
+        let runtime = Arc::new(super::McpRuntime::new());
+        runtime.set_mode(AgentMode::ReadOnly);
+        runtime.set_command_tree(vec![super::super::CommandTreeEntry {
+            id: "openSettings".to_string(),
+            title: "Open settings".to_string(),
+            extension_id: "sigma".to_string(),
+            shortcut: Some("Ctrl+,".to_string()),
+            source: Some("builtin".to_string()),
+        }]);
+        let server = AlphaMcpServer::new(runtime);
+
+        let tree = server.get_command_tree().await.unwrap();
+        let payload: serde_json::Value = serde_json::from_str(&tree).unwrap();
+        assert_eq!(payload["count"], 1);
+        assert_eq!(payload["commands"][0]["id"], "openSettings");
+        assert_eq!(payload["commands"][0]["shortcut"], "Ctrl+,");
+    }
+
+    #[tokio::test]
+    async fn write_tools_are_denied_in_read_only_mode_without_touching_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("source.txt");
+        let destination = temp.path().join("dest");
+        std::fs::write(&source, b"hello").unwrap();
+        std::fs::create_dir_all(&destination).unwrap();
+
+        let server = server_in_mode(AgentMode::ReadOnly);
+        let error = server
+            .copy_entries(Parameters(CopyEntriesRequest {
+                source_paths: vec![source.display().to_string()],
+                destination_path: destination.display().to_string(),
+                conflict_resolution: None,
+            }))
+            .await
+            .expect_err("只读档必须拒绝复制");
+
+        let message = error.message.to_string();
+        assert!(
+            message.contains("writable") && message.contains("readOnly"),
+            "拒绝信息必须带出所需档位与当前档位: {message}"
+        );
+        assert!(!destination.join("source.txt").exists());
+    }
+
+    #[tokio::test]
+    async fn writable_mode_copies_and_moves_real_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("source.txt");
+        let copy_destination = temp.path().join("copy-dest");
+        let move_destination = temp.path().join("move-dest");
+        std::fs::write(&source, b"payload").unwrap();
+        std::fs::create_dir_all(&copy_destination).unwrap();
+        std::fs::create_dir_all(&move_destination).unwrap();
+
+        let server = server_in_mode(AgentMode::Writable);
+        let copied = server
+            .copy_entries(Parameters(CopyEntriesRequest {
+                source_paths: vec![source.display().to_string()],
+                destination_path: copy_destination.display().to_string(),
+                conflict_resolution: None,
+            }))
+            .await
+            .expect("可写档应允许复制");
+        assert!(copied.contains("\"success\":true"));
+        assert_eq!(
+            std::fs::read(copy_destination.join("source.txt")).unwrap(),
+            b"payload"
+        );
+
+        let moved = server
+            .move_entries(Parameters(MoveEntriesRequest {
+                source_paths: vec![source.display().to_string()],
+                destination_path: move_destination.display().to_string(),
+                conflict_resolution: None,
+            }))
+            .await
+            .expect("可写档应允许移动");
+        assert!(moved.contains("\"success\":true"));
+        assert!(!source.exists());
+        assert_eq!(
+            std::fs::read(move_destination.join("source.txt")).unwrap(),
+            b"payload"
+        );
+    }
+
+    #[tokio::test]
+    async fn ask_each_time_requires_approval_and_executes_once_after_approval() {
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("approval.txt");
+        let destination = temp.path().join("dest");
+        std::fs::write(&source, b"approved").unwrap();
+        std::fs::create_dir_all(&destination).unwrap();
+
+        let runtime = Arc::new(super::McpRuntime::new());
+        runtime.set_mode(AgentMode::AskEachTime);
+        let server = AlphaMcpServer::new(runtime.clone());
+        let request = || CopyEntriesRequest {
+            source_paths: vec![source.display().to_string()],
+            destination_path: destination.display().to_string(),
+            conflict_resolution: None,
+        };
+
+        let error = server
+            .copy_entries(Parameters(request()))
+            .await
+            .expect_err("每次审批档首次调用必须要求审批");
+        let message = error.message.to_string();
+        assert!(
+            message.contains("\"approvalRequired\":true"),
+            "必须返回结构化的待审批载荷: {message}"
+        );
+        assert!(!destination.join("approval.txt").exists());
+        let pending = runtime.approvals().list_pending();
+        assert_eq!(pending.len(), 1);
+
+        runtime.approvals().resolve(&pending[0].id, true).unwrap();
+        let copied = server
+            .copy_entries(Parameters(request()))
+            .await
+            .expect("批准后同一参数应放行");
+        assert!(copied.contains("\"success\":true"));
+        assert_eq!(
+            std::fs::read(destination.join("approval.txt")).unwrap(),
+            b"approved"
+        );
+
+        // 批准只能消费一次：再次执行同一操作又要重新审批。
+        let again = server
+            .copy_entries(Parameters(request()))
+            .await
+            .expect_err("一次批准只能执行一次");
+        assert!(again.message.to_string().contains("\"approvalRequired\":true"));
     }
 }

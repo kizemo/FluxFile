@@ -30,6 +30,7 @@
 //! AppHandle 的活儿全部上移到 `commands.rs`：那里算好 app-data 目录，
 //! 以 `PathBuf` 的形式传进来。
 
+pub mod approvals;
 pub mod audit;
 pub mod auth;
 pub mod clients;
@@ -41,11 +42,29 @@ pub mod tools;
 
 use std::sync::{Arc, RwLock};
 
+use serde::{Deserialize, Serialize};
+
 use once_cell::sync::Lazy;
 
+use approvals::ApprovalQueue;
 use audit::AuditLog;
 use permission::AgentMode;
 use tools::FavoriteCategory;
+
+/// 命令树条目：前端命令面板把可执行命令与快捷键同步到这里，
+/// 供 MCP 工具与启动器端点共用同一棵树（无障碍 / 外部集成）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CommandTreeEntry {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub extension_id: String,
+    #[serde(default)]
+    pub shortcut: Option<String>,
+    #[serde(default)]
+    pub source: Option<String>,
+}
 
 /// 全局运行时状态。
 ///
@@ -62,6 +81,8 @@ pub struct McpRuntime {
     /// 原因见模块文档：任何在测试二进制里可达的位置提到 AppHandle，
     /// 都会把 Wry 运行时拖进来。
     index_base_dir: RwLock<Option<std::path::PathBuf>>,
+    approvals: ApprovalQueue,
+    command_tree: RwLock<Vec<CommandTreeEntry>>,
 }
 
 impl Default for McpRuntime {
@@ -78,6 +99,8 @@ impl McpRuntime {
             audit: RwLock::new(AuditLog::new(std::env::temp_dir().join("alpha-mcp-uninitialized"))),
             favorites: RwLock::new(Vec::new()),
             index_base_dir: RwLock::new(None),
+            approvals: ApprovalQueue::new(),
+            command_tree: RwLock::new(Vec::new()),
         }
     }
 
@@ -114,6 +137,24 @@ impl McpRuntime {
     pub fn set_audit_dir(&self, app_data_dir: std::path::PathBuf) {
         *self.audit.write().unwrap_or_else(|error| error.into_inner()) =
             AuditLog::new(app_data_dir);
+    }
+
+    pub fn approvals(&self) -> &ApprovalQueue {
+        &self.approvals
+    }
+
+    pub fn command_tree(&self) -> Vec<CommandTreeEntry> {
+        self.command_tree
+            .read()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+
+    pub fn set_command_tree(&self, entries: Vec<CommandTreeEntry>) {
+        *self
+            .command_tree
+            .write()
+            .unwrap_or_else(|error| error.into_inner()) = entries;
     }
 
     pub fn favorites(&self) -> Vec<FavoriteCategory> {

@@ -36,6 +36,7 @@ import { getPaletteCommandEntries } from '@/modules/extensions/utils/command-dis
 import { getExtensionCommandActions } from '@/modules/extensions/api/registrations';
 import { useShortcutsStore } from '@/stores/runtime/shortcuts';
 import { useExtensionsStore } from '@/stores/runtime/extensions';
+import { useMcpStore, type McpCommandTreeEntry } from '@/stores/runtime/mcp';
 import {
   registerPaletteFormHandler,
   unregisterPaletteFormHandler,
@@ -50,9 +51,10 @@ import ExtensionFormView from './extension-form-view.vue';
 import ExtensionListDetailView from './extension-list-detail-view.vue';
 import { useExtensionDisplayInfo } from '@/modules/extensions/composables/use-extension-display-info';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const shortcutsStore = useShortcutsStore();
 const extensionsStore = useExtensionsStore();
+const mcpStore = useMcpStore();
 
 const route = useRoute();
 const activeRouteName = computed(() => (typeof route.name === 'string' ? route.name : null));
@@ -195,6 +197,22 @@ function getCommandTitle(command: PaletteActionCommand, titleKey?: string): stri
   return command.title;
 }
 
+/**
+ * 把命令面板当前可见的命令树推给 Rust（MCP `get_command_tree` 工具与
+ * 启动器 `/api/v1/commands` 端点共用同一份数据）。
+ */
+function syncMcpCommandTree(): void {
+  const entries: McpCommandTreeEntry[] = allCommands.value.map(entry => ({
+    id: entry.command.id,
+    title: getCommandTitle(entry.command, entry.titleKey),
+    extensionId: entry.extensionId,
+    shortcut: getCommandShortcutLabel(entry.command.id) || null,
+    source: entry.extensionId === 'sigma' ? 'builtin' : 'extension',
+  }));
+
+  void mcpStore.syncCommandTree(entries);
+}
+
 function exitFormMode(): void {
   if (paletteModal.value) {
     closeModal(paletteModal.value.id);
@@ -294,6 +312,12 @@ onMounted(() => {
     toggle();
     return true;
   });
+
+  syncMcpCommandTree();
+});
+
+watch([allCommands, locale], () => {
+  syncMcpCommandTree();
 });
 
 onUnmounted(() => {

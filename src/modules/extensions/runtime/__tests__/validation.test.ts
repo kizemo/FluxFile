@@ -22,6 +22,32 @@ function createManifest() {
   };
 }
 
+describe('manifest engine validation', () => {
+  it('accepts the primary engines.fluxFileManager requirement', () => {
+    const manifest = {
+      ...createManifest(),
+      engines: {
+        fluxFileManager: '>=5.1.3',
+      },
+    };
+
+    expect(() => assertValidManifestData(manifest)).not.toThrow();
+  });
+
+  it('accepts the legacy engines.sigmaFileManager alias', () => {
+    expect(() => assertValidManifestData(createManifest())).not.toThrow();
+  });
+
+  it('rejects a manifest without either engine requirement', () => {
+    const manifest = {
+      ...createManifest(),
+      engines: {},
+    };
+
+    expect(() => assertValidManifestData(manifest)).toThrow('Invalid manifest: engines.fluxFileManager is required');
+  });
+});
+
 describe('manifest binary validation', () => {
   it('accepts valid binary definitions', () => {
     const manifest = {

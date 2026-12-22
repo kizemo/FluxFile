@@ -10,7 +10,7 @@ import type {
   ExtensionActivationEvent,
   ExtensionActivateContext,
 } from '@/types/extension';
-import type { SigmaExtensionAPI } from '@/modules/extensions/api';
+import type { FluxFileExtensionAPI } from '@/modules/extensions/api';
 import {
   createExtensionAPI,
   registerExtensionConfiguration,
@@ -28,6 +28,7 @@ import {
 import { invokeAsExtension } from '@/modules/extensions/runtime/extension-invoke';
 import { parseExtensionPermissions } from '@/modules/extensions/utils/parse-extension-permissions';
 import normalizePath from '@/utils/normalize-path';
+import { createIframeWatchdog } from '@/modules/extensions/runtime/iframe-watchdog';
 
 export type LoadedExtensionRuntime = {
   id: string;
@@ -38,9 +39,23 @@ export type LoadedExtensionRuntime = {
   iframeElement: HTMLIFrameElement | null;
   iframeOrigin: string | null;
   removeMessageListener: (() => void) | null;
+  disposeIframeWatchdog: (() => void) | null;
   disposeModuleUrls: (() => void) | null;
-  api?: SigmaExtensionAPI;
+  api?: FluxFileExtensionAPI;
   activationContext?: ExtensionActivateContext;
+};
+
+export type LoadExtensionRuntimeOptions = {
+  /**
+   * 扩展运行时（api worker / iframe）在初始化成功后发生致命故障时回调。
+   * 重启策略（退避、熔断）由调用方决定。
+   */
+  onFatalError?: (error: Error) => void;
+};
+
+export type UnloadExtensionRuntimeOptions = {
+  /** 跳过向 worker 发送 deactivate —— worker 已失联/挂死时不能等它回话。 */
+  skipDeactivate?: boolean;
 };
 
 const loadedRuntimes = new Map<string, LoadedExtensionRuntime>();
@@ -49,6 +64,7 @@ export async function loadExtensionRuntime(
   extensionId: string,
   manifest: ExtensionManifest,
   activationEvent: ExtensionActivationEvent = 'onStartup',
+  options?: LoadExtensionRuntimeOptions,
 ): Promise<LoadedExtensionRuntime> {
   if (loadedRuntimes.has(extensionId)) {
     return loadedRuntimes.get(extensionId)!;
@@ -63,6 +79,7 @@ export async function loadExtensionRuntime(
     iframeElement: null,
     iframeOrigin: null,
     removeMessageListener: null,
+    disposeIframeWatchdog: null,
     disposeModuleUrls: null,
   };
 
@@ -71,10 +88,10 @@ export async function loadExtensionRuntime(
   try {
     switch (manifest.extensionType) {
       case 'api':
-        await loadApiExtension(runtime, activationEvent);
+        await loadApiExtension(runtime, activationEvent, options);
         break;
       case 'iframe':
-        await loadIframeExtension(runtime, activationEvent);
+        await loadIframeExtension(runtime, activationEvent, options);
         break;
       case 'webview':
         await loadWebviewExtension(runtime, activationEvent);
@@ -92,12 +109,15 @@ export async function loadExtensionRuntime(
   return runtime;
 }
 
-export async function unloadExtensionRuntime(extensionId: string): Promise<void> {
+export async function unloadExtensionRuntime(
+  extensionId: string,
+  options?: UnloadExtensionRuntimeOptions,
+): Promise<void> {
   const runtime = loadedRuntimes.get(extensionId);
 
   if (!runtime) return;
 
-  if (runtime.instance?.deactivate) {
+  if (!options?.skipDeactivate && runtime.instance?.deactivate) {
     try {
       await runtime.instance.deactivate();
     }
@@ -112,6 +132,11 @@ export async function unloadExtensionRuntime(extensionId: string): Promise<void>
 
   if (runtime.workerHost) {
     runtime.workerHost.destroy();
+  }
+
+  if (runtime.disposeIframeWatchdog) {
+    runtime.disposeIframeWatchdog();
+    runtime.disposeIframeWatchdog = null;
   }
 
   if (runtime.iframeElement) {
@@ -134,7 +159,7 @@ export function getLoadedRuntime(extensionId: string): LoadedExtensionRuntime | 
   return loadedRuntimes.get(extensionId);
 }
 
-export function getExtensionAPI(extensionId: string): SigmaExtensionAPI | undefined {
+export function getExtensionAPI(extensionId: string): FluxFileExtensionAPI | undefined {
   return loadedRuntimes.get(extensionId)?.api;
 }
 
@@ -320,6 +345,7 @@ export async function reactivateExtensionRuntime(extensionId: string): Promise<v
 async function loadApiExtension(
   runtime: LoadedExtensionRuntime,
   activationEvent: ExtensionActivationEvent,
+  options?: LoadExtensionRuntimeOptions,
 ): Promise<void> {
   const { id: extensionId, manifest } = runtime;
 
@@ -347,7 +373,10 @@ async function loadApiExtension(
     httpAllowedHosts: parsedPermissions.httpAllowedHosts,
   });
   runtime.api = api;
-  runtime.workerHost = createWorkerHost(api, { extensionId });
+  runtime.workerHost = createWorkerHost(api, {
+    extensionId,
+    onFatalError: options?.onFatalError,
+  });
 
   try {
     const fileContent = await invokeAsExtension<number[]>(extensionId, 'read_extension_file', {
@@ -444,6 +473,7 @@ async function loadApiExtension(
 async function loadIframeExtension(
   runtime: LoadedExtensionRuntime,
   activationEvent: ExtensionActivationEvent,
+  options?: LoadExtensionRuntimeOptions,
 ): Promise<void> {
   const { id: extensionId, manifest } = runtime;
 
@@ -472,17 +502,50 @@ async function loadIframeExtension(
   });
   runtime.api = api;
 
+  const watchdog = createIframeWatchdog({
+    extensionId,
+    post: (message) => {
+      iframe.contentWindow?.postMessage(message, runtime.iframeOrigin ?? '*');
+    },
+    onFatalError: options?.onFatalError,
+  });
+
   function messageListener(event: MessageEvent): void {
     if (event.source !== iframe.contentWindow) return;
     if (!runtime.iframeOrigin || event.origin !== runtime.iframeOrigin) return;
+    if (watchdog.handleMessage(event.data)) return;
     handleIframeMessage(extensionId, event.data, api);
   }
 
   window.addEventListener('message', messageListener);
   runtime.removeMessageListener = () => window.removeEventListener('message', messageListener);
 
+  function handleLoad(): void {
+    watchdog.notifyLoaded();
+  }
+
+  iframe.addEventListener('load', handleLoad);
+
+  runtime.disposeIframeWatchdog = () => {
+    watchdog.dispose();
+    iframe.removeEventListener('load', handleLoad);
+  };
+
   document.body.appendChild(iframe);
   runtime.iframeElement = iframe;
+
+  try {
+    await watchdog.awaitLoaded();
+  }
+  catch (error) {
+    runtime.disposeIframeWatchdog?.();
+    runtime.disposeIframeWatchdog = null;
+    runtime.removeMessageListener?.();
+    runtime.removeMessageListener = null;
+    iframe.remove();
+    runtime.iframeElement = null;
+    throw error;
+  }
 
   runtime.instance = {
     activate: async () => {
