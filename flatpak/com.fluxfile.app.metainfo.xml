@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>com.sigmafilemanager.app</id>
-  <name>Sigma File Manager</name>
-  <summary>Modern, free, open-source file manager</summary>
-  <developer id="io.github.alekseyhoffman">
-    <name>Aleksey Hoffman</name>
+  <id>com.fluxfile.app</id>
+  <name>FluxFile</name>
+  <summary>Fast, keyboard-driven file manager for Windows, macOS and Linux</summary>
+  <developer id="io.github.kizemo">
+    <name>kizemo</name>
   </developer>
   <description>
     <p>
-      Sigma File Manager is a modern, feature-rich file manager for Linux and Windows.
+      FluxFile is a modern, feature-rich file manager for Linux and Windows.
       It includes a fast global search with typo correction, tabs and split view,
       an extension marketplace, LAN file sharing with browser access and QR codes,
       network locations (SSHFS / NFS / SMB / CIFS), an address bar with autocomplete,
@@ -16,20 +16,25 @@
       tags, and customizable visuals.
     </p>
   </description>
-  <launchable type="desktop-id">com.sigmafilemanager.app.desktop</launchable>
+  <launchable type="desktop-id">com.fluxfile.app.desktop</launchable>
   <categories>
     <category>Utility</category>
     <category>FileManager</category>
   </categories>
   <releases>
+    <release version="5.1.3" date="2026-12-19">
+      <description>
+        <p>Global search now understands Everything-style operators (ext:, size:, dm:, type: and more) and explains filters it cannot honour. Copying folders uses a bounded worker pool, and the search syntax help is translated into fifteen more languages.</p>
+      </description>
+    </release>
     <release version="2.1.0" date="2026-05-24">
       <description>
         <p>Navigator performance improvements, generated thumbnails, extension themes, printing, file previews, new shortcuts, address editor improvements, status center redesign, and tab/navigation polish.</p>
       </description>
     </release>
   </releases>
-  <url type="homepage">https://github.com/kizemo/alpha-file-manager</url>
-  <url type="bugtracker">https://github.com/kizemo/alpha-file-manager/issues</url>
+  <url type="homepage">https://github.com/kizemo/FluxFile</url>
+  <url type="bugtracker">https://github.com/kizemo/FluxFile/issues</url>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <content_rating type="oars-1.1"/>

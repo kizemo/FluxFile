@@ -8,8 +8,8 @@ deb_input_directory="$flatpak_directory/.deb-input"
 build_directory="$flatpak_directory/.build"
 repo_directory="$flatpak_directory/.repo"
 output_directory="$flatpak_directory/output"
-manifest_path="$flatpak_directory/com.sigma-file-manager.app.yml"
-app_id="com.sigmafilemanager.app"
+manifest_path="$flatpak_directory/com.fluxfile.app.yml"
+app_id="com.fluxfile.app"
 runtime_ref="org.gnome.Platform/x86_64/48"
 
 version="$(node -p "require('$root_directory/package.json').version")"
@@ -67,7 +67,7 @@ ensure_flatpak_runtime() {
 
 deb_package="$(ensure_deb_package)"
 mkdir -p "$deb_input_directory" "$output_directory"
-cp "$deb_package" "$deb_input_directory/sigma-file-manager.deb"
+cp "$deb_package" "$deb_input_directory/fluxfile.deb"
 
 rm -rf "$build_directory" "$repo_directory"
 ensure_flatpak_runtime

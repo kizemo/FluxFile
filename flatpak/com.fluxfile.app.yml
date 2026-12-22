@@ -1,8 +1,8 @@
-id: com.sigmafilemanager.app
+id: com.fluxfile.app
 runtime: org.gnome.Platform
 runtime-version: '48'
 sdk: org.gnome.Sdk
-command: sigma-file-manager
+command: fluxfile
 appstream-compose: false
 
 build-options:
@@ -22,27 +22,41 @@ finish-args:
   - --filesystem=/mnt
   - --system-talk-name=org.freedesktop.UDisks2
   - --talk-name=org.freedesktop.DBus
+  # tauri-plugin-single-instance (>= 2.3.7) owns the session bus name
+  # "<bundle identifier>.SingleInstance". The bundle identifier is
+  # com.fluxfile.app, so the app has to own com.fluxfile.app.SingleInstance.
+  - --own-name=com.fluxfile.app.SingleInstance
   - --filesystem=xdg-config/autostart:create
 
 modules:
-  - name: sigma-file-manager
+  - name: fluxfile
     buildsystem: simple
     sources:
       - type: file
-        path: .deb-input/sigma-file-manager.deb
+        path: .deb-input/fluxfile.deb
       - type: file
-        path: com.sigma-file-manager.app.metainfo.xml
+        path: com.fluxfile.app.metainfo.xml
     build-commands:
       - set -e
       - mkdir deb-extract
-      - ar -x sigma-file-manager.deb --output deb-extract
+      - ar -x fluxfile.deb --output deb-extract
       - tar -C deb-extract -xf deb-extract/data.tar.*
-      - install -Dm755 deb-extract/usr/bin/sigma-file-manager /app/bin/sigma-file-manager
       - |
-        if [ -d deb-extract/usr/lib/sigma-file-manager ]; then
-          mkdir -p /app/lib/sigma-file-manager
-          cp -a deb-extract/usr/lib/sigma-file-manager/. /app/lib/sigma-file-manager/
-          find /app/lib/sigma-file-manager -type f -exec chmod 644 {} \;
+        # The deb is produced by the Tauri deb bundler and installs the cargo
+        # binary (src-tauri/target/release/fluxfile) as /usr/bin/<name>.
+        # Resolve it from the package instead of hardcoding the file name, then
+        # install it under the stable name used by the `command:` entry above.
+        main_binary="$(find deb-extract/usr/bin -maxdepth 1 -type f -print -quit)"
+        if [ -z "$main_binary" ]; then
+          echo "No application binary found in deb package"
+          exit 1
+        fi
+        install -Dm755 "$main_binary" /app/bin/fluxfile
+        main_name="$(basename "$main_binary")"
+        if [ -d "deb-extract/usr/lib/$main_name" ]; then
+          mkdir -p "/app/lib/$main_name"
+          cp -a "deb-extract/usr/lib/$main_name/." "/app/lib/$main_name/"
+          find "/app/lib/$main_name" -type f -exec chmod 644 {} \;
         fi
       - |
         desktop_file=$(find deb-extract/usr/share/applications -maxdepth 1 -name '*.desktop' -print -quit)
@@ -50,18 +64,18 @@ modules:
           echo "No desktop file found in deb package"
           exit 1
         fi
-        sed -i 's/^Icon=.*/Icon=com.sigmafilemanager.app/' "$desktop_file"
+        sed -i 's/^Icon=.*/Icon=com.fluxfile.app/' "$desktop_file"
         if grep -q '^Categories=' "$desktop_file"; then
           sed -i 's/^Categories=.*/Categories=Utility;FileManager;/' "$desktop_file"
         else
           printf '\nCategories=Utility;FileManager;\n' >> "$desktop_file"
         fi
-        install -Dm644 "$desktop_file" /app/share/applications/com.sigmafilemanager.app.desktop
+        install -Dm644 "$desktop_file" /app/share/applications/com.fluxfile.app.desktop
       - |
-        for icon_size in 32x32 128x128 256x256@2; do
+        for icon_size in 32x32 128x128 256x256; do
           icon_source=$(find "deb-extract/usr/share/icons/hicolor/${icon_size}/apps" -name '*.png' -print -quit 2>/dev/null || true)
           if [ -n "$icon_source" ]; then
-            install -Dm644 "$icon_source" "/app/share/icons/hicolor/${icon_size}/apps/com.sigmafilemanager.app.png"
+            install -Dm644 "$icon_source" "/app/share/icons/hicolor/${icon_size}/apps/com.fluxfile.app.png"
           fi
         done
-      - install -Dm644 com.sigma-file-manager.app.metainfo.xml /app/share/metainfo/com.sigmafilemanager.app.metainfo.xml
+      - install -Dm644 com.fluxfile.app.metainfo.xml /app/share/metainfo/com.fluxfile.app.metainfo.xml
