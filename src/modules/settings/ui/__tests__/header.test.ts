@@ -128,7 +128,7 @@ describe('settings header 简介文案', () => {
 
     // 第一行:加粗品牌名 + 正文(长句比对,空白归一后再比)
     expect(normalizedText(wrapper)).toContain(
-      'FluxFile 基于 Sigma File Manager 二次开发，'
+      'FluxFile 是源自 Sigma File Manager 的独立项目，'
       + '新增目录树、快速切换（文件对话框路径焦点同步）、批量重命名等实用能力，'
       + '对很多细节进行了优化，打造体验更完善的文件管理器。',
     );
@@ -232,5 +232,14 @@ describe('settings header 软件图标的两套配色（r14 需求 7）', () => 
     // 浅底版 = 深色文件夹 + 浅色 α；深底版 = 浅米文件夹 + 深色 α。
     expect(light.attributes('src')).toBe('/logo.png');
     expect(dark.attributes('src')).toBe('/logo-dark.png');
+  });
+
+  // FORK-MODIFICATION 2026-12-22（W-24 无障碍）：两张 logo 都是纯装饰图，
+  // 必须带空 alt 让读屏器跳过、并满足 axe 的 image-alt 规则。
+  it('两张装饰性 logo 都带空 alt（axe image-alt）', () => {
+    const wrapper = mountSettingsHeader();
+
+    expect(wrapper.find('img.settings-header__logo--light').attributes('alt')).toBe('');
+    expect(wrapper.find('img.settings-header__logo--dark').attributes('alt')).toBe('');
   });
 });

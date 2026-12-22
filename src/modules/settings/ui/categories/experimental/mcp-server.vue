@@ -4,7 +4,7 @@ Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 -->
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   CheckCircle2Icon,
@@ -39,6 +39,9 @@ const mcpStore = useMcpStore();
 
 const isCopied = ref(false);
 const isRotating = ref(false);
+const resolvingApprovalId = ref<string | null>(null);
+const APPROVAL_POLL_MS = 2000;
+let approvalPollTimer: ReturnType<typeof setInterval> | null = null;
 /**
  * 刚部署完、需要重启客户端才生效的目标。
  *
@@ -200,10 +203,49 @@ async function recheck() {
   await mcpStore.refreshClients();
 }
 
+/**
+ * 批准 / 拒绝「每次审批」档下的一条写操作请求。
+ * 批准只对同一工具 + 同一组参数生效一次，agent 需要重试原调用。
+ */
+async function resolveApproval(requestId: string, approved: boolean) {
+  resolvingApprovalId.value = requestId;
+
+  try {
+    const resolved = await mcpStore.resolveApproval(requestId, approved);
+
+    if (!resolved) {
+      toast.error(t('settings.experimental.mcp.resolveFailed'));
+      return;
+    }
+
+    toast.success(t(
+      approved
+        ? 'settings.experimental.mcp.approvedToast'
+        : 'settings.experimental.mcp.deniedToast',
+    ));
+  }
+  finally {
+    resolvingApprovalId.value = null;
+  }
+}
+
 onMounted(async () => {
   await mcpStore.refresh();
   await mcpStore.refreshAuditLog();
   await mcpStore.refreshClients();
+  await mcpStore.refreshPendingApprovals();
+
+  // 待审批请求来自外部 agent，设置页开着时定时刷新，用户不必手动重进页面。
+  approvalPollTimer = setInterval(() => {
+    void mcpStore.refreshPendingApprovals();
+  }, APPROVAL_POLL_MS);
+});
+
+onUnmounted(() => {
+  if (approvalPollTimer !== null) {
+    clearInterval(approvalPollTimer);
+    approvalPollTimer = null;
+  }
 });
 </script>
 
@@ -476,6 +518,53 @@ onMounted(async () => {
         >
           {{ t(`settings.experimental.mcp.outcomes.${entry.outcome}`) }}
         </span>
+      </div>
+    </div>
+
+    <div
+      v-if="mcpStore.agentMode === 'askEachTime'"
+      class="mcp__approvals"
+    >
+      <div class="mcp__approvals-header">
+        <span>{{ t('settings.experimental.mcp.approvalsTitle') }}</span>
+        <span class="mcp__approvals-count">{{ mcpStore.pendingApprovals.length }}</span>
+      </div>
+      <p class="mcp__approvals-hint">
+        {{ t('settings.experimental.mcp.approvalsHint') }}
+      </p>
+      <p
+        v-if="!mcpStore.pendingApprovals.length"
+        class="mcp__approvals-empty"
+      >
+        {{ t('settings.experimental.mcp.approvalsEmpty') }}
+      </p>
+      <div
+        v-for="approval in mcpStore.pendingApprovals"
+        :key="approval.id"
+        class="mcp__approval-row"
+      >
+        <div class="mcp__approval-info">
+          <span class="mcp__approval-tool">{{ approval.tool }}</span>
+          <code class="mcp__approval-summary">{{ approval.summary }}</code>
+        </div>
+        <div class="mcp__approval-actions">
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="resolvingApprovalId !== null"
+            @click="resolveApproval(approval.id, true)"
+          >
+            {{ t('settings.experimental.mcp.approve') }}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            :disabled="resolvingApprovalId !== null"
+            @click="resolveApproval(approval.id, false)"
+          >
+            {{ t('settings.experimental.mcp.deny') }}
+          </Button>
+        </div>
       </div>
     </div>
 
@@ -802,6 +891,73 @@ onMounted(async () => {
 .mcp__audit-outcome--denied,
 .mcp__audit-outcome--error {
   color: hsl(var(--destructive));
+}
+
+.mcp__approvals {
+  display: flex;
+  flex-direction: column;
+  padding: 0.5rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.5rem;
+  gap: 0.375rem;
+}
+
+.mcp__approvals-header {
+  display: flex;
+  align-items: center;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.6875rem;
+  font-weight: 600;
+  gap: 0.375rem;
+}
+
+.mcp__approvals-count {
+  padding: 0 0.375rem;
+  border-radius: 999px;
+  background: hsl(var(--muted) / 50%);
+  font-size: 0.625rem;
+}
+
+.mcp__approvals-hint,
+.mcp__approvals-empty {
+  margin: 0;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.75rem;
+}
+
+.mcp__approval-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.mcp__approval-info {
+  display: flex;
+  overflow: hidden;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.mcp__approval-tool {
+  font-family: ui-monospace, monospace;
+  font-size: 0.75rem;
+}
+
+.mcp__approval-summary {
+  overflow: hidden;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.6875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mcp__approval-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.25rem;
 }
 
 .mcp__error {

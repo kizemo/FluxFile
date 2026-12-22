@@ -28,10 +28,12 @@ const { t } = useI18n();
     <img
       class="settings-header__logo settings-header__logo--light"
       :src="logoLightImage"
+      alt=""
     >
     <img
       class="settings-header__logo settings-header__logo--dark"
       :src="logoDarkImage"
+      alt=""
     >
     <div class="settings-header__title-section">
       <p class="settings-header__description">
@@ -43,7 +45,7 @@ const { t } = useI18n();
           当初用 `.replace(/^"[^"]*"\s*/, '')` 把开头引语剥掉绕过。
 
           新文案本身已经是「加粗的品牌名 + 空格 + 正文」的结构:
-            **FluxFile** 基于 Sigma File Manager 二次开发,……
+            **FluxFile** 是源自 Sigma File Manager 的独立项目,……
           所以 app.description 不再重复品牌名,引语也不需要了——
           正则与它对应的 FORK-MODIFICATION 注释一并删除,避免留下永不生效的兼容代码。
         -->
@@ -124,8 +126,13 @@ const { t } = useI18n();
   font-size: calc(0.875rem + var(--font-size-offset, 0px));
 }
 
+/* FORK-MODIFICATION 2026-12-22（W-24 无障碍）：链接色改用 --accent-ink。
+   --primary 在暗色主题是 198 19% 38%（#4e6873），落在 --background-3 的 #212329 上
+   对比度仅 2.65:1，达不到 WCAG AA 的 4.5:1；--accent-ink 在六套主题下对
+   --background-3 均 ≥4.5:1（最低为暖纸浅色 4.53:1）。 */
+
 .settings-header__link {
-  color: hsl(var(--primary));
+  color: hsl(var(--accent-ink));
   text-decoration: none;
 }
 

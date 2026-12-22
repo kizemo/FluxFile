@@ -55,8 +55,13 @@ const settingsStore = useSettingsStore();
   background-color: hsl(var(--state-hover));
 }
 
+/* FORK-MODIFICATION 2026-12-22（W-24 无障碍）：激活项的背景是 --state-selected，
+   Button 的 secondary 变体文字色 --secondary-foreground（暗色 0 0% 60% → #999999）
+   压在 #32353e 上只有 4.29:1，低于 4.5:1；激活态改用 --foreground（六套主题下均 ≥6.6:1）。 */
+
 .settings-nav :deep(.settings-nav-item--active) {
   background-color: hsl(var(--state-selected));
+  color: hsl(var(--foreground));
 }
 
 @media (width <= 768px) {
