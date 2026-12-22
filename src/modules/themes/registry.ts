@@ -13,8 +13,11 @@ import {
 // FORK-MODIFICATION 2026-10-30：「跟随系统」不再是**可选主题**（下拉里不再出现），
 // 它的位置由静态冷色主题冷杉（afm-cool-light）接替。老配置里的 'system'
 // 通过 LEGACY_THEME_ALIASES 平滑落到冷杉，而不是回默认暖纸。
+// FORK-MODIFICATION 2026-12-22：默认主题改为第 5 套 AFM 主题「柔光通透」（afm-soft-light）。
+// 既有的 afm-warm-light / afm-warm-dark / afm-vivid-light / afm-cool-light 与经典 'dark'
+// 全部保留在设置页可选，只是默认值换成了新主题。
 export const BUILTIN_THEME_IDS = ['dark'] as const;
-export const DEFAULT_THEME_ID: BuiltinThemeId = 'afm-warm-light';
+export const DEFAULT_THEME_ID: BuiltinThemeId = 'afm-soft-light';
 
 // FORK-MODIFICATION 2026-10-29：原来这里是 `Exclude<BuiltinThemeId, 'system'>`，
 // BuiltinThemeId 扩出 afm-* 变体 id 之后，那个排除会把变体 id 也算进来，

@@ -246,7 +246,8 @@ html[data-afm-theme='afm-cool-light'] .info-panel-header__name {
 html[data-afm-theme='afm-warm-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--nav,
 html[data-afm-theme='afm-warm-dark'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--nav,
 html[data-afm-theme='afm-vivid-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--nav,
-html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--nav {
+html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--nav,
+html[data-afm-theme='afm-soft-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--nav {
   color: hsl(var(--family-nav));
   stroke: hsl(var(--family-nav));
 }
@@ -254,7 +255,8 @@ html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-nav-buttons__icon.fi
 html[data-afm-theme='afm-warm-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--location,
 html[data-afm-theme='afm-warm-dark'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--location,
 html[data-afm-theme='afm-vivid-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--location,
-html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--location {
+html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--location,
+html[data-afm-theme='afm-soft-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--location {
   color: hsl(var(--family-location));
   stroke: hsl(var(--family-location));
 }
@@ -262,7 +264,8 @@ html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-nav-buttons__icon.fi
 html[data-afm-theme='afm-warm-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--refresh,
 html[data-afm-theme='afm-warm-dark'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--refresh,
 html[data-afm-theme='afm-vivid-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--refresh,
-html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--refresh {
+html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--refresh,
+html[data-afm-theme='afm-soft-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--refresh {
   color: hsl(var(--family-refresh));
   stroke: hsl(var(--family-refresh));
 }
@@ -270,7 +273,8 @@ html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-nav-buttons__icon.fi
 html[data-afm-theme='afm-warm-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--view,
 html[data-afm-theme='afm-warm-dark'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--view,
 html[data-afm-theme='afm-vivid-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--view,
-html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--view {
+html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--view,
+html[data-afm-theme='afm-soft-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--view {
   color: hsl(var(--family-view));
   stroke: hsl(var(--family-view));
 }
@@ -278,7 +282,8 @@ html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-nav-buttons__icon.fi
 html[data-afm-theme='afm-warm-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--thumbnail,
 html[data-afm-theme='afm-warm-dark'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--thumbnail,
 html[data-afm-theme='afm-vivid-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--thumbnail,
-html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--thumbnail {
+html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--thumbnail,
+html[data-afm-theme='afm-soft-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--thumbnail {
   color: hsl(var(--family-thumbnail));
   stroke: hsl(var(--family-thumbnail));
 }
@@ -287,14 +292,17 @@ html[data-afm-theme='afm-warm-light'] .navigator-toolbar-actions__icon--split,
 html[data-afm-theme='afm-warm-dark'] .navigator-toolbar-actions__icon--split,
 html[data-afm-theme='afm-vivid-light'] .navigator-toolbar-actions__icon--split,
 html[data-afm-theme='afm-cool-light'] .navigator-toolbar-actions__icon--split,
+html[data-afm-theme='afm-soft-light'] .navigator-toolbar-actions__icon--split,
 html[data-afm-theme='afm-warm-light'] .file-browser-toolbar-swap-panes-button__icon--split,
 html[data-afm-theme='afm-warm-dark'] .file-browser-toolbar-swap-panes-button__icon--split,
 html[data-afm-theme='afm-vivid-light'] .file-browser-toolbar-swap-panes-button__icon--split,
 html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-swap-panes-button__icon--split,
+html[data-afm-theme='afm-soft-light'] .file-browser-toolbar-swap-panes-button__icon--split,
 html[data-afm-theme='afm-warm-light'] .file-browser-toolbar-sync-browsing-button__icon--split,
 html[data-afm-theme='afm-warm-dark'] .file-browser-toolbar-sync-browsing-button__icon--split,
 html[data-afm-theme='afm-vivid-light'] .file-browser-toolbar-sync-browsing-button__icon--split,
-html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-sync-browsing-button__icon--split {
+html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-sync-browsing-button__icon--split,
+html[data-afm-theme='afm-soft-light'] .file-browser-toolbar-sync-browsing-button__icon--split {
   color: hsl(var(--family-split));
   stroke: hsl(var(--family-split));
 }
@@ -302,7 +310,8 @@ html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-sync-browsing-button
 html[data-afm-theme='afm-warm-light'] .navigator-toolbar-actions__icon--tree,
 html[data-afm-theme='afm-warm-dark'] .navigator-toolbar-actions__icon--tree,
 html[data-afm-theme='afm-vivid-light'] .navigator-toolbar-actions__icon--tree,
-html[data-afm-theme='afm-cool-light'] .navigator-toolbar-actions__icon--tree {
+html[data-afm-theme='afm-cool-light'] .navigator-toolbar-actions__icon--tree,
+html[data-afm-theme='afm-soft-light'] .navigator-toolbar-actions__icon--tree {
   color: hsl(var(--family-tree));
   stroke: hsl(var(--family-tree));
 }
@@ -311,10 +320,12 @@ html[data-afm-theme='afm-warm-light'] .navigator-toolbar-actions__icon--info,
 html[data-afm-theme='afm-warm-dark'] .navigator-toolbar-actions__icon--info,
 html[data-afm-theme='afm-vivid-light'] .navigator-toolbar-actions__icon--info,
 html[data-afm-theme='afm-cool-light'] .navigator-toolbar-actions__icon--info,
+html[data-afm-theme='afm-soft-light'] .navigator-toolbar-actions__icon--info,
 html[data-afm-theme='afm-warm-light'] .navigator-toolbar-actions__icon--compare,
 html[data-afm-theme='afm-warm-dark'] .navigator-toolbar-actions__icon--compare,
 html[data-afm-theme='afm-vivid-light'] .navigator-toolbar-actions__icon--compare,
-html[data-afm-theme='afm-cool-light'] .navigator-toolbar-actions__icon--compare {
+html[data-afm-theme='afm-cool-light'] .navigator-toolbar-actions__icon--compare,
+html[data-afm-theme='afm-soft-light'] .navigator-toolbar-actions__icon--compare {
   color: hsl(var(--family-info));
   stroke: hsl(var(--family-info));
 }
@@ -323,10 +334,12 @@ html[data-afm-theme='afm-warm-light'] .navigator-toolbar-actions__icon--more,
 html[data-afm-theme='afm-warm-dark'] .navigator-toolbar-actions__icon--more,
 html[data-afm-theme='afm-vivid-light'] .navigator-toolbar-actions__icon--more,
 html[data-afm-theme='afm-cool-light'] .navigator-toolbar-actions__icon--more,
+html[data-afm-theme='afm-soft-light'] .navigator-toolbar-actions__icon--more,
 html[data-afm-theme='afm-warm-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--more,
 html[data-afm-theme='afm-warm-dark'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--more,
 html[data-afm-theme='afm-vivid-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--more,
-html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--more {
+html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--more,
+html[data-afm-theme='afm-soft-light'] .file-browser-toolbar-nav-buttons__icon.file-browser-toolbar-nav-buttons__icon--more {
   color: hsl(var(--family-more));
   stroke: hsl(var(--family-more));
 }
@@ -334,7 +347,8 @@ html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-nav-buttons__icon.fi
 html[data-afm-theme='afm-warm-light'] .extensions-toolbar-actions__icon--extension,
 html[data-afm-theme='afm-warm-dark'] .extensions-toolbar-actions__icon--extension,
 html[data-afm-theme='afm-vivid-light'] .extensions-toolbar-actions__icon--extension,
-html[data-afm-theme='afm-cool-light'] .extensions-toolbar-actions__icon--extension {
+html[data-afm-theme='afm-cool-light'] .extensions-toolbar-actions__icon--extension,
+html[data-afm-theme='afm-soft-light'] .extensions-toolbar-actions__icon--extension {
   color: hsl(var(--family-extension));
   stroke: hsl(var(--family-extension));
 }
@@ -342,7 +356,8 @@ html[data-afm-theme='afm-cool-light'] .extensions-toolbar-actions__icon--extensi
 html[data-afm-theme='afm-warm-light'] .settings-search-toolbar-button__icon--search,
 html[data-afm-theme='afm-warm-dark'] .settings-search-toolbar-button__icon--search,
 html[data-afm-theme='afm-vivid-light'] .settings-search-toolbar-button__icon--search,
-html[data-afm-theme='afm-cool-light'] .settings-search-toolbar-button__icon--search {
+html[data-afm-theme='afm-cool-light'] .settings-search-toolbar-button__icon--search,
+html[data-afm-theme='afm-soft-light'] .settings-search-toolbar-button__icon--search {
   color: hsl(var(--family-search));
   stroke: hsl(var(--family-search));
 }
@@ -350,7 +365,8 @@ html[data-afm-theme='afm-cool-light'] .settings-search-toolbar-button__icon--sea
 html[data-afm-theme='afm-warm-light'] .file-browser-toolbar-create-button__icon--create,
 html[data-afm-theme='afm-warm-dark'] .file-browser-toolbar-create-button__icon--create,
 html[data-afm-theme='afm-vivid-light'] .file-browser-toolbar-create-button__icon--create,
-html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-create-button__icon--create {
+html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-create-button__icon--create,
+html[data-afm-theme='afm-soft-light'] .file-browser-toolbar-create-button__icon--create {
   color: hsl(var(--family-create));
   stroke: hsl(var(--family-create));
 }
@@ -358,7 +374,8 @@ html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-create-button__icon-
 html[data-afm-theme='afm-warm-light'] .file-browser-toolbar-filter__icon--filter,
 html[data-afm-theme='afm-warm-dark'] .file-browser-toolbar-filter__icon--filter,
 html[data-afm-theme='afm-vivid-light'] .file-browser-toolbar-filter__icon--filter,
-html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-filter__icon--filter {
+html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-filter__icon--filter,
+html[data-afm-theme='afm-soft-light'] .file-browser-toolbar-filter__icon--filter {
   color: hsl(var(--family-filter));
   stroke: hsl(var(--family-filter));
 }
@@ -366,7 +383,8 @@ html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-filter__icon--filter
 html[data-afm-theme='afm-warm-light'] .lan-share-toolbar-button__icon,
 html[data-afm-theme='afm-warm-dark'] .lan-share-toolbar-button__icon,
 html[data-afm-theme='afm-vivid-light'] .lan-share-toolbar-button__icon,
-html[data-afm-theme='afm-cool-light'] .lan-share-toolbar-button__icon {
+html[data-afm-theme='afm-cool-light'] .lan-share-toolbar-button__icon,
+html[data-afm-theme='afm-soft-light'] .lan-share-toolbar-button__icon {
   color: hsl(var(--family-share));
   stroke: hsl(var(--family-share));
 }
@@ -374,7 +392,8 @@ html[data-afm-theme='afm-cool-light'] .lan-share-toolbar-button__icon {
 html[data-afm-theme='afm-warm-light'] .status-center-toolbar-button__icon,
 html[data-afm-theme='afm-warm-dark'] .status-center-toolbar-button__icon,
 html[data-afm-theme='afm-vivid-light'] .status-center-toolbar-button__icon,
-html[data-afm-theme='afm-cool-light'] .status-center-toolbar-button__icon {
+html[data-afm-theme='afm-cool-light'] .status-center-toolbar-button__icon,
+html[data-afm-theme='afm-soft-light'] .status-center-toolbar-button__icon {
   color: hsl(var(--family-status));
   stroke: hsl(var(--family-status));
 }
@@ -383,7 +402,8 @@ html[data-afm-theme='afm-cool-light'] .status-center-toolbar-button__icon {
 html[data-afm-theme='afm-warm-light'] .navigator-toolbar-actions__button--active .navigator-toolbar-actions__icon,
 html[data-afm-theme='afm-warm-dark'] .navigator-toolbar-actions__button--active .navigator-toolbar-actions__icon,
 html[data-afm-theme='afm-vivid-light'] .navigator-toolbar-actions__button--active .navigator-toolbar-actions__icon,
-html[data-afm-theme='afm-cool-light'] .navigator-toolbar-actions__button--active .navigator-toolbar-actions__icon {
+html[data-afm-theme='afm-cool-light'] .navigator-toolbar-actions__button--active .navigator-toolbar-actions__icon,
+html[data-afm-theme='afm-soft-light'] .navigator-toolbar-actions__button--active .navigator-toolbar-actions__icon {
   color: hsl(var(--primary));
   stroke: hsl(var(--primary));
 }
@@ -398,7 +418,8 @@ html[data-afm-theme='afm-cool-light'] .navigator-toolbar-actions__button--active
 html[data-afm-theme='afm-warm-light'] .navigator-toolbar-actions__button--active .navigator-toolbar-actions__icon--tree,
 html[data-afm-theme='afm-warm-dark'] .navigator-toolbar-actions__button--active .navigator-toolbar-actions__icon--tree,
 html[data-afm-theme='afm-vivid-light'] .navigator-toolbar-actions__button--active .navigator-toolbar-actions__icon--tree,
-html[data-afm-theme='afm-cool-light'] .navigator-toolbar-actions__button--active .navigator-toolbar-actions__icon--tree {
+html[data-afm-theme='afm-cool-light'] .navigator-toolbar-actions__button--active .navigator-toolbar-actions__icon--tree,
+html[data-afm-theme='afm-soft-light'] .navigator-toolbar-actions__button--active .navigator-toolbar-actions__icon--tree {
   color: hsl(var(--family-tree));
   stroke: hsl(var(--family-tree));
 }
@@ -406,7 +427,8 @@ html[data-afm-theme='afm-cool-light'] .navigator-toolbar-actions__button--active
 html[data-afm-theme='afm-warm-light'] .navigator-toolbar-actions__button--active .navigator-toolbar-actions__icon--info,
 html[data-afm-theme='afm-warm-dark'] .navigator-toolbar-actions__button--active .navigator-toolbar-actions__icon--info,
 html[data-afm-theme='afm-vivid-light'] .navigator-toolbar-actions__button--active .navigator-toolbar-actions__icon--info,
-html[data-afm-theme='afm-cool-light'] .navigator-toolbar-actions__button--active .navigator-toolbar-actions__icon--info {
+html[data-afm-theme='afm-cool-light'] .navigator-toolbar-actions__button--active .navigator-toolbar-actions__icon--info,
+html[data-afm-theme='afm-soft-light'] .navigator-toolbar-actions__button--active .navigator-toolbar-actions__icon--info {
   color: hsl(var(--family-info));
   stroke: hsl(var(--family-info));
 }
@@ -414,7 +436,8 @@ html[data-afm-theme='afm-cool-light'] .navigator-toolbar-actions__button--active
 html[data-afm-theme='afm-warm-light'] .lan-share-toolbar-button__trigger--active .lan-share-toolbar-button__icon,
 html[data-afm-theme='afm-warm-dark'] .lan-share-toolbar-button__trigger--active .lan-share-toolbar-button__icon,
 html[data-afm-theme='afm-vivid-light'] .lan-share-toolbar-button__trigger--active .lan-share-toolbar-button__icon,
-html[data-afm-theme='afm-cool-light'] .lan-share-toolbar-button__trigger--active .lan-share-toolbar-button__icon {
+html[data-afm-theme='afm-cool-light'] .lan-share-toolbar-button__trigger--active .lan-share-toolbar-button__icon,
+html[data-afm-theme='afm-soft-light'] .lan-share-toolbar-button__trigger--active .lan-share-toolbar-button__icon {
   color: hsl(var(--primary));
   stroke: hsl(var(--primary));
 }
@@ -422,7 +445,8 @@ html[data-afm-theme='afm-cool-light'] .lan-share-toolbar-button__trigger--active
 html[data-afm-theme='afm-warm-light'] .status-center-toolbar-button__icon--active,
 html[data-afm-theme='afm-warm-dark'] .status-center-toolbar-button__icon--active,
 html[data-afm-theme='afm-vivid-light'] .status-center-toolbar-button__icon--active,
-html[data-afm-theme='afm-cool-light'] .status-center-toolbar-button__icon--active {
+html[data-afm-theme='afm-cool-light'] .status-center-toolbar-button__icon--active,
+html[data-afm-theme='afm-soft-light'] .status-center-toolbar-button__icon--active {
   color: hsl(var(--primary));
   stroke: hsl(var(--primary));
 }
@@ -430,7 +454,8 @@ html[data-afm-theme='afm-cool-light'] .status-center-toolbar-button__icon--activ
 html[data-afm-theme='afm-warm-light'] .file-browser-toolbar-sync-browsing-button--active .file-browser-toolbar-sync-browsing-button__icon--split,
 html[data-afm-theme='afm-warm-dark'] .file-browser-toolbar-sync-browsing-button--active .file-browser-toolbar-sync-browsing-button__icon--split,
 html[data-afm-theme='afm-vivid-light'] .file-browser-toolbar-sync-browsing-button--active .file-browser-toolbar-sync-browsing-button__icon--split,
-html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-sync-browsing-button--active .file-browser-toolbar-sync-browsing-button__icon--split {
+html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-sync-browsing-button--active .file-browser-toolbar-sync-browsing-button__icon--split,
+html[data-afm-theme='afm-soft-light'] .file-browser-toolbar-sync-browsing-button--active .file-browser-toolbar-sync-browsing-button__icon--split {
   color: hsl(var(--primary));
   stroke: hsl(var(--primary));
 }
@@ -438,7 +463,8 @@ html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-sync-browsing-button
 html[data-afm-theme='afm-warm-light'] .file-browser-toolbar-filter__button--active .file-browser-toolbar-filter__icon--filter,
 html[data-afm-theme='afm-warm-dark'] .file-browser-toolbar-filter__button--active .file-browser-toolbar-filter__icon--filter,
 html[data-afm-theme='afm-vivid-light'] .file-browser-toolbar-filter__button--active .file-browser-toolbar-filter__icon--filter,
-html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-filter__button--active .file-browser-toolbar-filter__icon--filter {
+html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-filter__button--active .file-browser-toolbar-filter__icon--filter,
+html[data-afm-theme='afm-soft-light'] .file-browser-toolbar-filter__button--active .file-browser-toolbar-filter__icon--filter {
   color: hsl(var(--primary));
   stroke: hsl(var(--primary));
 }
@@ -448,7 +474,8 @@ html[data-afm-theme='afm-cool-light'] .file-browser-toolbar-filter__button--acti
 
 html[data-afm-theme='afm-vivid-light'] .file-browser-list-view__header-container,
 html[data-afm-theme='afm-warm-light'] .file-browser-list-view__header-container,
-html[data-afm-theme='afm-warm-dark'] .file-browser-list-view__header-container {
+html[data-afm-theme='afm-warm-dark'] .file-browser-list-view__header-container,
+html[data-afm-theme='afm-soft-light'] .file-browser-list-view__header-container {
   border-bottom-color: hsl(var(--list-header-border));
   background-color: hsl(var(--list-header-bg));
   box-shadow: inset 0 1px 0 0 hsl(var(--list-header-border));
@@ -459,13 +486,16 @@ html[data-afm-theme='afm-vivid-light'] .file-browser-list-view__header-columns-a
 html[data-afm-theme='afm-warm-light'] .file-browser-list-view__header-layout,
 html[data-afm-theme='afm-warm-light'] .file-browser-list-view__header-columns-actions,
 html[data-afm-theme='afm-warm-dark'] .file-browser-list-view__header-layout,
-html[data-afm-theme='afm-warm-dark'] .file-browser-list-view__header-columns-actions {
+html[data-afm-theme='afm-warm-dark'] .file-browser-list-view__header-columns-actions,
+html[data-afm-theme='afm-soft-light'] .file-browser-list-view__header-layout,
+html[data-afm-theme='afm-soft-light'] .file-browser-list-view__header-columns-actions {
   background-color: hsl(var(--list-header-bg));
 }
 
 html[data-afm-theme='afm-vivid-light'] .file-browser-list-view__header,
 html[data-afm-theme='afm-warm-light'] .file-browser-list-view__header,
-html[data-afm-theme='afm-warm-dark'] .file-browser-list-view__header {
+html[data-afm-theme='afm-warm-dark'] .file-browser-list-view__header,
+html[data-afm-theme='afm-soft-light'] .file-browser-list-view__header {
   color: hsl(var(--list-header-foreground));
 }
 
@@ -473,7 +503,8 @@ html[data-afm-theme='afm-warm-dark'] .file-browser-list-view__header {
 html[data-afm-theme='afm-warm-light'] .tab:not([is-active="true"]),
 html[data-afm-theme='afm-warm-dark'] .tab:not([is-active="true"]),
 html[data-afm-theme='afm-vivid-light'] .tab:not([is-active="true"]),
-html[data-afm-theme='afm-cool-light'] .tab:not([is-active="true"]) {
+html[data-afm-theme='afm-cool-light'] .tab:not([is-active="true"]),
+html[data-afm-theme='afm-soft-light'] .tab:not([is-active="true"]) {
   border-color: hsl(var(--tab-idle-border));
   background-color: hsl(var(--tab-idle-bg));
   color: hsl(var(--tab-idle-foreground));
@@ -482,7 +513,8 @@ html[data-afm-theme='afm-cool-light'] .tab:not([is-active="true"]) {
 html[data-afm-theme='afm-warm-light'] .tab:not([is-active="true"]):hover,
 html[data-afm-theme='afm-warm-dark'] .tab:not([is-active="true"]):hover,
 html[data-afm-theme='afm-vivid-light'] .tab:not([is-active="true"]):hover,
-html[data-afm-theme='afm-cool-light'] .tab:not([is-active="true"]):hover {
+html[data-afm-theme='afm-cool-light'] .tab:not([is-active="true"]):hover,
+html[data-afm-theme='afm-soft-light'] .tab:not([is-active="true"]):hover {
   background-color: hsl(var(--state-active));
 }
 
@@ -573,4 +605,72 @@ html[data-afm-theme='afm-warm-dark'] body {
 html[data-afm-theme='afm-warm-light'] .app-layout,
 html[data-afm-theme='afm-warm-dark'] .app-layout {
   font-family: var(--font-display);
+}
+
+/* --------------------------------------------------------------------------
+ * D5 —— 柔光通透（浅色）
+ *
+ * 气质：轻盈通透。浅色玻璃图标轨 + 淡主色胶囊选中项 + 柔和阴影 + 10px 圆角 +
+ * 暖橙主色。方向稿见 `docs/design/2026-12-22-theme-mockups/dir-a.png`。
+ *
+ * 硬约束（见文件头 A / B 条）：只写颜色 / 形状 / 阴影，绝不写布局属性；
+ * 「加一根线」一律用 inset box-shadow（不占布局），不用 border-right（会挤动内容 2px）。
+ * -------------------------------------------------------------------------- */
+
+/*
+ * 毛玻璃图标轨：半透明底 + backdrop 模糊，右缘用 inset 阴影画一根线。
+ * 图标轨底色由 `--surface-sidebar` 提供；本套是**浅色轨**（明度 > 50%，
+ * 侧栏 logo 会据此切深色文件夹那一版）。
+ */
+
+html[data-afm-theme='afm-soft-light'] .nav-sidebar {
+  backdrop-filter: blur(var(--backdrop-filter-blur));
+  background-color: hsl(var(--surface-sidebar) / 72%);
+  box-shadow: inset -1px 0 0 hsl(var(--border-subtle));
+}
+
+/* 轨头原本是实底，会在玻璃轨上糊成一块实心补丁，这里跟着一起半透明。 */
+html[data-afm-theme='afm-soft-light'] .nav-sidebar-header {
+  background-color: hsl(var(--surface-sidebar) / 72%);
+}
+
+/* 胶囊选中项：淡主色胶囊（--state-active）+ 10px 圆角；激活图标与文字仍回 --primary。 */
+html[data-afm-theme='afm-soft-light'] .nav-sidebar-item[is-active='true'] {
+  border-radius: var(--radius);
+  background-color: hsl(var(--state-active));
+}
+
+html[data-afm-theme='afm-soft-light'] .nav-sidebar-item[is-active='true'] .nav-sidebar-item-icon {
+  color: hsl(var(--primary));
+  stroke: hsl(var(--primary));
+}
+
+html[data-afm-theme='afm-soft-light'] .nav-sidebar-item[is-active='true'] .nav-sidebar-item-label {
+  color: hsl(var(--primary));
+}
+
+/* 柔和卡片：10px 圆角 + 柔和阴影（不用 border，阴影自带分隔感）。 */
+html[data-afm-theme='afm-soft-light'] .file-browser-grid-card,
+html[data-afm-theme='afm-soft-light'] .file-browser-list-view__entry {
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+}
+
+/* 状态条左缘的品牌钢蓝：R2「品牌主色每套主题至少一处承载」就落在这一根线上。 */
+html[data-afm-theme='afm-soft-light'] .file-browser-status-bar {
+  box-shadow: inset 2px 0 0 hsl(var(--brand-steel));
+}
+
+/* 目录树选中态：点缀色左缘 + 点缀色文字（与暖纸同构）。 */
+html[data-afm-theme='afm-soft-light'] .file-tree-row--selected {
+  box-shadow: inset 2px 0 0 hsl(var(--accent));
+}
+
+html[data-afm-theme='afm-soft-light'] .file-tree-row--selected .file-tree-row__name {
+  color: hsl(var(--accent-ink));
+}
+
+/* 属性面板标题用品牌色，跟状态条那根线呼应。 */
+html[data-afm-theme='afm-soft-light'] .info-panel-header__name {
+  color: hsl(var(--brand-ink));
 }

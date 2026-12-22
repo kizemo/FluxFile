@@ -62,6 +62,8 @@ const TS_MAP = {
   'afm-warm-dark': 'AFM_WARM_DARK_VARIABLES',
   'afm-vivid-light': 'AFM_VIVID_LIGHT_VARIABLES',
   'afm-cool-light': 'AFM_COOL_LIGHT_VARIABLES',
+  // FORK-MODIFICATION 2026-12-22（第 5 套 AFM 主题 · 柔光通透）：新主题排在最后。
+  'afm-soft-light': 'AFM_SOFT_LIGHT_VARIABLES',
 };
 const licenseHeader = '// SPDX-License-Identifier: GPL-3.0-or-later\n'
   + '// License: GNU GPLv3 or later. See the license file in the project root for more information.\n'
@@ -69,10 +71,12 @@ const licenseHeader = '// SPDX-License-Identifier: GPL-3.0-or-later\n'
   + '\n';
 const tsHeader = licenseHeader + '// Generated from docs/brand/tokens by scripts/build-tokens.mjs. DO NOT EDIT.\n';
 let ts = tsHeader;
+const TS_MAP_KEYS = Object.keys(TS_MAP);
 for (const [id, constName] of Object.entries(TS_MAP)) {
   const entries = leaves(['themes', id]).map(t => `  '--${t.name}': '${serialize(t)}',`);
   ts += `export const ${constName}: Record<\`--\${string}\`, string> = {\n${entries.join('\n')}\n};\n`;
-  if (id !== 'afm-cool-light') ts += '\n';
+  // 只有最后一个主题后面不加空行：文件尾部多出一个换行会让 gate1 的字节比对失败。
+  if (id !== TS_MAP_KEYS[TS_MAP_KEYS.length - 1]) ts += '\n';
 }
 mkdirSync(OUT + '/src/modules/themes', { recursive: true });
 writeFileSync(OUT + '/src/modules/themes/afm-themes.generated.ts', ts);

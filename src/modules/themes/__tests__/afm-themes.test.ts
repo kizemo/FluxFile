@@ -2,7 +2,7 @@
 // License: GNU GPLv3 or later. See the license file in the project root for more information.
 // Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 
-// FORK-MODIFICATION 2026-10-29（AFM UI 重设计）：三套品牌重设计主题的单测。
+// FORK-MODIFICATION 2026-10-29（AFM UI 重设计）：五套品牌重设计主题的单测。
 //
 // 这份用例守的是三组约束：
 //   1. **技术约束** —— 裸 HSL 三元组、颜色 token 全覆盖、
@@ -135,7 +135,7 @@ const BASE_COLOR_TOKENS = [
   '--warning',
 ] as const;
 
-/** 四套重设计主题新增的品牌 / 点缀 / 图标轨 / 层次 token。 */
+/** 五套重设计主题新增的品牌 / 点缀 / 图标轨 / 层次 token。 */
 const AFM_EXTRA_COLOR_TOKENS = [
   '--brand',
   '--brand-foreground',
@@ -374,10 +374,10 @@ const FORBIDDEN_LAYOUT_PROPERTIES = [
 ];
 
 describe('AFM brand redesign themes', () => {
-  it('ships four themes', () => {
-    expect(AFM_THEME_IDS).toHaveLength(4);
-    expect(new Set(AFM_THEME_IDS).size).toBe(4);
-    expect(AFM_THEMES).toHaveLength(4);
+  it('ships five themes', () => {
+    expect(AFM_THEME_IDS).toHaveLength(5);
+    expect(new Set(AFM_THEME_IDS).size).toBe(5);
+    expect(AFM_THEMES).toHaveLength(5);
   });
 
   it('keeps every theme id in sync with the BuiltinThemeId union', () => {
@@ -396,6 +396,7 @@ describe('AFM brand redesign themes', () => {
       'afm-warm-dark',
       'afm-vivid-light',
       'afm-cool-light',
+      'afm-soft-light',
     ];
 
     for (const id of AFM_THEME_IDS) {

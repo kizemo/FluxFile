@@ -80,13 +80,14 @@ describe('theme registry', () => {
 
     // FORK-MODIFICATION 2026-10-30：六套 macOS Finder 风格主题已删除，
     // 内置 'light'（亮色·开发中）已从可选主题下架，'light' 仅保留在类型与 CSS 基座里
-    // 供 ResolvedBuiltinThemeId / 扩展主题 baseTheme 使用。默认主题改为 afm-warm-light。
+    // 供 ResolvedBuiltinThemeId / 扩展主题 baseTheme 使用。默认主题改为 afm-soft-light。
     expect(availableThemes.map(theme => theme.id)).toEqual([
       'dark',
       'afm-warm-light',
       'afm-warm-dark',
       'afm-vivid-light',
       'afm-cool-light',
+      'afm-soft-light',
       'extension:test.palette:midnight',
     ]);
   });

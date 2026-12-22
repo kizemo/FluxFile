@@ -73,7 +73,7 @@ const baseLightTheme = dtcgTheme('base-light');
 const baseDarkTheme = dtcgTheme('base-dark');
 checkSeg('base-light', rootSeg, baseLightRequired, contract.alphaAllowedBaseLight, colorNames(baseLightTheme));
 checkSeg('base-dark', darkSeg, Object.keys(darkSeg), contract.alphaAllowedBaseDark, colorNames(baseDarkTheme));
-const TS_MAP = { 'afm-warm-light': 'AFM_WARM_LIGHT_VARIABLES', 'afm-warm-dark': 'AFM_WARM_DARK_VARIABLES', 'afm-vivid-light': 'AFM_VIVID_LIGHT_VARIABLES', 'afm-cool-light': 'AFM_COOL_LIGHT_VARIABLES' };
+const TS_MAP = { 'afm-warm-light': 'AFM_WARM_LIGHT_VARIABLES', 'afm-warm-dark': 'AFM_WARM_DARK_VARIABLES', 'afm-vivid-light': 'AFM_VIVID_LIGHT_VARIABLES', 'afm-cool-light': 'AFM_COOL_LIGHT_VARIABLES', 'afm-soft-light': 'AFM_SOFT_LIGHT_VARIABLES' };
 for (const [id, constName] of Object.entries(TS_MAP)) checkSeg(id, tsRecord(constName), contract.requiredColorTokens, contract.alphaAllowedAfm, colorNames(dtcgTheme(id)));
 // gate 3: base-dark inherit exempt recomputed from DTCG
 const lightColors = colorNames(baseLightTheme);
@@ -159,7 +159,7 @@ for (const [name, value] of Object.entries(contract.lockedSizes)) {
 // $type=color with $value="{core.brand}" — never an inlined literal. dtcgTheme()
 // is a plain JSON.parse of the DTCG file with no alias resolution, so this gate
 // sees the raw authoring value rather than a resolved colour.
-const BRAND_STEEL_THEME_IDS = ['base-light', 'base-dark', 'afm-warm-light', 'afm-warm-dark', 'afm-vivid-light', 'afm-cool-light'];
+const BRAND_STEEL_THEME_IDS = ['base-light', 'base-dark', 'afm-warm-light', 'afm-warm-dark', 'afm-vivid-light', 'afm-cool-light', 'afm-soft-light'];
 const BRAND_STEEL_ALIAS = '{core.brand}';
 for (const id of BRAND_STEEL_THEME_IDS) {
   const brandSteel = dtcgTheme(id)['brand-steel'];

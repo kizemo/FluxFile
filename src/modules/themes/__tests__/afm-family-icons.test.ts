@@ -11,7 +11,7 @@
 //   3. **主题之间必须有区别**：暖纸=低饱和红（h 5..24）、冷杉=冷色（h 180..235）、
 //      跃动活力不得有族色落在暖纸那个红区间里。
 //
-// 另外守住「右上角 / 地址栏旁这两处图标在 4 套主题下都真的接了线」。
+// 另外守住「右上角 / 地址栏旁这两处图标在 5 套主题下都真的接了线」。
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -253,7 +253,7 @@ describe('AFM 主题族色（右上角 + 地址栏旁图标）', () => {
     expect(cool.length, '冷杉的右上角按钮色应当是钢蓝').toBe(1);
   });
 
-  it('wires the top-right and address-bar icons in all four themes', () => {
+  it('wires the top-right and address-bar icons in all five themes', () => {
     for (const theme of AFM_THEMES) {
       const scope = `html[data-afm-theme='${theme.cssThemeId}']`;
 

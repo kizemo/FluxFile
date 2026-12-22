@@ -2,12 +2,18 @@
 // License: GNU GPLv3 or later. See the license file in the project root for more information.
 // Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 
-import { AFM_WARM_LIGHT_VARIABLES, AFM_WARM_DARK_VARIABLES, AFM_VIVID_LIGHT_VARIABLES, AFM_COOL_LIGHT_VARIABLES } from './afm-themes.generated';
+import {
+  AFM_WARM_LIGHT_VARIABLES, AFM_WARM_DARK_VARIABLES, AFM_VIVID_LIGHT_VARIABLES, AFM_COOL_LIGHT_VARIABLES, AFM_SOFT_LIGHT_VARIABLES,
+} from './afm-themes.generated';
 
-// FORK-MODIFICATION 2026-10-29（AFM UI 重设计）：三套品牌重设计主题。
+// FORK-MODIFICATION 2026-10-29（AFM UI 重设计）：品牌重设计主题。
 //
 // 设计稿来源：`.superpowers/sdd/design-demos/` 下的 D1 / D2 / D3（真实产品骨架上的三种皮肤），
 // 方向确认见同目录 `direction-approved.md`（第 6 节记录了用户逐字选择原话）。
+//
+// FORK-MODIFICATION 2026-12-22：新增第 5 套「柔光通透」（`afm-soft-light`），
+// 方向稿见 `docs/design/2026-12-22-theme-mockups/dir-a.png`
+// （浅色玻璃侧栏 + 淡主色胶囊 + 柔和阴影 + 较大圆角 + 暖橙主色）。
 //
 // 约束（改这个文件前务必先读下面几条说明）：
 //
@@ -27,15 +33,18 @@ import { AFM_WARM_LIGHT_VARIABLES, AFM_WARM_DARK_VARIABLES, AFM_VIVID_LIGHT_VARI
 // 5. **可读性是硬门槛**：正文与小字对比度必须 ≥ 4.5:1。
 //    设计稿初版的三个值没过线（暖纸浅色的三级文字、跃动活力版的珊瑚红与柠檬黄），
 //    已由 `.superpowers/sdd/afm-palette-solve.cjs` 求解出等色相的合规色再落进下面的 token。
+//    柔光通透的取值由 `.superpowers/sdd/afm-soft-light-solve.cjs` 批量求解，
+//    9 组正文配对最低 5.25:1，工具栏按钮与 15 个族色最低 5.05:1。
 //
-// 2026-10-30 主题精简之后，这三套是内置主题里唯一「带 CSS 变量覆盖」的一组，
+// 2026-10-30 主题精简之后，这几套是内置主题里唯一「带 CSS 变量覆盖」的一组，
 // id 前缀 `afm-`，与经典主题（暗色 / 跟随系统）并存，可在设置里切换。
 
 export type AfmThemeId
   = | 'afm-warm-light'
     | 'afm-warm-dark'
     | 'afm-vivid-light'
-    | 'afm-cool-light';
+    | 'afm-cool-light'
+    | 'afm-soft-light';
 
 export type AfmThemeDefinition = {
   id: AfmThemeId;
@@ -56,6 +65,7 @@ export const AFM_THEME_IDS: AfmThemeId[] = [
   'afm-warm-dark',
   'afm-vivid-light',
   'afm-cool-light',
+  'afm-soft-light',
 ];
 
 const AFM_THEME_ID_SET = new Set<string>(AFM_THEME_IDS);
@@ -88,6 +98,12 @@ export const AFM_THEMES: AfmThemeDefinition[] = [
     baseTheme: 'light',
     cssThemeId: 'afm-cool-light',
     variables: AFM_COOL_LIGHT_VARIABLES,
+  },
+  {
+    id: 'afm-soft-light',
+    baseTheme: 'light',
+    cssThemeId: 'afm-soft-light',
+    variables: AFM_SOFT_LIGHT_VARIABLES,
   },
 ];
 
