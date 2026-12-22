@@ -4,10 +4,14 @@ Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 -->
 
 <script setup lang="ts">
-import { computed, provide, ref } from 'vue';
+import {
+  computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch,
+} from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
-import { BlocksIcon, CloudIcon, HardDriveIcon, UserIcon } from '@lucide/vue';
+import {
+  BlocksIcon, ChevronsLeftIcon, ChevronsRightIcon, CloudIcon, HardDriveIcon, UserIcon,
+} from '@lucide/vue';
 import { useAppStore } from '@/stores/runtime/app';
 import { useAppWindowStore } from '@/stores/runtime/app-window';
 import { useExtensionsStore } from '@/stores/runtime/extensions';
@@ -52,6 +56,9 @@ import type { RemoteConnection, RemoteProtocol } from '@/types/remote';
 import { useTextDirection } from '@/composables/use-text-direction';
 // FORK-MODIFICATION: 批次 97 —— 面板 id（快速访问 / 远程），键盘导航时用来对号入座。
 import type { NavSidebarPanelId } from './composables/use-nav-sidebar-panel-state';
+// FORK-MODIFICATION 2026-12-21（P2-1 轻量布局编辑器）：侧栏区块显隐。
+import { isSidebarSectionVisible } from '@/modules/settings/utils/layout-editor';
+import type { LayoutSidebarSectionId } from '@/types/user-settings';
 
 const router = useRouter();
 const appStore = useAppStore();
@@ -74,8 +81,26 @@ const { t } = useI18n();
  */
 
 const quickAccessOnHover = computed(() => userSettingsStore.userSettings.quickAccessOnHover);
+// FORK-MODIFICATION 2026-12-21（P2-1 轻量布局编辑器）：侧栏区块显隐。
+const layoutEditor = computed(() => userSettingsStore.userSettings.layoutEditor);
+
+function isSectionVisible(sectionId: LayoutSidebarSectionId): boolean {
+  return isSidebarSectionVisible(layoutEditor.value, sectionId);
+}
+
 // 全屏时侧栏头部不该是拖拽区 —— 全屏没有标题栏可拖。
 const windowDragRegion = computed(() => (appWindowStore.isMainWindowFullscreen ? 'false' : ''));
+
+// FORK-MODIFICATION 2026-12-22（UI 交互强化）：侧栏可在 42px 图标轨与带文字宽栏之间平滑切换。
+const isSidebarExpanded = ref(false);
+
+function toggleSidebar() {
+  isSidebarExpanded.value = !isSidebarExpanded.value;
+}
+
+const sidebarToggleLabel = computed(() => isSidebarExpanded.value
+  ? t('iconButton.navSidebar.navSidebar.collapseSidebar')
+  : t('iconButton.navSidebar.navSidebar.expandSidebar'));
 
 const quickAccessContextMenuOpenCount = ref(0);
 provide(CONTEXT_MENU_OPEN_COUNT_KEY, quickAccessContextMenuOpenCount);
@@ -399,6 +424,100 @@ async function handleDeletePersonalDirectory(directoryId: string) {
 
 const navSidebarRef = ref<HTMLElement | null>(null);
 
+// ---------------------------------------------------------------------------
+// 滑动式选中指示器（2026-12-22）
+//
+// 指示器绝对定位在侧栏根节点里，位置 / 尺寸完全由当前激活按钮的实测矩形
+// 推导；路由切换、侧栏展开/收起、窗口缩放或扩展按钮异步出现时都重新量一次。
+// 这样不依赖某个固定按钮顺序，也能覆盖底部的设置按钮与扩展入口。
+// ---------------------------------------------------------------------------
+const indicatorStyle = ref<Record<string, string>>({ opacity: '0' });
+const indicatorReady = ref(false);
+let indicatorResizeObserver: ResizeObserver | null = null;
+let indicatorFrame = 0;
+
+function updateActiveIndicator() {
+  const root = navSidebarRef.value;
+
+  if (!root) {
+    return;
+  }
+
+  const active = root.querySelector<HTMLElement>(
+    '.nav-sidebar-item[data-active="true"], .nav-sidebar-item[is-active="true"]',
+  );
+
+  if (!active) {
+    indicatorStyle.value = { opacity: '0' };
+    return;
+  }
+
+  const rootRect = root.getBoundingClientRect();
+  const activeRect = active.getBoundingClientRect();
+
+  if (activeRect.width <= 0 || activeRect.height <= 0) {
+    return;
+  }
+
+  indicatorStyle.value = {
+    width: `${activeRect.width}px`,
+    height: `${activeRect.height}px`,
+    transform: `translate3d(${activeRect.left - rootRect.left}px, ${activeRect.top - rootRect.top}px, 0)`,
+    opacity: '1',
+  };
+}
+
+function scheduleActiveIndicatorUpdate() {
+  if (indicatorFrame) {
+    cancelAnimationFrame(indicatorFrame);
+  }
+
+  indicatorFrame = requestAnimationFrame(() => {
+    indicatorFrame = 0;
+    updateActiveIndicator();
+  });
+}
+
+watch(
+  [
+    () => router.currentRoute.value.fullPath,
+    isSidebarExpanded,
+    () => layoutEditor.value,
+    () => railPages.value.map(page => page.name).join('|'),
+    () => sortedExtensionPages.value.map(registration => registration.page.id).join('|'),
+  ],
+  async () => {
+    await nextTick();
+    updateActiveIndicator();
+    scheduleActiveIndicatorUpdate();
+  },
+  { deep: true },
+);
+
+onMounted(async () => {
+  await nextTick();
+  updateActiveIndicator();
+  scheduleActiveIndicatorUpdate();
+  indicatorReady.value = true;
+
+  const root = navSidebarRef.value;
+
+  if (root && typeof ResizeObserver !== 'undefined') {
+    indicatorResizeObserver = new ResizeObserver(scheduleActiveIndicatorUpdate);
+    indicatorResizeObserver.observe(root);
+  }
+});
+
+onBeforeUnmount(() => {
+  indicatorResizeObserver?.disconnect();
+  indicatorResizeObserver = null;
+
+  if (indicatorFrame) {
+    cancelAnimationFrame(indicatorFrame);
+    indicatorFrame = 0;
+  }
+});
+
 /** 图标轨上的按钮（页面入口 + 盘符）。 */
 function getRailButtons(): HTMLElement[] {
   const root = navSidebarRef.value;
@@ -562,9 +681,17 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
   <div
     ref="navSidebarRef"
     class="nav-sidebar"
+    :class="{ 'nav-sidebar--expanded': isSidebarExpanded }"
     data-e2e-root="nav-sidebar"
+    :data-expanded="isSidebarExpanded ? 'true' : 'false'"
     @keydown="handleNavSidebarKeydown"
   >
+    <div
+      class="nav-sidebar__indicator"
+      :class="{ 'nav-sidebar__indicator--ready': indicatorReady }"
+      :style="indicatorStyle"
+      aria-hidden="true"
+    />
     <div
       class="nav-sidebar-header"
       :data-tauri-drag-region="windowDragRegion"
@@ -575,6 +702,7 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
           src="@/assets/icons/logo-32x32.png"
           width="20"
           height="20"
+          alt=""
         >
       </div>
     </div>
@@ -584,8 +712,11 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
         v-for="(item, index) in railPages"
         :key="index"
       >
+        <!-- FORK-MODIFICATION 2026-12-21（P2-1 轻量布局编辑器）：
+             「快速访问」区块可隐藏。隐藏时仪表盘那一颗按钮整体不渲染
+             （含 v-else 的普通按钮分支），但下方「个人资料」区块独立保留。 -->
         <Tooltip
-          v-if="isDashboardPage(item) && quickAccessOnHover"
+          v-if="isDashboardPage(item) && quickAccessOnHover && isSectionVisible('quickAccess')"
           :open="quickAccessTooltipOpen"
           @update:open="handleQuickAccessTooltipOpenChange"
         >
@@ -596,6 +727,7 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
               data-nav-rail-trigger="quick-access"
               :value="item.name"
               :is-active="item.name === router.currentRoute.value.name"
+              :data-active="item.name === router.currentRoute.value.name ? 'true' : 'false'"
               @click="router.push({ name: item.name })"
               :aria-label="t('iconButton.navSidebar.navSidebar.openQuickAccess')"
             >
@@ -604,6 +736,10 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
                 :size="18"
                 class="nav-sidebar-item-icon"
               />
+              <span
+                class="nav-sidebar-item-label"
+                aria-hidden="true"
+              >{{ item.title }}</span>
             </Button>
           </TooltipTrigger>
           <TooltipContent
@@ -626,7 +762,7 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
           </TooltipContent>
         </Tooltip>
         <Tooltip
-          v-else
+          v-else-if="!isDashboardPage(item) || isSectionVisible('quickAccess')"
         >
           <TooltipTrigger as-child>
             <Button
@@ -634,6 +770,7 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
               size="icon"
               :value="item.name"
               :is-active="item.name === router.currentRoute.value.name"
+              :data-active="item.name === router.currentRoute.value.name ? 'true' : 'false'"
               @click="router.push({ name: item.name })"
               :aria-label="t('iconButton.navSidebar.navSidebar.navigateToPage')"
             >
@@ -642,6 +779,10 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
                 :size="18"
                 class="nav-sidebar-item-icon"
               />
+              <span
+                class="nav-sidebar-item-label"
+                aria-hidden="true"
+              >{{ item.title }}</span>
             </Button>
           </TooltipTrigger>
           <TooltipContent
@@ -668,7 +809,7 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
           编辑弹窗挂在侧栏这一层（面板在 hover Tooltip 里会被卸载）。
         -->
         <Tooltip
-          v-if="isDashboardPage(item)"
+          v-if="isDashboardPage(item) && isSectionVisible('personal')"
           :open="personalTooltipOpen"
           @update:open="handlePersonalPanelOpenChange"
         >
@@ -684,6 +825,10 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
                 :size="18"
                 class="nav-sidebar-item-icon"
               />
+              <span
+                class="nav-sidebar-item-label"
+                aria-hidden="true"
+              >{{ t('personalProfile') }}</span>
             </Button>
           </TooltipTrigger>
           <TooltipContent
@@ -703,6 +848,7 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
       </template>
 
       <Tooltip
+        v-if="isSectionVisible('remote')"
         :open="remoteTooltipOpen"
         @update:open="handleRemotePanelOpenChange"
       >
@@ -718,6 +864,10 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
               :size="18"
               class="nav-sidebar-item-icon"
             />
+            <span
+              class="nav-sidebar-item-label"
+              aria-hidden="true"
+            >{{ t('iconButton.navSidebar.navSidebar.openRemoteLocations') }}</span>
           </Button>
         </TooltipTrigger>
         <TooltipContent
@@ -747,6 +897,7 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
         （远程面板里的「网络驱动器」那一行），设置页那边则落到第三个标签页。
       -->
       <Tooltip
+        v-if="isSectionVisible('drives')"
         :open="drivesTooltipOpen"
         @update:open="handleDrivesPanelOpenChange"
       >
@@ -762,6 +913,10 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
               :size="18"
               class="nav-sidebar-item-icon"
             />
+            <span
+              class="nav-sidebar-item-label"
+              aria-hidden="true"
+            >{{ t('drives') }}</span>
           </Button>
         </TooltipTrigger>
         <TooltipContent
@@ -787,6 +942,7 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
             class="nav-sidebar-item"
             size="icon"
             :is-active="isExtensionPageActive(registration.page.id)"
+            :data-active="isExtensionPageActive(registration.page.id) ? 'true' : 'false'"
             @click="openExtensionPage(registration.page.id)"
             :aria-label="t('iconButton.navSidebar.navSidebar.openExtensionPage')"
           >
@@ -795,6 +951,10 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
               :size="18"
               class="nav-sidebar-item-icon"
             />
+            <span
+              class="nav-sidebar-item-label"
+              aria-hidden="true"
+            >{{ registration.page.title }}</span>
           </Button>
         </TooltipTrigger>
         <TooltipContent
@@ -824,9 +984,40 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
           <Button
             class="nav-sidebar-item"
             size="icon"
+            data-test="nav-sidebar-toggle"
+            :aria-label="sidebarToggleLabel"
+            :aria-expanded="isSidebarExpanded"
+            @click="toggleSidebar"
+          >
+            <component
+              :is="isSidebarExpanded ? ChevronsLeftIcon : ChevronsRightIcon"
+              :size="18"
+              class="nav-sidebar-item-icon"
+            />
+            <span
+              class="nav-sidebar-item-label"
+              aria-hidden="true"
+            >{{ sidebarToggleLabel }}</span>
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent
+          :side="inlineEndSide"
+          :side-offset="12"
+        >
+          <div class="nav-sidebar__tooltip-row">
+            <span>{{ sidebarToggleLabel }}</span>
+          </div>
+        </TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger as-child>
+          <Button
+            class="nav-sidebar-item"
+            size="icon"
             data-test="nav-sidebar-settings"
             :value="settingsPage?.name"
             :is-active="settingsPage?.name === router.currentRoute.value.name"
+            :data-active="settingsPage?.name === router.currentRoute.value.name ? 'true' : 'false'"
             @click="openSettingsPage"
             :aria-label="t('iconButton.navSidebar.navSidebar.openSettings')"
           >
@@ -835,6 +1026,10 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
               :size="18"
               class="nav-sidebar-item-icon"
             />
+            <span
+              class="nav-sidebar-item-label"
+              aria-hidden="true"
+            >{{ settingsPage?.title }}</span>
           </Button>
         </TooltipTrigger>
         <TooltipContent
@@ -875,20 +1070,61 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
 
 <style scoped>
 .nav-sidebar {
+  position: relative;
   z-index: 10;
   display: flex;
+  overflow: hidden;
   width: var(--nav-sidebar-width);
   height: calc(100vh - 12px);
   flex-direction: column;
+  flex-shrink: 0;
   border-radius: var(--radius-sm);
   margin: 6px;
 
   /* FORK-MODIFICATION 2026-10-29（AFM UI 重设计）：图标轨底色改走 token，
-     让「跃动活力」那套能把整条轨换成深钢蓝。宽度仍由 --nav-sidebar-width 决定（42px 不变）。 */
+     让「跃动活力」那套能把整条轨换成深钢蓝。默认宽度仍由 --nav-sidebar-width 决定（42px 不变）。 */
   background-color: hsl(var(--surface-sidebar));
+
+  /* FORK-MODIFICATION 2026-12-22：展开/收起时宽度平滑过渡。 */
+  transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nav-sidebar--expanded {
+  width: 184px;
+}
+
+/* 滑动式选中指示器：位置由激活按钮的实测矩形驱动（见 script）。 */
+.nav-sidebar__indicator {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius-sm);
+
+  /* FORK-MODIFICATION 2026-12-22：选中指示器加左侧品牌色强调线，提高浅色主题下可见度。 */
+  background-color: hsl(var(--primary) / 20%);
+  box-shadow: inset 2px 0 0 hsl(var(--primary));
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 200ms ease,
+    opacity 150ms ease;
+  will-change: transform;
+}
+
+.nav-sidebar__indicator--ready {
+  transition:
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 200ms ease,
+    opacity 150ms ease;
 }
 
 .nav-sidebar-header {
+  position: relative;
+  z-index: 1;
   display: flex;
   height: var(--window-toolbar-height);
   height: 40px;
@@ -898,9 +1134,12 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
   border-radius: var(--radius-sm);
   margin-bottom: 12px;
   background-color: hsl(var(--surface-sidebar));
+  transition: padding-inline-start 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .nav-sidebar-items {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -920,23 +1159,37 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
  */
 
 .nav-sidebar-footer {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
   align-items: center;
   padding: 4px;
   padding-bottom: 12px;
+  gap: 4px;
 }
 
 .nav-sidebar-item {
+  position: relative;
+  z-index: 1;
   display: flex;
   width: 28px;
   height: 28px;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
+  padding: 0;
   border-radius: var(--radius-sm);
   background-color: transparent;
   cursor: pointer;
+
+  /* FORK-MODIFICATION 2026-12-22：收紧态标签折叠后仍保留 gap 会把图标推左，这里归零；
+     展开态再恢复 8px 间距。 */
+  gap: 0;
+  transition:
+    width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.15s ease;
 }
 
 .nav-sidebar-item:hover {
@@ -944,15 +1197,63 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
 }
 
 .nav-sidebar-item[is-active="true"] {
-  background-color: hsl(var(--foreground) / 5%);
+  background-color: transparent;
 }
 
 .nav-sidebar-item-icon {
+  flex-shrink: 0;
   stroke: hsl(var(--nav-rail-foreground));
 }
 
-.nav-sidebar-item[is-active="true"] .nav-sidebar-item-icon {
+.nav-sidebar-item[is-active="true"] .nav-sidebar-item-icon,
+.nav-sidebar-item[data-active="true"] .nav-sidebar-item-icon {
   stroke: hsl(var(--primary));
+}
+
+.nav-sidebar-item-label {
+  overflow: hidden;
+  max-width: 0;
+  color: hsl(var(--nav-rail-foreground));
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1;
+  margin-inline-start: 0;
+  opacity: 0;
+  pointer-events: none;
+  text-overflow: ellipsis;
+  transition:
+    max-width 220ms ease,
+    margin-inline-start 220ms ease,
+    opacity 160ms ease;
+  white-space: nowrap;
+}
+
+.nav-sidebar-item[is-active="true"] .nav-sidebar-item-label,
+.nav-sidebar-item[data-active="true"] .nav-sidebar-item-label {
+  color: hsl(var(--primary));
+}
+
+.nav-sidebar--expanded .nav-sidebar-header {
+  justify-content: flex-start;
+  padding-inline-start: 11px;
+}
+
+.nav-sidebar--expanded .nav-sidebar-items,
+.nav-sidebar--expanded .nav-sidebar-footer {
+  align-items: stretch;
+}
+
+.nav-sidebar--expanded .nav-sidebar-item {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 8px;
+  padding-inline: 6px;
+}
+
+.nav-sidebar--expanded .nav-sidebar-item-label {
+  max-width: 140px;
+  margin-inline-start: 2px;
+  opacity: 1;
 }
 
 </style>
@@ -993,6 +1294,13 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+/* FORK-MODIFICATION 2026-12-22：选中底色由滑动指示器统一承担，
+   主题里给 [is-active] 写的背景要压掉，否则指示器会被按钮底色盖住。 */
+
+html[data-afm-theme] .nav-sidebar .nav-sidebar-item[is-active="true"] {
+  background-color: transparent;
 }
 
 </style>

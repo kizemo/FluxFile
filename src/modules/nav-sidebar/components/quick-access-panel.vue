@@ -408,6 +408,15 @@ const hasTaggedSectionContent = computed(() => {
 
 // FORK-MODIFICATION: 折叠状态收敛成一个按 sectionId 索引的表，
 // 让新增的 frequent / history 直接复用同一套逻辑。
+// FORK-MODIFICATION 2026-12-22（手风琴式子菜单）：同一时刻只允许展开一个分组；
+// 打开任一分组会把其余分组一并收起，配合 CollapsibleContent 的平滑高度动画。
+const QUICK_ACCESS_SECTION_IDS: QuickAccessSectionId[] = [
+  'favorites',
+  'tagged',
+  'frequent',
+  'history',
+];
+
 function useSectionOpenState(
   sectionId: QuickAccessSectionId,
   defaultOpen: () => boolean,
@@ -415,22 +424,34 @@ function useSectionOpenState(
   return computed({
     get: () => openStates.value[sectionId] ?? defaultOpen(),
     set: (value: boolean) => {
+      if (!value) {
+        openStates.value = {
+          ...openStates.value,
+          [sectionId]: false,
+        };
+        return;
+      }
+
+      const next: Record<string, boolean> = {};
+
+      for (const id of QUICK_ACCESS_SECTION_IDS) {
+        next[id] = id === sectionId;
+      }
+
       openStates.value = {
         ...openStates.value,
-        [sectionId]: value,
+        ...next,
       };
     },
   });
 }
 
-// FORK-MODIFICATION: 反馈 5a（2026-10-15）—— 默认展开「收藏夹」「已标记」，
-// 默认收起「常用」「历史」。
-// 原来四个分组都是「有内容就展开」，面板一打开就被常用 100 条 + 历史 100 条
-// 拉成一长串，真正随手要点的收藏夹/已标记反而挤在折叠线之上。
-// `openStates` 仍只在用户手动切换后才接管，手动折叠的偏好不受这次改动影响。
+// FORK-MODIFICATION: 反馈 5a（2026-10-15）—— 默认展开「收藏夹」，
+// 默认收起「已标记」「常用」「历史」。
+// FORK-MODIFICATION 2026-12-22：手风琴模式只保留一个默认展开项。
 const favoritesOpen = useSectionOpenState('favorites', () => true);
 
-const tagsOpen = useSectionOpenState('tagged', () => true);
+const tagsOpen = useSectionOpenState('tagged', () => false);
 
 const frequentOpen = useSectionOpenState('frequent', () => false);
 

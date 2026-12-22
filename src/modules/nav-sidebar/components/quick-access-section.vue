@@ -5,7 +5,7 @@ Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 
 <script setup lang="ts">
 import type { Component } from 'vue';
-import { ChevronDownIcon, ChevronRightIcon, GripVerticalIcon } from '@lucide/vue';
+import { ChevronRightIcon, GripVerticalIcon } from '@lucide/vue';
 import {
   Collapsible,
   CollapsibleContent,
@@ -42,15 +42,10 @@ defineProps<{
           type="button"
           class="quick-access-panel__section-toggle"
         >
-          <ChevronDownIcon
-            v-if="open"
-            :size="14"
-            class="quick-access-panel__chevron"
-          />
           <ChevronRightIcon
-            v-else
             :size="14"
             class="quick-access-panel__chevron"
+            :class="{ 'quick-access-panel__chevron--open': open }"
           />
           <component
             :is="icon"
@@ -151,6 +146,11 @@ defineProps<{
 .quick-access-panel__chevron {
   flex-shrink: 0;
   color: hsl(var(--muted-foreground));
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.quick-access-panel__chevron--open {
+  transform: rotate(90deg);
 }
 
 .quick-access-panel__section-icon {
