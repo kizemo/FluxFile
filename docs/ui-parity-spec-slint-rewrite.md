@@ -1,0 +1,986 @@
+# FluxFile UI 视觉一致性规范（Slint 重写事实源）
+
+> **用途**：FluxFile 未来用 Slint 1.16.1 原生重写整个 GUI。用户已拍板「重写后的界面需要保持和原来的 UI 界面设计相同」⇒ 本文件把现有 WebView2 + Vue 前端的**视觉事实**固化成可验收、可执行的规范，作为 Slint 实现的唯一事实源。
+>
+> **纪律**：本文件只记录**源码里能找到出处**的值。每个数值都带 `文件路径:行号`；源码中没有的，写「源码中未定义（待确认）」，不做推测。
+>
+> **语言约定**：正文简体中文；文件路径、目录名、标识符、CSS 变量名、类名一律保留英文原名。
+>
+> **范围**：只描述「看起来是什么样」。功能逻辑、IPC 协议、后端命令不在本文件范围。
+
+---
+
+## 0. 文档定位与阅读方式
+
+| 项 | 说明 |
+| --- | --- |
+| 目标读者 | Slint 重写实现者、视觉验收人 |
+| 上游约束 | `AGENTS.md`（项目宪章，`F:\soft\00selfmade\FluxFile\AGENTS.md`） |
+| 前端事实源 | `F:\soft\00selfmade\FluxFile\src\`（Vue 3 + Pinia + vue-router） |
+| 共享类型 | `F:\soft\00selfmade\FluxFile\src-shared\` |
+| 路由入口 | `src/router/routes.ts` |
+| 样式入口 | `src/styles/index.css` → `preflight.css` / `tokens.css` / `vars.css` / `afm-themes.css` / `main.css` |
+| 语言包 | `src/localization/messages/*.json`，共 17 份，中文 locale code = `ch`（`src/localization/messages/ch.json`） |
+
+### 0.1 代码组织与本规范章节的对应
+
+现有前端**不是** `src/views/` + `src/components/` 的经典布局，而是模块化结构：
+
+| 目录 | 内容 | 出处 |
+| --- | --- | --- |
+| `src/modules/<name>/pages/*.vue` | 路由页（8 个） | `src/router/routes.ts:18-77` |
+| `src/modules/<name>/components/*.vue` | 模块内组件（219 个 .vue） | 文件系统统计 |
+| `src/components/ui/**` | 通用 UI 原语（123 个 .vue，shadcn-vue 风格） | 文件系统统计 |
+| `src/core/actions/` | 动作注册表、快捷键绑定、菜单/命令面板适配层 | `src/core/actions/registry.ts` |
+| `src/stores/` | Pinia 状态（runtime / storage / schemas） | `src/stores/` |
+| `src/styles/` | 全局样式与设计令牌 | `src/styles/` |
+
+⇒ 下面的「组件目录」一节按 **`src/components/ui` + `src/modules/*/components`** 合并统计，不存在独立的 `src/components` 骨架目录。
+
+---
+
+## 1. 目标与验收口径
+
+### 1.1 「与原 UI 相同」的可判定定义
+
+用户原始约束（原话）：「使用 slint 重新构建的界面，需要保持和原来的 UI 界面设计相同」。
+
+本规范把这句话翻译成**三层可判定判据**。判定对象是「同一分辨率、同一设置项组合下，Slint 产物与现有 release 打包版（`npm run tauri:build` 产物）的对照」。
+
+| 层级 | 判据 | 量化口径 | 通过标准 |
+| --- | --- | --- | --- |
+| L1 结构一致 | 区域构成一致 | 逐屏比对「区域组件树」（§3.2） | 区域数量、相对位置、层级关系完全一致；允许内部实现不同 |
+| L2 视觉一致 | 关键色值与几何量一致 | 同一物理像素坐标抽样（见 §1.2） | 抽样点色差 ΔRGB ≤ 3/255（或双方都落同一档近似色，见 §8）；几何量偏差 ≤ 1 物理像素 |
+| L3 交互一致 | 同路径、同反馈 | 同一操作序列（见 §6） | 焦点环、hover 态、选中态、菜单项高亮、Toast 出现位置与消失时长**语义**一致 |
+
+> **判定纪律**：L2 抽样必须在 **DPI 相同的物理像素坐标系**下做。本机 DPI 144（150% 缩放），CSS 逻辑像素 ×1.5 才是物理像素；AGENTS.md §2 明确记录过「忘除 1.5 把目录卡 78 读成 52 而误判产品 bug」的坑。
+
+### 1.2 必须一致 vs 允许实现差异
+
+| 分类 | 条目 | 说明 |
+| --- | --- | --- |
+| **必须一致** | 全部颜色令牌值（§2.1/§2.2） | 深浅两套都要覆盖；这是「看起来一样」的地基 |
+| **必须一致** | 全部尺寸令牌（侧栏 42px、工具栏 48px、信息面板 280px、列表行高四档 48/64/80/96、网格卡高 120/180/240/300 等，§2.4/§7.2） | 这些决定视觉密度，肉眼最敏感 |
+| **必须一致** | 字体族、字号三档、行高 1.5（§2.3） | 中文界面的行高差 1px 就明显 |
+| **必须一致** | 圆角档位（§2.5）、边框与分隔线做法（§2.7） | |
+| **必须一致** | 图标形状与尺寸档（§5.2） | 允许渲染引擎差异导致的抗锯齿差 |
+| **必须一致** | 路由集合与导航入口（§3.1） | 主页已从导航轨摘掉，但路由保留 |
+| **必须一致** | 快捷键语义（§6.3） | 键位可以不同（用户可自定义），**动作集合**必须一致 |
+| **允许近似** | `backdrop-filter` 毛玻璃 | 见 §8.2，Slint 无原生 backdrop-filter；允许用「背景快照 + blur」或「半透明纯色」近似，**前提是抽样点色差 ≤ 3/255 且模糊半径视觉接近** |
+| **允许近似** | 阴影 | CSS `box-shadow` 多层柔和阴影 → Slint 侧可用预渲染图片或分层半透明矩形 |
+| **允许近似** | 渐变 | 源码中渐变使用极少（§2.9），可用多段纯色或 femtovg shader 近似 |
+| **允许近似** | 滚动条样式 | 源码自定义了滚动条外观（§2.1 `--scrollbar-*`），Slint 侧允许用系统默认滚动条 |
+| **允许近似** | 文本抗锯齿/字距/连字 | 排版引擎不同必然有差异；允许亚像素级字形偏差 |
+| **允许近似** | 动画曲线与时长 | 允许整体快慢偏差 ≤ 30%，允许换 easing（§2.9） |
+| **允许实现差异** | 内部实现结构（组件拆分、状态管理） | 只要求结果像素一致 |
+
+### 1.3 验收样本矩阵
+
+一次完整验收至少覆盖以下组合（截图逐屏对比）：
+
+| 维度 | 取值 | 出处 |
+| --- | --- | --- |
+| 主题 | 经典暗色（默认）、经典浅色、AFM 暖纸浅色、AFM 柔光通透 | `src/modules/themes/afm-themes.ts:63-69`、§2.2 |
+| 缩略图档位 | small / medium / large / xlarge | `src/modules/navigator/components/file-browser/utils/file-browser-thumbnail-sizes.ts:112-157` |
+| 字号档位 | default / large / extra-large | `src/utils/font-size.ts:26-41` |
+| 视图模式 | 列表 / 网格 / 大图（photos） | `src/modules/navigator/components/file-browser/file-browser-grid-view.vue`、`file-browser-photos-view.vue` |
+| 面板状态 | 信息面板开 / 关、分栏开 / 关、搜索面板开 / 关 | `src/modules/navigator/pages/navigator.vue:1849-2180` |
+| 屏幕 | §3.1 的 8 屏 | `src/router/routes.ts:18-77` |
+
+---
+
+## 2. 设计令牌全量清单
+
+### 2.0 令牌总览
+
+| 文件 | 声明数 | 说明 |
+| --- | --- | --- |
+| `src/styles/tokens.css:2-84` | 81 | 基础 `:root`，其中 **75 条颜色** + 6 条非颜色（blur/radius×2/font-mono/shadow×2） |
+| `src/styles/tokens.css:86-141` | 54 | `.dark` 暗色覆盖（54 个颜色令牌有暗色值） |
+| `src/styles/vars.css:1-116` | 40 | 结构尺寸 / 动效 / 拖放 / 圆角派生（`--` 计数脚本会多算 2 条注释内提及） |
+| `src/modules/themes/afm-themes.generated.ts` | 428 | 5 套 AFM 品牌主题的颜色变量覆盖（**生成文件**） |
+| `src/modules/themes/accents.ts` | 168 | 主色调（accent）变量的深浅两套值 |
+| **合计** | **771** | 基础令牌名 **121** 个（81 + 40） |
+
+> `src/styles/tokens.css:1` 标注 `Generated from docs/brand/tokens by scripts/build-tokens.mjs. DO NOT EDIT.` ⇒ **`tokens.css` 是生成物**，改令牌应改 `docs/brand/tokens` 再跑生成脚本（脚本已核验，见 §2.11.1–§2.11.3）。
+>
+> `src/modules/themes/afm-themes.generated.ts` 同样是生成物（由 `src/modules/themes/afm-themes.ts` 导入，见 `afm-themes.ts:5-7`；真源与构建过程见 §2.11）。
+
+### 2.1 颜色令牌（`:root`，浅色基线）
+
+全部为**裸 HSL 三元组**，不带 alpha（`afm-themes.ts:20-22` 明确规定：全仓有 `hsl(var(--token) / N%)` 的二次加 alpha 写法，token 自带 alpha 会让那些声明整体失效）。唯一例外是 `--popover` 与 `--input`（暗色下带 alpha）。
+
+#### 2.1.1 基础语义色
+
+| 令牌 | 浅色值 | 暗色值 | 用途 | 出处 |
+| --- | --- | --- | --- | --- |
+| `--background` | `0 0% 100%` | `225 10% 16%` | 页面底色 | `tokens.css:17` / `:93` |
+| `--background-2` | `220 13% 94.5%` | `225 10% 17.5%` | 次级底 | `tokens.css:13` / `:89` |
+| `--background-3` | `220 14% 99.5%` | `225 12% 14.5%` | 主区底色（`app-layout__main` 用它） | `tokens.css:14` / `:90`；使用点 `src/layouts/window/app.vue:97` |
+| `--foreground` | `224 71.4% 4.1%` | `0 0% 75%` | 正文 | `tokens.css:18` / `:94` |
+| `--muted` | `220 14.3% 95.9%` | `225 10% 20%` | 弱化底 | `tokens.css:19` / `:95` |
+| `--muted-foreground` | `220 8.9% 46.1%` | `0 0% 62%` | 弱化文字 | `tokens.css:20` / `:96` |
+| `--card` | `0 0% 100%` | `225 10% 16% / 80%` | 卡片底（暗色带 alpha） | `tokens.css:23` / `:99` |
+| `--card-foreground` | `224 71.4% 4.1%` | `210 20% 98%` | 卡片文字 | `tokens.css:24` / `:100` |
+| `--popover` | `0 0% 100%` | `225 10% 16% / 60%` | 浮层底（暗色带 alpha） | `tokens.css:21` / `:97` |
+| `--popover-foreground` | `224 71.4% 4.1%` | `0 0% 75%` | 浮层文字 | `tokens.css:22` / `:98` |
+| `--input` | `220 14% 96%` | `225 10% 16% / 50%` | 输入框底 | `tokens.css:26` / `:102` |
+| `--border` | `220 13% 91%` | `225 10% 20%` | 通用边框 | `tokens.css:25` / `:101` |
+| `--ring` | `220 13% 45%` | `216 12.2% 83.9%` | 焦点环 | `tokens.css:33` / `:109` |
+
+#### 2.1.2 动作色 / 状态色
+
+| 令牌 | 浅色值 | 暗色值 | 用途 | 出处 |
+| --- | --- | --- | --- | --- |
+| `--primary` | `220.9 39.3% 11%` | `198 19% 38%` | 主色 | `tokens.css:27` / `:103` |
+| `--primary-foreground` | `210 20% 98%` | `220.9 39.3% 11%` | 主色上的文字 | `tokens.css:28` / `:104` |
+| `--secondary` | `220 14.3% 95.9%` | `222 10% 18%` | 次级按钮 | `tokens.css:29` / `:105` |
+| `--secondary-foreground` | `220.9 39.3% 11%` | `0 0% 60%` | | `tokens.css:30` / `:106` |
+| `--destructive` | `0 84.2% 60.2%` | `0 62.8% 50%` | 危险操作 | `tokens.css:31` / `:107` |
+| `--destructive-foreground` | `210 20% 98%` | `210 20% 98%` | | `tokens.css:32` / `:108` |
+| `--success` | `174 100% 27%` | `174 100% 27%` | 成功（两套同值） | `tokens.css:34` / `:110` |
+| `--dangerous` | `4 82% 58%` | `4 82% 58%` | 危险（两套同值） | `tokens.css:35` / `:111` |
+| `--warning` | `38 70% 50%` | `43 70% 56%` | 警告 | `tokens.css:36` / `:112` |
+| `--icon` | `220 9% 38%` | `0 0% 62%` | 图标色 | `tokens.css:16` / `:92` |
+| `--icon-stroke` | `220 9% 38%` | 源码中未定义（暗色未覆盖） | 图标描边 | `tokens.css:62` |
+
+#### 2.1.3 品牌 / 强调色
+
+| 令牌 | 浅色值 | 暗色值 | 出处 |
+| --- | --- | --- | --- |
+| `--brand` | `200 16.9% 45.3%` | `200 27.2% 70.4%` | `tokens.css:37` / `:113` |
+| `--brand-steel` | `200 16.9% 45.3%` | `200 16.9% 45.3%` | `tokens.css:38` / `:114` |
+| `--brand-foreground` | `0 0% 100%` | `220 14% 8%` | `tokens.css:39` / `:115` |
+| `--accent` | `220 13% 40%` | `198 19% 58%` | `tokens.css:40` / `:116` |
+| `--accent-foreground` | `0 0% 100%` | `220 14% 8%` | `tokens.css:41` / `:117` |
+| `--accent-ink` | `220 16% 28%` | `198 24% 76%` | `tokens.css:42` / `:118` |
+| `--accent-muted` | `220 13% 93%` | `225 10% 20%` | `tokens.css:43` / `:119` |
+
+#### 2.1.4 表面 / 状态 / 滚动条
+
+| 令牌 | 浅色值 | 暗色值 | 出处 |
+| --- | --- | --- | --- |
+| `--surface-sidebar` | `220 13% 93%` | `225 12% 13%` | `tokens.css:48` / `:123` |
+| `--surface-panel` | `0 0% 100%` | `225 11% 19%` | `tokens.css:49` / `:124` |
+| `--surface-settings-card` | `42 40% 96%` | `225 10% 17%` | `tokens.css:50` / `:125` |
+| `--surface-settings-nested` | `40 32% 92%` | `225 11% 14%` | `tokens.css:51` / `:126` |
+| `--surface-stripe` | `220 14% 97%` | `225 10% 18%` | `tokens.css:52` / `:127` |
+| `--state-hover` | `220 14% 98%` | `225 10% 20%` | `tokens.css:53` / `:128` |
+| `--state-selected` | `220 13% 93%` | `225 10% 22%` | `tokens.css:54` / `:129` |
+| `--state-active` | `220 13% 91%` | `225 10% 24%` | `tokens.css:55` / `:130` |
+| `--border-subtle` | `220 13% 91%` | `225 10% 20%` | `tokens.css:56` / `:131` |
+| `--tab-surface-active` | `220 13% 93%` | `225 11% 22%` | `tokens.css:57` / `:132` |
+| `--tab-indicator` | `220.9 39.3% 11%` | `198 19% 58%` | `tokens.css:58` / `:133` |
+| `--scrollbar-track` | `220 14% 97%` | `225 12% 13%` | `tokens.css:59` / `:134` |
+| `--scrollbar-thumb` | `220 16% 50%` | `225 10% 44%` | `tokens.css:60` / `:135` |
+| `--scrollbar-thumb-hover` | `220 18% 40%` | `225 12% 52%` | `tokens.css:61` / `:136` |
+| `--nav-rail-background` | `220 13% 93%` | `225 12% 13%` | `tokens.css:44` / `:120` |
+| `--nav-rail-foreground` | `220 9% 38%` | `0 0% 62%` | `tokens.css:45` / `:121` |
+| `--nav-rail-muted-foreground` | `220 8.9% 46.1%` | `0 0% 62%` | `tokens.css:46` / `:122` |
+| `--window-toolbar` | `220 14% 96%` | `220 11% 19%` | `tokens.css:15` / `:91` |
+| `--row-dir-bg` | `220 12% 96.5%` | `225 10% 16%` | `tokens.css:67` / `:137` |
+| `--row-file-bg` | `220 12% 96.5%` | `225 10% 16%` | `tokens.css:70` / `:140` |
+| `--toolbar-action-foreground` | `12 42% 46%` | `12 40% 62%` | `tokens.css:68` / `:138` |
+| `--switch-checked-background` | `30 24% 34%` | `32 28% 62%` | `tokens.css:69` / `:139` |
+
+#### 2.1.5 功能色 / 族色
+
+| 令牌 | 浅色值 | 暗色值 | 出处 |
+| --- | --- | --- | --- |
+| `--moss` | `150 25% 34%` | 源码中未定义 | `tokens.css:63` |
+| `--moss-soft` | `150 30% 92%` | 源码中未定义 | `tokens.css:64` |
+| `--terra` | `6 52% 45%` | 源码中未定义 | `tokens.css:65` |
+| `--terra-soft` | `6 55% 94%` | 源码中未定义 | `tokens.css:66` |
+| `--family-split` | `174 40% 30%` | 源码中未定义 | `tokens.css:76` |
+| `--family-tree` | `150 25% 34%` | 源码中未定义 | `tokens.css:77` |
+| `--family-info` | `200 16.9% 45.3%` | 源码中未定义 | `tokens.css:78` |
+| `--family-more` | `220 13% 40%` | 源码中未定义 | `tokens.css:79` |
+| `--family-extension` | `200 16.9% 45.3%` | 源码中未定义 | `tokens.css:80` |
+| `--family-search` | `200 16.9% 45.3%` | 源码中未定义 | `tokens.css:81` |
+| `--family-create` | `174 40% 30%` | 源码中未定义 | `tokens.css:82` |
+| `--family-filter` | `220 13% 38%` | 源码中未定义 | `tokens.css:83` |
+| `--drive-progress-color-green` | `174 100% 27%` | 同 | `tokens.css:3` |
+| `--drive-progress-color-red` | `4 82% 58%` | 同 | `tokens.css:4` |
+
+> **风险点**：上表「源码中未定义」= `.dark` 块里**没有**覆盖这个令牌 ⇒ 暗色下这些族色沿用浅色值。Slint 侧必须复刻这一「缺口」，否则暗色模式的图标族色会变。是否要补齐暗色值属于设计决策（§9 Q3）。
+
+### 2.2 AFM 品牌主题（5 套变量覆盖）
+
+| 主题 id | 基色 | 写入 `<html data-afm-theme>` | 出处 |
+| --- | --- | --- | --- |
+| `afm-warm-light` | light | `afm-warm-light` | `afm-themes.ts:78-83` |
+| `afm-warm-dark` | dark | `afm-warm-dark` | `afm-themes.ts:84-89` |
+| `afm-vivid-light` | light | `afm-vivid-light` | `afm-themes.ts:90-95` |
+| `afm-cool-light` | light | `afm-cool-light` | `afm-themes.ts:96-101` |
+| `afm-soft-light` | light | `afm-soft-light` | `afm-themes.ts:102-107` |
+
+覆盖值本体在生成文件 `src/modules/themes/afm-themes.generated.ts`（428 条声明）；该文件是**生成物**，真源 = 7 个 DTCG 主题 JSON（见 §2.11.1、§2.11.5）。
+
+**主题化三通道**（`src/stores/storage/composables/use-theme.ts`）：
+
+| 通道 | 机制 | 出处 |
+| --- | --- | --- |
+| ① 明暗基座 | `document.documentElement.classList.toggle('dark', …)` | `use-theme.ts:60-63` |
+| ② 变量覆盖 | 把变量写成 `document.documentElement.style` 内联样式（优先级高于样式表） | `use-theme.ts:77-82` |
+| ③ 形状特征 | 写 `<html data-afm-theme="…">`，由 `src/styles/afm-themes.css` 做作用域覆盖 | `use-theme.ts:91-102`；用法见 `afm-themes.ts:54-57` |
+| ④ 主色调 | accent 变量**后写覆盖**主题变量 | `use-theme.ts:253-259`（顺序：先主题、后 accent） |
+
+**主题切换动画**：View Transition API，`clip-path: circle(0 → maxRadius)`，**500ms，`ease-in-out`**，作用在 `::view-transition-new(root)`；`prefers-reduced-motion: reduce` 时不启用（`use-theme.ts:25`、`:111-144`、`:146-157`）。
+
+**主题化约束**（`afm-themes.ts:18-40`）：
+1. 颜色令牌必须裸 HSL 三元组，不能自带 alpha（唯一例外 `--popover` / `--input`）。
+2. 只写颜色令牌与形状令牌；带 FORK-MODIFICATION 注释的**尺寸类变量一律不动**（`--nav-sidebar-width: 42px` 是用户明确要求保留的硬约束；`--navigator-list-view-entry-height: 42px` 是运行时注入判据）。
+3. 深色变体必须覆盖 `.dark` 块里**全部**颜色令牌。
+4. 可读性硬门槛：正文与小字对比度 **≥ 4.5:1**。
+
+### 2.3 字体族 / 字号 / 字重 / 行高
+
+| 项 | 值 | 出处 |
+| --- | --- | --- |
+| 正文族回退链 | `var(--default-font-family, ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji')` | `src/styles/preflight.css:28-39` |
+| 应用级绑定 | `.app-layout { --default-font-family: var(--font, system-ui); font-family: var(--default-font-family) }` | `src/layouts/window/app.vue:80-87` |
+| 用户字体注入 | `<div class="app-layout" :style="{ '--font': userSettingsStore.defaultFontFamily }">` | `src/layouts/window/app.vue:31`；计算源 `src/stores/storage/user-settings.ts:452` |
+| 显示体族 | `system-ui, -apple-system, "Segoe UI", roboto, "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif` | `tokens.css:47` |
+| 等宽族 | `ui-monospace, sfmono-regular, menlo, monaco, consolas, "Liberation Mono", "Courier New", monospace` | `tokens.css:8` |
+| 等宽实际写法 | 多数组件**硬编码** `ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace`（未走 `--font-mono`） | 例：`src/modules/global-search/global-search-view.vue:1038`、`src/modules/navigator/components/file-browser/file-browser-list-header.vue:436` |
+| 全局行高 | `1.5` | `preflight.css:47` |
+| 基准正文字号 | 16px（浏览器默认，源码**未显式**设 `html { font-size }`） | `src/utils/font-size.ts:15-17` |
+| 列表正文 | `13px`（`calc(13px + var(--font-size-offset, 0px))`） | `src/utils/font-size.ts:20` |
+| 次要文字 | `11px` | `file-browser-thumbnail-sizes.ts:86-90`（推导说明行 11×1.5） |
+| 页面大标题 | `2rem` / `font-weight: 600` / `letter-spacing: -0.025em` | `src/layouts/page/default.vue:97-102` |
+| 页面副标题 | `0.95rem` | `src/layouts/page/default.vue:104-107` |
+| 字号三档偏移 | 默认 `0px` / 大 `+2px` / 特大 `+4px`（绝对像素，非比例） | `src/utils/font-size.ts:26-41` |
+| 字号档生效链路 | 字号：`calc(13px + var(--font-size-offset))`；行高：`base + 1.5 × offset × 行数` | `src/utils/font-size.ts:19-24`、`file-browser-thumbnail-sizes.ts:179-231` |
+| 暖纸主题字体 | 覆盖 `--font` 与 `--default-font-family` 为衬线 `--font-display`，并直接给 `.app-layout` 声明 `font-family`（绕开内联样式压制） | `src/styles/afm-themes.css:592-607` |
+| `font-feature-settings` / `font-variation-settings` | `var(--default-font-feature-settings, normal)` / `var(--default-font-variation-settings, normal)` | `preflight.css:41-45` |
+| `tab-size` | `4` | `preflight.css:48` |
+
+> ⚠️ **字号三档是绝对 px 偏移，不是比例**（`font-size.ts:10-13` 明文）。Slint 侧必须复刻「+2/+4 绝对像素」的语义，而不是按 1.15/1.3 缩放，否则列表/网格行高算式会整体错位。
+
+> ⚠️ **禁止改根字号**：`font-size.ts:23-24` 记录全仓有几百处 rem 布局，改 `html { font-size }` 会把固定高度的侧栏与工具栏一起顶开。
+
+### 2.4 间距刻度与固定尺寸
+
+项目**没有**统一的 spacing scale 变量集合；间距是按组件就地写死的。固定尺寸有专门变量（`src/styles/vars.css`）：
+
+| 令牌 | 值 | 用途 | 出处 |
+| --- | --- | --- | --- |
+| `--nav-sidebar-width` | `42px` | 左侧图标轨宽（**用户硬约束，不得改**） | `vars.css:21`；约束说明 `afm-themes.ts:24-26` |
+| `--quick-access-panel-width` | `300px` | 快速访问面板宽（由 260px 改来） | `vars.css:26`；改动理由 `vars.css:23-25` |
+| `--window-toolbar-height` | `48px` | 标题栏高 | `vars.css:27` |
+| `--action-toolbar-height` | `42px` | 操作工具条高 | `vars.css:28` |
+| `--workspace-toolbar-height` | `48px` | 工作区工具条高 | `vars.css:29` |
+| `--info-panel-width-value` / `--info-panel-width` | `280` / `calc(… × 1px)` | 信息面板宽 | `vars.css:30-31` |
+| `--info-panel-preview-height` | `180px` | 预览区高 | `vars.css:32` |
+| `--info-panel-header-height` | `32px` | 面板头高 | `vars.css:33` |
+| `--info-panel-sub-header-height` | `16px` | 子头高 | `vars.css:34` |
+| `--info-panel-properties-header-height` | `36px` | 属性区分组头高 | `vars.css:35` |
+| `--info-panel-properties-rows-min-width` | `250px` | 属性行最小宽 | `vars.css:36` |
+| `--navigator-sorting-header-height` | `36px` | 排序表头高 | `vars.css:37` |
+| `--control-button-width` | `46px` | 控件按钮宽 | `vars.css:59` |
+| `--tab-height` | `calc(var(--window-toolbar-height) - 16px)` = 32px | 标签页高 | `vars.css:58` |
+| `--tab-min-width` / `--tab-max-width` | `100px` / `280px` | 标签宽度自适应上下限（双标签组时下限翻倍） | `vars.css:111-115` |
+| `--font-size-offset` | `0px` | 字号档位根变量（兜底） | `vars.css:68-78` |
+| `--ring-outline-offset` | `-2px` | 焦点环外扩偏移 | `vars.css:61` |
+| `--drop-target-outline` / `--drop-target-outline-offset` | `2px dashed hsl(var(--primary) / 60%)` / `-2px` | 拖放目标虚线框 | `vars.css:10-11` |
+| `--drop-target-background` / `--drop-target-subtle-background` | `hsl(var(--primary) / 15%)` / `hsl(var(--primary) / 8%)` | 拖放目标底 | `vars.css:8-9` |
+| `--dir-entry-transition` | `all 0.3s ease-in-out` | 目录行过渡 | `vars.css:60` |
+
+**页面容器间距**（`src/layouts/page/default.vue`）：
+
+| 项 | 值 | 出处 |
+| --- | --- | --- |
+| 内容最大宽 | `1200px`（可由 `maxWidth` prop 覆盖） | `default.vue:37` |
+| 容器内边距 | `padding: 20px 40px; padding-right: 46px` | `default.vue:80-81` |
+| 区块间距 | `gap: 24px` | `default.vue:83` |
+| 头尾间距 | `gap: 8px` | `default.vue:93` |
+| 窄屏 | `padding: 24px 16px; padding-right: 22px` | `default.vue:109-113` |
+
+### 2.5 圆角
+
+| 令牌 | 计算式 | 实际值 | 出处 |
+| --- | --- | --- | --- |
+| `--radius` | `0.5rem` | 8px | `tokens.css:6` |
+| `--radius-full` | `9999px` | 9999px | `tokens.css:7` |
+| `--radius-xl` | `calc(var(--radius) + 4px)` | 12px | `vars.css:79` |
+| `--radius-lg` | `var(--radius)` | 8px | `vars.css:80` |
+| `--radius-md` | `calc(var(--radius) - 2px)` | 6px | `vars.css:81` |
+| `--radius-sm` | `calc(var(--radius) - 4px)` | 4px | `vars.css:82` |
+| `--radius-xs` | `min(calc(var(--radius) / 2.5), 6px)` | 3.2px | `vars.css:83` |
+
+使用点举例：AFM 主题区块 `border-radius: var(--radius-sm)`（`afm-themes.css:34`、`:39`、`:187`）、`var(--radius)`（`afm-themes.css:90`、`:101`、`:639`、`:655`）、`var(--radius-md)`（`afm-themes.css:120`）、`.app-layout__extension-embed` 用 `var(--radius-sm)`（`src/layouts/window/app.vue:138`）。
+
+### 2.6 阴影 / 层级
+
+| 令牌 | 值 | 出处 |
+| --- | --- | --- |
+| `--shadow-md` | `0 4px 6px -1px rgb(0 0 0 / 2%), 0 2px 4px -1px rgb(0 0 0 / 2%), 0 12px 24px rgb(0 0 0 / 5%)` | `tokens.css:9` |
+| `--shadow-lg` | `0 10px 15px -3px rgb(0 0 0 / 10%), 0 4px 6px -4px rgb(0 0 0 / 7%), 0 20px 40px rgb(0 0 0 / 30%)` | `tokens.css:10` |
+| 驱动进度发光 | `--drive-progress-glow-green: 0 0 20px 6px hsl(174deg 100% 27% / 15%)`；`--drive-progress-glow-red: 0 0 20px 6px hsl(4deg 82% 58% / 15%)` | `vars.css:17-18` |
+| 驱动进度底 | `hsl(174deg 100% 27% / 25%)` / `hsl(4deg 82% 58% / 18%)` | `vars.css:15-16` |
+
+**「加一根线」的项目惯例**：一律用 `box-shadow: inset`（不占布局），不用 `border-right`（会挤动内容 2px）—— `afm-themes.css:13`、`:617`。具体用法：
+
+| 位置 | 阴影 | 出处 |
+| --- | --- | --- |
+| 主题色左边条 | `inset 2px 0 0 hsl(var(--accent))` / `inset 2px 0 0 hsl(var(--brand-steel))` | `afm-themes.css:56`、`:67`、`:151`、`:191`、`:661`、`:666` |
+| 设置区块左边条 | `inset 4px 0 0 hsl(var(--primary))` + `var(--shadow-md)` | `afm-themes.css:90-91` |
+| 跃动活力三色循环 | `inset 4px 0 0 hsl(var(--vivid-cycle-1/2/3))` + `var(--shadow-md)` | `afm-themes.css:107`、`:111`、`:115` |
+| 列表头上边线 | `inset 0 1px 0 0 hsl(var(--list-header-border))` | `afm-themes.css:481` |
+| 侧栏右边线 | `inset -1px 0 0 hsl(var(--border-subtle))` | `afm-themes.css:629` |
+
+### 2.7 边框与分隔线
+
+| 项 | 值 | 出处 |
+| --- | --- | --- |
+| 全局默认边框色 | `* { border-color: hsl(var(--border)); }` | `src/styles/main.css:17-19` |
+| 默认边框样式 | `border: 0 solid`（preflight 复位） | `preflight.css:7-16` |
+| 列表头底 / 边 / 字 | `--list-header-bg: 220 14% 98%`、`--list-header-border: 220 13% 91%`、`--list-header-foreground: 220 9% 38%` | `tokens.css:73-75`（暗色未覆盖 → 暗色沿用浅色值，**缺口**） |
+| 标签 idle 底 / 边 | `--tab-idle-bg: 220 14% 97%`、`--tab-idle-border: 220 13% 91%` | `tokens.css:71-72`（暗色未覆盖） |
+| 分隔线组件 | `src/components/ui/separator/separator.vue` | 文件存在 |
+| 拖放目标 | `2px dashed hsl(var(--primary) / 60%)`，`outline-offset: -2px` | `vars.css:10-11` |
+
+### 2.8 透明度 / 模糊
+
+| 项 | 值 | 出处 |
+| --- | --- | --- |
+| 全局模糊基数 | `--backdrop-filter-blur: 32px` | `tokens.css:5` |
+| 对话框遮罩模糊 | `blur(var(--sigma-dialog-overlay-backdrop-blur, 8px))` | `src/components/ui/dialog/dialog-content.vue:50` |
+| Toast 卡片模糊 | `blur(24px)`，过渡 `backdrop-filter 160ms ease, background-color 160ms ease` | `src/components/ui/toaster/toast-card.vue:21`、`:25` |
+| 拖拽浮层模糊 | `blur(12px)` | `src/modules/navigator/components/file-browser/file-browser-drag-overlay.vue:70`、`file-browser-inbound-drag-overlay.vue:85` |
+| 扩展详情模糊 | `blur(20px)` | `src/modules/extensions/components/extension-detail.vue:1176`、`:1369`、`extension-detail-controls.vue:349` |
+| 扩展管理器模糊 | `blur(24px)` | `src/modules/extensions/components/extensions-manager.vue:762` |
+| 标签拖拽模糊 | `blur(24px)` | `src/modules/tab-bar/tab-draggable/tab-draggable.vue:89` |
+| Dashboard 模糊 | `blur(10px)` | `src/modules/dashboard/pages/dashboard.vue:1289` |
+| 背景管理器模糊 | `blur(8px)` | `src/components/ui/background-manager/background-manager-dialog.vue:532` |
+| 更新日志模糊 | `blur(2px)` | `src/modules/changelog/components/changelog-dialog.vue:820` |
+| 渐进模糊 | `blur(var(--progressive-blur-amount, 0))` + `mask-image: linear-gradient(...)` | `src/styles/main.css:91-106`；组件 `src/components/ui/progressive-blur/progressive-blur.vue` |
+| 横向滚动渐隐 | `mask-image: linear-gradient(to right, transparent …, black …, transparent 100%)` | `src/styles/main.css:65-83` |
+| 全局视觉滤镜 | `body { filter: brightness(calc(var(--sigma-visual-filter-brightness,100)*1%)) contrast(…) }`；图片反向补偿 | `src/styles/main.css:31-43` |
+| 融合（infusion）滤镜 | `blur(var(--infusion-blur)) contrast(…) brightness(…)` | `src/styles/main.css:45-51`；组件 `src/components/ui/infusion/infusion.vue` |
+
+**`backdrop-filter` 使用总量：37 处**（`src/**/*.vue` + `src/styles/*.css` 全量 grep）。分布：浮层家族（popover / dropdown / context-menu / select / combobox / tooltip）统一走 `blur(var(--backdrop-filter-blur))`；其余为固定值。
+
+### 2.9 动效时长与缓动
+
+| 动效 | 时长 / 缓动 | 出处 |
+| --- | --- | --- |
+| hover 进入 | `0s`（瞬时） | `vars.css:5` |
+| hover 离开 | `0.15s ease-out` | `vars.css:6-7` |
+| 目录行过渡 | `all 0.3s ease-in-out` | `vars.css:60` |
+| 淡入 | `sigma-ui-fade-in`，`0.5s ease` | `main.css:109-117`、`:204-208` |
+| 淡入（慢） | `1s ease` | `main.css:210-214` |
+| 淡入+缩放 | `scale(0.95) → 1` | `main.css:129-139` |
+| 旋转 | `sigma-ui-spin 1s linear infinite` | `main.css:153-161`、`:216-218` |
+| Vue 过渡（fade-slide-top） | `all 0.3s ease`，进入态 `blur(4px) + translateY(8px)` | `main.css:221-231` |
+| 折叠展开 | `height: 0 → var(--reka-collapsible-content-height)` | `main.css:163-181` |
+| 骨架屏脉冲 | `sigma-ui-skeleton-pulse 2s cubic-bezier(0.4, 0, 0.6, 1)` | `main.css:235-241` |
+| 主题切换 | View Transition `500ms ease-in-out` | `use-theme.ts:25`、`:129-133` |
+| Toast 过渡 | `160ms ease`（blur + background-color） | `toast-card.vue:25` |
+| 拖放 / 拖拽过渡 | 源码中未统一定义（各组件就地写） | — |
+| 设置项入场错峰 | `src/utils/stagger-animation.ts`、`src/utils/settings-item-stagger.ts` | 文件存在 |
+
+### 2.10 z-index 层级顺序
+
+| 值 | 用途 | 出处 |
+| --- | --- | --- |
+| `0` | 侧栏内部基础层 | `src/modules/nav-sidebar/nav-sidebar.vue:1191` |
+| `1` | 侧栏内部子层 / 扩展嵌入页 / 工具栏第 2 层 | `nav-sidebar.vue:1219`、`:1234`、`:1255`、`:1267`；`src/layouts/window/app.vue:114`；`window-toolbar.vue:309` |
+| `4` | 工具栏动作层 | `window-toolbar.vue:328` |
+| `6` | 工具栏第三层 | `window-toolbar.vue:352` |
+| `10` | 侧栏整体 / 工具栏整体 | `nav-sidebar.vue:1166`；`window-toolbar.vue:296` |
+| `60` | Toaster | `src/components/ui/toaster/toaster.vue:31` |
+| Radix 浮层族 | 由 `reka-ui` / `@radix-vue` 内部管理，源码中未显式数值 | `src/components/ui/dialog/`、`popover/` 等 |
+
+> Slint 侧需要**显式**建立 z-order 栈（Slint 是按兄弟顺序绘制，没有 z-index 概念）。建议按上表排序实现：基础层 → 面板 → 工具栏 → 浮层 → Toast。
+
+### 2.11 令牌流水线与「Slint 重写该吃什么」
+
+> **引用约定**：本节涉及的 JSON 是机器写出的 DTCG 格式，按「文件路径 + 键路径」引用（如 `docs/brand/tokens/themes/base-light.json` → `themes.base-light.brand-steel`），行号无稳定含义；脚本 / TS / CSS 文件仍用 `文件路径:行号`。
+
+#### 2.11.1 令牌流水线
+
+| 阶段 | 源文件 | 生成脚本 | 产物 | 消费方 | 出处 |
+| --- | --- | --- | --- | --- | --- |
+| ① 品牌核心（DTCG） | `docs/brand/tokens/core.json` | StyleDictionary 源之一 | **无独立产物**；被各主题以 `{core.*}` 别名引用 | 7 套主题的 `brand` / `brand-steel` / `primary` / `ring` / `font-display` | `scripts/build-tokens.mjs:12`；别名实例 `docs/brand/tokens/themes/base-light.json:345`（`brand`）、`:349`（`brand-steel`） |
+| ② 校验契约 | `docs/brand/token-contract.json` | 无（手写） | 无 | `scripts/verify-tokens.mjs:11` 读取 | `docs/brand/token-contract.json:2-137` |
+| ③ 基础浅色主题 | `docs/brand/tokens/themes/base-light.json`（81 键 / 74 颜色） | `scripts/build-tokens.mjs:56` | `src/styles/tokens.css` 的 `:root` 块 | 整个 Web 前端 | `scripts/build-tokens.mjs:56`；group `themes.base-light` |
+| ④ 基础暗色主题 | `docs/brand/tokens/themes/base-dark.json`（54 键 / 54 颜色） | `scripts/build-tokens.mjs:56` | `src/styles/tokens.css` 的 `.dark` 块 | 同上 | 同上；group `themes.base-dark` |
+| ⑤ AFM 主题 ×5 | `docs/brand/tokens/themes/afm-{warm-light,warm-dark,vivid-light,cool-light,soft-light}.json` | `scripts/build-tokens.mjs:60-67`（`TS_MAP`）、`:75-82` | `src/modules/themes/afm-themes.generated.ts` 的 5 个常量 | `src/modules/themes/afm-themes.ts:82`（等 5 处）→ `use-theme.ts:231-235` 写成内联变量 | `scripts/build-tokens.mjs:60-67`、`:82` |
+| ⑥ 主题注册表（手写） | `src/modules/themes/afm-themes.ts` | 无 | 无 | `use-theme.ts:216-251` 解析 `themeOption` | `src/modules/themes/afm-themes.ts:63-108` |
+| ⑦ 主色调（手写） | `src/modules/themes/accents.ts` | 无 | 无 | **运行时**注入：`use-theme.ts:205-213` → `:77-82` 写 `document.documentElement.style` | `src/modules/themes/accents.ts:53-264`；`src/stores/storage/composables/use-theme.ts:205-213` |
+| ⑧ 形状特征层（手写） | `src/styles/afm-themes.css` | 无 | 无 | `<html data-afm-theme="…">` 作用域命中 | `src/styles/afm-themes.css:1-12`；`use-theme.ts:91-102` |
+| ⑨ 结构尺寸（手写） | `src/styles/vars.css`（40 条） | 无 | 无 | 全局 | `src/styles/vars.css:1-116`；`verify-tokens.mjs:153-156` 校验其中 12 条锁定尺寸 |
+| ⑩ 校验器 | `scripts/verify-tokens.mjs` | — | — | `npm run verify:tokens`，已并入 `npm run check` | `package.json:35`、`:71` |
+
+**关键判定**：`src/styles/tokens.css` 与 `src/modules/themes/afm-themes.generated.ts` **都是生成物**（文件头自带 `DO NOT EDIT`，`src/styles/tokens.css:1`、`src/modules/themes/afm-themes.generated.ts:5`）；而 `src/modules/themes/accents.ts`、`src/styles/afm-themes.css`、`src/styles/vars.css` **是手写源**。
+
+#### 2.11.2 `core.json` 的真源地位
+
+| 项 | 内容 | 出处 |
+| --- | --- | --- |
+| 只含 4 个令牌 | `core.brand`（color，hsl `200 16.9% 45.3%`）、`core.radius`（dimension，`0.5rem`）、`core.serif`（fontFamily 衬线链）、`core.sans`（fontFamily 无衬线链） | `docs/brand/tokens/core.json:3`、`:14`、`:21`、`:25` |
+| `core.brand` 的别名引用 | `base-light`：`brand` + `brand-steel` + `family-info` + `family-extension` + `family-search`；`base-dark`：`brand-steel`；`afm-warm-light`：`brand` + `brand-steel` + `primary`；`afm-warm-dark`：`brand-steel`；`afm-vivid-light`：`brand` + `brand-steel`；`afm-cool-light`：`primary` + `ring` + `brand` + `brand-steel` + `tab-indicator`；`afm-soft-light`：`brand-steel` | `base-light.json:345`、`:349`；`base-dark.json:269`；`afm-warm-light.json:280`、`:284`；`afm-warm-dark.json:301`；`afm-vivid-light.json:273`、`:277`；`afm-cool-light.json:273`、`:277`；`afm-soft-light.json:298` |
+| `core.serif` / `core.sans` → `font-display` | 暖纸浅色 / 暖纸暗色用 `core.serif`；柔光通透 / 跃动活力 / 冷冽用 `core.sans` | `afm-warm-light.json:538`、`afm-warm-dark.json:569`、`afm-soft-light.json:566`、`afm-vivid-light.json:531`、`afm-cool-light.json:524` |
+| `base-light.font-display` 是内联字面量 | 与 `core.sans` 内容一致，仅 `Roboto` / `roboto` 大小写不同 | `base-light.json:441`；`core.json:27` |
+| `core.radius` 未被别名引用 | `base-light.radius` 是内联 `0.5rem` | `base-light.json:33` |
+| 别名不许就地展开（强制条款） | gate 6 要求 7 套主题的 `brand-steel` 必须是 `$value: "{core.brand}"`，**不许内联字面量** | `scripts/verify-tokens.mjs:157-169` |
+| 生成时别名已解析 | 5 套 AFM 主题的 `--brand-steel` 全部是 `'200 16.9% 45.3%'` | `src/modules/themes/afm-themes.generated.ts:36`、`:124`、`:212`、`:303`、`:391` |
+
+#### 2.11.3 生成物 vs 真源边界
+
+| 文件 | 性质 | 能不能手改 | 改完必须跑 |
+| --- | --- | --- | --- |
+| `docs/brand/tokens/core.json` | **真源** | 能（改完要同步引用方） | `npm run verify:tokens` |
+| `docs/brand/tokens/themes/*.json` | **真源** | 能 | `npm run tokens`（= `scripts/build-tokens.mjs`，`package.json:70`）→ `npm run verify:tokens` |
+| `docs/brand/token-contract.json` | **真源（校验契约）** | 能 | `npm run verify:tokens` |
+| `src/styles/tokens.css` | **生成物** | 不能 | `npm run tokens` |
+| `src/modules/themes/afm-themes.generated.ts` | **生成物** | 不能 | `npm run tokens` |
+| `src/modules/themes/accents.ts` | 手写源 | 能 | `npm run check`（含 `src/modules/themes/__tests__/accents.test.ts`，断言见 `accents.ts:21`） |
+| `src/styles/afm-themes.css` | 手写源 | 能 | `npm run check` |
+| `src/styles/vars.css` | 手写源 | 能 | `npm run check`（gate 5 校验 12 条 `lockedSizes`） |
+
+#### 2.11.4 结论：Slint 重写该吃什么
+
+**结论**：Slint 端的主题表应当**以 `docs/brand/tokens/**/*.json`（DTCG）+ `docs/brand/token-contract.json` 为输入自动生成**，而不是照抄 `src/styles/tokens.css` 里生成出来的 CSS 变量文本。
+
+| # | 理由 | 依据 |
+| --- | --- | --- |
+| 1 | **单一真源**：`core.json` 的 `core.brand` 通过别名驱动全部 7 套主题的品牌色；照抄 CSS 等于把别名**就地展开**并在 Slint 端复制一份品牌色，破坏这条约束 | `scripts/verify-tokens.mjs:157-169` |
+| 2 | **可校验**：已有 6 道 gate（再生字节比对 / 裸 HSL + alpha 白名单 / 暗色继承豁免 / 对比度 / 尺寸锁定 / 别名约束），可直接移植成「Slint 主题表 vs DTCG 源」的逐值校验 | `scripts/verify-tokens.mjs:34-169` |
+| 3 | **可自动生成**：DTCG → CSS 与 DTCG → Slint 是同构的两条输出边，生成器骨架可复用 | `scripts/build-tokens.mjs:11-15`、`:60-82` |
+| 4 | **CSS 方言不可直接编译**：CSS 侧的 `hsl(var(--x) / N%)` 二次加 alpha、`rem` 单位、`--` 前缀名都不是 Slint 属性；照抄等于重写一遍 CSS 解析器 | `src/modules/themes/afm-themes.ts:20-22`；`src/styles/vars.css:6`、`:83` |
+
+落地建议（4 步）：
+
+| 步 | 动作 | 落点 |
+| --- | --- | --- |
+| 1 | 新增 `scripts/build-slint-tokens.mjs`：读 `docs/brand/tokens/**/*.json`，输出 `src-tauri/ui/theme.slint` + 一份 Rust 常量表（命名去掉 `--` 前缀，与 §2 的令牌名一一对应） | 与 `scripts/build-tokens.mjs` 同风格 |
+| 2 | 新增校验：把 `verify-tokens.mjs` 的 gate 2/3/4/6 移植成「Slint 主题表 vs DTCG 源」逐值比对，并入 `npm run check` | `package.json:35` 已有同类挂点 |
+| 3 | `vars.css` 的 40 条结构尺寸令牌与 `token-contract.json` 的 12 条 `lockedSizes` 作为**硬约束**移植 | `docs/brand/token-contract.json:124-137` |
+| 4 | accent 走**运行时**（对应 `use-theme.ts:205-213` 的内联注入），**不**并入编译期主题表；「先主题、后 accent」的覆盖顺序必须保留 | `src/modules/themes/accents.ts:278-286`；`use-theme.ts:253-259` |
+
+#### 2.11.5 主题文件清单
+
+| 文件 | 主题 id | 总键数 | 颜色键数 | 生成常量 | 用途 | 出处 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `docs/brand/tokens/themes/base-light.json` | `base-light` | 81 | 74 | （直接写 `:root`） | 经典浅色主题 | group `themes.base-light`；`scripts/build-tokens.mjs:56` |
+| `docs/brand/tokens/themes/base-dark.json` | `base-dark` | 54 | 54 | （直接写 `.dark`） | 经典暗色主题 | group `themes.base-dark`；`scripts/build-tokens.mjs:56` |
+| `docs/brand/tokens/themes/afm-warm-light.json` | `afm-warm-light` | 85 | 80 | `AFM_WARM_LIGHT_VARIABLES` | AFM 暖纸浅色 | group `themes.afm-warm-light`；`scripts/build-tokens.mjs:61` |
+| `docs/brand/tokens/themes/afm-warm-dark.json` | `afm-warm-dark` | 85 | 80 | `AFM_WARM_DARK_VARIABLES` | AFM 暖纸暗色 | group `themes.afm-warm-dark`；`scripts/build-tokens.mjs:62` |
+| `docs/brand/tokens/themes/afm-vivid-light.json` | `afm-vivid-light` | 88 | 83 | `AFM_VIVID_LIGHT_VARIABLES` | AFM 跃动活力（键数最多的一套，含 `--vivid-cycle-*` 三色循环） | group `themes.afm-vivid-light`；`scripts/build-tokens.mjs:63`；`src/styles/afm-themes.css:107-115` |
+| `docs/brand/tokens/themes/afm-cool-light.json` | `afm-cool-light` | 85 | 80 | `AFM_COOL_LIGHT_VARIABLES` | AFM 冷冽浅色 | group `themes.afm-cool-light`；`scripts/build-tokens.mjs:64` |
+| `docs/brand/tokens/themes/afm-soft-light.json` | `afm-soft-light` | 85 | 80 | `AFM_SOFT_LIGHT_VARIABLES` | AFM 柔光通透（第 5 套，2026-12-22 新增） | group `themes.afm-soft-light`；`scripts/build-tokens.mjs:65-66` |
+
+> 颜色键数口径：按 DTCG `$type === 'color'` 统计，依据 `scripts/verify-tokens.mjs:46-53`；同源注释见 `scripts/verify-tokens.mjs:48`（base-light 74 / base-dark 54 / AFM 80，afm-vivid-light 83）。
+
+#### 2.11.6 令牌侧的逐值校验办法（哪些差异允许、哪些不允许）
+
+§1.2 已把「必须一致 / 允许近似」的口径定死。**令牌层是「必须一致」里最硬的一档**：判定办法是拿 `docs/brand/tokens/themes/*.json` 的 DTCG 源值，对 Slint 端主题表做**逐值（Δ=0）比对**，而不是拿 CSS 文本比对。
+
+| # | 判据 | 规则 | 依据（可移植的 gate） |
+| --- | --- | --- | --- |
+| ① | **值逐字相同** | HSL 三元组字符串与 DTCG 源**完全一致**（Δ=0），不接受"近似色" | `scripts/verify-tokens.mjs:34-44`（gate 1 字节级再生比对） |
+| ② | **命名一一对应** | 令牌名去掉 `--` 前缀后与 Slint 属性名相同，不做重命名 | 附录 B |
+| ③ | **裸 HSL + alpha 白名单** | 颜色值必须是裸 `H S% L%`；带 alpha 只允许白名单内令牌：浅色主题**无**、base-dark 允许 `--popover` / `--input` / `--card`、AFM 允许 `--popover` / `--input` | `scripts/verify-tokens.mjs:45-65`（gate 2）；`docs/brand/token-contract.json:52-61` |
+| ④ | **暗色继承豁免名单** | base-dark **刻意**不覆盖的 20 个令牌是已知缺口，Slint 端必须**同样不覆盖**（补齐即构成视觉差异） | `scripts/verify-tokens.mjs:78-82`（gate 3）；`docs/brand/token-contract.json:62-83` |
+| ⑤ | **对比度门槛** | AFM 主题硬失败：正文 ≥ 4.5:1、图标 ≥ 3:1；base 主题只报告不失败 | `scripts/verify-tokens.mjs:83-152`（gate 4）；`docs/brand/token-contract.json:84-123` |
+| ⑥ | **尺寸锁定** | 12 条 `lockedSizes` 逐字比对，不允许 Slint 端"顺手优化" | `scripts/verify-tokens.mjs:153-156`（gate 5）；`docs/brand/token-contract.json:124-137` |
+| ⑦ | **品牌色单一来源** | Slint 端也必须只有一个「品牌色」来源（对应 `core.brand`），不得在多个主题里各自内联 | `scripts/verify-tokens.mjs:157-169`（gate 6） |
+
+> **一句话判定法**：**令牌层不允许任何"近似"** —— §1.2 允许的毛玻璃近似、阴影近似、抗锯齿差异都发生在**令牌之外**（渲染 / 合成阶段），不进本节逐值校验；本节只管「同一个令牌在两端是不是同一个值」。
+
+---
+
+## 3. 界面清单
+
+### 3.1 路由表
+
+| 路径 | 路由 name | 中文名 | 用途 | 布局 | 出处 |
+| --- | --- | --- | --- | --- | --- |
+| `/navigator` | `navigator` | 导航器 | 文件浏览器主界面 | `default` | `src/router/routes.ts:59-64`；中文名 `src/localization/messages/ch.json:24` |
+| `/dashboard` | `dashboard` | 快速访问 | 收藏夹 / 快捷入口管理 | `default` | `routes.ts:65-70`；`ch.json:25` |
+| `/settings` | `settings` | 设置 | 全局设置（6 大分类） | `default` | `routes.ts:71-76`；`ch.json:27` |
+| `/home` | `home` | 主页 | 磁盘/用户目录总览（**已从导航轨摘掉**，路由仍保留：老书签、深链、快捷键可达） | `home` | `routes.ts:14-22`；摘除理由 `routes.ts:14-17` |
+| `/quick-view` | `quick-view` | 快速查看 | 单文件/目录预览独立窗口 | `quick-view` | `routes.ts:24-29` |
+| `/print-view` | `print-view` | 打印预览 | 打印排版预览 | `quick-view` | `routes.ts:31-36` |
+| `/extension/:fullPageId` | `extension-page` | 扩展全屏页 | 扩展提供的整页 UI（iframe 嵌入） | `default`（`keepAlive`） | `routes.ts:38-43` |
+| `/extensions` | `extensions` | 扩展功能 | **重定向**到设置页「拓展功能」分类（旧地址兼容） | — | `routes.ts:52-56`；合并说明 `routes.ts:45-51` |
+
+**导航轨数据源**：`routes` 数组同时是侧边栏数据源（`stores/runtime/app.ts` 的 `pages` 逐项映射它），所以侧栏只有 **3 个入口**（导航器 / 快速访问 / 设置），主页必须从数组里摘掉而不是加隐藏标记（`routes.ts:14-17`）。
+
+**导航图标**：来自 `@lucide/vue`，在 `routes` 数组里以组件形式声明（`routes.ts:58-77`）：`FolderClosedIcon`（导航器）、`BookmarkIcon`（快速访问）、`SettingsIcon`（设置）。
+
+### 3.2 每屏区域构成
+
+| 屏 | 区域数 | 区域清单（自上而下 / 从左到右） | 出处 |
+| --- | --- | --- | --- |
+| 应用外壳（所有屏共用） | 7 | ① Infusion 融合层 ② Toaster ③ ChangelogDialog ④ ExtensionDialog ⑤ CommandPalette ⑥ ExtensionModalsContainer ⑦ TooltipProvider(包裹 NavSidebar + 主区) | `src/layouts/window/app.vue:33-75` |
+| 应用外壳主区 | 4 | ① WindowToolbar ② 扩展嵌入页（iframe，absolute 覆盖）③ RouterView 包装层 ④ 路由组件 | `app.vue:41-73` |
+| 导航器 `/navigator` | 12 | ① `navigator-page` ② `__main` ③ `__compact-header` ④ `__main-resizable` ⑤ `__panes-wrapper` ⑥ `__tree-and-panes` ⑦ `__folder-tree-panel` / `__folder-tree` ⑧ `__panes-section` ⑨ `__panes-container` ⑩ `__panes`（单栏/双栏/三栏 `__pane`） ⑪ `__search-panel` ⑫ `__info-panel-handle` + `__info-panel-slide` | `src/modules/navigator/pages/navigator.vue:1849-2180` |
+| 快速访问 `/dashboard` | — | Hero 区 + 分类分组（`dashboard-category-section-header` / `dashboard-tag-section-header`）+ 收藏卡（`entry-card`）+ 标签（`entry-card-tags`）+ 动作条（`dashboard-action-bar`）+ 排序控件 + 空态 + 多个对话框 | `src/modules/dashboard/pages/dashboard.vue`；组件目录 `src/modules/dashboard/components/` |
+| 设置 `/settings` | 6 | ① 头（`ui/header.vue`）② 分类导航（`ui/nav.vue` / `nav-item.vue`）③ 搜索（`ui/search.vue`）④ 内容（`ui/content.vue` / `view.vue`）⑤ 动作区（`ui/actions.vue`）⑥ 条目（`ui/item.vue`） | `src/modules/settings/ui/` |
+| 主页 `/home` | — | 横幅（`home-banner`）+ 磁盘区（`drives-section` / `drive-card`）+ 用户目录区（`user-directories-section` / `user-directory-card`）+ 远程区（`remote-entries-section`）+ 挂载对话框 + 进度指示器 | `src/modules/home/` |
+| 快速查看 `/quick-view` | — | 独立窗口布局 `src/layouts/window/quick-view.vue`（250 B，内容在页面内） | 文件存在 |
+| 打印预览 `/print-view` | — | 独立窗口布局 `quick-view` | `routes.ts:31-36` |
+| 扩展全屏页 | — | iframe 容器 + `extension-embed` | `app.vue:44-59` |
+
+### 3.3 通用页面容器（`default` 布局）
+
+| 区域 | 说明 | 出处 |
+| --- | --- | --- |
+| `page-layout` | `ScrollArea` 包裹，`height: calc(100vh - var(--window-toolbar-height))`，`user-select: none` | `src/layouts/page/default.vue:31-34`、`:65-72` |
+| `page-layout__container` | 最大宽 1200px 居中，内边距 20/40 | `default.vue:35-38`、`:74-84` |
+| `page-layout__top` | `prepend` 插槽 + 标题头 | `default.vue:39-58` |
+| `page-layout__header` | 标题 + 副标题，间距 8px | `default.vue:91-95` |
+
+---
+
+## 4. 组件目录
+
+### 4.1 统计
+
+| 集合 | .vue 数 | 出处 |
+| --- | --- | --- |
+| `src/components/ui/**`（通用原语） | 123 | 文件系统统计 |
+| `src/components/**`（含 base / dir-entry / sortable-list / drop-target / icons） | 131 | 文件系统统计 |
+| `src/modules/*/components/**` | 219 | 文件系统统计 |
+| `src/**/*.vue` 合计 | 356（含页面与布局） | 文件系统统计 |
+
+### 4.2 通用原语（`src/components/ui`）按族分组
+
+| 族 | 组件 | 关键 props / variants / slots | 出处 |
+| --- | --- | --- | --- |
+| 按钮 | `button.vue`、`confirm-button.vue` | variant（default/secondary/outline/ghost/destructive）、size | `src/components/ui/button/button.vue` |
+| 输入 | `input.vue`、`number-field/*`（increment/decrement/content） | | `src/components/ui/input/input.vue` |
+| 选择 | `select/*`（trigger/value/content/item/group/label/separator/scroll-up/scroll-down） | | `src/components/ui/select/` |
+| 组合框 | `combobox/*`（7 个子件）+ `src/components/base/combobox.vue` | | `src/components/ui/combobox/` |
+| 复选 | `checkbox.vue` | | `src/components/ui/checkbox/checkbox.vue` |
+| 开关 | `switch.vue` | 底色走 `--switch-checked-background`（`tokens.css:69`/`:139`） | `src/components/ui/switch/switch.vue` |
+| 滑块 | `slider.vue` | | `src/components/ui/slider/slider.vue` |
+| 标签页 | `tabs/*`（list/trigger/content） | | `src/components/ui/tabs/` |
+| 折叠 | `collapsible/*`（trigger/content） | 动画变量 `--reka-collapsible-content-height`（`main.css:169`） | `src/components/ui/collapsible/` |
+| 对话框 | `dialog/*`（9 个子件：content/title/description/header/footer/close/scroll-content/trigger） | 遮罩模糊 `--sigma-dialog-overlay-backdrop-blur`（`dialog-content.vue:50`） | `src/components/ui/dialog/` |
+| 抽屉 | `drawer/*`（7 个子件） | | `src/components/ui/drawer/` |
+| 浮层 | `popover/*`（trigger/content） | `blur(var(--backdrop-filter-blur))`（`popover-content.vue:68`） | `src/components/ui/popover/` |
+| 下拉菜单 | `dropdown-menu/*`（12 个子件，含 sub-content） | `blur(...)`（`dropdown-menu-content.vue:68`、`:47`） | `src/components/ui/dropdown-menu/` |
+| 右键菜单 | `context-menu/*`（10 个子件） | `blur(...)`（`context-menu-content.vue:45`、`:50`） | `src/components/ui/context-menu/` |
+| 命令面板 | `command/*`（10 个子件） | | `src/components/ui/command/` |
+| 提示 | `tooltip/*`（provider/trigger/content） | `blur(...)`（`tooltip-content.vue:45`）；延迟由 `userSettings.tooltipDelayMs` 驱动（`app.vue:39`） | `src/components/ui/tooltip/` |
+| 卡片 | `card/*`（6 个子件） | | `src/components/ui/card/` |
+| 提示条 | `alert.vue` | | `src/components/ui/alert/alert.vue` |
+| 空态 | `empty-state.vue` | | `src/components/ui/empty-state/empty-state.vue` |
+| 骨架屏 | `skeleton.vue` | 脉冲动画 `main.css:235-241` | `src/components/ui/skeleton/skeleton.vue` |
+| 进度 | `toast-progress.vue`、`src/modules/home/components/indicators/{circular-progress,linear-bar,edge-indicator}.vue` | | 文件存在 |
+| 标签选择 | `tag-selector.vue`、`tag-overflow-list.vue` | | `src/components/ui/tag-selector/` |
+| 分面过滤 | `faceted-filter.vue` | | `src/components/ui/faceted-filter/faceted-filter.vue` |
+| 可拖拽布局 | `resizable/*`（panel-group/handle） | | `src/components/ui/resizable/` |
+| 滚动区 | `scroll-area/*`（scroll-area/scroll-bar） | 自定义滚动条配色见 §2.1.4 | `src/components/ui/scroll-area/` |
+| 渐隐模糊 | `progressive-blur.vue` | `src/components/ui/progressive-blur/progressive-blur.vue` |
+| 融合背景 | `infusion.vue`、`infusion-wrapper.vue` | 滤镜见 `main.css:45-51` | `src/components/ui/infusion/` |
+| 分隔线 | `separator.vue` | | `src/components/ui/separator/separator.vue` |
+| Toast | `toaster.vue`、`toast-card.vue`、`toast-header.vue`、`toast-progress.vue`、`toast-static.vue` | 基于 `vue-sonner`（`src/components/ui/toaster/app-toast.ts:13`） | `src/components/ui/toaster/` |
+| 日期悬浮 | `date-hover-display.vue` | | `src/components/ui/date-hover-display/date-hover-display.vue` |
+| 排序列表 | `sortable-list.vue` + `sortable-geometry.ts` | | `src/components/sortable-list/` |
+| 拖放目标卡 | `drop-target-card.vue` | | `src/components/drop-target-card/` |
+
+### 4.3 「必须 1:1 还原」的骨架组件（≤10 条）
+
+判定标准：视觉承载面积最大 / 用户每天都要看 / 尺寸令牌直接决定布局密度。
+
+| # | 组件 | 路径 | 为什么必须 1:1 | 关键尺寸/状态 |
+| --- | --- | --- | --- | --- |
+| 1 | **应用外壳** | `src/layouts/window/app.vue` | 决定全窗口分栏比例与浮层层级 | `app.vue:80-98`；`--window-toolbar-height: 48px` |
+| 2 | **左侧导航轨（NavSidebar）** | `src/modules/nav-sidebar/nav-sidebar.vue` | 42px 宽的图标轨，含 header / items / spacer / footer 四段 + 悬停浮出面板 | `nav-sidebar.vue:775-1073`；`--nav-sidebar-width: 42px` |
+| 3 | **标题栏（WindowToolbar）** | `src/modules/window-toolbar/window-toolbar.vue` | 48px 高，含渐进模糊背景 + 动作层 + 三层 teleport 目标 | `window-toolbar.vue:217-241` |
+| 4 | **导航器页骨架（NavigatorPage）** | `src/modules/navigator/pages/navigator.vue` | 树 / 分栏 / 搜索面板 / 信息面板四向可拖拽布局 | `navigator.vue:1849-2180`；`--info-panel-width: 280px` |
+| 5 | **文件列表视图（ListView）** | `src/modules/navigator/components/file-browser/file-browser-list-view.vue` | 行高四档 48/64/80/96 是全应用密度基准 | `file-browser-thumbnail-sizes.ts:112-157` |
+| 6 | **文件网格视图与卡片** | `file-browser-grid-view.vue`、`file-browser-grid-card.vue` | 网格卡高四档 120/180/240/300 + 最小列宽 170/225/300/420 | 同上；`file-browser-grid-card.vue:413`（`--icon-full` 变体） |
+| 7 | **目录树（TreeView）** | `file-browser-tree-view.vue` | 左侧树 + 展开/折叠指示 + 拖放 | `src/modules/navigator/components/file-browser/file-browser-tree-view.vue` |
+| 8 | **面包屑 / 地址栏** | `file-browser-address-bar.vue` + `address-bar-editor-dialog.vue` | 路径编辑与建议列表是导航器高频交互 | `file-browser-address-bar.vue`；`address-bar-editor-dialog.vue:1520` |
+| 9 | **状态栏（StatusBar）** | `file-browser-status-bar.vue` | 底部信息条，含计数/选择/操作区 | `src/modules/navigator/components/file-browser/file-browser-status-bar.vue` |
+| 10 | **Toast / 模态框 / 右键菜单** | `src/components/ui/toaster/`、`dialog/`、`context-menu/` | 全局反馈通道（浮层族 + Toast） | `toaster.vue:31`（z-index 60）；`dialog-content.vue:50`；`context-menu-content.vue:45` |
+
+> 工具栏族（`file-browser-toolbar.vue` + `navigator-toolbar-actions.vue` + `file-browser-toolbar-nav-buttons.vue`）与标签栏（`src/modules/tab-bar/tab-bar.vue`）同样是高频骨架，但因组件数量多、组合方式可变，列在 §4.2 与 §7 描述，**不在本 10 条硬清单内**。
+
+---
+
+## 5. 图标与资源
+
+### 5.1 图标体系
+
+| 项 | 结论 | 出处 |
+| --- | --- | --- |
+| 图标库 | **@lucide/vue**（Vue 组件版，内联 SVG，24×24 viewBox，`fill="none"`） | `src/utils/lucide-icons.ts:24-28`（`import.meta.glob` 扫描 `node_modules/@lucide/vue/dist/esm/icons/*.mjs`）；`routes.ts:6`（`import { FolderClosedIcon … } from '@lucide/vue'`） |
+| 加载方式 | 异步组件 + 动态 import，加载占位先渲染一个 `visibility: hidden` 的 24×24 空 SVG（默认 size 24） | `src/utils/lucide-icons.ts:61-86` |
+| 命名别名 | 每个图标注册 kebab / Pascal / 小写三种别名 | `src/utils/lucide-icons.ts:45-56` |
+| 描边色 | 走 `--icon-stroke` 令牌（AFM 主题下目录图标用低饱和绿、文件图标走浅米灰） | `src/styles/afm-themes.css:560-583`；令牌 `tokens.css:62` |
+| 内联自绘图标 | 少数例外：`src/components/icons/github-icon.vue`、`ubuntu-wsl-icon.vue` | 文件存在 |
+| 导航轨图标 | `FolderClosedIcon` / `BookmarkIcon` / `SettingsIcon` | `routes.ts:62`、`:68`、`:74` |
+
+**图标尺寸档**（源码未统一成变量，实测档位）：
+
+| 场景 | 尺寸 | 出处 |
+| --- | --- | --- |
+| 文件列表行内文件图标 | 19px | `file-browser-thumbnail-sizes.ts:99`（说明行内只剩 19px 文件图标） |
+| 网格非媒体文件卡图标 | 24px（`GRID_FILE_ENTRY_ICON_PX`） | `file-browser-thumbnail-sizes.ts:82` |
+| 网格目录卡图标 | 24px | `file-browser-thumbnail-sizes.ts:75` |
+| 网格卡完整图标（`--icon-full` 变体） | 48px（+ 8px 外边距） | `file-browser-thumbnail-sizes.ts:70-71` |
+| Lucide 默认 | 24×24 | `src/utils/lucide-icons.ts:64` |
+
+> ⚠️ 本机实测记录（`AGENTS.md` §2）：全局搜索结果行内的图标稳定为 **28×28**，面板其它图标为 19×19 / 25×25；靠尺寸挑行是可靠做法。Slint 侧需要保留这套「按尺寸区分语义」的约定。
+
+### 5.2 位图与媒体资源
+
+| 目录 | 内容 | 出处 |
+| --- | --- | --- |
+| `src/assets/icons/` | `logo-1024x1024.png` / `-dark.png`、`logo-32x32.png` / `-dark.png`、`logo-copying-32x32.png`、`FluxFile图标.png`（589 KB）、`FluxFile图标.psd`（10.3 MB） | 文件系统统计 |
+| `src/assets/images/` | `wechat-qrcode.jpg`（41.6 KB） | 文件系统统计 |
+| `src/assets/media/dashboard/` | `dashboard-top-bg.jpg`、`dashboard-top-bg-warm.jpg` | 文件系统统计 |
+| `src/assets/media/default-background/` | `Exile by Aleksey Hoffman.jpg`（1.05 MB，默认主页背景） | 文件系统统计 |
+| `src/assets/media/source-backgrounds/` | 17 张壁纸 + 2 个 mp4（`Drone Footage…mp4` 5.6 MB、`Slum…mp4` 4.7 MB、`Starry Sky…mp4` 6.4 MB） | 文件系统统计 |
+| `src/assets/media/source-backgrounds-previews/` | 上述壁画的低分辨率预览（5.5 KB–41 KB） | 文件系统统计 |
+
+> **资源体积警示**：`src/assets/media/` 合计约 **21 MB**（含 3 个 mp4 约 16.7 MB）。100 MB 内存预算下，Slint 重写必须走「按需解码 + 磁盘缓存」而不是全量内嵌（现有 Vue 版靠 `src-tauri` 侧缩略图缓存）。这是**内存**约束，不是视觉约束，但会影响 §1.3 验收时的背景图表现。
+
+### 5.3 字体加载方式
+
+| 项 | 现状 | 出处 |
+| --- | --- | --- |
+| Web 前端 | **不内嵌字体文件**，全部用系统字体族（`--font-display` / `--font-mono` / 用户设置 `defaultFontFamily`） | `tokens.css:8`、`:47`；`preflight.css:28-39`；`src/layouts/window/app.vue:31` |
+| `@font-face` | **源码中未定义任何 `@font-face`**（全仓 grep 无命中） | — |
+| msyh.ttc | 出现在 **Slint 胖原型**里：`unstable-fontique-08` 注册 msyh.ttc（**19,704,352 B / 2 families**），占用内存约 19 MB | `docs/open-items-2026-11-24.md:8` |
+| Slint 侧结论 | 字体是**最重的单点**：注册微软雅黑即吃 ~19 MB。100 MB 预算下要么只注册必要 subset，要么走系统字体 | 同上 |
+
+---
+
+## 6. 交互与状态规范
+
+### 6.1 交互状态视觉定义
+
+| 状态 | 视觉定义 | 出处 |
+| --- | --- | --- |
+| hover | 底色 `--state-hover`；**进入瞬时（0s）、离开 0.15s ease-out** | `tokens.css:53`/`:128`；`vars.css:4-7` |
+| selected（选中） | 底色 `--state-selected` | `tokens.css:54`/`:129` |
+| active（按下） | 底色 `--state-active` | `tokens.css:55`/`:130` |
+| 焦点环 | `--ring` 色 + `--ring-outline-offset: -2px` | `tokens.css:33`/`:109`；`vars.css:61` |
+| 按钮 focus | `outline: none`（由组件自行画焦点环） | `src/styles/main.css:10-15` |
+| disabled | 源码中**未定义统一 `--disabled` 令牌**；禁用态由各组件 opacity/颜色自行处理 | — |
+| loading | 骨架屏（`skeleton.vue` + `sigma-ui-skeleton-pulse 2s cubic-bezier(0.4,0,0.6,1)`）与旋转（`sigma-ui-spin 1s linear infinite`） | `main.css:235-241`、`:216-218` |
+| empty | `src/components/ui/empty-state/empty-state.vue`；导航器另有 `file-browser-error.vue`、`file-browser-loading.vue` | 文件存在 |
+| error | `file-browser-error.vue`；全局 `src/utils/error-handler.ts` | 文件存在 |
+| 拖放目标 | 底 `hsl(var(--primary)/15%)`（弱化 `/8%`）+ `2px dashed hsl(var(--primary)/60%)` 虚线框，`outline-offset: -2px` | `vars.css:8-11` |
+| 拖拽浮层 | `blur(12px)` 浮层 + 方向指示 | `file-browser-drag-overlay.vue:70`、`file-browser-inbound-drag-overlay.vue:85` |
+| 目录/文件行区隔底 | `--row-dir-bg` / `--row-file-bg` | `tokens.css:67`、`:70` |
+
+### 6.2 焦点与光标
+
+| 项 | 规则 | 出处 |
+| --- | --- | --- |
+| 按钮光标 | `button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer }` | `main.css:5-8` |
+| 焦点 outline | 按钮 `:focus` / `:focus-visible` 均 `outline: none` | `main.css:10-15` |
+| 全局 focus-visible 环 | 源码中**未定义全局 `:focus-visible` 样式**（由组件各自实现） | — |
+| 页面不可选中 | `page-layout { user-select: none }` | `src/layouts/page/default.vue:71` |
+| 拖拽不抢焦点 | 专门的 `src/utils/drag-no-activate.ts` | 文件存在 |
+
+### 6.3 键盘快捷键全表（默认键位）
+
+数据源：`src/stores/runtime/shortcuts.ts`（`defaultKeys`）；绑定格式为 `{ ctrl?, alt?, shift?, meta?, key }`（`src/core/actions/shortcut-bindings.ts:25-39`）。
+
+| 动作 id | 默认键位 | 出处 |
+| --- | --- | --- |
+| `switchToHomePage` | `Alt+1` | `shortcuts.ts:69-75` |
+| `switchToNavigatorPage` | `Alt+2` | `shortcuts.ts:78-84` |
+| `switchToDashboardPage` | `Alt+3` | `shortcuts.ts:87-93` |
+| `switchToSettingsPage` | `Alt+4` | `shortcuts.ts:96-102` |
+| `switchToExtensionsPage` | `Alt+5`（旧扩展页，现重定向到设置） | `shortcuts.ts:105-111`；`routes.ts:45-51` |
+| `toggleGlobalSearch` | `Ctrl+Shift+F` | `shortcuts.ts:117-123` |
+| `toggleFilter` | `Ctrl+F` | `shortcuts.ts:131-136` |
+| `reloadCurrentDirectory` | `F5` | `shortcuts.ts:144-148` |
+| `toggleSettingsSearch` | `Ctrl+F` | `shortcuts.ts:156-161` |
+| `toggleCommandPalette` | `Ctrl+Shift+P` | `shortcuts.ts:169-175` |
+| `toggleAddressBar` | `Ctrl+L` | `shortcuts.ts:181-186` |
+| `openEntry` | `Ctrl+P` | `shortcuts.ts:194-198` |
+| `navigatePageBack` / `navigatePageForward` | **空绑定**（未设默认键） | `shortcuts.ts:218-234` |
+| `toggleSplitView` | `Ctrl+S` | `shortcuts.ts:242-247` |
+| `createNewFile` | `Ctrl+Shift+M` | `shortcuts.ts:256-261` |
+| `createNewDirectory` | `Ctrl+Shift+N` | `shortcuts.ts:271-276` |
+| `copyCurrentDirectoryPath` | `Ctrl+Shift+C` | `shortcuts.ts:286-291` |
+| `openCopiedPath` | `Ctrl+Shift+V` | `shortcuts.ts:301-306` |
+| `copy` | `Ctrl+C` | `shortcuts.ts:316-320` |
+| `cut` | `Ctrl+X` | `shortcuts.ts:330-334` |
+| `paste` | `Ctrl+V` | `shortcuts.ts:344-348` |
+| `selectAll` | `Ctrl+A` | `shortcuts.ts:358-362` |
+| `delete` | `Delete` | `shortcuts.ts:372-376` |
+| `deletePermanently` | `Shift+Delete` | `shortcuts.ts:385-389` |
+| `rename` | `F2` | `shortcuts.ts:399-403` |
+| `escape` | `Escape` | `shortcuts.ts:413-417` |
+| `quickView` | `Space` | `shortcuts.ts:423-427` |
+| `print` | `Ctrl+O` | `shortcuts.ts:437-441` |
+| `properties` | `Alt+Enter` | `shortcuts.ts:452-456` |
+| `openNewTab` | `Ctrl+T` | `shortcuts.ts:467-471` |
+| `duplicateCurrentTab` | `Ctrl+Alt+T` | `shortcuts.ts:481-486` |
+| `closeCurrentTab` | `Ctrl+W` | `shortcuts.ts:496-500` |
+| `restoreLastClosedTab` | `Ctrl+Shift+T` | `shortcuts.ts:510-515` |
+| `switchToNextTab` | `Ctrl+Tab` | `shortcuts.ts:525-529` |
+| `switchToPreviousTab` | `Ctrl+Shift+Tab` | `shortcuts.ts:539-544` |
+| `openTerminal` | `Alt+T` | `shortcuts.ts:554-558` |
+| `openTerminalAdmin` | `Alt+Shift+T` | `shortcuts.ts:568-572` |
+| `navigateUp` / `navigateDown` | `ArrowUp` / `ArrowDown` | `shortcuts.ts:583-601` |
+| `navigateLeft` / `navigateRight` | `ArrowLeft` / `ArrowRight` | `shortcuts.ts:611-629` |
+| `openSelected` | `Enter` | `shortcuts.ts:639-643` |
+| `navigateHistoryBack` | `Alt+ArrowLeft` / `MouseButton4` | `shortcuts.ts:653-673` |
+| `navigateHistoryForward` | `Alt+ArrowRight` / `MouseButton5` | `shortcuts.ts:683-703` |
+| `goUpDirectory` | `Alt+ArrowUp` | `shortcuts.ts:713-717` |
+| `switchToLeftPane` / `switchToRightPane` | `Ctrl+ArrowLeft` / `Ctrl+ArrowRight` | `shortcuts.ts:727-745` |
+| `uiZoomIncrease` / `uiZoomDecrease` | `Ctrl+=` / `Ctrl+-` | `shortcuts.ts:755-770` |
+| `toggleFullscreen` | `F11` | `shortcuts.ts:777-780` |
+
+**用户可自定义**：`shortcuts.ts` 提供 `defaultKeys`，实际绑定存于 `UserShortcuts`，通过 `src/core/actions/shortcut-bindings.ts` 的「action-id 优先、legacy 兜底」迁移机制读取。**Slint 侧必须实现同一套持久化与迁移语义**，否则老用户快捷键全丢。
+
+**快捷键面板来源**：`src/modules/settings/ui/categories/shortcuts/shortcuts.vue`（70.6 KB，完整清单 UI）。
+
+### 6.4 右键菜单
+
+| 项 | 说明 | 出处 |
+| --- | --- | --- |
+| 通用原语 | `src/components/ui/context-menu/*`（10 子件：trigger/content/group/item/label/separator/shortcut/sub/sub-trigger/sub-content） | `src/components/ui/context-menu/` |
+| 目录树右键菜单 | `file-tree-context-menu.vue` | `src/modules/navigator/components/file-browser/file-tree-context-menu.vue` |
+| 文件浏览器右键菜单 | `file-browser-context-menu.vue` + `file-browser-context-menu-header.vue` | `src/modules/navigator/components/file-browser/` |
+| 菜单动作来源 | `src/core/actions/registry.ts` + `context-menu-adapter.ts`（同一份动作表同时喂给右键菜单与命令面板） | `src/core/actions/` |
+| 浮层样式 | `blur(var(--backdrop-filter-blur))` | `context-menu-content.vue:45` |
+
+### 6.5 Toast
+
+| 项 | 值 | 出处 |
+| --- | --- | --- |
+| 底层库 | `vue-sonner`（`sonnerToast`） | `src/components/ui/toaster/app-toast.ts:13` |
+| 自定义 toast 类型 | `ToastStatic`（静态）、`ToastProgress`（带进度），白名单强制 | `app-toast.ts:14-16` |
+| 调用形态 | `toast('标题', { description })` 或 `toast({ title, description })` | `app-toast.ts:19-33` |
+| 位置 / 层级 | `Toaster` 固定层，`z-index: 60` | `src/components/ui/toaster/toaster.vue:31` |
+| 模糊 | 容器 `blur(0)`（`toaster.vue:63`、`:69`），卡片 `blur(24px)` | `toaster.vue:63`、`:69`；`toast-card.vue:21` |
+| 过渡 | `160ms ease`（blur + background-color） | `toast-card.vue:25` |
+
+### 6.6 模态框
+
+| 项 | 说明 | 出处 |
+| --- | --- | --- |
+| 通用原语 | `src/components/ui/dialog/*`（9 子件） | `src/components/ui/dialog/` |
+| 遮罩模糊 | `blur(var(--sigma-dialog-overlay-backdrop-blur, 8px))` | `dialog-content.vue:50` |
+| 面板本体模糊 | `blur(var(--backdrop-filter-blur))` | `dialog-content.vue:75` |
+| 抽屉 | `src/components/ui/drawer/*` | `src/components/ui/drawer/` |
+| 对话框实例总数 | 约 20 个业务对话框（重命名、冲突、批量改名、比较同步、挂载、主机密钥信任、远程权限、传输冲突、扩展二进制、扩展详情等） | `src/modules/*/components/*dialog*.vue` |
+
+### 6.7 拖拽
+
+| 项 | 说明 | 出处 |
+| --- | --- | --- |
+| 拖拽不抢焦点 | `src/utils/drag-no-activate.ts` | 文件存在 |
+| 平滑拖拽光标 | `src/utils/smooth-dnd-cursor.ts` | 文件存在 |
+| 拖放目标注册 | `src/utils/page-drop-targets.ts` | 文件存在 |
+| 拖放浮层组件 | `file-browser-drag-overlay.vue`、`file-browser-inbound-drag-overlay.vue` | `src/modules/navigator/components/file-browser/` |
+| 拖放目标卡 | `src/components/drop-target-card/drop-target-card.vue` | 文件存在 |
+
+---
+
+## 7. 布局与视图模式
+
+### 7.1 侧栏 / 标签 / 分栏
+
+| 项 | 值 | 出处 |
+| --- | --- | --- |
+| 左侧图标轨宽 | `42px`（**硬约束**） | `vars.css:21`；`afm-themes.ts:24-26` |
+| 侧栏展开态 | `.nav-sidebar--expanded` 类切换 | `nav-sidebar.vue:776` |
+| 侧栏四段结构 | header（含 logo `:788-801`）→ items（`:802`）→ spacer（`:1066`）→ footer（`:1073`） | `nav-sidebar.vue` |
+| 侧栏图标 | `nav-sidebar-item-icon`（`:829`、`:872`、`:918`、`:957`、`:1006`、`:1044`、`:1087`、`:1119`） | 同上 |
+| 侧栏展开浮出面板 | 快速访问（`nav-sidebar__quick-access-tooltip` `:842`）、个人目录（`:931`）、远程（`:970`）、磁盘（`:1019`） | 同上 |
+| 快速访问面板宽 | `300px` | `vars.css:26` |
+| 标签栏 | `src/modules/tab-bar/tab-bar.vue`；单标签 `tab/tab.vue`；拖拽排序 `tab-draggable/tab-draggable.vue` | 文件存在 |
+| 标签宽度 | `min 100px` / `max 280px`（双标签组时下限翻倍） | `vars.css:111-115` |
+| 标签高 | `calc(48px - 16px)` = 32px | `vars.css:58` |
+| 分栏 | 导航器支持 1/2/3 个 `__pane`（`navigator.vue:1943`、`:1966`、`:1982`、`:2130`、`:2153`、`:2169`）；`toggleSplitView` 快捷键 | `navigator.vue`；`shortcuts.ts:242-247` |
+| 可拖拽分隔条 | ① `navigator-page__info-panel-handle`（`:2033`）② `src/components/ui/resizable/resizable-handle.vue` ③ `info-panel-resizable-layout.vue` ④ `info-panel-drawer-layout.vue` | 同上 |
+| 信息面板宽 | `280px`，可拖拽 | `vars.css:30-31` |
+
+### 7.2 视图模式与密度档位
+
+| 项 | 值 | 出处 |
+| --- | --- | --- |
+| 列表视图行高（媒体行，四档） | small `48` / medium `64` / large `80` / xlarge `96` | `file-browser-thumbnail-sizes.ts:115`、`:126`、`:137`、`:148` |
+| 列表行高（含说明行） | `62` / `78` / `94` / `110` | 同上 `:116`、`:127`、`:138`、`:149` |
+| 列表缩略图边长（四档） | `32` / `48` / `64` / `80` | 同上 `:114`、`:125`、`:136`、`:147` |
+| 列表目录/非媒体行高 | **四档同值 `64`**（不随缩略图档缩放） | `file-browser-thumbnail-sizes.ts:108`（`LIST_FILE_ENTRY_HEIGHT`） |
+| 列表目录行高（含说明） | `78` | `:110` |
+| 网格媒体卡高（四档） | `120` / `180` / `240` / `300` | `:119`、`:130`、`:141`、`:152` |
+| 网格目录卡高 | **四档同值 `52`** | `:49`（`GRID_DIR_ENTRY_HEIGHT_FLOOR`）、`:63` |
+| 网格非媒体文件卡高 | **四档同值 `86`** | `:92-94`（`GRID_FILE_ENTRY_HEIGHT`） |
+| 网格最小列宽（四档） | `170` / `225` / `300` / `420` | `:122`、`:133`、`:144`、`:155` |
+| 运行时注入 CSS 变量 | `--navigator-list-view-entry-height` / `--navigator-grid-view-entry-height` / `--navigator-grid-view-dir-entry-height` / `--navigator-grid-view-file-entry-height` | `:266-280` |
+| 静态兜底值（**注入未生效时的信号**） | `42px` / `120px` / `52px` / `86px` | `vars.css:39-57`；语义说明 `vars.css:39-48`（42 与 64 的差 = 注入是否生效的判据） |
+| 字号档对高度的影响 | 高度 = base + `1.5 × offset × 文本行数`（一行 / 两行两种） | `file-browser-thumbnail-sizes.ts:179-231` |
+| 不随字号缩放的量 | `listThumbnailPx`、`gridEntryHeight` | `file-browser-thumbnail-sizes.ts:202-206` |
+| 大图视图 | `file-browser-photos-view.vue`（第三种视图） | `src/modules/navigator/components/file-browser/file-browser-photos-view.vue` |
+| 视图过滤 | `src/utils/view-filter.ts`、`src/stores/runtime/view-filter.ts` | 文件存在 |
+
+> ⚠️ **兜底值 42px 是刻意保留的诊断信号**（`vars.css:39-48`）：如果 Slint 侧把兜底改成 64，这个「注入有没有生效」的判据就被永久抹掉了。Slint 侧没有运行时注入的概念，但**列表行高必须按四档 48/64/80/96 走**，不能沿用 42。
+
+### 7.3 排序与列
+
+| 项 | 说明 | 出处 |
+| --- | --- | --- |
+| 排序表头高 | `36px` | `vars.css:37` |
+| 排序控件 | `navigator-layout-sort-controls.vue` | `src/modules/navigator/components/navigator-toolbar-actions/` |
+| 可编辑列 | `file-browser-list-columns-editor.vue`（含 `blur(24px)`，`file-browser-list-columns-editor.vue:280`） | 同上 |
+| 列表头 | `file-browser-list-header.vue` + `file-browser-list-header-cell.vue` + `file-browser-list-sortable-column.vue` | 同上 |
+| 列表头配色 | `--list-header-bg` / `--list-header-border` / `--list-header-foreground` | `tokens.css:73-75` |
+
+---
+
+## 8. Slint 1.16 等价映射与风险表
+
+### 8.1 总体映射
+
+| 能力 | Slint 1.16 对应手段 | 判定 | 代价 / 风险 | 建议做法 |
+| --- | --- | --- | --- | --- |
+| 颜色令牌 | 主题结构体 + 属性（`@theme` / 样式属性） | **可直接做** | 无 | 把 §2.1 的 75 个颜色令牌映射成两个主题结构体（light/dark），AFM 5 套主题作为 5 个变体；accent 作为运行时覆盖层（对应「后写覆盖先写」语义，`use-theme.ts:253-259`） |
+| CSS 变量 → 主题 | 同上 | **可直接做** | 无 | 保留「基础明暗 + 主题覆盖 + accent 覆盖」三通道，顺序必须与 `use-theme.ts:256-258` 一致 |
+| 深色模式切换 | 切换主题属性 | **可直接做** | 缺 View Transition 的圆形扩散动画 | 圆形 `clip-path` 扩散在 Slint 侧无原生等价；可用一个圆形半透明遮罩做 500ms `ease-in-out` 扩散近似（`use-theme.ts:25`、`:111-144`），或直接切换（属 §1.2「允许实现差异」） |
+| 圆角矩形 | `Rectangle` 的圆角属性；若无则用 `Path` 绘制圆角矩形 | **需核验**（1.16 是否给 `Rectangle` 提供 `border-radius`） | 低 | 若无原生圆角，用 `Path` 的三次贝塞尔生成圆角矩形，统一封装一个 `rounded_rect()` 辅助函数，参数取自 §2.5 五个档位 |
+| 阴影 | 无原生 `box-shadow` | **需近似** | 多层柔和阴影（`--shadow-md` 三层、`--shadow-lg` 三层）无法一次绘制 | 方案 A：预渲染 PNG（每主题 1 张）；方案 B：分层半透明矩形叠加 3 层（简单阴影）/ 用 `Path` 画模糊轮廓；建议 A，因为阴影只在卡片与设置区块出现，数量有限 |
+| `inset` 左边条 / 上边线 | 画一条 2px / 4px / 1px 实色矩形 | **可直接做** | 极低 | 直接画实色矩形；注意项目惯例是「不占布局」（`afm-themes.css:13`），Slint 侧用绝对定位叠层实现 |
+| 渐变 | Slint 1.x 无通用渐变画刷（**需核验 1.16**） | **需核验** | 低 | 源码中渐变使用极少（§2.9），可用多段纯色条近似，或 femtovg shader |
+| `backdrop-filter` 毛玻璃 | **无原生 backdrop-filter** | **需自定义 / 需近似**（最高风险，详见 §8.2） | 高 | 见 §8.2 |
+| 文本排版 | Slint 自带排版（femtovg / Skia 后端），Windows 上通常走 winit + femtovg | **需近似** | 中 | 字体度量与 Chromium 不同 ⇒ 行高、截断位置、基线会差几个百分点。缓解：① 所有行高用「字号 × 1.5」的显式值而不是自动行高；② 中文优先用系统字体（微软雅黑），避免内嵌字体（内存约束，见 §5.3）；③ 验收时按 §1.2「允许近似」判 |
+| 字体加载 | `FontDatabase` 注册系统字体；自定义字体需 `unstable-fontique-08` | **需核验** | **高**（内存） | 胖原型实测注册 msyh.ttc 即吃 **19,704,352 B / 2 families**，占约 19 MB（`docs/open-items-2026-11-24.md:8`）。100 MB 预算下**必须**用系统字体，不注册 msyh.ttc |
+| 内联 SVG 图标（Lucide） | 转 PNG 资源，或用 `Path` 构造 | **需自定义 / 需近似** | 中 | 方案 A：构建期把用到的 Lucide 图标批量转成 PNG（含 19/24/25/28/48 多档），零运行时开销（推荐，契合内存预算）；方案 B：用 `Path` 描边绘制 SVG path 数据（体积小但需写 path 解析/缩放逻辑） |
+| 滚动条 | `ScrollView` 不提供可定制滚动条外观 | **需近似** | 低 | 用系统默认滚动条（§1.2 已允许）；若必须一致，自绘 8px 轨道 + `--scrollbar-thumb` 色块（`tokens.css:59-61`） |
+| 列表虚拟化 | Slint 无内建虚拟列表 | **需自定义** | 中 | 现有 Vue 版用虚拟滚动（`file-browser-list-view.vue` 41 KB）。Slint 侧需自建：固定行高 + `for` 循环取窗口 + 滚动偏移裁剪；行高四档已知（§7.2），实现不难但必须自己踩「滚动条滚不到底」这个坑 |
+| 网格布局 | `GridLayout` | **可直接做** | 低 | 最小列宽 170/225/300/420 → 按容器宽算列数 |
+| 拖拽分隔条 | 指针事件 | **可直接做** | 低 | 复用 `resizable-handle.vue` 的交互语义 |
+| 浮层（弹窗/菜单/提示） | 原生窗口 or 同一窗口内覆盖层 | **需核验** | 中 | Slint 的 Popup 窗口是独立 OS 窗口，无法做「父窗口内毛玻璃」。若坚持毛玻璃 ⇒ 必须在同一窗口内自绘覆盖层（放弃独立窗口的自动聚焦/置顶） |
+| Toast | 覆盖层 | **可直接做** | 低 | z 序放最上（对应 z-index 60） |
+| 右键菜单 | 指针事件 + 覆盖层 | **可直接做** | 低 | 需自绘菜单项、快捷键列、分隔线、子菜单 |
+| 命令面板 | 覆盖层 | **可直接做** | 低 | `src/components/ui/command/*` 10 个子件 |
+| 快捷键 | 全局键盘事件 | **可直接做** | 中 | 需复刻「action-id 优先、legacy 兜底」的持久化与迁移（`src/core/actions/shortcut-bindings.ts:73-107`），否则老用户快捷键丢失 |
+| 表格/列表虚拟化 + 拖放 | 指针事件 | **需自定义** | 中 | 拖放浮层带 `blur(12px)`（`file-browser-drag-overlay.vue:70`）⇒ 同样受 §8.2 限制 |
+| 进度/骨架屏 | 动画属性 | **可直接做** | 低 | 旋转 1s linear infinite；骨架脉冲 2s `cubic-bezier(0.4,0,0.6,1)`（`main.css:235-241`） |
+| 视频背景（mp4） | 无原生视频播放 | **需自定义** | 中 | `src/assets/media/source-backgrounds/` 有 3 个 mp4（合计约 16.7 MB）。要么放弃视频背景（属 §1.2「允许实现差异」需用户确认，见 §9），要么接外部播放器（复杂度高） |
+| 扩展 iframe 嵌入 | Slint 无 iframe | **Slint 做不到** | 高 | `/extension/:fullPageId` 路由与扩展全屏页（`routes.ts:38-43`）依赖 iframe 加载扩展 HTML。Slint 侧只能：① 放弃扩展全屏页能力；② 用 `WebView`/`wry` 之类再嵌一层浏览器（等于把 WebView2 内存又请回来，与 100 MB 预算冲突）。**必须由用户拍板**（§9 Q1） |
+| 全局滤镜（亮度/对比度） | 逐元素着色 | **需近似** | 低 | `body { filter: brightness/contrast }`（`main.css:31-43`）在 Slint 侧要逐控件补偿，代价高；可近似为「全局降低不透明度叠加一层」 |
+| 融合背景（infusion） | `blur` 滤镜链 | **需近似** | 中 | `src/components/ui/infusion/infusion.vue` 对媒体做 blur/contrast/brightness 链式滤镜 |
+
+### 8.2 最高风险项：毛玻璃（backdrop-filter）
+
+**现状**：全仓 **37 处** `backdrop-filter`（§2.8）。Slint **没有**原生 backdrop-filter（它是「对已渲染内容做后处理」，Slint 的绘制模型不提供这种合成）。
+
+候选方案对比：
+
+| 方案 | 做法 | 视觉还原度 | 性能 | 内存 | 风险 |
+| --- | --- | --- | --- | --- | --- |
+| **A. 背景快照 + blur** | 把浮层下方区域渲染成 `Image`，用 `slint::graphics::Image` 做 blur，再作为浮层底 | 中高（模糊半径可调） | 胖原型实测软件 box blur（333×1050 物理、radius 12）**6.135 ms / 帧（blob 模式）、6.700 ms / 帧（system 模式）** | 快照本身是离屏缓冲，按浮层面积算，浅色小浮层可接受 | 需自写 box blur（Slint 侧是否有可用的 `ImageFilter`/blur API **需核验 1.16**）；每帧成本随浮层面积线性增长 ⇒ 大浮层（如命令面板）可能掉帧 |
+| **B. femtovg / 自定义 shader** | 用 Slint 的自定义着色器做背景采样 + 高斯模糊 | 高 | GPU 加速则快；软件渲染下等价于 A | 低 | Slint 1.16 的 shader API 与自定义渲染管线能力**需核验**；维护成本高 |
+| **C. 半透明纯色近似** | 用 `hsl(var(--popover))` 的 alpha 直接铺 | 低（失去模糊层次） | 最好 | 最低 | 暗色下 `--popover` 本身带 `60%` alpha（`tokens.css:97`）⇒ 「无模糊」的观感在暗色主题下差距最小；浅色主题差距最大 |
+
+**建议**：
+1. **默认走 C**（半透明纯色），把 `--backdrop-filter-blur: 32px` 降级为「不透明度提升」的可调项；
+2. 只对**面积小**的浮层（Tooltip、Dropdown、ContextMenu、Select、Combobox、Toast 卡片）走 **A**（快照 + blur），把 6–7 ms 的成本限制在小面积上；
+3. 大面积浮层（对话框遮罩 8px、命令面板、扩展详情 20px）走 C；
+4. 无论选哪个，都要在 §1.3 的验收矩阵里**单独列一行**对比浅色主题（差距最明显）下 Popover / Dialog / Toast 三个代表。
+
+**证据出处**：胖原型实测数据见 `docs/open-items-2026-11-24.md:8`（软件 box blur 333×1050 物理、radius 12、6.135/6.700 ms 每帧；blob 模式专用工作集 36.4 MB、system 模式 17.6 MB）。该文件同时记录「软件毛玻璃每帧约 6–7 ms 属可感知代价（仅核函数基准，未接真实管线）」⇒ **必须实测，不能只信基准**。
+
+### 8.3 内存与视觉的取舍（供排期参考）
+
+| 项 | 现状 | Slint 胖原型实测 | 出处 |
+| --- | --- | --- | --- |
+| 现有 Vue 整树内存 | 约 370 MB（超 100 MB 预算） | — | 用户口径 |
+| Slint blob 模式（字体/资源内嵌） | — | 专用工作集 36.4 MB / WS 56.6 MB / 私有 37.7 MB | `docs/open-items-2026-11-24.md:8` |
+| Slint system 模式（系统字体） | — | 专用工作集 17.6 MB / WS 38.7 MB / 私有 19.3 MB | 同上 |
+| 侧车 | — | 约 5.3 MB | 同上 |
+| 启动耗时 | — | blob 2,420 ms / system 1,656 ms | 同上 |
+| 字体 blob 占用 | — | 约 19 MB（msyh.ttc 2 families） | 同上 |
+| 窗口尺寸（实测） | — | 2231×1265 物理 | 同上 |
+
+> **结论**：视觉一致性与内存预算**不冲突**，前提是 ① 不内嵌字体（用系统字体）、② 媒体资源按需解码而非全量内嵌、③ 毛玻璃只在小浮层上做。**冲突点只有两个**：扩展 iframe 全屏页、mp4 视频背景。
+
+---
+
+## 9. 未决问题清单（按影响大小排序）
+
+| # | 问题 | 影响 | 为何需要用户/设计侧拍板 | 关联 |
+| --- | --- | --- | --- | --- |
+| **Q1** | **扩展全屏页（iframe）怎么办？** `/extension/:fullPageId` 依赖 WebView2 iframe 加载扩展 HTML。Slint 侧要么放弃该能力，要么再嵌一层浏览器（与 100 MB 预算直接冲突）。 | **最高**：涉及产品功能存亡，不是视觉问题 | 需用户在「保留功能（接受内存代价）」与「放弃功能」之间选 | `routes.ts:38-43`；`app.vue:44-59`；§8.1 末行 |
+| **Q2** | **毛玻璃是否允许「半透明纯色」近似？** | **高**：影响 37 处浮层的观感 | 用户已要求「界面设计相同」，但毛玻璃是 Slint 结构性缺失，需明确「允许近似」的边界与验收豁免清单 | §8.2；§1.2 |
+| **Q3** | **暗色主题下缺失覆盖的令牌要不要补齐？** `--moss` / `--terra` / `--family-*`（12 个）、`--icon-stroke`、`--list-header-*`、`--tab-idle-*` 在 `.dark` 里没有覆盖值，暗色沿用浅色值 | 中高：补齐＝与「原 UI 相同」冲突（会改变现有暗色观感）；不补＝复刻缺口 | 属于「保持原样」vs「顺手修正」的取舍，需明确 | `tokens.css:63-83` vs `:86-141`；§2.1.5 |
+| **Q4** | **图标是否要求逐像素还原？** | 中：Lucide 是描边 SVG，Slint 转 PNG 会有抗锯齿差异 | 若允许 ±1px 与抗锯齿差异，实施成本大降；若要求逐像素，需改用 `Path` 矢量绘制 | §5.1；§1.2 |
+| **Q5** | **mp4 动态背景是否保留？** 3 个 mp4 合计约 16.7 MB | 中 | 内存预算与功能取舍 | `src/assets/media/source-backgrounds/`；§8.1 |
+| **Q6** | **字体是否统一用微软雅黑？** 现有 Web 版不内嵌字体、跟随系统；Slint 侧若要跨机器像素一致需内嵌（+19 MB） | 中 | 「跨机器一致」vs「内存预算」 | §5.3；§8.1 |
+| **Q7** | **主题切换动画（500ms 圆形扩散）必须保留吗？** | 低中：Slint 无 View Transition 等价物 | 近似方案（圆形遮罩扩散）成本不高，但需要确认是否值得 | `use-theme.ts:25`、`:111-144` |
+| **Q8** | **滚动条是否必须自定义外观？** | 低 | 系统默认滚动条成本最低 | `tokens.css:59-61`；§8.1 |
+| **Q9** | **AFM 5 套品牌主题（428 条变量）是否全部要 1:1 还原？** | 低中：量大但机械 | 若只还原「经典暗色 + 一套 AFM」，工作量显著下降 | `afm-themes.ts:63-69`；`afm-themes.generated.ts` |
+| **Q10** | **快捷键键位必须与现有完全一致吗？** | 低 | 键位可自定义，但「动作集合」必须一致 | §6.3 |
+
+### 9.1 本次**未能从源码确认**的内容（明确列出，不隐瞒）
+
+| 项 | 原因 |
+| --- | --- |
+| `src/modules/themes/registry.ts`（内置主题注册表，242 行 / 7,727 B） | 本次仍未读取；它与 `src/modules/themes/afm-themes.ts:63-108` 的主题注册表是什么关系（同一份注册表的两处副本，还是两个层次）待核 |
+| `src/styles/afm-themes.css`（35.9 KB，700+ 行）里**全部**形状覆盖规则 | 本次只抓取了与圆角/阴影/毛玻璃/字体/图标色相关的行；**衬线小标题、彩色左边条、彩色图标块**等 `data-afm-theme` 作用域规则只抓到片段（`afm-themes.css:34-120`、`:151`、`:187-191`、`:473-481`、`:560-583`、`:592-607`、`:617-666`） |
+| `src/styles/preflight.css` 第 71 行之后的 327 行（浏览器复位细则） | 只读了前 70 行；可能含 `focus-visible` / `::selection` / 表单控件样式 |
+| `src/components/ui/**` 123 个原语的**逐个 props/variants/slots** | 只核对了目录与少数关键原语（button/dialog/toast/popover/context-menu）；`select` / `combobox` / `tabs` / `slider` / `switch` 的完整 props 未逐一记录 |
+| 各业务对话框（改名、冲突、批量改名、比较同步等）的**内部布局** | 只记录了文件位置与遮罩模糊参数 |
+| **禁用态（disabled）** 的统一视觉定义 | 源码中未找到统一令牌，各组件实现不同 ⇒ 需逐组件核对 |
+| **全局 `:focus-visible`** 焦点环样式 | 源码中未找到统一定义 |
+| Slint 1.16.1 的具体 API 能力 | 本机未编译验证 Slint 1.16.1；§8 中标注「需核验」的条目（`Rectangle` 圆角、渐变画刷、`ImageFilter`/blur API、shader 能力、`Style`/主题 API）必须在实现前用真实 1.16.1 文档或原型逐项确认 |
+| `src/modules/global-search/global-search-view.vue`（37.9 KB）等大组件的内部区域构成 | 未逐一拆解 |
+| 扩展主题（用户自装扩展提供的主题）的变量格式 | 走同一条内联变量通道（`use-theme.ts:248-250`），但扩展侧变量集未穷举 |
+
+### 9.2 第二轮已补齐的条目（已从上表移出）
+
+| 原未确认项 | 本轮结论 | 出处 |
+| --- | --- | --- |
+| `docs/brand/tokens/` 目录与 `scripts/build-tokens.mjs` 的实际内容 | **已确认**：真源 = `docs/brand/tokens/`（1 个 `core.json` + 7 个主题 JSON，DTCG 格式）；构建 = `scripts/build-tokens.mjs`（StyleDictionary）；产物 = `src/styles/tokens.css` + `src/modules/themes/afm-themes.generated.ts`；校验 = `scripts/verify-tokens.mjs`（6 道 gate，已并入 `npm run check`） | 详见 §2.11.1–§2.11.6；`scripts/build-tokens.mjs:12`、`:60-67`、`:82`；`scripts/verify-tokens.mjs:34-169`；`package.json:35` |
+| `src/modules/themes/accents.ts` 的 168 条逐项取值 | **结构已确认**：6 个预设色相（`orange` / `blue` / `green` / `purple` / `pink` / `amber`）× 2 变体（`light` / `dark`）× 14 个变量 = 168；14 个变量名固定为 `--primary`、`--primary-foreground`、`--brand`、`--brand-steel`、`--brand-foreground`、`--brand-ink`、`--ring`、`--accent`、`--accent-foreground`、`--accent-ink`、`--accent-muted`、`--tab-indicator`、`--tab-active-border`、`--state-active`；取值一律是裸 HSL 三元组；`'theme'`（跟随主题）**不产出覆盖**，运行时一个变量都不写 | `src/modules/themes/accents.ts:35-43`（色相 id）、`:53-264`（色板表）、`:55-88`（`orange` 一套 = 14 变量 × 2 变体）、`:278-286`（`resolveAccentVariables`，`'theme'` 返回 `null`） |
+| `src/modules/themes/afm-themes.generated.ts` 里 428 条变量的逐条取值 | **不必再抄录**：该文件是**生成物**，逐条取值的真源是 7 个 DTCG 主题 JSON，按「文件路径 + 键路径」枚举即可；键数已逐套核对 | `src/modules/themes/afm-themes.generated.ts:5`（文件头 `DO NOT EDIT`）；`docs/brand/tokens/themes/*.json`；`scripts/build-tokens.mjs:60-67`；键数见 §2.11.5 |
+| `src/styles/afm-themes.css` 是生成物还是手写源 | **手写源**：它是「形状特征层」（圆角 / 阴影 / 毛玻璃 / 衬线小标题 / 彩色左边条等 `data-afm-theme` 作用域规则），与令牌层分开；只有 `tokens.css` 与 `afm-themes.generated.ts` 两类是生成物 | `src/styles/afm-themes.css:1-12`（文件头自述令牌层 vs 形状层）；对照 `src/styles/tokens.css:1`、`src/modules/themes/afm-themes.generated.ts:5` |
+
+> 注：本表只登记「从「未能确认」移出」的条目及出处；流水线全貌见 §2.11，生成物 / 手写源边界表见 §2.11.3，两者不重复展开。
+
+---
+
+## 附录 A：关键文件索引
+
+| 用途 | 路径 |
+| --- | --- |
+| 路由表 | `src/router/routes.ts` |
+| 应用外壳 | `src/layouts/window/app.vue` |
+| 通用页面容器 | `src/layouts/page/default.vue` |
+| 基础令牌（生成） | `src/styles/tokens.css` |
+| 结构 / 尺寸令牌 | `src/styles/vars.css` |
+| AFM 主题形状覆盖 | `src/styles/afm-themes.css` |
+| 基础层与关键帧 | `src/styles/main.css` |
+| 浏览器复位（含全局行高） | `src/styles/preflight.css` |
+| 主题应用逻辑 | `src/stores/storage/composables/use-theme.ts` |
+| AFM 主题定义 | `src/modules/themes/afm-themes.ts` |
+| AFM 主题色板（生成） | `src/modules/themes/afm-themes.generated.ts` |
+| 主色调 | `src/modules/themes/accents.ts` |
+| 缩略图四档度量（唯一来源） | `src/modules/navigator/components/file-browser/utils/file-browser-thumbnail-sizes.ts` |
+| 字号三档 | `src/utils/font-size.ts` |
+| 快捷键默认表 | `src/stores/runtime/shortcuts.ts` |
+| 快捷键绑定与迁移 | `src/core/actions/shortcut-bindings.ts` |
+| 动作注册表 | `src/core/actions/registry.ts` |
+| 图标加载 | `src/utils/lucide-icons.ts` |
+| 中文语言包 | `src/localization/messages/ch.json` |
+| Slint 胖原型实测数据 | `docs/open-items-2026-11-24.md:8` |
+
+## 附录 B：Slint 实现侧令牌文件骨架建议（不属本文件交付范围，仅作接口参考）
+
+```
+src-tauri/ui/theme.slint          # 75 个颜色令牌 × light/dark + accent 覆盖层
+src-tauri/ui/metrics.slint        # 40 条结构尺寸令牌（§2.4）
+src-tauri/ui/motion.slint         # §2.9 时长与缓动
+src-tauri/ui/icons/              # 构建期导出的 Lucide PNG（19/24/25/28/48 档）
+src-tauri/ui/components/          # §4.3 的 10 个骨架组件
+```
+
+> 建议在 Slint 侧**把 §2 的令牌名保持同名**（如 `--nav-sidebar-width` → `nav-sidebar-width`），使两侧可逐条对账。
