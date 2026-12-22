@@ -412,7 +412,21 @@
           "warmLight": "暖纸 · 浅色",
           "warmDark": "暖纸 · 深色",
           "vividLight": "跃动活力",
-          "coolLight": "冷杉"
+          "coolLight": "冷杉",
+          "softLight": "柔光通透"
+        },
+        "accentColor": {
+          "title": "主色调",
+          "description": "选择界面主色调，按钮、选中态与高亮会随之变化。",
+          "options": {
+            "theme": "跟随主题",
+            "orange": "暖橙",
+            "blue": "湖蓝",
+            "green": "翠绿",
+            "purple": "紫罗兰",
+            "pink": "樱粉",
+            "amber": "琥珀"
+          }
         },
         "themeTypeRadio": {
           "dark": "暗色"

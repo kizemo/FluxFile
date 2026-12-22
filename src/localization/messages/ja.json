@@ -412,7 +412,21 @@
           "warmLight": "ウォームペーパー · ライト",
           "warmDark": "ウォームペーパー · ダーク",
           "vividLight": "バイビッド",
-          "coolLight": "クールパイン"
+          "coolLight": "クールパイン",
+          "softLight": "柔光通透"
+        },
+        "accentColor": {
+          "title": "アクセントカラー",
+          "description": "ボタン、選択状態、ハイライトに使うアクセントカラーを選びます。",
+          "options": {
+            "theme": "テーマに合わせる",
+            "orange": "ウォームオレンジ",
+            "blue": "レイクブルー",
+            "green": "エメラルドグリーン",
+            "purple": "バイオレットパープル",
+            "pink": "ブロッサムピンク",
+            "amber": "アンバー"
+          }
         },
         "themeTypeRadio": {
           "dark": "暗い"

@@ -412,7 +412,21 @@
           "warmLight": "Carta calda · Chiaro",
           "warmDark": "Carta calda · Scuro",
           "vividLight": "Energia vivace",
-          "coolLight": "Pino freddo"
+          "coolLight": "Pino freddo",
+          "softLight": "Bagliore Morbido"
+        },
+        "accentColor": {
+          "title": "Colore d'accento",
+          "description": "Scegli il colore d'accento usato per pulsanti, stati attivi ed evidenziazioni in tutta l'app.",
+          "options": {
+            "theme": "Segui il tema",
+            "orange": "Arancione caldo",
+            "blue": "Blu lago",
+            "green": "Verde smeraldo",
+            "purple": "Viola",
+            "pink": "Rosa cipria",
+            "amber": "Ambra"
+          }
         },
         "themeTypeRadio": {
           "dark": "Scuro"

@@ -412,7 +412,21 @@
           "warmLight": "Papel quente · Claro",
           "warmDark": "Papel quente · Escuro",
           "vividLight": "Energia vibrante",
-          "coolLight": "Pinheiro frio"
+          "coolLight": "Pinheiro frio",
+          "softLight": "Brilho Suave"
+        },
+        "accentColor": {
+          "title": "Cor de destaque",
+          "description": "Escolha a cor de destaque usada em botões, estados ativos e realces em todo o aplicativo.",
+          "options": {
+            "theme": "Seguir o tema",
+            "orange": "Laranja quente",
+            "blue": "Azul lago",
+            "green": "Verde esmeralda",
+            "purple": "Violeta",
+            "pink": "Rosa pétala",
+            "amber": "Âmbar"
+          }
         },
         "themeTypeRadio": {
           "dark": "Escuro"

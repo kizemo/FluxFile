@@ -412,7 +412,21 @@
           "warmLight": "Giấy ấm · Sáng",
           "warmDark": "Giấy ấm · Tối",
           "vividLight": "Năng lượng rực rỡ",
-          "coolLight": "Thông lạnh"
+          "coolLight": "Thông lạnh",
+          "softLight": "Ánh sáng dịu"
+        },
+        "accentColor": {
+          "title": "Màu nhấn",
+          "description": "Chọn màu nhấn dùng cho các nút, trạng thái hoạt động và điểm nhấn trên toàn ứng dụng.",
+          "options": {
+            "theme": "Theo chủ đề",
+            "orange": "Cam ấm",
+            "blue": "Xanh hồ",
+            "green": "Lục bảo",
+            "purple": "Tím hoa vì",
+            "pink": "Hồng cánh hoa",
+            "amber": "Hổ phách"
+          }
         },
         "themeTypeRadio": {
           "dark": "Tối"

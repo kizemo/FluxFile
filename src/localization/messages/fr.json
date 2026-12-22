@@ -412,7 +412,21 @@
           "warmLight": "Papier chaud · Clair",
           "warmDark": "Papier chaud · Sombre",
           "vividLight": "Énergie vive",
-          "coolLight": "Pin froid"
+          "coolLight": "Pin froid",
+          "softLight": "Lueur Douce"
+        },
+        "accentColor": {
+          "title": "Couleur d'accentuation",
+          "description": "Choisissez la couleur d'accentuation utilisée pour les boutons, les états actifs et les mises en évidence dans toute l'application.",
+          "options": {
+            "theme": "Suivre le thème",
+            "orange": "Orange chaud",
+            "blue": "Bleu lac",
+            "green": "Vert émeraude",
+            "purple": "Violet",
+            "pink": "Rose pétale",
+            "amber": "Ambre"
+          }
         },
         "themeTypeRadio": {
           "dark": "Sombre"

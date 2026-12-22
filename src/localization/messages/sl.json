@@ -449,7 +449,21 @@
           "warmLight": "Topel papir · Svetla",
           "warmDark": "Topel papir · Temna",
           "vividLight": "Živa energija",
-          "coolLight": "Hladna borovnica"
+          "coolLight": "Hladna borovnica",
+          "softLight": "Mehka sija"
+        },
+        "accentColor": {
+          "title": "Poudarna barva",
+          "description": "Izberite poudarno barvo, ki se uporablja za gumbe, aktivne stanja in poudarjanje v celotni aplikaciji.",
+          "options": {
+            "theme": "Sledi temi",
+            "orange": "Topla oranžna",
+            "blue": "Jezersko modra",
+            "green": "Smaragdno zelena",
+            "purple": "Vijolična",
+            "pink": "Cvetlično roza",
+            "amber": "Jantarna"
+          }
         },
         "themeTypeRadio": {
           "dark": "Temna"

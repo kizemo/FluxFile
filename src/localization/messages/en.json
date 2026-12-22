@@ -449,7 +449,21 @@
           "warmLight": "Warm Paper · Light",
           "warmDark": "Warm Paper · Dark",
           "vividLight": "Vivid Energy",
-          "coolLight": "Cool Pine"
+          "coolLight": "Cool Pine",
+          "softLight": "Soft Glow"
+        },
+        "accentColor": {
+          "title": "Accent color",
+          "description": "Pick the accent color used for buttons, active states and highlights across the app.",
+          "options": {
+            "theme": "Follow theme",
+            "orange": "Warm orange",
+            "blue": "Lake blue",
+            "green": "Emerald green",
+            "purple": "Violet purple",
+            "pink": "Blossom pink",
+            "amber": "Amber"
+          }
         },
         "themeTypeRadio": {
           "dark": "Dark"

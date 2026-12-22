@@ -412,7 +412,21 @@
           "warmLight": "Papel cálido · Claro",
           "warmDark": "Papel cálido · Oscuro",
           "vividLight": "Energía vibrante",
-          "coolLight": "Pino frío"
+          "coolLight": "Pino frío",
+          "softLight": "Resplandor Suave"
+        },
+        "accentColor": {
+          "title": "Color de acento",
+          "description": "Elige el color de acento que se usa en botones, estados activos y resaltados de toda la aplicación.",
+          "options": {
+            "theme": "Seguir el tema",
+            "orange": "Naranja cálido",
+            "blue": "Azul lago",
+            "green": "Verde esmeralda",
+            "purple": "Violeta",
+            "pink": "Rosa capullo",
+            "amber": "Ámbar"
+          }
         },
         "themeTypeRadio": {
           "dark": "Oscuro"

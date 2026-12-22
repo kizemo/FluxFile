@@ -412,7 +412,21 @@
           "warmLight": "Sıcak kağıt · Açık",
           "warmDark": "Sıcak kağıt · Koyu",
           "vividLight": "Canlı enerji",
-          "coolLight": "Soğuk çam"
+          "coolLight": "Soğuk çam",
+          "softLight": "Yumuşak Işıltı"
+        },
+        "accentColor": {
+          "title": "Vurgu rengi",
+          "description": "Uygulama genelindeki düğmelerde, etkin durumlarda ve vurgularda kullanılacak vurgu rengini seçin.",
+          "options": {
+            "theme": "Temayı izle",
+            "orange": "Sıcak turuncu",
+            "blue": "Göl mavisi",
+            "green": "Zümrüt yeşili",
+            "purple": "Menekşe moru",
+            "pink": "Çiçek pembesi",
+            "amber": "Kehribar"
+          }
         },
         "themeTypeRadio": {
           "dark": "Karanlık"

@@ -412,7 +412,21 @@
           "warmLight": "Warmes Papier · Hell",
           "warmDark": "Warmes Papier · Dunkel",
           "vividLight": "Lebendige Farben",
-          "coolLight": "Kühle Kiefer"
+          "coolLight": "Kühle Kiefer",
+          "softLight": "Sanftes Leuchten"
+        },
+        "accentColor": {
+          "title": "Akzentfarbe",
+          "description": "Wähle die Akzentfarbe für Schaltflächen, aktive Zustände und Markierungen in der gesamten App.",
+          "options": {
+            "theme": "Dem Theme folgen",
+            "orange": "Warmes Orange",
+            "blue": "See-Blau",
+            "green": "Smaragdgrün",
+            "purple": "Violett",
+            "pink": "Blütenrosa",
+            "amber": "Bernstein"
+          }
         },
         "themeTypeRadio": {
           "dark": "Dunkel"
