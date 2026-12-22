@@ -26,7 +26,8 @@ export const USER_SETTINGS_SCHEMA_VERSION_KEY = '__schemaVersion';
 // （信息面板可见性默认值 + 自动预览开关与阈值）。
 // FORK-MODIFICATION 2026-12-03：由 34 提到 35（主页退出导航，启动页 home → navigator）。
 // FORK-MODIFICATION 2026-12-10：由 35 提到 36（升级后默认不自动弹升级说明）。
-export const USER_SETTINGS_SCHEMA_VERSION = 36;
+// FORK-MODIFICATION 2026-12-22：由 36 提到 37（全局搜索自动重建周期默认 60 分钟 → 24 小时）。
+export const USER_SETTINGS_SCHEMA_VERSION = 37;
 
 /**
  * 搜索深度默认值，同时也是 `global-search` 索引与目录内递归搜索共用的层数上限。
@@ -605,6 +606,24 @@ async function migrateUserSettingsStep(storage: StorageAdapter, fromVersion: num
 
     if (existingShowOnUpdate === true) {
       await storage.set('changelog.showOnUpdate', false);
+    }
+  }
+
+  // FORK-MODIFICATION 2026-12-22（批次 117）：全局搜索自动重建周期默认 60 分钟 → 24 小时。
+  //
+  // 旧默认 60 分钟意味着「一小时没用过应用 ⇒ 下次启动就全盘重建索引」。
+  // 实测（2026-12-22）那次重建在没有前端的情况下就吃掉 192 MB 私有内存 + 295 秒 CPU，
+  // 还会留下 35–40 MB 的 staging 副本；一天一次之后，这条重活基本只在真空闲时发生。
+  //
+  // 判定口径「当前值恰为旧默认 60」才改写为 1440：
+  //  - 值为 60（含用户自己设成 60 的）⇒ 升级后按新节奏走；
+  //  - 值为别的数（用户自己调过）⇒ 保持不动；
+  //  - 键缺失 ⇒ 不动，运行时回落到新默认 1440。
+  if (fromVersion === 36 && toVersion === 37) {
+    const existingAutoScanPeriodMinutes = await storage.get<unknown>('globalSearch.autoScanPeriodMinutes');
+
+    if (existingAutoScanPeriodMinutes === 60) {
+      await storage.set('globalSearch.autoScanPeriodMinutes', 1440);
     }
   }
 

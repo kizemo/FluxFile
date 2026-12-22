@@ -166,7 +166,13 @@ pub(super) struct GlobalSearchMeta {
 }
 
 pub(super) const SCHEMA_VERSION: u32 = 1;
-pub(super) const BULK_INDEX_MEMORY_BUDGET_BYTES: usize = 100_000_000;
+/// tantivy 批量写索引时的**内存上限**。
+///
+/// FORK-MODIFICATION 2026-12-22（批次 117）：由 100 MB 收到 24 MB。
+/// 实测（2026-12-22）一次全量扫描期间，Rust 主进程在没有前端的情况下就吃到
+/// 192 MB 私有内存 + 295 秒 CPU，其中大头就是这个写缓冲 + 未落盘的文档批次。
+/// 调小它换来的是更频繁的段 flush（扫描略慢），换来的是常驻内存降一个量级。
+pub(super) const BULK_INDEX_MEMORY_BUDGET_BYTES: usize = 24_000_000;
 const INDEX_RENAME_MAX_ATTEMPTS: usize = 100;
 const INDEX_RENAME_RETRY_DELAY: Duration = Duration::from_millis(100);
 /// 状态文件替换的重试上限（次）与重试间隔。
@@ -276,7 +282,19 @@ fn ensure_dir(path: &Path) -> Result<(), String> {
 ///
 /// 6 小时是「任何一次全量扫描都能跑完」的宽裕上限：再慢的全量扫描也远不到 6 小时，
 /// 而 6 小时前的侧车目录对用户已经没有意义（要么是崩溃残留，要么是没用的旧备份）。
+/// staging 例外：它没有回退窗口语义、单次就写掉一整份索引副本，
+/// 单独用更短的 `ORPHAN_STAGING_MAX_AGE`（1 小时）。
 pub(super) const ORPHAN_SIDECAR_MAX_AGE: Duration = Duration::from_secs(6 * 60 * 60);
+
+/// staging 侧车目录（扫描进行中的索引副本）的孤儿清理时限：1 小时。
+///
+/// FORK-MODIFICATION 2026-12-22（批次 117）：以前 staging 与 backup / trash 共用
+/// 6 小时时限，可 staging 是**一次扫描就写掉一整份索引副本**（实测 35–40 MB / 次）。
+/// 扫描没跑完就退出（用户关应用、机器重启）就会留下一份，6 小时内谁都清不掉
+/// ⇒ 现场堆到 13 份 / 655 MB 磁盘。staging 没有「跨重启回退窗口」的语义
+/// （回退窗口靠 `.index.backup.*`），所以给它单独一个更短的时限；
+/// backup / trash 仍按 6 小时保留。
+pub(super) const ORPHAN_STAGING_MAX_AGE: Duration = Duration::from_secs(60 * 60);
 
 /// 清理**孤儿**侧车目录（staging / backup / trash）。
 ///
@@ -322,7 +340,9 @@ pub(super) fn cleanup_orphan_index_dirs(base_dir: &Path) {
 /// 两条都满足才删：
 ///   1. 它**不是本进程**建的 —— 名字末段的 pid 就是创建者；本进程建的目录
 ///      可能正在被写（扫描在飞），年龄再老也不能删；
-///   2. 它的创建时刻已经超过 `ORPHAN_SIDECAR_MAX_AGE`。
+///   2. 它的创建时刻已经超过**该类侧车目录的时限**：
+///      staging 用 `ORPHAN_STAGING_MAX_AGE`（1 小时），backup / trash 用
+///      `ORPHAN_SIDECAR_MAX_AGE`（6 小时，跨重启回退窗口要留够）。
 ///
 /// 创建时刻优先取**目录名里的时间戳**（`.index.<label>.<13 位毫秒>.<pid>`），
 /// 只有名字解析不出来时才退回目录 mtime。原因是 rename **不会**更新 mtime：
@@ -349,8 +369,14 @@ fn is_orphan_sidecar_dir(path: &Path, name: &str, now: SystemTime) -> bool {
         return false;
     }
 
+    let max_age = if name.starts_with(".index.staging.") {
+        ORPHAN_STAGING_MAX_AGE
+    } else {
+        ORPHAN_SIDECAR_MAX_AGE
+    };
+
     match now.duration_since(created_at) {
-        Ok(age) => age >= ORPHAN_SIDECAR_MAX_AGE,
+        Ok(age) => age >= max_age,
         Err(_) => false,
     }
 }
@@ -1352,7 +1378,7 @@ mod tests {
     ///     复用内存里的 Index 句柄不会因为段文件被 GC 删掉而失败；
     ///   * 文档量要够大，逼出 tantivy 的「中途 flush」，让「段写入」与 commit 里的
     ///     `garbage_collect_files` 真正有机会交叠
-    ///     （内存预算 `BULK_INDEX_MEMORY_BUDGET_BYTES` = 100 MB）。
+    ///     （内存预算 `BULK_INDEX_MEMORY_BUDGET_BYTES` = 24 MB）。
     ///
     /// 跑法：
     ///   cargo test --manifest-path <repo>/src-tauri/Cargo.toml --lib -- --ignored w20

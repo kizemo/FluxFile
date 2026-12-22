@@ -379,9 +379,17 @@ export const useGlobalSearchStore = defineStore('globalSearch', () => {
 
       wireUserIdleDetectionToReindex();
 
-      const settings = userSettingsStore.userSettings.globalSearch;
-      const shouldRescanOnLaunch = !getIsAutoReindexSuppressed()
-        && (needsScan.value || (settings.autoReindexWhenIdle && getIsIndexStale()));
+      // FORK-MODIFICATION 2026-12-22（批次 117）：启动时**不再**因为「索引过期」就全量重扫。
+      //
+      // 为什么改：过期判定用 `autoScanPeriodMinutes`（旧默认 60 分钟）。旧口径下
+      // 「超过一小时没开过应用」就等于「启动即触发 E:/ F:/ 两块盘的全量重建」，
+      // 现场（2026-12-22 实测）= Rust 主进程在没有前端的情况下就吃掉 192 MB 私有内存
+      // + 295 秒 CPU，扫描没跑完就退出还会留下一份 35–40 MB 的 staging 副本当垃圾。
+      //
+      // 现在：启动只做「索引缺失 / 不可用」这种**非扫不可**的重建；
+      // 「索引过期」的刷新交给既有的空闲检测通道（`checkIdleReindex`），
+      // 也就是用户真的闲着的时候才去扫，功能不丢、启动不再被拖住。
+      const shouldRescanOnLaunch = !getIsAutoReindexSuppressed() && needsScan.value;
 
       if (shouldRescanOnLaunch) {
         await startScan('startup');

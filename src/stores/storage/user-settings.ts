@@ -267,7 +267,12 @@ export const useUserSettingsStore = defineStore('userSettings', () => {
       // FORK-MODIFICATION: 2026-10-16 —— 由 7 改为 9。值来自 schemas 层，
       // 与迁移步骤共用同一个常量，避免「默认值改了、迁移还认旧值」这种半改状态。
       scanDepth: DEFAULT_SCAN_DEPTH,
-      autoScanPeriodMinutes: 60,
+      // FORK-MODIFICATION 2026-12-22（批次 117）：默认重建周期由 60 分钟改为 24 小时。
+      // 全局搜索的「重建索引」是全盘扫描（实测 E:/ F:/ 两块盘），
+      // 一小时一次会把 CPU / 磁盘 / 内存反复拉满；改成一天一次后，
+      // 「空闲时重建」这条通道基本只在用户真闲下来时才会跑一次。
+      // 存量装机靠 schema 36→37 迁移改写（见 src/stores/schemas/user-settings.ts）。
+      autoScanPeriodMinutes: 1440,
       autoReindexWhenIdle: true,
       ignoredPaths: [...DEFAULT_GLOBAL_SEARCH_IGNORED_PATHS],
       selectedDriveRoots: [],
