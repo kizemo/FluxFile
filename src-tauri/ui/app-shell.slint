@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// First native shell: frameless window with the nav rail on the left and the
+// window toolbar on top of the content column. The taskbar / window icon uses
+// the light-folder / dark-letter mark (logo-1024x1024-dark.png), while the
+// sidebar header logo follows the theme's surface brightness.
+
+import { Theme } from "theme.slint";
+import { Metrics } from "metrics.slint";
+import { Motion } from "motion.slint";
+import { NavSidebar } from "components/nav-sidebar.slint";
+import { WindowToolbar } from "components/window-toolbar.slint";
+
+export component AppShell inherits Window {
+    title: "FluxFile";
+    icon: @image-url("../../src/assets/icons/logo-1024x1024-dark.png");
+    no-frame: true;
+    background: Theme.palette.background-3;
+    min-width: 640px;
+    min-height: 480px;
+
+    in-out property <bool> sidebar-expanded: false;
+    in-out property <string> active-page: "navigator";
+    in-out property <length> sidebar-width: sidebar-expanded ? 196px : 54px;
+
+    animate sidebar-width {
+        duration: Motion.sidebar-width;
+        easing: ease-out-quint;
+    }
+
+    callback drag-window();
+    callback minimize();
+    callback toggle-maximize();
+    callback close();
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: transparent;
+
+        // Content column placeholder (router view mounts here later).
+        Rectangle {
+            x: root.sidebar-width;
+            y: 0;
+            width: parent.width - root.sidebar-width;
+            height: parent.height;
+            background: Theme.palette.background-3;
+        }
+
+        WindowToolbar {
+            x: root.sidebar-width;
+            y: 0;
+            width: parent.width - root.sidebar-width;
+            height: Metrics.window-toolbar-height;
+
+            drag-window() => {
+                root.drag-window();
+            }
+            minimize() => {
+                root.minimize();
+            }
+            toggle-maximize() => {
+                root.toggle-maximize();
+            }
+            close() => {
+                root.close();
+            }
+        }
+
+        NavSidebar {
+            x: 0;
+            y: 0;
+            width: root.sidebar-width;
+            height: root.height;
+            expanded: root.sidebar-expanded;
+            active: root.active-page;
+
+            select-page(page) => {
+                root.active-page = page;
+            }
+            toggle-expanded() => {
+                root.sidebar-expanded = !root.sidebar-expanded;
+            }
+        }
+    }
+}

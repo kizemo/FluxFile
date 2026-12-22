@@ -1,0 +1,264 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// 42px navigation rail (expanded: 184px panel with 12px total side margin).
+// Geometry mirrors src/modules/nav-sidebar/nav-sidebar.vue.
+
+import { Theme } from "../theme.slint";
+import { Metrics } from "../metrics.slint";
+import { Motion } from "../motion.slint";
+import { Icons } from "../icons.slint";
+import { Icon } from "icon.slint";
+
+struct NavItem {
+    page: string,
+    label: string,
+    commands: string,
+}
+
+export component NavSidebar inherits Rectangle {
+    in-out property <bool> expanded: false;
+    in-out property <string> active: "navigator";
+    callback select-page(string);
+    callback toggle-expanded();
+
+    property <[NavItem]> nav-items: [
+        { page: "navigator", label: "导航器", commands: Icons.folder-closed },
+        { page: "dashboard", label: "快速访问", commands: Icons.bookmark },
+        { page: "personal", label: "个人资料", commands: Icons.user },
+        { page: "remote", label: "打开远程位置", commands: Icons.cloud },
+        { page: "drives", label: "驱动", commands: Icons.hard-drive },
+    ];
+    property <int> active-index: active == "navigator" ? 0 : active == "dashboard" ? 1 : active == "personal" ? 2 : active == "remote" ? 3 : active == "drives" ? 4 : -1;
+
+    background: transparent;
+
+    panel := Rectangle {
+        x: Metrics.nav-sidebar-margin;
+        y: Metrics.nav-sidebar-margin;
+        width: root.width - 2 * Metrics.nav-sidebar-margin;
+        height: root.height - 2 * Metrics.nav-sidebar-margin;
+        border-radius: Theme.radius-sm;
+        background: Theme.palette.surface-sidebar;
+        clip: true;
+
+        // ---- logo header (40px) ----
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: panel.width;
+            height: Metrics.nav-sidebar-header-height;
+            background: transparent;
+
+            Image {
+                x: 11px;
+                y: 10px;
+                width: Metrics.nav-logo-size;
+                height: Metrics.nav-logo-size;
+                source: Theme.sidebar-light
+                    ? @image-url("../../../src/assets/icons/logo-32x32.png")
+                    : @image-url("../../../src/assets/icons/logo-32x32-dark.png");
+            }
+        }
+
+        // ---- active indicator ----
+        Rectangle {
+            x: root.expanded ? 4px : 7px;
+            y: 56px + root.active-index * 40px;
+            width: root.expanded ? panel.width - 8px : 28px;
+            height: Metrics.nav-sidebar-item-height;
+            border-radius: Theme.radius-sm;
+            background: Theme.palette.primary.with_alpha(0.2);
+            visible: root.active-index >= 0;
+
+            animate x {
+                duration: Motion.indicator-move;
+                easing: ease-out-quint;
+            }
+            animate y {
+                duration: Motion.indicator-move;
+                easing: ease-out-quint;
+            }
+            animate width {
+                duration: Motion.indicator-move;
+                easing: ease-out-quint;
+            }
+
+            Rectangle {
+                x: 0;
+                y: 0;
+                width: 2px;
+                height: parent.height;
+                border-radius: 1px;
+                background: Theme.palette.primary;
+            }
+        }
+
+        // ---- rail pages ----
+        for item[i] in root.nav-items : Rectangle {
+            x: root.expanded ? 4px : 7px;
+            y: 56px + i * 40px;
+            width: root.expanded ? panel.width - 8px : 28px;
+            height: Metrics.nav-sidebar-item-height;
+            border-radius: Theme.radius-sm;
+            background: ta.has-hover && root.active != item.page ? Theme.palette.foreground.with_alpha(0.05) : transparent;
+
+            animate x {
+                duration: Motion.sidebar-width;
+                easing: ease-out-quint;
+            }
+            animate width {
+                duration: Motion.sidebar-width;
+                easing: ease-out-quint;
+            }
+
+            Icon {
+                x: root.expanded ? 6px : 5px;
+                y: 5px;
+                icon-size: Metrics.nav-icon-size;
+                stroke-width: 1.5px;
+                commands: item.commands;
+                icon-color: root.active == item.page ? Theme.palette.primary : Theme.palette.nav-rail-foreground;
+
+                animate x {
+                    duration: Motion.sidebar-width;
+                    easing: ease-out-quint;
+                }
+            }
+
+            Text {
+                x: 34px;
+                y: 0;
+                width: root.expanded ? parent.width - 40px : 0px;
+                height: Metrics.nav-sidebar-item-height;
+                vertical-alignment: center;
+                opacity: root.expanded ? 1 : 0;
+                text: item.label;
+                font-size: 12px;
+                font-weight: 500;
+                color: root.active == item.page ? Theme.palette.primary : Theme.palette.nav-rail-foreground;
+                overflow: elide;
+
+                animate width {
+                    duration: Motion.label-width;
+                    easing: ease-out-quint;
+                }
+                animate opacity {
+                    duration: Motion.label-opacity;
+                }
+            }
+
+            ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.select-page(item.page);
+                }
+            }
+        }
+
+        // ---- footer: collapse toggle ----
+        toggle-item := Rectangle {
+            x: root.expanded ? 4px : 7px;
+            y: panel.height - 72px;
+            width: root.expanded ? panel.width - 8px : 28px;
+            height: Metrics.nav-sidebar-item-height;
+            border-radius: Theme.radius-sm;
+            background: toggle-area.has-hover ? Theme.palette.foreground.with_alpha(0.05) : transparent;
+
+            animate x {
+                duration: Motion.sidebar-width;
+                easing: ease-out-quint;
+            }
+            animate width {
+                duration: Motion.sidebar-width;
+                easing: ease-out-quint;
+            }
+
+            Icon {
+                x: root.expanded ? 6px : 5px;
+                y: 5px;
+                icon-size: Metrics.nav-icon-size;
+                stroke-width: 1.5px;
+                commands: root.expanded ? Icons.chevrons-left : Icons.chevrons-right;
+                icon-color: Theme.palette.nav-rail-foreground;
+
+                animate x {
+                    duration: Motion.sidebar-width;
+                    easing: ease-out-quint;
+                }
+            }
+
+            toggle-area := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.toggle-expanded();
+                }
+            }
+        }
+
+        // ---- footer: settings ----
+        settings-item := Rectangle {
+            x: root.expanded ? 4px : 7px;
+            y: panel.height - 40px;
+            width: root.expanded ? panel.width - 8px : 28px;
+            height: Metrics.nav-sidebar-item-height;
+            border-radius: Theme.radius-sm;
+            background: root.active == "settings"
+                ? Theme.palette.primary.with_alpha(0.2)
+                : (settings-area.has-hover ? Theme.palette.foreground.with_alpha(0.05) : transparent);
+
+            animate x {
+                duration: Motion.sidebar-width;
+                easing: ease-out-quint;
+            }
+            animate width {
+                duration: Motion.sidebar-width;
+                easing: ease-out-quint;
+            }
+
+            Icon {
+                x: root.expanded ? 6px : 5px;
+                y: 5px;
+                icon-size: Metrics.nav-icon-size;
+                stroke-width: 1.5px;
+                commands: Icons.settings;
+                icon-color: root.active == "settings" ? Theme.palette.primary : Theme.palette.nav-rail-foreground;
+
+                animate x {
+                    duration: Motion.sidebar-width;
+                    easing: ease-out-quint;
+                }
+            }
+
+            Text {
+                x: 34px;
+                y: 0;
+                width: root.expanded ? parent.width - 40px : 0px;
+                height: Metrics.nav-sidebar-item-height;
+                vertical-alignment: center;
+                opacity: root.expanded ? 1 : 0;
+                text: "设置";
+                font-size: 12px;
+                font-weight: 500;
+                color: root.active == "settings" ? Theme.palette.primary : Theme.palette.nav-rail-foreground;
+                overflow: elide;
+
+                animate width {
+                    duration: Motion.label-width;
+                    easing: ease-out-quint;
+                }
+                animate opacity {
+                    duration: Motion.label-opacity;
+                }
+            }
+
+            settings-area := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.select-page("settings");
+                }
+            }
+        }
+    }
+}

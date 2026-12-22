@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Motion durations mirrored from the frontend styles. Easing curves are applied
+// at each animate block (Slint easing names such as ease-out-quint).
+
+export global Motion {
+    out property <duration> hover-in: 0ms;
+    out property <duration> hover-out: 150ms;
+    out property <duration> sidebar-width: 260ms;
+    out property <duration> indicator-move: 280ms;
+    out property <duration> indicator-height: 200ms;
+    out property <duration> indicator-opacity: 150ms;
+    out property <duration> label-width: 220ms;
+    out property <duration> label-opacity: 160ms;
+    out property <duration> theme-switch: 500ms;
+}

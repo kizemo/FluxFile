@@ -999,3 +999,30 @@ src-tauri/ui/components/          # §4.3 的 10 个骨架组件
 ```
 
 > 建议在 Slint 侧**把 §2 的令牌名保持同名**（如 `--nav-sidebar-width` → `nav-sidebar-width`），使两侧可逐条对账。
+
+---
+
+## 附录 C：批次 117 两项前置检查结论（2026-12-23）
+
+以下两项结论已写入用户拍板（handoff §11.6），不再重开。
+
+### C.1 扩展 fullPage 页 URL 的外部可达性
+
+- 扩展清单里的 fullPage 入口是**相对扩展包内的路径**（由扩展宿主映射到内部协议 / 内置资源），不是外部网络地址。
+- 结论：**只有绝对 `http(s)://` URL**（例如扩展入口本身指向远端、或页面主动申请外链）才可能交给系统默认浏览器打开；其余本地打包页（相对路径 / 内部协议）以及 `.js` / `embed` 类嵌页**没有外部 URL 可交**。
+- 拍板落地方式：能取到绝对 `http(s)` 地址时用系统默认浏览器打开；取不到时**不得伪造外链**，在实现该功能前需定降级表现（提示不可用 / 留在内置窗口），此条列为待决项，不阻塞第一批骨架组件。
+
+### C.2 Slint 1.16.1 的 blur / `ImageFilter` / 自定义 shader 能力
+
+- Slint 1.16.1 语言层**没有**背景模糊（backdrop blur）或 `ImageFilter` 一类的滤镜原语，也**没有**面向应用代码的自定义 shader 公开接口（`femtovg` 内部有 shader 实现，但不对 `.slint` 代码开放）。
+- `drop-shadow-blur` 只能作用于元素自身的投影，不能作为「对背后内容做模糊」的毛玻璃替身。
+- 因此毛玻璃按拍板方案实现：
+  - 默认档 **C**：半透明纯色（仅用 `Theme` 令牌的带 alpha 颜色，零额外成本）；
+  - 小面积浮层（Tooltip / Dropdown / ContextMenu / Select / Combobox / Toast）走 **A**：由宿主 Rust 抓取背景快照、自行做 box blur 后把结果作为图片交给 Slint 浮层。
+- 该能力缺口不影响外壳 / 导航轨 / 标题栏骨架组件（均用纯色 + 令牌，无背景模糊）。
+
+### C.3 实现侧补充：`slint!` 宏替代 `slint-build`
+
+- 本机 cargo 的 schannel TLS 握手失败且离线索引缺 `slint-build`，但 `slint` / `slint-macros` / `i-slint-compiler` 1.16.1 均已在本地 registry 缓存。
+- 因此 `src-tauri/src/native_ui.rs` 改用 `slint::slint!` 过程宏内联编译 `ui/app-shell.slint`，**不引入 `slint-build` 构建依赖**，`build.rs` 不参与 Slint 编译。
+- 生成物 `src-tauri/ui/theme.slint`、`src-tauri/ui/icons.slint` 仍由 `scripts/build-slint-tokens.mjs` / `scripts/build-slint-icons.mjs` 产出，并已纳入 `scripts/verify-tokens.mjs`（gate1 字节比对 + gate7 逐 token 比对：7 主题 / 87 字段 / 571 颜色 token）。

@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Lucide-style outline icon drawn from an SVG path command string (see
+// src-tauri/ui/icons.slint). The path viewbox is Lucide's 24x24 grid and the
+// stroke width is specified in logical pixels (Lucide's 2/24 ratio at 18px is 1.5px).
+
+export component Icon inherits Rectangle {
+    in property <string> commands;
+    in property <length> icon-size: 18px;
+    in property <brush> icon-color: #000000;
+    in property <length> stroke-width: 1.5px;
+
+    width: icon-size;
+    height: icon-size;
+    background: transparent;
+
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        fit: contain;
+        fill: transparent;
+        stroke: root.icon-color;
+        stroke-width: root.stroke-width;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        commands: root.commands;
+    }
+}

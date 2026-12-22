@@ -45,6 +45,8 @@ mod lan_share;
 mod legacy_paths;
 mod link_operations;
 mod main_window_state;
+// Slint 原生 GUI 重写（批次 117）：带 `--native-ui` 参数时在 Tauri 起来之前接管进程。
+pub mod native_ui;
 mod orphan_webview;
 // `pub` 是为了让 `examples/mcp-spike.rs` 能起同一个模块 —— Phase 0 的 spike
 // 与应用内跑的是同一份端点代码，不是另写一份。

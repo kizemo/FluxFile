@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Layout constants mirrored from src/styles/vars.css. The locked sizes must stay
+// byte-identical to docs/brand/token-contract.json (verified by
+// scripts/verify-tokens.mjs gate 7).
+
+export global Metrics {
+    // ---- locked sizes (docs/brand/token-contract.json) ----
+    out property <length> nav-sidebar-width: 42px;
+    out property <length> quick-access-panel-width: 300px;
+    out property <length> window-toolbar-height: 48px;
+    out property <length> action-toolbar-height: 42px;
+    out property <length> workspace-toolbar-height: 48px;
+    out property <length> navigator-list-view-entry-height: 42px;
+    out property <length> navigator-grid-view-dir-entry-height: 52px;
+    out property <length> navigator-grid-view-entry-height: 120px;
+    out property <length> navigator-grid-view-file-entry-height: 86px;
+    out property <length> control-button-width: 46px;
+    out property <length> tab-min-width: 100px;
+    out property <length> tab-max-width: 280px;
+
+    // ---- nav sidebar geometry ----
+    out property <length> nav-sidebar-expanded-width: 184px;
+    out property <length> nav-sidebar-margin: 6px;
+    out property <length> nav-sidebar-header-height: 40px;
+    out property <length> nav-sidebar-item-height: 28px;
+    out property <length> nav-sidebar-item-gap: 12px;
+    out property <length> nav-sidebar-items-padding: 4px;
+    out property <length> nav-sidebar-footer-padding-bottom: 12px;
+    out property <length> nav-sidebar-footer-gap: 4px;
+    out property <length> nav-icon-size: 18px;
+    out property <length> nav-logo-size: 20px;
+
+    // ---- info panel ----
+    out property <length> info-panel-width: 280px;
+    out property <length> info-panel-preview-height: 180px;
+    out property <length> info-panel-header-height: 32px;
+    out property <length> info-panel-sub-header-height: 16px;
+    out property <length> info-panel-properties-header-height: 36px;
+    out property <length> info-panel-properties-rows-min-width: 250px;
+
+    // ---- navigator / tabs ----
+    out property <length> navigator-sorting-header-height: 36px;
+    out property <length> tab-height: 32px;
+    out property <length> ring-outline-offset: -2px;
+    out property <length> font-size-offset: 0px;
+}

@@ -36,6 +36,20 @@ custom-protocol = ["tauri/custom-protocol"]
 tauri-build = { version = "2.6", features = [] }
 
 [dependencies]
+# Slint 原生 GUI 重写（批次 117）：默认软件渲染，同时编入 femtovg（OpenGL）后端；
+# 两个 renderer 在同一产物里，运行时用 `--native-ui-renderer=` 选择（需重启进程）。
+# `compat-1-2` 保持与 1.2 语法兼容（`.slint` 里用到的旧写法）。`unstable-fontique-08`
+# 与原型工程一致：走系统字体（不内嵌字体 blob）。
+slint = { version = "=1.16.1", default-features = false, features = [
+    "std",
+    "backend-default",
+    "renderer-femtovg",
+    "renderer-software",
+    "compat-1-2",
+    "unstable-fontique-08",
+] }
+# Slint 依赖的 `parlance` 0.1.2 需要 rustc 1.96；钉 0.1.1 保持 1.90.0 MSRV。
+parlance = "=0.1.1"
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
@@ -257,4 +271,6 @@ windows-sys = { version = "0.59", features = [
     # （windows-sys 0.59 的 `default = []` ⇒ 不显式开 feature 就看不见这两个符号）。
     "Win32_System_SystemInformation",
     "Win32_Foundation",
+    # 原生窗口拖动（`native_ui.rs`）：`ReleaseCapture` 在这个 feature 下。
+    "Win32_UI_Input_KeyboardAndMouse",
 ] }

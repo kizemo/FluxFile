@@ -16,5 +16,11 @@ fn main() {
     // 心跳自身永不 panic —— 它是诊断通道，不能自己变成新的崩溃源。
     startup_probe::mark("pre_tauri: main entered");
 
+    // 批次 117：Slint 原生 GUI 入口。没有 `--native-ui` 时立即返回 false，
+    // 后续仍走原来的 Tauri 路径。
+    if fluxfile_lib::native_ui::try_run_from_args() {
+        return;
+    }
+
     fluxfile_lib::run();
 }

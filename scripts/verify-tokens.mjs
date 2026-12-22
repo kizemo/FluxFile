@@ -35,7 +35,9 @@ function tsRecord(constName) {
 const tmp = mkdtempSync(path.join(tmpdir(), 'afm-tokens-'));
 try {
   execFileSync(process.execPath, [ROOT + '/scripts/build-tokens.mjs', '--out-dir', tmp], { stdio: 'inherit' });
-  for (const rel of ['src/styles/tokens.css', 'src/modules/themes/afm-themes.generated.ts']) {
+  execFileSync(process.execPath, [ROOT + '/scripts/build-slint-tokens.mjs', '--out-dir', tmp], { stdio: 'inherit' });
+  execFileSync(process.execPath, [ROOT + '/scripts/build-slint-icons.mjs', '--out-dir', tmp], { stdio: 'inherit' });
+  for (const rel of ['src/styles/tokens.css', 'src/modules/themes/afm-themes.generated.ts', 'src-tauri/ui/theme.slint', 'src-tauri/ui/icons.slint']) {
     if (!readFileSync(path.join(tmp, rel)).equals(readFileSync(path.join(ROOT, rel)))) fail('gate1 regen mismatch ' + rel);
   }
 }
@@ -167,4 +169,72 @@ for (const id of BRAND_STEEL_THEME_IDS) {
   if (brandSteel.$type !== 'color') fail('gate6 brand-steel $type not color ' + id + ' actual=' + JSON.stringify(brandSteel.$type));
   if (brandSteel.$value !== BRAND_STEEL_ALIAS) fail('gate6 brand-steel alias broken ' + id + ' expected=' + BRAND_STEEL_ALIAS + ' actual=' + JSON.stringify(brandSteel.$value));
 }
-console.log('TOKENS_VERIFY_OK root=' + Object.keys(rootSeg).length + ' dark=' + Object.keys(darkSeg).length + ' exempt=' + exempt.length + ' alias=' + BRAND_STEEL_THEME_IDS.length);
+// gate 7: generated Slint theme / metrics stay value-identical to the CSS cascade.
+// Slint has no hsl() literal, so src-tauri/ui/theme.slint stores every colour as
+// 8-bit sRGB hex (#rrggbb or #rrggbbaa). Convert the CSS HSL strings back with
+// the same formula the generator uses and compare token by token.
+const slintTheme = readFileSync(ROOT + '/src-tauri/ui/theme.slint', 'utf8');
+const slintMetrics = readFileSync(ROOT + '/src-tauri/ui/metrics.slint', 'utf8');
+const slintNativeUi = readFileSync(ROOT + '/src-tauri/src/native_ui.rs', 'utf8');
+const slintThemesBlock = slintTheme.match(/export global Themes \{([\s\S]*?)\n\}/);
+if (!slintThemesBlock) fail('gate7 Themes block missing');
+const slintPalettes = {};
+const slintPaletteRe = /out property <ThemePalette> ([a-z0-9-]+): \{([\s\S]*?)\n {4}\};/g;
+let paletteMatch;
+while ((paletteMatch = slintPaletteRe.exec(slintThemesBlock[1])) !== null) {
+  const palette = {};
+  const fieldRe = /^\s*([a-z0-9-]+):\s*(#[0-9a-f]{6}(?:[0-9a-f]{2})?),\s*$/gm;
+  let fieldMatch;
+  while ((fieldMatch = fieldRe.exec(paletteMatch[2])) !== null) palette[fieldMatch[1]] = fieldMatch[2];
+  slintPalettes[paletteMatch[1]] = palette;
+}
+const IS_COLOR_HSL = /^\d+(?:\.\d+)? \d+(?:\.\d+)?% \d+(?:\.\d+)?%(?: \/ \d+(?:\.\d+)?%)?$/;
+function hexByte(c) {
+  return Math.max(0, Math.min(255, Math.round(c * 255))).toString(16).padStart(2, '0');
+}
+function hexFromCss(value) {
+  const p = parseHsl(value);
+  const rgb = hslToRgb(p);
+  let hex = '#' + rgb.map(hexByte).join('');
+  if (p.a < 1) hex += hexByte(p.a);
+  return hex;
+}
+const slintExpected = { 'base-light': rootSeg, 'base-dark': { ...rootSeg, ...darkSeg } };
+for (const [id, constName] of Object.entries(TS_MAP)) {
+  const base = id === 'afm-warm-dark' ? slintExpected['base-dark'] : rootSeg;
+  slintExpected[id] = { ...base, ...tsRecord(constName) };
+}
+let slintCompared = 0;
+for (const [id, cssSeg] of Object.entries(slintExpected)) {
+  const palette = slintPalettes[id];
+  if (!palette) fail('gate7 slint palette missing ' + id);
+  for (const [cssName, value] of Object.entries(cssSeg)) {
+    if (!IS_COLOR_HSL.test(value)) continue;
+    const name = cssName.replace(/^--/, '');
+    if (!(name in palette)) fail('gate7 slint token missing ' + id + '.' + name);
+    const expected = hexFromCss(value);
+    if (palette[name] !== expected) fail('gate7 slint token mismatch ' + id + '.' + name + ' expected=' + expected + ' actual=' + palette[name]);
+    slintCompared++;
+  }
+}
+// Default theme + theme id list must agree across registry.ts, theme.slint and native_ui.rs.
+const registrySource = readFileSync(ROOT + '/src/modules/themes/registry.ts', 'utf8');
+const registryDefault = registrySource.match(/DEFAULT_THEME_ID[^=]*=\s*'([^']+)'/);
+if (!registryDefault) fail('gate7 cannot read DEFAULT_THEME_ID from registry.ts');
+const slintDefault = slintTheme.match(/out property <string> theme-id: "([^"]+)";/);
+if (!slintDefault) fail('gate7 theme.slint theme-id default missing');
+if (slintDefault[1] !== registryDefault[1]) fail('gate7 theme.slint default mismatch expected=' + registryDefault[1] + ' actual=' + slintDefault[1]);
+const nativeDefault = slintNativeUi.match(/pub const DEFAULT_THEME_ID: &str = "([^"]+)";/);
+if (!nativeDefault) fail('gate7 native_ui.rs DEFAULT_THEME_ID missing');
+if (nativeDefault[1] !== registryDefault[1]) fail('gate7 native_ui.rs default mismatch expected=' + registryDefault[1] + ' actual=' + nativeDefault[1]);
+const nativeIdsBlock = slintNativeUi.match(/pub const THEME_IDS: &\[&str\] = &\[([\s\S]*?)\];/);
+if (!nativeIdsBlock) fail('gate7 native_ui.rs THEME_IDS missing');
+const nativeIds = [...nativeIdsBlock[1].matchAll(/"([^"]+)"/g)].map(m => m[1]);
+const paletteIds = Object.keys(slintPalettes);
+if (JSON.stringify(nativeIds) !== JSON.stringify(paletteIds)) fail('gate7 THEME_IDS order mismatch native=' + JSON.stringify(nativeIds) + ' slint=' + JSON.stringify(paletteIds));
+// Locked sizes must be present verbatim in metrics.slint.
+for (const [name, value] of Object.entries(contract.lockedSizes)) {
+  const prop = name.replace(/^--/, '');
+  if (!new RegExp('\\b' + esc(prop) + '\\s*:\\s*' + esc(value) + '\\s*;').test(slintMetrics)) fail('gate7 metrics locked size missing ' + prop + ':' + value);
+}
+console.log('TOKENS_VERIFY_OK root=' + Object.keys(rootSeg).length + ' dark=' + Object.keys(darkSeg).length + ' exempt=' + exempt.length + ' alias=' + BRAND_STEEL_THEME_IDS.length + ' slint=' + paletteIds.length + ' slintTokens=' + slintCompared);

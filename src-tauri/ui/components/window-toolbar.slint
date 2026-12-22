@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// 48px window toolbar: transparent background, invisible drag surface, three
+// 28px toolbar buttons (share, status center, search) and the three 46x48
+// window action buttons (minimize, maximize, close). Geometry mirrors
+// src/modules/window-toolbar/window-toolbar.vue and window-actions.vue.
+
+import { Theme } from "../theme.slint";
+import { Metrics } from "../metrics.slint";
+import { Icons } from "../icons.slint";
+import { Icon } from "icon.slint";
+
+component ToolbarIconButton inherits Rectangle {
+    in property <string> commands;
+    in property <length> icon-size: 16px;
+    in property <length> icon-stroke: 1.33px;
+    in property <brush> icon-color: Theme.palette.toolbar-action-foreground;
+    callback clicked();
+
+    width: 28px;
+    height: 28px;
+    border-radius: Theme.radius;
+    background: ta.has-hover ? Theme.palette.foreground.with_alpha(0.06) : transparent;
+
+    Icon {
+        x: (parent.width - root.icon-size) / 2;
+        y: (parent.height - root.icon-size) / 2;
+        icon-size: root.icon-size;
+        stroke-width: root.icon-stroke;
+        commands: root.commands;
+        icon-color: root.icon-color;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component WindowActionButton inherits Rectangle {
+    in property <string> commands;
+    in property <length> icon-size: 16px;
+    in property <length> icon-stroke: 1.33px;
+    in property <bool> danger: false;
+    callback clicked();
+
+    width: Metrics.control-button-width;
+    height: Metrics.window-toolbar-height;
+    background: ta.has-hover
+        ? (root.danger ? Theme.palette.destructive.with_alpha(0.5) : Theme.palette.foreground.with_alpha(0.10))
+        : transparent;
+
+    Icon {
+        x: (parent.width - root.icon-size) / 2;
+        y: (parent.height - root.icon-size) / 2;
+        icon-size: root.icon-size;
+        stroke-width: root.icon-stroke;
+        commands: root.commands;
+        icon-color: Theme.palette.toolbar-action-foreground;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component WindowToolbar inherits Rectangle {
+    callback drag-window();
+    callback minimize();
+    callback toggle-maximize();
+    callback close();
+    callback share-clicked();
+    callback status-center-clicked();
+    callback search-clicked();
+
+    background: transparent;
+
+    // Full-width drag surface; buttons are declared afterwards so they sit on top.
+    drag-area := TouchArea {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                root.drag-window();
+            }
+        }
+    }
+
+    // Tertiary buttons: 3 x 28px + 2 x 4px gap = 92px, 8px left of the window actions.
+    ToolbarIconButton {
+        x: parent.width - 238px;
+        y: 10px;
+        commands: Icons.share-2;
+        clicked => {
+            root.share-clicked();
+        }
+    }
+    ToolbarIconButton {
+        x: parent.width - 206px;
+        y: 10px;
+        commands: Icons.activity;
+        icon-color: Theme.palette.foreground.with_alpha(0.5);
+        clicked => {
+            root.status-center-clicked();
+        }
+    }
+    ToolbarIconButton {
+        x: parent.width - 174px;
+        y: 10px;
+        commands: Icons.search;
+        clicked => {
+            root.search-clicked();
+        }
+    }
+
+    // Window actions: 3 x 46px = 138px.
+    WindowActionButton {
+        x: parent.width - 138px;
+        y: 0;
+        commands: Icons.minus;
+        icon-size: 16px;
+        icon-stroke: 1.33px;
+        clicked => {
+            root.minimize();
+        }
+    }
+    WindowActionButton {
+        x: parent.width - 92px;
+        y: 0;
+        commands: Icons.square;
+        icon-size: 14px;
+        icon-stroke: 1.17px;
+        clicked => {
+            root.toggle-maximize();
+        }
+    }
+    WindowActionButton {
+        x: parent.width - 46px;
+        y: 0;
+        commands: Icons.x;
+        icon-size: 18px;
+        icon-stroke: 1.5px;
+        danger: true;
+        clicked => {
+            root.close();
+        }
+    }
+}

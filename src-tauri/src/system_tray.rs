@@ -53,7 +53,14 @@ pub fn setup_system_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 
     let _tray = TrayIconBuilder::with_id("main")
         .tooltip(&tooltip_text)
-        .icon(app.default_window_icon().unwrap().clone())
+        // 托盘 / 任务栏图标统一用「浅色文件夹 + 深色 FF」那一版（`logo-32x32-dark.png`），
+        // 与软件左上角按主题取反的图标区分开。`Image::from_bytes` 每次构造成本可忽略。
+        .icon(
+            tauri::image::Image::from_bytes(include_bytes!(
+                "../../src/assets/icons/logo-32x32-dark.png"
+            ))
+            .expect("tray icon png must decode"),
+        )
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
