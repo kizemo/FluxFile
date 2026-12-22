@@ -57,7 +57,7 @@ use super::aliyun_api::{
 use super::aliyun_auth::{
     aliyun_is_expired, aliyun_now_unix, load_aliyun_session, save_aliyun_session, AliyunAuthSession,
 };
-use super::connection::RemoteConnection;
+use super::connection::{RemoteConnection, RemoteProtocol};
 use super::error::{RemoteError, RemoteErrorKind};
 use super::path::{
     join_remote_parent_and_name, normalize_remote_path, reject_path_control_characters,
@@ -1671,6 +1671,9 @@ impl AliyunRemoteProvider {
 
 #[async_trait]
 impl RemoteProvider for AliyunRemoteProvider {
+    fn url_scheme(&self) -> &'static str {
+        RemoteProtocol::AliyunPan.url_scheme()
+    }
     async fn read_dir(
         &self,
         connection_id: &str,
@@ -2947,7 +2950,7 @@ mod tests {
 
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].name, "说明.txt");
-        assert_eq!(entries[0].path, "sfm://remote/conn-aliyun/说明.txt");
+        assert_eq!(entries[0].path, "aliyunpan://conn-aliyun/说明.txt");
         assert!(!entries[0].is_dir);
         assert_eq!(entries[0].size, 12);
     }
@@ -3001,7 +3004,7 @@ mod tests {
             .expect("列目录");
 
         assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].path, "sfm://remote/conn-aliyun/资料/笔记.txt");
+        assert_eq!(entries[0].path, "aliyunpan://conn-aliyun/资料/笔记.txt");
     }
 
     #[tokio::test]

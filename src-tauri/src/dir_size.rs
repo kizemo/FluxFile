@@ -879,7 +879,7 @@ fn run_dir_sizes(
     track_progress: bool,
     emit: Option<ResultEmitter>,
 ) -> Vec<DirSizeResult> {
-    // FORK-MODIFICATION（批次 100）：归档路径（`sfm://archive/...`）不是本机文件系统
+    // FORK-MODIFICATION（批次 100）：归档路径（`<archive-local-path>/<inner-path>`）不是本机文件系统
     // 路径，不能交给磁盘遍历；直接按归档目录树统计，结果同步算出，保持入参顺序。
     let mut slots: Vec<Option<DirSizeResult>> = vec![None; paths.len()];
     let mut waiters = Vec::new();

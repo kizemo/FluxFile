@@ -1514,4 +1514,60 @@ mod tests {
         };
         assert!(!matches_filters(&filters, &miss));
     }
+
+    #[test]
+    fn parsed_question_mark_wildcard_matches_a_single_character() {
+        let parsed = parse("rep?rt*.docx");
+        assert_eq!(parsed.filters.wildcard_patterns, vec!["rep?rt*.docx".to_string()]);
+
+        let hit = FilterCandidate {
+            name: "report.docx",
+            path: "C:\\report.docx",
+            ext: Some("docx"),
+            is_file: true,
+            is_dir: false,
+            size: 1,
+            modified_time: NOW_MS,
+        };
+        assert!(matches_filters(&parsed.filters, &hit));
+
+        // `?` 只顶一个字符：少一个字符就不该命中。
+        let miss = FilterCandidate {
+            name: "repor.docx",
+            ..hit
+        };
+        assert!(!matches_filters(&parsed.filters, &miss));
+    }
+
+    #[test]
+    fn parsed_exact_word_and_quoted_phrase_match_end_to_end() {
+        let parsed = parse("\"年度 总结\" 'report");
+        assert_eq!(parsed.filters.exact_phrases, vec!["年度 总结".to_string()]);
+        assert_eq!(parsed.filters.exact_words, vec!["report".to_string()]);
+
+        let hit = FilterCandidate {
+            name: "report 年度 总结.docx",
+            path: "C:\\report 年度 总结.docx",
+            ext: Some("docx"),
+            is_file: true,
+            is_dir: false,
+            size: 1,
+            modified_time: NOW_MS,
+        };
+        assert!(matches_filters(&parsed.filters, &hit));
+
+        // 精确前缀只认整词：`reporter` 不该命中。
+        let miss_word = FilterCandidate {
+            name: "reporter 年度 总结.docx",
+            ..hit
+        };
+        assert!(!matches_filters(&parsed.filters, &miss_word));
+
+        // 引号短语要保持空格：短语中间少了空格就不命中。
+        let miss_phrase = FilterCandidate {
+            name: "report 年度总结.docx",
+            ..hit
+        };
+        assert!(!matches_filters(&parsed.filters, &miss_phrase));
+    }
 }

@@ -36,8 +36,9 @@
 
 use serde_json::Value;
 
+use crate::remote::connection::RemoteProtocol;
 use crate::remote::error::{RemoteError, RemoteErrorKind};
-use crate::remote::path::{build_remote_path, join_remote_parent_and_name};
+use crate::remote::path::{build_remote_path_with_scheme, join_remote_parent_and_name};
 use crate::remote::provider::RemoteEntry;
 use crate::remote::sftp_provider::is_hidden_remote_name;
 
@@ -1641,14 +1642,19 @@ pub fn aliyun_entry_id(file_id: &str) -> String {
 
 /// 把一个阿里云盘条目转成 [`RemoteEntry`]。
 ///
-/// `path` 是**完整**的 `sfm://remote/<连接 id>/...`（契约 §6.1 锚点 13）。
+/// `path` 是**完整**的 `<scheme>://<连接 id>/...`（契约 §6.1 锚点 13）。
 pub fn aliyun_to_remote_entry(
     entry: &AliyunFileEntry,
     connection_id: &str,
     parent_path: &str,
 ) -> RemoteEntry {
     let child_path = join_remote_parent_and_name(parent_path, &entry.name);
-    let path = build_remote_path(connection_id, &child_path).unwrap_or(child_path);
+    let path = build_remote_path_with_scheme(
+        connection_id,
+        &child_path,
+        RemoteProtocol::AliyunPan.url_scheme(),
+    )
+    .unwrap_or(child_path);
 
     let hidden = entry.hidden.unwrap_or(false) || is_hidden_remote_name(&entry.name);
 
@@ -2248,7 +2254,7 @@ mod tests {
         let converted = aliyun_to_remote_entry(&entry("file"), "conn-1", "/");
 
         assert_eq!(converted.name, "示例.txt");
-        assert_eq!(converted.path, "sfm://remote/conn-1/示例.txt");
+        assert_eq!(converted.path, "aliyunpan://conn-1/示例.txt");
         assert!(!converted.is_dir);
         assert_eq!(converted.size, 128);
         assert_eq!(converted.modified_time, 1_704_164_645_000);
@@ -2270,7 +2276,7 @@ mod tests {
     fn a_nested_entry_keeps_the_parent_folder_in_its_path() {
         let converted = aliyun_to_remote_entry(&entry("file"), "conn-1", "/资料");
 
-        assert_eq!(converted.path, "sfm://remote/conn-1/资料/示例.txt");
+        assert_eq!(converted.path, "aliyunpan://conn-1/资料/示例.txt");
     }
 }
 

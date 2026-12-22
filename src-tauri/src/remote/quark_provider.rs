@@ -38,7 +38,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use futures_util::StreamExt;
 
-use super::connection::RemoteConnection;
+use super::connection::{RemoteConnection, RemoteProtocol};
 use super::error::{RemoteError, RemoteErrorKind};
 use super::path::{
     normalize_remote_path, reject_path_control_characters, split_remote_parent_and_name,
@@ -887,6 +887,9 @@ impl QuarkRemoteProvider {
 
 #[async_trait]
 impl RemoteProvider for QuarkRemoteProvider {
+    fn url_scheme(&self) -> &'static str {
+        RemoteProtocol::QuarkPan.url_scheme()
+    }
     async fn read_dir(
         &self,
         connection_id: &str,
@@ -1628,7 +1631,7 @@ mod tests {
 
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].name, "a.txt");
-        assert_eq!(entries[0].path, "sfm://remote/conn-quark/pub/a.txt");
+        assert_eq!(entries[0].path, "quark://conn-quark/pub/a.txt");
     }
 
     #[tokio::test]
@@ -1711,7 +1714,7 @@ mod tests {
             .expect("read root");
 
         // 中文**原样**存放：不编码（与本项目本地路径的处理一致）。
-        assert_eq!(entries[0].path, "sfm://remote/conn-quark/01A_软件");
+        assert_eq!(entries[0].path, "quark://conn-quark/01A_软件");
         assert!(!entries[0].path.contains('%'));
     }
 

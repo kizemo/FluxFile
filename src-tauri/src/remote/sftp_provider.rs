@@ -37,11 +37,12 @@ use russh_sftp::client::SftpSession;
 use russh_sftp::protocol::{FileAttributes, FileType, StatusCode};
 use tokio::io::AsyncWriteExt;
 
+use super::connection::RemoteProtocol;
 use super::connection_test::{classify_ssh_handshake_error, read_ssh_banner, BannerCheck};
 use super::error::{RemoteError, RemoteErrorKind};
 use super::known_hosts::{self, HostKeyDecision, KnownHostEntry, TrustKind};
 use super::path::{
-    build_remote_path, join_remote_parent_and_name, normalize_remote_path,
+    build_remote_path_with_scheme, join_remote_parent_and_name, normalize_remote_path,
     reject_path_control_characters, split_remote_parent_and_name, validate_remote_entry_name,
 };
 use super::provider::{RemoteEntry, RemoteProvider, REMOTE_WRITE_CHUNK_BYTES};
@@ -388,12 +389,14 @@ impl SftpRemoteProvider {
                         let attributes: &FileAttributes = &entry.metadata();
 
                         entries.push(RemoteEntry {
-                            path: build_remote_path(&connection_id, &format!("{parent}/{name}"))
-                                .ok_or_else(|| {
-                                    RemoteError::unknown(format!(
-                                        "拼不出合法的远端路径：{connection_id}{parent}/{name}"
-                                    ))
-                                })?,
+                            path: build_remote_path_with_scheme(
+                                &connection_id,
+                                &format!("{parent}/{name}"),
+                                RemoteProtocol::Sftp.url_scheme(),
+                            )
+                            .map_err(|message| {
+                                RemoteError::unknown(format!("拼不出合法的远端路径：{message}"))
+                            })?,
                             is_hidden: is_hidden_remote_name(&name),
                             name,
                             is_dir: matches!(entry.file_type(), FileType::Dir),
@@ -435,8 +438,14 @@ impl SftpRemoteProvider {
 
             match sftp.metadata(normalized.to_string()).await {
                 Ok(attributes) => Ok(RemoteEntry {
-                    path: super::path::build_remote_path(&connection_id, normalized)
-                        .ok_or_else(|| RemoteError::unknown("拼不出合法的远端路径"))?,
+                    path: super::path::build_remote_path_with_scheme(
+                        &connection_id,
+                        normalized,
+                        RemoteProtocol::Sftp.url_scheme(),
+                    )
+                    .map_err(|message| {
+                        RemoteError::unknown(format!("拼出合法的远端路径失败：{message}"))
+                    })?,
                     is_hidden: is_hidden_remote_name(&name),
                     name,
                     is_dir: matches!(attributes.file_type(), FileType::Dir),
@@ -722,6 +731,9 @@ impl SftpRemoteProvider {
 
 #[async_trait]
 impl RemoteProvider for SftpRemoteProvider {
+    fn url_scheme(&self) -> &'static str {
+        RemoteProtocol::Sftp.url_scheme()
+    }
     async fn read_dir(
         &self,
         connection_id: &str,
@@ -817,7 +829,9 @@ impl RemoteProvider for SftpRemoteProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::remote::path::build_remote_connection_path;
+    use crate::remote::path::{
+        build_remote_connection_path_with_scheme, build_remote_path_with_scheme,
+    };
     use tempfile::TempDir;
 
     #[test]
@@ -928,20 +942,22 @@ mod tests {
     #[test]
     fn entry_paths_go_through_the_path_family() {
         assert_eq!(
-            build_remote_connection_path("conn-a").as_deref(),
-            Some("sfm://remote/conn-a")
+            build_remote_connection_path_with_scheme("conn-a", "sftp")
+                .ok()
+                .as_deref(),
+            Some("sftp://conn-a")
         );
         assert_eq!(
-            build_remote_path("conn-a", "/pub/docs").expect("valid path"),
-            "sfm://remote/conn-a/pub/docs"
+            build_remote_path_with_scheme("conn-a", "/pub/docs", "sftp").expect("valid path"),
+            "sftp://conn-a/pub/docs"
         );
         assert_eq!(
-            build_remote_path("conn-a", "/pub/docs/").expect("valid path"),
-            "sfm://remote/conn-a/pub/docs"
+            build_remote_path_with_scheme("conn-a", "/pub/docs/", "sftp").expect("valid path"),
+            "sftp://conn-a/pub/docs"
         );
         assert_eq!(
-            build_remote_path("conn-a", "/").expect("valid path"),
-            "sfm://remote/conn-a"
+            build_remote_path_with_scheme("conn-a", "/", "sftp").expect("valid path"),
+            "sftp://conn-a"
         );
     }
 

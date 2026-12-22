@@ -120,7 +120,7 @@ pub struct UnlockOutcome {
 
 /// 判断一个路径是不是「值得尝试强制删除」的本地路径。
 ///
-/// 远程路径（`sfm://remote/...`）、虚拟位置（`sfm://locations`、
+/// 远程路径（`<scheme>://...`）、虚拟位置（`shell:MyComputerFolder`、
 /// `//wsl.localhost`、`//wsl$`）与 shell namespace 路径（`::{...}` / `shell:`）
 /// **一律不进**这条通道：远程服务器上的文件锁不在本机，本地怎么折腾都没用；
 /// shell namespace 不是本地磁盘路径。
@@ -836,7 +836,7 @@ mod tests {
 
     #[test]
     fn force_delete_candidate_rejects_remote_and_empty_paths() {
-        assert!(!is_force_delete_candidate("sfm://remote/host/path/file.txt"));
+        assert!(!is_force_delete_candidate("ftp://host/path/file.txt"));
         assert!(!is_force_delete_candidate(""));
         assert!(!is_force_delete_candidate("   "));
         assert!(!is_force_delete_candidate("/usr/local/bin"));
@@ -846,8 +846,8 @@ mod tests {
     #[test]
     fn force_delete_candidate_rejects_virtual_locations() {
         // 注释早已声明「虚拟位置一律不进」，此前只挡了 `sfm://`，wsl 虚拟位置漏挡。
-        assert!(!is_force_delete_candidate("sfm://locations"));
-        assert!(!is_force_delete_candidate("sfm://locations/downloads"));
+        assert!(!is_force_delete_candidate("shell:MyComputerFolder"));
+        assert!(!is_force_delete_candidate("shell:MyComputerFolder/downloads"));
         assert!(!is_force_delete_candidate("\\\\wsl.localhost\\Ubuntu\\home"));
         assert!(!is_force_delete_candidate("//wsl$/Ubuntu"));
     }

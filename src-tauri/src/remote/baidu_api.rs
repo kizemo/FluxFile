@@ -34,8 +34,9 @@
 // 未实证的部分在本文件里逐处标注「未实证」；调用方不得把它们当成已证结论。
 // ---------------------------------------------------------------------------
 
+use crate::remote::connection::RemoteProtocol;
 use crate::remote::error::{RemoteError, RemoteErrorKind};
-use crate::remote::path::build_remote_path;
+use crate::remote::path::build_remote_path_with_scheme;
 use crate::remote::provider::RemoteEntry;
 use crate::remote::sftp_provider::is_hidden_remote_name;
 use futures_util::StreamExt;
@@ -523,7 +524,12 @@ pub fn entry_name(entry: &BaiduFileEntry) -> Option<String> {
 /// **跳过它，而不是造一条半截数据**。
 pub fn to_remote_entry(connection_id: &str, entry: &BaiduFileEntry) -> Option<RemoteEntry> {
     let name = entry_name(entry)?;
-    let path = build_remote_path(connection_id, &entry.path)?;
+    let path = build_remote_path_with_scheme(
+        connection_id,
+        &entry.path,
+        RemoteProtocol::BaiduPan.url_scheme(),
+    )
+    .ok()?;
 
     let modified_seconds = if entry.server_mtime > 0 {
         entry.server_mtime
@@ -2057,7 +2063,7 @@ mod tests {
     fn the_entry_path_is_the_sfm_remote_path() {
         let entry = to_remote_entry("conn-a", &sample_entry()).expect("must map");
 
-        assert_eq!(entry.path, "sfm://remote/conn-a/01A_软件");
+        assert_eq!(entry.path, "baidupan://conn-a/01A_软件");
     }
 
     #[test]
@@ -2112,7 +2118,7 @@ mod tests {
         assert_eq!(mapped.len(), 2);
         assert!(mapped
             .iter()
-            .all(|entry| entry.path.starts_with("sfm://remote/conn-a/")));
+            .all(|entry| entry.path.starts_with("baidupan://conn-a/")));
     }
 
     #[test]

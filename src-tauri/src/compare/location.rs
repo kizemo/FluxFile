@@ -47,6 +47,15 @@ pub enum LocationRef {
         #[serde(rename = "connectionId")]
         connection_id: String,
         path: String,
+        /// 远程侧的协议 scheme（`ftp` / `ftps` / `sftp` / `baidupan` / …）。
+        ///
+        /// FORK-MODIFICATION 2026-12-22（批次 110）：远程路径的前缀换成了标准协议 URL，
+        /// 显示时要按真实 scheme 拼，不能一律写 `ftp`。
+        ///
+        /// 前端 `CompareLocation` 一直带这个字段（缺失时是迁移前的老数据），
+        /// 这里只做**显示用**的兜底 —— 权威仍然是连接表里的 `protocol`。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scheme: Option<String>,
     },
 }
 
@@ -61,6 +70,20 @@ impl LocationRef {
         LocationRef::Remote {
             connection_id: connection_id.into(),
             path: path.into(),
+            scheme: None,
+        }
+    }
+
+    /// 带协议 scheme 的远程侧。
+    pub fn remote_with_scheme(
+        connection_id: impl Into<String>,
+        path: impl Into<String>,
+        scheme: impl Into<String>,
+    ) -> Self {
+        LocationRef::Remote {
+            connection_id: connection_id.into(),
+            path: path.into(),
+            scheme: Some(scheme.into()),
         }
     }
 
@@ -71,7 +94,14 @@ impl LocationRef {
             LocationRef::Remote {
                 connection_id,
                 path,
-            } => format!("sfm://remote/{connection_id}{path}"),
+                scheme,
+            } => {
+                // scheme 缺失（迁移前落盘的比较记录）时退回 `ftp` ——
+                // 与前端 `compareLocationLabel` 的兜底口径一致。
+                let scheme = scheme.as_deref().unwrap_or("ftp");
+
+                format!("{scheme}://{connection_id}{path}")
+            }
         }
     }
 
@@ -93,10 +123,12 @@ impl LocationRef {
             LocationRef::Remote {
                 connection_id,
                 path,
+                scheme,
             } => {
                 LocationRef::Remote {
                     connection_id: connection_id.clone(),
                     path: join_remote_base(path, rel_path),
+                    scheme: scheme.clone(),
                 }
             }
         }

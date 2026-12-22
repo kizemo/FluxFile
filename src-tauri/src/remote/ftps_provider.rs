@@ -57,10 +57,11 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 
+use super::connection::RemoteProtocol;
 use super::error::{HostKeyIdentity, RemoteError};
 use super::ftp_provider::{list_via_control, FtpControl};
 use super::known_hosts::{self, HostKeyDecision, KnownHostEntry, TrustKind};
-use super::path::{build_remote_path, normalize_remote_path};
+use super::path::{build_remote_path_with_scheme, normalize_remote_path};
 use super::provider::{RemoteEntry, RemoteProvider};
 use super::registry::{self, ResolvedConnection};
 use super::sftp_provider::is_hidden_remote_name;
@@ -402,9 +403,11 @@ impl FtpsRemoteProvider {
             // **先算再移**：结构体字面量里 `name` 字段拿走所有权之后
             // 就不能再借用了，所以隐藏判定必须在构造之前完成。
             let is_hidden = is_hidden_remote_name(&name);
-            let path = build_remote_path(&connection_id, &child).ok_or_else(|| {
-                RemoteError::unknown(format!("拼不出合法的远端路径：{connection_id}{child}"))
-            })?;
+            let path =
+                build_remote_path_with_scheme(&connection_id, &child, RemoteProtocol::FtpsExplicit.url_scheme())
+                    .map_err(|message| {
+                        RemoteError::unknown(format!("拼不出合法的远端路径：{message}"))
+                    })?;
 
             entries.push(RemoteEntry {
                 path,
@@ -579,6 +582,9 @@ pub type SendStream = tokio_rustls::client::TlsStream<TransportStream>;
 
 #[async_trait]
 impl RemoteProvider for FtpsRemoteProvider {
+    fn url_scheme(&self) -> &'static str {
+        RemoteProtocol::FtpsExplicit.url_scheme()
+    }
     async fn read_dir(
         &self,
         connection_id: &str,

@@ -47,8 +47,9 @@
 // 未实证的部分在本文件里逐处标注「未实证」；调用方不得把它们当成已证结论。
 // ---------------------------------------------------------------------------
 
+use crate::remote::connection::RemoteProtocol;
 use crate::remote::error::{RemoteError, RemoteErrorKind};
-use crate::remote::path::{build_remote_path, join_remote_parent_and_name};
+use crate::remote::path::{build_remote_path_with_scheme, join_remote_parent_and_name};
 use crate::remote::provider::RemoteEntry;
 use crate::remote::sftp_provider::is_hidden_remote_name;
 use serde::{Deserialize, Deserializer};
@@ -1009,7 +1010,12 @@ pub fn to_remote_entry(
     }
 
     let remote_path = join_remote_parent_and_name(dir_path, &name);
-    let path = build_remote_path(connection_id, &remote_path)?;
+    let path = build_remote_path_with_scheme(
+        connection_id,
+        &remote_path,
+        RemoteProtocol::QuarkPan.url_scheme(),
+    )
+    .ok()?;
 
     Some(RemoteEntry {
         is_hidden: is_hidden_remote_name(&name),
@@ -2250,7 +2256,7 @@ mod tests {
 
         let remote = to_remote_entry("conn-a", "/docs", &entry).expect("entry");
 
-        assert_eq!(remote.path, "sfm://remote/conn-a/docs/a.txt");
+        assert_eq!(remote.path, "quark://conn-a/docs/a.txt");
     }
 
     #[test]
@@ -2262,7 +2268,7 @@ mod tests {
 
         let remote = to_remote_entry("conn-a", "/", &entry).expect("entry");
 
-        assert_eq!(remote.path, "sfm://remote/conn-a/a.txt");
+        assert_eq!(remote.path, "quark://conn-a/a.txt");
     }
 
     #[test]

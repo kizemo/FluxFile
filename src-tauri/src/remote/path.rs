@@ -2,7 +2,14 @@
 // License: GNU GPLv3 or later. See the license file in the project root for more information.
 // Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 
-//! 远程空间的路径族：`sfm://remote/<连接id>/<远端路径>`。
+//! 远程空间的路径族：`<scheme>://<连接id>/<远端路径>`。
+//!
+//! FORK-MODIFICATION 2026-12-22（批次 110）：协议前缀从自定义地址名 `sfm://remote`
+//! 换成**标准协议 URL**（`ftp://` / `ftps://` / `sftp://` / `baidupan://` /
+//! `quark://` / `aliyunpan://` / `onedrive://`）。
+//!
+//! 为什么要换：`sfm:` 是应用私有的地址名，Windows 与外部工具都不认识；
+//! 换成标准协议 URL 之后，路径自带「这是远程、这是哪个协议」的信息。
 //!
 //! 这是整个功能**唯一的跨语言共享契约**，前端 `src/utils/remote-paths.ts`
 //! 是本文件的逐条镜像。两边必须通过同一组断言，任何一侧改动都要同步另一侧。
@@ -17,8 +24,17 @@
 
 use crate::remote::error::RemoteError;
 
-/// 远程空间根路径，等于前端 `REMOTE_SCHEME`。
-pub const REMOTE_SCHEME: &str = "sfm://remote";
+/// 远程空间根（连接列表页）的地址字面量，等于前端 `REMOTE_ROOT_PATH`。
+///
+/// 它**不是**某台服务器上的目录，它本来就是「连接清单」这一层。
+pub const REMOTE_ROOT_PATH: &str = "ftp://";
+
+/// 远程路径允许使用的协议 scheme（白名单），等于前端 `REMOTE_URL_SCHEMES`。
+///
+/// `ftps_explicit` / `ftps_implicit` 都映射到 `ftps`；四家网盘各有各的 scheme。
+pub const REMOTE_URL_SCHEMES: [&str; 7] = [
+    "ftp", "ftps", "sftp", "baidupan", "quark", "aliyunpan", "onedrive",
+];
 
 /// 一条解析后的远程路径。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +42,8 @@ pub struct RemotePath {
     pub connection_id: String,
     /// 恒以 `/` 开头；根目录为 `"/"`；不含尾斜杠（根目录除外）。
     pub remote_path: String,
+    /// 本条路径使用的协议 scheme（白名单内）。
+    pub scheme: String,
 }
 
 /// 连接 id 是否可用：非空，且不含正反斜杠。
@@ -67,25 +85,66 @@ pub fn normalize_remote_path(remote_path: &str) -> Option<String> {
     Some(format!("/{}", segments.join("/")))
 }
 
-/// 是否落在 `sfm://remote` 前缀下。
+/// 把一段原始 scheme 归一成合法的远程 scheme。
 ///
-/// 注意：这**不**保证路径合法 —— `sfm://remote/c/../x` 前缀成立，
-/// 但 `parse_remote_path` 对它返回 `None`。两者分工不同，不要混用。
-///
-/// 批次 88（P1-2 第二阶段）：改为 [`crate::path_site::site_of`] 的**派生判定**
-/// （`site_of(path) == PathSite::Remote`），站点判定只在 `path_site` 一处实现；
-/// 因此与 `site_of` 一样会先剥离首尾空白（`"  sfm://remote/x  "` 也判为远程），
-/// 大小写敏感与边界规则（`sfm://remote/`、`sfm://remotex` 不是远程）保持不变。
-pub fn is_remote_path(path: &str) -> bool {
-    crate::path_site::site_of(path) == crate::path_site::PathSite::Remote
+/// trim + 小写；命中 [`REMOTE_URL_SCHEMES`] 才返回，否则返回 `None`。
+pub fn normalize_remote_scheme(raw: &str) -> Option<String> {
+    let normalized = raw.trim().to_ascii_lowercase();
+
+    if REMOTE_URL_SCHEMES.contains(&normalized.as_str()) {
+        Some(normalized)
+    } else {
+        None
+    }
 }
 
-/// 解析并规范化。任一段是 `.` / `..`，或连接 id 为空，返回 `None`。
+/// 取一条路径的远程 scheme。
+///
+/// 做法：trim 后取 `://` 之前的前缀，再走 [`normalize_remote_scheme`]。
+/// `ftp://` → `ftp`；`ftp://conn/pub` → `ftp`；
+/// `C:/x` / `shell:MyComputerFolder` / `<scheme>://` → `None`。
+pub fn remote_url_scheme_of(path: &str) -> Option<String> {
+    let trimmed = path.trim();
+    let separator_index = trimmed.find("://")?;
+
+    if separator_index == 0 {
+        return None;
+    }
+
+    normalize_remote_scheme(&trimmed[..separator_index])
+}
+
+/// 是否是一条远程路径（scheme 命中白名单即真）。
+///
+/// 注意：这**不**保证路径合法 —— `ftp://c/../x` 前缀成立，
+/// 但 `parse_remote_path` 对它返回 `None`。两者分工不同，不要混用。
+///
+/// 批次 88（P1-2 第二阶段）起它与 [`crate::path_site::site_of`] 的
+/// `PathSite::Remote` 判定共用同一个原语（`remote_url_scheme_of`），
+/// 因此两侧永远一致；与 `site_of` 一样会先剥离首尾空白。
+pub fn is_remote_path(path: &str) -> bool {
+    remote_url_scheme_of(path).is_some()
+}
+
+/// 是否恰好是**远程空间的根**（`ftp://`，可带一个尾斜杠）。
+///
+/// 它是 `is_remote_path` 的特例，但 `parse_remote_path` 对它返回 `None` ——
+/// 根上没有一个「连接 id + 远端路径」可以解析出来。
+pub fn is_remote_root_path(path: &str) -> bool {
+    let normalized = path.trim().to_ascii_lowercase();
+
+    normalized == "ftp://" || normalized == "ftp:///"
+}
+
+/// 解析并规范化。scheme 非法、连接 id 为空、任一段是 `.` / `..` 时返回 `None`。
 pub fn parse_remote_path(path: &str) -> Option<RemotePath> {
-    let remainder = path.strip_prefix(&format!("{REMOTE_SCHEME}/"))?;
+    let trimmed = path.trim();
+    let scheme = remote_url_scheme_of(trimmed)?;
+    let separator_index = trimmed.find("://")?;
+    let remainder = &trimmed[separator_index + 3..];
 
     // 连接 id 取「首个斜杠之前」的那一段，不折叠空段 ——
-    // 否则 `sfm://remote//pub` 会被折叠成合法的 `pub` 连接。
+    // 否则 `ftp:////pub` 会被折叠成合法的 `pub` 连接。
     let (connection_id, tail) = match remainder.split_once('/') {
         Some((head, tail)) => (head, tail),
         None => (remainder, ""),
@@ -100,44 +159,69 @@ pub fn parse_remote_path(path: &str) -> Option<RemotePath> {
     Some(RemotePath {
         connection_id: connection_id.to_string(),
         remote_path,
+        scheme,
     })
 }
 
-/// 反向构造。`remote_path` 为 `""` 或 `"/"` 时产出连接根。
-/// 连接 id 为空或含正反斜杠时返回 `None`。
-pub fn build_remote_path(connection_id: &str, remote_path: &str) -> Option<String> {
+/// 反向构造（指定 scheme）。`remote_path` 为 `""` 或 `"/"` 时产出连接根。
+///
+/// 连接 id 为空或含正反斜杠、scheme 不在白名单内、路径段含 `.` / `..` 时返回 `Err`。
+pub fn build_remote_path_with_scheme(
+    connection_id: &str,
+    remote_path: &str,
+    scheme: &str,
+) -> Result<String, String> {
+    let scheme = normalize_remote_scheme(scheme)
+        .ok_or_else(|| format!("未知的远程协议 scheme：{scheme:?}"))?;
+
     if !is_valid_connection_id(connection_id) {
-        return None;
+        return Err(format!("连接 id 不合法：{connection_id:?}"));
     }
 
-    let segments = normalize_remote_segments(remote_path)?;
+    let segments = normalize_remote_segments(remote_path)
+        .ok_or_else(|| format!("远端路径不合法：{remote_path}"))?;
 
     if segments.is_empty() {
-        return Some(format!("{REMOTE_SCHEME}/{connection_id}"));
+        return Ok(format!("{scheme}://{connection_id}"));
     }
 
-    Some(format!(
-        "{REMOTE_SCHEME}/{connection_id}/{}",
-        segments.join("/")
-    ))
+    Ok(format!("{scheme}://{connection_id}/{}", segments.join("/")))
 }
 
-/// `sfm://remote/<连接id>`。连接 id 非法时返回 `None`。
-pub fn build_remote_connection_path(connection_id: &str) -> Option<String> {
+/// `<scheme>://<连接id>`。连接 id 非法或 scheme 未知时返回 `Err`。
+pub fn build_remote_connection_path_with_scheme(
+    connection_id: &str,
+    scheme: &str,
+) -> Result<String, String> {
+    let scheme = normalize_remote_scheme(scheme)
+        .ok_or_else(|| format!("未知的远程协议 scheme：{scheme:?}"))?;
+
     if !is_valid_connection_id(connection_id) {
-        return None;
+        return Err(format!("连接 id 不合法：{connection_id:?}"));
     }
 
-    Some(format!("{REMOTE_SCHEME}/{connection_id}"))
+    Ok(format!("{scheme}://{connection_id}"))
 }
 
-/// 词法父级。已在连接根时返回 `Some("sfm://remote")`；已在根或路径非法时返回 `None`。
+/// 反向构造（默认 `ftp` scheme）的 Option 版包装。
+///
+/// 与前端 `buildRemotePath(connectionId, remotePath)` 的默认参数一致。
+pub fn build_remote_path(connection_id: &str, remote_path: &str) -> Option<String> {
+    build_remote_path_with_scheme(connection_id, remote_path, "ftp").ok()
+}
+
+/// `<scheme>://<连接id>`（默认 `ftp` scheme）的 Option 版包装。
+pub fn build_remote_connection_path(connection_id: &str) -> Option<String> {
+    build_remote_connection_path_with_scheme(connection_id, "ftp").ok()
+}
+
+/// 词法父级。已在连接根时返回 `Some(REMOTE_ROOT_PATH)`；路径非法时返回 `None`。
 pub fn get_remote_parent_path(path: &str) -> Option<String> {
     let parsed = parse_remote_path(path)?;
 
     if parsed.remote_path == "/" {
         return if is_remote_path(path) {
-            Some(REMOTE_SCHEME.to_string())
+            Some(REMOTE_ROOT_PATH.to_string())
         } else {
             None
         };
@@ -148,10 +232,10 @@ pub fn get_remote_parent_path(path: &str) -> Option<String> {
     // 此分支下 `remote_path` 恒以 `/` 开头且长度 > 1，故左半段必然非空。
     let (parent, _leaf) = parsed.remote_path.rsplit_once('/')?;
 
-    build_remote_path(&parsed.connection_id, parent)
+    build_remote_path_with_scheme(&parsed.connection_id, parent, &parsed.scheme).ok()
 }
 
-/// 是否恰好是某个连接的根（`sfm://remote/<连接id>`，可带尾斜杠）。
+/// 是否恰好是某个连接的根（`<scheme>://<连接id>`，可带尾斜杠）。
 pub fn is_remote_connection_root_path(path: &str) -> bool {
     parse_remote_path(path).is_some_and(|parsed| parsed.remote_path == "/")
 }
@@ -273,98 +357,158 @@ mod tests {
     #[test]
     fn parses_connection_root_and_nested_paths() {
         assert_eq!(
-            parse_remote_path("sfm://remote/conn-a"),
+            parse_remote_path("ftp://conn-a"),
             Some(RemotePath {
                 connection_id: "conn-a".to_string(),
-                remote_path: "/".to_string()
+                remote_path: "/".to_string(),
+                scheme: "ftp".to_string()
             })
         );
         assert_eq!(
-            parse_remote_path("sfm://remote/conn-a/"),
+            parse_remote_path("ftp://conn-a/"),
             Some(RemotePath {
                 connection_id: "conn-a".to_string(),
-                remote_path: "/".to_string()
+                remote_path: "/".to_string(),
+                scheme: "ftp".to_string()
             })
         );
         assert_eq!(
-            parse_remote_path("sfm://remote/conn-a/pub"),
+            parse_remote_path("ftp://conn-a/pub"),
             Some(RemotePath {
                 connection_id: "conn-a".to_string(),
-                remote_path: "/pub".to_string()
+                remote_path: "/pub".to_string(),
+                scheme: "ftp".to_string()
             })
         );
         assert_eq!(
-            parse_remote_path("sfm://remote/conn-a/pub/docs/"),
+            parse_remote_path("ftp://conn-a/pub/docs/"),
             Some(RemotePath {
                 connection_id: "conn-a".to_string(),
-                remote_path: "/pub/docs".to_string()
+                remote_path: "/pub/docs".to_string(),
+                scheme: "ftp".to_string()
             })
         );
     }
 
     #[test]
+    fn every_allowed_scheme_round_trips() {
+        for scheme in REMOTE_URL_SCHEMES {
+            let parsed = parse_remote_path(&format!("{scheme}://conn-a/pub")).expect("valid");
+
+            assert_eq!(parsed.scheme, scheme);
+            assert_eq!(parsed.connection_id, "conn-a");
+            assert_eq!(parsed.remote_path, "/pub");
+        }
+    }
+
+    #[test]
+    fn scheme_matching_is_case_insensitive() {
+        assert_eq!(
+            parse_remote_path("SFTP://conn-a/pub").map(|parsed| parsed.scheme),
+            Some("sftp".to_string())
+        );
+        assert_eq!(
+            parse_remote_path("  FTP://conn-a/pub  ").map(|parsed| parsed.scheme),
+            Some("ftp".to_string())
+        );
+        assert_eq!(normalize_remote_scheme("  BaiduPan "), Some("baidupan".to_string()));
+        assert_eq!(normalize_remote_scheme("http"), None);
+        assert_eq!(normalize_remote_scheme("sfm"), None);
+    }
+
+    #[test]
     fn collapses_repeated_slashes() {
         assert_eq!(
-            parse_remote_path("sfm://remote/conn-a/pub//docs"),
+            parse_remote_path("ftp://conn-a/pub//docs"),
             Some(RemotePath {
                 connection_id: "conn-a".to_string(),
-                remote_path: "/pub/docs".to_string()
+                remote_path: "/pub/docs".to_string(),
+                scheme: "ftp".to_string()
             })
         );
     }
 
     #[test]
     fn rejects_dot_and_dot_dot_segments() {
-        assert_eq!(parse_remote_path("sfm://remote/conn-a/pub/./docs"), None);
-        assert_eq!(parse_remote_path("sfm://remote/conn-a/pub/../etc"), None);
+        assert_eq!(parse_remote_path("ftp://conn-a/pub/./docs"), None);
+        assert_eq!(parse_remote_path("ftp://conn-a/pub/../etc"), None);
     }
 
     #[test]
     fn rejects_scheme_root_and_empty_connection_id() {
-        assert_eq!(parse_remote_path("sfm://remote"), None);
-        assert_eq!(parse_remote_path("sfm://remote/"), None);
-        assert_eq!(parse_remote_path("sfm://remote//pub"), None);
-        assert_eq!(parse_remote_path("sfm://remotex/conn-a"), None);
+        assert_eq!(parse_remote_path("ftp://"), None);
+        assert_eq!(parse_remote_path("ftp:///"), None);
+        assert_eq!(parse_remote_path("ftp:////pub"), None);
+        assert_eq!(parse_remote_path("http://conn-a"), None);
         assert_eq!(parse_remote_path("C:/Users"), None);
     }
 
     #[test]
     fn detects_the_scheme_prefix_independently_of_validity() {
-        assert!(is_remote_path("sfm://remote"));
-        assert!(is_remote_path("sfm://remote/conn-a/pub/../x"));
-        assert!(!is_remote_path("sfm://locations"));
+        assert!(is_remote_path("ftp://"));
+        assert!(is_remote_path("ftp://conn-a/pub/../x"));
+        assert!(!is_remote_path("shell:MyComputerFolder"));
         assert!(!is_remote_path("C:/Users"));
     }
 
     #[test]
     fn remote_detection_follows_site_of_boundary_and_trims_whitespace() {
-        assert!(is_remote_path("sfm://remote/"));
-        assert!(is_remote_path("  sfm://remote/conn-a/  "));
-        assert!(!is_remote_path("sfm://remotex/conn-a"));
-        assert!(!is_remote_path("SFM://REMOTE/conn-a"));
+        assert!(is_remote_path("ftp://"));
+        assert!(is_remote_path("  ftp://conn-a/  "));
+        assert!(!is_remote_path("ftpx://conn-a"));
+        assert!(is_remote_path("FTP://conn-a"));
+    }
+
+    #[test]
+    fn detects_the_remote_root() {
+        assert!(is_remote_root_path("ftp://"));
+        assert!(is_remote_root_path("ftp:///"));
+        assert!(is_remote_root_path("  FTP://  "));
+        assert!(!is_remote_root_path("ftp://conn-a"));
+        assert!(!is_remote_root_path("sftp://"));
+        assert!(!is_remote_root_path("C:/Users"));
     }
 
     #[test]
     fn builds_canonical_paths() {
         assert_eq!(
             build_remote_path("conn-a", "").as_deref(),
-            Some("sfm://remote/conn-a")
+            Some("ftp://conn-a")
         );
         assert_eq!(
             build_remote_path("conn-a", "/").as_deref(),
-            Some("sfm://remote/conn-a")
+            Some("ftp://conn-a")
         );
         assert_eq!(
             build_remote_path("conn-a", "/pub/docs/").as_deref(),
-            Some("sfm://remote/conn-a/pub/docs")
+            Some("ftp://conn-a/pub/docs")
         );
         assert_eq!(build_remote_path("", "/pub"), None);
         assert_eq!(build_remote_path("a/b", "/pub"), None);
         assert_eq!(
             build_remote_connection_path("conn-a").as_deref(),
-            Some("sfm://remote/conn-a")
+            Some("ftp://conn-a")
         );
         assert_eq!(build_remote_connection_path(""), None);
+    }
+
+    #[test]
+    fn builds_canonical_paths_per_scheme() {
+        assert_eq!(
+            build_remote_path_with_scheme("conn-a", "/pub/docs", "sftp").as_deref(),
+            Ok("sftp://conn-a/pub/docs")
+        );
+        assert_eq!(
+            build_remote_path_with_scheme("conn-a", "", "baidupan").as_deref(),
+            Ok("baidupan://conn-a")
+        );
+        assert_eq!(
+            build_remote_connection_path_with_scheme("conn-a", "quark").as_deref(),
+            Ok("quark://conn-a")
+        );
+        // 未知 scheme 一律拒绝。
+        assert!(build_remote_path_with_scheme("conn-a", "/pub", "http").is_err());
+        assert!(build_remote_connection_path_with_scheme("conn-a", "sfm").is_err());
     }
 
     #[test]
@@ -375,25 +519,54 @@ mod tests {
 
             assert_eq!(parsed.connection_id, "conn-a");
             assert_eq!(parsed.remote_path, remote);
+            assert_eq!(parsed.scheme, "ftp");
+        }
+    }
+
+    #[test]
+    fn round_trips_build_and_parse_per_scheme() {
+        for scheme in REMOTE_URL_SCHEMES {
+            let built =
+                build_remote_path_with_scheme("conn-a", "/pub/docs", scheme).expect("valid scheme");
+            let parsed = parse_remote_path(&built).expect("built path must parse");
+
+            assert_eq!(parsed.scheme, scheme);
+            assert_eq!(parsed.remote_path, "/pub/docs");
         }
     }
 
     #[test]
     fn walks_up_to_the_scheme_root() {
         assert_eq!(
-            get_remote_parent_path("sfm://remote/conn-a/pub/docs").as_deref(),
-            Some("sfm://remote/conn-a/pub")
+            get_remote_parent_path("ftp://conn-a/pub/docs").as_deref(),
+            Some("ftp://conn-a/pub")
         );
         assert_eq!(
-            get_remote_parent_path("sfm://remote/conn-a/pub").as_deref(),
-            Some("sfm://remote/conn-a")
+            get_remote_parent_path("ftp://conn-a/pub").as_deref(),
+            Some("ftp://conn-a")
         );
         assert_eq!(
-            get_remote_parent_path("sfm://remote/conn-a").as_deref(),
-            Some("sfm://remote")
+            get_remote_parent_path("ftp://conn-a").as_deref(),
+            Some("ftp://")
         );
-        assert_eq!(get_remote_parent_path("sfm://remote"), None);
+        assert_eq!(get_remote_parent_path("ftp://"), None);
         assert_eq!(get_remote_parent_path("C:/Users"), None);
+    }
+
+    #[test]
+    fn walks_up_keeping_the_original_scheme() {
+        assert_eq!(
+            get_remote_parent_path("sftp://conn-a/pub/docs").as_deref(),
+            Some("sftp://conn-a/pub")
+        );
+        assert_eq!(
+            get_remote_parent_path("sftp://conn-a/pub").as_deref(),
+            Some("sftp://conn-a")
+        );
+        assert_eq!(
+            get_remote_parent_path("sftp://conn-a").as_deref(),
+            Some("ftp://")
+        );
     }
 
     #[test]
@@ -410,10 +583,11 @@ mod tests {
 
     #[test]
     fn detects_connection_roots() {
-        assert!(is_remote_connection_root_path("sfm://remote/conn-a"));
-        assert!(is_remote_connection_root_path("sfm://remote/conn-a/"));
-        assert!(!is_remote_connection_root_path("sfm://remote"));
-        assert!(!is_remote_connection_root_path("sfm://remote/conn-a/pub"));
+        assert!(is_remote_connection_root_path("ftp://conn-a"));
+        assert!(is_remote_connection_root_path("ftp://conn-a/"));
+        assert!(is_remote_connection_root_path("sftp://conn-a"));
+        assert!(!is_remote_connection_root_path("ftp://"));
+        assert!(!is_remote_connection_root_path("ftp://conn-a/pub"));
         assert!(!is_remote_connection_root_path("C:/Users"));
     }
 

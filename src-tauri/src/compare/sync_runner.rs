@@ -179,6 +179,7 @@ async fn create_directory(
         LocationRef::Remote {
             connection_id,
             path,
+            ..
         } => {
             let provider = provider.ok_or_else(|| "缺少远程连接，无法建目录".to_string())?;
 
@@ -205,6 +206,7 @@ async fn transfer_file(
             LocationRef::Remote {
                 connection_id,
                 path: target,
+                ..
             },
         ) => {
             let provider = provider.ok_or_else(|| "缺少远程连接，无法上传".to_string())?;
@@ -219,6 +221,7 @@ async fn transfer_file(
             LocationRef::Remote {
                 connection_id,
                 path: source,
+                ..
             },
             LocationRef::Local { path: target },
         ) => {
@@ -234,10 +237,12 @@ async fn transfer_file(
             LocationRef::Remote {
                 connection_id: source_connection,
                 path: source,
+                ..
             },
             LocationRef::Remote {
                 connection_id: target_connection,
                 path: target,
+                ..
             },
         ) => {
             let provider = provider.ok_or_else(|| "缺少远程连接，无法传输".to_string())?;

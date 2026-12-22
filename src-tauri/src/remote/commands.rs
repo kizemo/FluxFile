@@ -510,7 +510,7 @@ pub async fn remote_test_connection(
     connection_test::probe(&target).await
 }
 
-/// 把 `sfm://remote/<id>/<path>` 拆成 `(连接 id, 规范化远端路径)`。
+/// 把 `<scheme>://<id>/<path>` 拆成 `(连接 id, 规范化远端路径)`。
 ///
 /// **command 的入参校验在这里，不在 provider 里。** 前端可能传来任何东西
 /// （地址栏是用户手输的），而 provider 拿到的必须是已经过路径族规范化的值。
@@ -935,7 +935,7 @@ fn quark_provider(user_data_dir: &Path, app_data_dir: &Path) -> Box<dyn RemotePr
     )
 }
 
-/// 上传：**一批**本地路径 → 远端目录（`sfm://remote/<id>/<path>`）。
+/// 上传：**一批**本地路径 → 远端目录（`<scheme>://<id>/<path>`）。
 ///
 /// 目录会**递归**传整棵子树。本地符号链接既不跟随也不复制，原样进 `failures`。
 ///
@@ -1005,7 +1005,7 @@ pub async fn remote_download_paths(
 
     // 先把「覆盖名单」拆成 (连接 id, 远端路径)：
     // 后端比的是**规范化后的远端路径**（`/pub/readme.txt`），
-    // 而前端手里通常是 `sfm://remote/<id>/pub/readme.txt`。
+    // 而前端手里通常是 `<scheme>://<id>/pub/readme.txt`。
     // 两种写法都收下，省得前端自己拼。
     let mut overwrite: HashSet<String> = HashSet::new();
 
@@ -1229,7 +1229,7 @@ pub async fn remote_remove_path(
 
 /// 在远程目录里**新建一个目录**。
 ///
-/// `remote_path` 是**要创建的目录的完整路径**（`sfm://remote/<连接id>/<父目录>/<新名字>`）。
+/// `remote_path` 是**要创建的目录的完整路径**（`<scheme>://<连接id>/<父目录>/<新名字>`）。
 ///
 /// 「已存在视为成功」是 `RemoteProvider::make_dir` 的约定 —— 但实现方必须
 /// **真的确认过**（FTP 侧是失败之后列一次父目录，SFTP 侧是 `try_exists`），
@@ -1288,7 +1288,7 @@ pub async fn remote_make_dir(
 
 /// 把一个远程条目**在原目录内**改名。
 ///
-/// `from_path` 是被改名的条目（完整 `sfm://remote/...` 路径），
+/// `from_path` 是被改名的条目（完整 `<scheme>://...` 路径），
 /// `new_name` 是**新名字**（不是完整路径）。
 ///
 /// 传「名字」而不是「目标路径」是有意的：改名就是**在原目录内换个名字**，

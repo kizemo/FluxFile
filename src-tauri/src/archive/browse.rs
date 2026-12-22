@@ -4,8 +4,19 @@
 
 //! FORK-MODIFICATION 2026-12-19（批次 90）：「归档作为可浏览文件夹」后端实现。
 //!
-//! 路径协议：
-//! `sfm://archive/<归档本机绝对路径（正斜杠）>::<归档内相对路径（正斜杠，无首尾斜杠，根为空）>`
+//! FORK-MODIFICATION 2026-12-22（批次 110）：路径协议从自定义地址名
+//! `<archive-local-path>/<inner-path>` 换成**与 Windows 一致的普通路径**：
+//!
+//! ```text
+//! <归档包本机路径>/<包内路径>
+//! ```
+//!
+//! 例：`C:/Users/demo/a.zip/docs/readme`；归档根是 `C:/Users/demo/a.zip/`
+//! （**保留尾斜杠**）。UNC 同样成立：`//server/share/a.zip/docs/readme`。
+//!
+//! 为什么要换：`sfm:` 是应用私有的地址名，Windows 与外部工具都不认识；
+//! 归档路径本来就是一个真实存在的本机文件加一段包内相对路径，
+//! 用普通路径写法反而更贴近用户看到的东西。
 //!
 //! - 批次 90 首期只支持 **zip**；FORK-MODIFICATION 2026-12-19（批次 91）按
 //!   `ArchiveFormat` 枚举分派，扩展到 **tar / tar.gz / tar.bz2 / tar.xz / 7z / rar**。
@@ -32,10 +43,11 @@ use crate::dir_reader::read::get_mime_type;
 use crate::dir_reader::types::{DirContents, DirEntry, OpenedDirectoryTimes};
 use crate::utils::{metadata_times_unix_ms, normalize_path, path_extension_lowercase};
 
-/// 归档路径 scheme（不含尾斜杠）。
-pub const ARCHIVE_SCHEME: &str = "sfm://archive";
-const ARCHIVE_PREFIX: &str = "sfm://archive/";
-const INNER_SEPARATOR: &str = "::";
+/// 可作为「文件夹浏览」的归档后缀。
+///
+/// 单一来源在 `archive::formats`（与前端 `BROWSABLE_ARCHIVE_SUFFIXES` 对齐），
+/// 这里再导出一次，方便调用方只 import 归档浏览层。
+pub use super::formats::BROWSABLE_ARCHIVE_SUFFIXES;
 
 const ARCHIVE_ERROR_BROWSE_UNSUPPORTED: &str =
     "__ARCHIVE_BROWSE_UNSUPPORTED__";
@@ -49,13 +61,103 @@ pub struct ArchivePath {
     pub inner_path: String,
 }
 
-/// 一条路径是不是归档协议路径（整段等于 scheme，或 scheme 后紧跟 `/`）。
-pub fn is_archive_path(path: &str) -> bool {
+/// 归档本机路径归一：trim、反斜杠转正斜杠、去掉尾斜杠。
+fn normalize_archive_file_path(path: &str) -> String {
+    normalize_path(path.trim()).trim_end_matches('/').to_string()
+}
+
+/// 把一条路径**猜**成「归档路径」。
+///
+/// 规则：按 `/` 切段，从前往后找**第一个**「段名长度大于后缀长度、且小写后以某个
+/// 可浏览后缀结尾」的段；命中段之前（含该段）拼成归档本机路径，其后各段拼成
+/// 包内路径（没有则空串）。
+///
+/// 例：
+/// - `C:/Users/demo/a.zip/docs/readme` → 归档 `C:/Users/demo/a.zip`、包内 `docs/readme`
+/// - `//server/share/a.zip/docs` → 归档 `//server/share/a.zip`、包内 `docs`
+/// - `C:/Users/demo/a.zip` → 归档 `C:/Users/demo/a.zip`、包内 ``
+///
+/// 明确排除：空串、带 `://` 的（远程 URL）、`shell:` / `::{` 开头的（shell 命名空间）。
+pub fn split_archive_candidate(path: &str) -> Option<(String, String)> {
     let trimmed = path.trim();
-    trimmed == ARCHIVE_SCHEME
-        || trimmed
-            .strip_prefix(ARCHIVE_SCHEME)
-            .is_some_and(|rest| rest.starts_with('/'))
+
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    let normalized = normalize_path(trimmed);
+
+    if normalized.contains("://") {
+        return None;
+    }
+
+    let lower = normalized.to_ascii_lowercase();
+
+    if lower.starts_with("shell:") || lower.starts_with("::{") {
+        return None;
+    }
+
+    let segments: Vec<&str> = normalized.split('/').collect();
+    let mut archive_segment_index = None;
+
+    for (index, segment) in segments.iter().enumerate() {
+        let lower_segment = segment.to_ascii_lowercase();
+        let matched = BROWSABLE_ARCHIVE_SUFFIXES
+            .iter()
+            .any(|suffix| lower_segment.len() > suffix.len() && lower_segment.ends_with(suffix));
+
+        if matched {
+            archive_segment_index = Some(index);
+            break;
+        }
+    }
+
+    let archive_segment_index = archive_segment_index?;
+
+    let archive_path = segments[..=archive_segment_index].join("/");
+    let inner_path = segments[archive_segment_index + 1..]
+        .iter()
+        .filter(|segment| !segment.is_empty())
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("/");
+
+    Some((archive_path, inner_path))
+}
+
+/// 这条路径是不是归档协议路径（宽松判据：能不能拆出一个归档候选）。
+///
+/// 判据与前端 `isArchivePath` 一致。
+pub fn is_archive_path(path: &str) -> bool {
+    split_archive_candidate(path).is_some()
+}
+
+/// 这条路径是不是**已经位于归档内部**（严格判据）。
+///
+/// 与 [`is_archive_path`] 的区别：`C:/Data/a.zip` 这条**本机文件**路径同样能拆出候选，
+/// 但它不是「归档内部的位置」—— 归档内部的根一定带尾斜杠（`C:/Data/a.zip/`），
+/// 包内路径一定有非空 `inner_path`。
+///
+/// 这个区分是必须的：把本机的 `.zip` 文件误判成「已经在归档里」，
+/// 会让双击压缩包退化成「用默认程序打开」，也会让右键菜单误禁改名 / 删除。
+///
+/// 与前端 `isArchiveLocationPath` 逐字对齐。
+pub fn is_archive_location_path(path: &str) -> bool {
+    let trimmed = path.trim();
+
+    if trimmed.is_empty() {
+        return false;
+    }
+
+    let Some((_archive_path, inner_path)) = split_archive_candidate(trimmed) else {
+        return false;
+    };
+
+    if !inner_path.is_empty() {
+        return true;
+    }
+
+    normalize_path(trimmed).ends_with('/')
 }
 
 /// 把内部路径归一并切成安全段；遇到 `.` / `..` / 非法段返回 `None`。
@@ -77,32 +179,62 @@ fn split_inner_segments(inner_path: &str) -> Option<Vec<String>> {
 }
 
 /// 构造归档路径。`inner_path` 会被归一并去掉首尾斜杠。
+///
+/// 包内路径为空时产出**归档根**（保留尾斜杠）：`C:/Users/demo/a.zip/`。
 pub fn build_archive_path(archive_path: &str, inner_path: &str) -> String {
-    let archive = normalize_path(archive_path.trim())
-        .trim_end_matches('/')
-        .to_string();
+    let archive = normalize_archive_file_path(archive_path);
     let inner = split_inner_segments(inner_path)
         .map(|segments| segments.join("/"))
         .unwrap_or_default();
 
-    format!("{}{}{}{}", ARCHIVE_PREFIX, archive, INNER_SEPARATOR, inner)
+    if inner.is_empty() {
+        return format!("{archive}/");
+    }
+
+    format!("{archive}/{inner}")
 }
 
 /// 解析归档协议路径；不是归档路径或格式非法时返回 `None`。
-pub fn parse_archive_path(path: &str) -> Option<ArchivePath> {
-    let trimmed = path.trim();
-    let rest = trimmed.strip_prefix(ARCHIVE_PREFIX)?;
-    let (archive_raw, inner_raw) = match rest.split_once(INNER_SEPARATOR) {
-        Some((archive, inner)) => (archive, inner),
-        None => (rest, ""),
-    };
+/// 解析「读归档」入口用的目标；词法拆不出候选时，**尾斜杠形态**视为归档根。
+///
+/// 归档文件本身可能没有可浏览后缀（`renamed.bin` 实际是 zip），后端靠
+/// magic bytes 识别格式 —— 这时不能靠后缀猜「归档文件在哪一段」。
+/// 尾斜杠正是前端 `buildArchivePath(archive, '')` 产出的归档根形态，
+/// 所以在这个入口可以安全地把它当成归档根。
+///
+/// 注意：这层兜底**只加在读取入口**，不污染 `parse_archive_path` /
+/// `is_archive_path` / `is_archive_location_path` —— 站点判定仍走严格词法判据，
+/// 否则普通目录（`C:/Users/demo/`）会被误判成「已经在归档里」。
+fn parse_archive_read_target(path: &str) -> Option<ArchivePath> {
+    if let Some(parsed) = parse_archive_path(path) {
+        return Some(parsed);
+    }
 
-    let archive_path = normalize_path(archive_raw.trim()).trim_end_matches('/').to_string();
+    let normalized = path.trim().replace('\\', "/");
+    if !normalized.ends_with('/') {
+        return None;
+    }
+
+    let archive_path = normalized.trim_end_matches('/');
     if archive_path.is_empty() {
         return None;
     }
 
-    let segments = split_inner_segments(inner_raw)?;
+    Some(ArchivePath {
+        archive_path: archive_path.to_string(),
+        inner_path: String::new(),
+    })
+}
+
+pub fn parse_archive_path(path: &str) -> Option<ArchivePath> {
+    let (archive_raw, inner_raw) = split_archive_candidate(path)?;
+
+    let archive_path = normalize_archive_file_path(&archive_raw);
+    if archive_path.is_empty() {
+        return None;
+    }
+
+    let segments = split_inner_segments(&inner_raw)?;
     let inner_path = segments.join("/");
 
     Some(ArchivePath {
@@ -372,18 +504,7 @@ fn collect_rar_entries(archive_path: &Path) -> Result<Vec<ListedEntry>, String> 
 }
 
 fn is_browsable_format(format: Option<&ArchiveFormat>) -> bool {
-    matches!(
-        format,
-        Some(
-            ArchiveFormat::Zip
-                | ArchiveFormat::Tar
-                | ArchiveFormat::TarGz
-                | ArchiveFormat::TarBz2
-                | ArchiveFormat::TarXz
-                | ArchiveFormat::SevenZ
-                | ArchiveFormat::Rar
-        )
-    )
+    format.is_some_and(|format| format.is_browsable())
 }
 
 fn archive_browse_unsupported_error(archive_path: &Path) -> String {
@@ -395,7 +516,7 @@ fn archive_browse_unsupported_error(archive_path: &Path) -> String {
 }
 
 fn build_archive_tree(archive_path: &Path) -> Result<(TreeDir, fs::Metadata), String> {
-    let format = ArchiveFormat::from_path(archive_path);
+    let format = ArchiveFormat::detect_from_path(archive_path);
     if !is_browsable_format(format.as_ref()) {
         return Err(archive_browse_unsupported_error(archive_path));
     }
@@ -683,17 +804,17 @@ fn read_rar_entry(
 
 /// 读取归档内单个文件条目的内容（只读、不落盘、不做临时解压）。
 ///
-/// - `path`：归档协议路径（`sfm://archive/<归档路径>::<内部路径>`），必须指向文件条目。
+/// - `path`：归档协议路径（`<archive-local-path>/<inner-path>`），必须指向文件条目。
 /// - `max_bytes = Some(n)`：最多返回 n 字节，并报告是否截断；`None`：读完整内容。
 pub fn read_archive_entry_bytes(
     path: &str,
     max_bytes: Option<usize>,
 ) -> Result<ArchiveEntryBytes, String> {
-    let parsed = parse_archive_path(path)
+    let parsed = parse_archive_read_target(path)
         .ok_or_else(|| format!("Invalid archive path: {}", path))?;
 
     let archive_path = Path::new(&parsed.archive_path);
-    let format = ArchiveFormat::from_path(archive_path);
+    let format = ArchiveFormat::detect_from_path(archive_path);
     if !is_browsable_format(format.as_ref()) {
         return Err(archive_browse_unsupported_error(archive_path));
     }
@@ -866,10 +987,10 @@ fn extract_archive_entry_for_open_with_limit(
     cache_root: &Path,
     max_bytes: usize,
 ) -> Result<PathBuf, String> {
-    let parsed = parse_archive_path(path)
+    let parsed = parse_archive_read_target(path)
         .ok_or_else(|| format!("Invalid archive path: {}", path))?;
     let archive_path = Path::new(&parsed.archive_path);
-    let format = ArchiveFormat::from_path(archive_path);
+    let format = ArchiveFormat::detect_from_path(archive_path);
     if !is_browsable_format(format.as_ref()) {
         return Err(archive_browse_unsupported_error(archive_path));
     }
@@ -1070,7 +1191,7 @@ pub fn read_archive_dir(
     include_hidden: bool,
     include_item_counts: bool,
 ) -> Result<DirContents, String> {
-    let parsed = parse_archive_path(path)
+    let parsed = parse_archive_read_target(path)
         .ok_or_else(|| format!("Invalid archive path: {}", path))?;
     let archive_path = Path::new(&parsed.archive_path);
     let (root, metadata) = build_archive_tree(archive_path)?;
@@ -1210,7 +1331,7 @@ pub fn collect_archive_descendants(
     max_depth: u32,
     cap: usize,
 ) -> Result<Vec<ArchiveSearchHit>, String> {
-    let parsed = parse_archive_path(path)
+    let parsed = parse_archive_read_target(path)
         .ok_or_else(|| format!("Invalid archive path: {}", path))?;
     let (root, metadata) = build_archive_tree(Path::new(&parsed.archive_path))?;
     let segments = split_inner_segments(&parsed.inner_path)
@@ -1252,7 +1373,7 @@ fn accumulate_archive_dir_size(dir: &TreeDir, size: &mut u64, file_count: &mut u
 
 /// 计算归档内某目录的递归大小与条目数，返回 `(总字节数, 文件数, 子目录数)`。
 pub fn calculate_archive_dir_size(path: &str) -> Result<(u64, u64, u64), String> {
-    let parsed = parse_archive_path(path)
+    let parsed = parse_archive_read_target(path)
         .ok_or_else(|| format!("Invalid archive path: {}", path))?;
     let (root, _metadata) = build_archive_tree(Path::new(&parsed.archive_path))?;
     let segments = split_inner_segments(&parsed.inner_path)
@@ -1269,7 +1390,7 @@ pub fn calculate_archive_dir_size(path: &str) -> Result<(u64, u64, u64), String>
 
 /// 取归档路径对应条目的 `DirEntry`（根是归档文件本身的目录视图）。
 pub fn stat_archive_entry(path: &str) -> Result<DirEntry, String> {
-    let parsed = parse_archive_path(path)
+    let parsed = parse_archive_read_target(path)
         .ok_or_else(|| format!("Invalid archive path: {}", path))?;
     let archive_path = Path::new(&parsed.archive_path);
     let (root, metadata) = build_archive_tree(archive_path)?;
@@ -1280,7 +1401,7 @@ pub fn stat_archive_entry(path: &str) -> Result<DirEntry, String> {
 
     let segments = split_inner_segments(&parsed.inner_path)
         .ok_or_else(|| format!("Invalid archive path: {}", path))?;
-    let Some((node_name, parent_segments)) = segments.split_last() else {
+    let Some((node_name, _)) = segments.split_last() else {
         return Ok(archive_entry_from_metadata(&parsed.archive_path, &metadata));
     };
     let Some(node) = find_node(&root, &segments) else {
@@ -1290,7 +1411,7 @@ pub fn stat_archive_entry(path: &str) -> Result<DirEntry, String> {
     Ok(node_to_entry(
         &parsed.archive_path,
         node_name,
-        &parent_segments.join("/"),
+        &segments.join("/"),
         node,
         &metadata,
         true,
@@ -1324,25 +1445,26 @@ mod tests {
     #[test]
     fn build_and_parse_round_trip() {
         let built = build_archive_path("C:\\Users\\demo\\a.zip", "docs/readme");
-        assert_eq!(built, "sfm://archive/C:/Users/demo/a.zip::docs/readme");
+        assert_eq!(built, "C:/Users/demo/a.zip/docs/readme");
         let parsed = parse_archive_path(&built).unwrap();
         assert_eq!(parsed.archive_path, "C:/Users/demo/a.zip");
         assert_eq!(parsed.inner_path, "docs/readme");
 
         let root = build_archive_path("C:/Users/demo/a.zip", "");
-        assert_eq!(root, "sfm://archive/C:/Users/demo/a.zip::");
+        assert_eq!(root, "C:/Users/demo/a.zip/");
         assert_eq!(parse_archive_path(&root).unwrap().inner_path, "");
 
         let unc = build_archive_path("//server/share/a.zip", "");
-        assert_eq!(unc, "sfm://archive///server/share/a.zip::");
+        assert_eq!(unc, "//server/share/a.zip/");
     }
 
     #[test]
     fn rejects_unsafe_inner_segments() {
-        assert!(parse_archive_path("sfm://archive/C:/a.zip::../x").is_none());
-        assert!(parse_archive_path("sfm://archive/C:/a.zip::docs/../../../x").is_none());
-        assert!(parse_archive_path("sfm://archive/C:/a.zip::a:b").is_none());
-        assert!(!is_archive_path("sfm://archivex/C:/a.zip::"));
+        assert!(parse_archive_path("C:/a.zip/../x").is_none());
+        assert!(parse_archive_path("C:/a.zip/docs/../../../x").is_none());
+        assert!(parse_archive_path("C:/a.zip/a:b").is_none());
+        assert!(!is_archive_path("ftp://conn-a/pub"));
+        assert!(!is_archive_path("C:/Users/demo/notes.txt"));
     }
 
     #[test]
@@ -1438,6 +1560,13 @@ mod tests {
         assert!(child_entry.is_file);
         assert_eq!(child_entry.size, 11);
         assert_eq!(child_entry.ext.as_deref(), Some("txt"));
+        assert_eq!(child_entry.path, child);
+
+        let docs = build_archive_path(&zip_path, "docs");
+        let docs_entry = stat_archive_entry(&docs).unwrap();
+        assert!(docs_entry.is_dir);
+        assert_eq!(docs_entry.name, "docs");
+        assert_eq!(docs_entry.path, docs);
 
         assert!(stat_archive_entry(&build_archive_path(&zip_path, "missing.txt")).is_err());
         assert!(read_archive_dir(&child, true, true).is_err());
@@ -1607,6 +1736,77 @@ mod tests {
         assert!(error.contains(ARCHIVE_ERROR_BROWSE_UNSUPPORTED));
 
         let error = read_archive_entry_bytes(&root, None).unwrap_err();
+        assert!(error.contains(ARCHIVE_ERROR_BROWSE_UNSUPPORTED));
+    }
+
+    #[test]
+    fn sniffs_archive_format_from_magic_bytes() {
+        let temp = tempfile::tempdir().unwrap();
+        let tar_bytes = build_tar_bytes();
+
+        // zip 改成任意扩展名仍能按文件头识别并浏览。
+        for file_name in ["renamed.bin", "misleading.rar", "noext"] {
+            let zip_path = build_zip(&temp, file_name);
+            let root = build_archive_path(&zip_path, "");
+            let contents = read_archive_dir(&root, true, false).unwrap();
+            let names: Vec<&str> = contents.entries.iter().map(|entry| entry.name.as_str()).collect();
+            assert!(names.contains(&"docs"), "{file_name} should be browsed as zip");
+        }
+
+        // gzip 包裹的 tar 即使只以 .tar 命名，也能按内容识别为 tar.gz 并浏览。
+        let disguised = temp.path().join("disguised.tar");
+        fs::write(&disguised, compress_gz(&tar_bytes)).unwrap();
+        let disguised_normalized = disguised.to_string_lossy().replace('\\', "/");
+        let root = build_archive_path(&disguised_normalized, "");
+        let entries = read_archive_dir(&root, true, true).unwrap();
+        let names: Vec<&str> = entries.entries.iter().map(|entry| entry.name.as_str()).collect();
+        assert!(names.contains(&"docs"), "gzip-wrapped tar named .tar should browse");
+        let readme = read_archive_entry_bytes(
+            &build_archive_path(&disguised_normalized, "docs/readme.txt"),
+            None,
+        )
+        .unwrap();
+        assert_eq!(readme.bytes, b"hello world");
+
+        // bzip2 包裹的 tar 同样按内容识别（扩展名是 .bin）。
+        let disguised_bz2 = temp.path().join("disguised.bin");
+        fs::write(&disguised_bz2, compress_bz2(&tar_bytes)).unwrap();
+        let disguised_bz2_normalized = disguised_bz2.to_string_lossy().replace('\\', "/");
+        let entries =
+            read_archive_dir(&build_archive_path(&disguised_bz2_normalized, ""), true, false)
+                .unwrap();
+        let names: Vec<&str> = entries.entries.iter().map(|entry| entry.name.as_str()).collect();
+        assert!(names.contains(&"docs"), "bzip2-wrapped tar named .bin should browse");
+
+        // 7z 改名为 .dat 仍可浏览。
+        let seven_path = temp.path().join("bundle.dat");
+        crate::archive::formats::tests::build_7z_fixture(
+            &seven_path,
+            &[("hello.txt", &b"sevenz payload"[..])],
+        );
+        let seven_normalized = seven_path.to_string_lossy().replace('\\', "/");
+        let entries =
+            read_archive_dir(&build_archive_path(&seven_normalized, ""), true, false).unwrap();
+        let names: Vec<&str> = entries.entries.iter().map(|entry| entry.name.as_str()).collect();
+        assert!(names.contains(&"hello.txt"), "7z named .dat should browse");
+
+        // 真正的单文件 gzip 不能被误判成 tar.gz。
+        let gz_path = temp.path().join("plain.txt.gz");
+        let mut encoder =
+            flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder
+            .write_all(b"just a single compressed file, not a tar archive")
+            .unwrap();
+        fs::write(&gz_path, encoder.finish().unwrap()).unwrap();
+        let gz_root = build_archive_path(&gz_path.to_string_lossy().replace('\\', "/"), "");
+        let error = read_archive_dir(&gz_root, true, true).unwrap_err();
+        assert!(error.contains(ARCHIVE_ERROR_BROWSE_UNSUPPORTED));
+
+        // 普通文本回退扩展名判定，仍是不支持。
+        let txt_path = temp.path().join("notes.txt");
+        fs::write(&txt_path, b"plain text").unwrap();
+        let txt_root = build_archive_path(&txt_path.to_string_lossy().replace('\\', "/"), "");
+        let error = read_archive_dir(&txt_root, true, true).unwrap_err();
         assert!(error.contains(ARCHIVE_ERROR_BROWSE_UNSUPPORTED));
     }
 

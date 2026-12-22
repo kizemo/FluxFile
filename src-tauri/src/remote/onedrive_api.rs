@@ -31,8 +31,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::connection::RemoteProtocol;
 use super::error::{RemoteError, RemoteErrorKind};
-use super::path::{REMOTE_SCHEME, build_remote_path, join_remote_parent_and_name};
+use super::path::{build_remote_path_with_scheme, join_remote_parent_and_name};
 use super::provider::RemoteEntry;
 
 /// Microsoft Graph 的版本化根地址。
@@ -859,8 +860,17 @@ pub fn onedrive_graph_item_to_remote_entry(
 ) -> RemoteEntry {
     let name = item.name.clone();
     let remote_path = join_remote_parent_and_name(parent_remote_path, &name);
-    let path = build_remote_path(connection_id, &remote_path)
-        .unwrap_or_else(|| format!("{REMOTE_SCHEME}/{connection_id}{remote_path}"));
+    let path = build_remote_path_with_scheme(
+        connection_id,
+        &remote_path,
+        RemoteProtocol::OnedrivePan.url_scheme(),
+    )
+    .unwrap_or_else(|_| {
+        format!(
+            "{}://{connection_id}{remote_path}",
+            RemoteProtocol::OnedrivePan.url_scheme()
+        )
+    });
 
     let modified_time = item
         .last_modified_date_time
@@ -1248,7 +1258,7 @@ mod tests {
         let entry = onedrive_graph_item_to_remote_entry(&item, "conn-a", "/Documents");
 
         assert_eq!(entry.name, "报告 1.txt");
-        assert_eq!(entry.path, "sfm://remote/conn-a/Documents/报告 1.txt");
+        assert_eq!(entry.path, "onedrive://conn-a/Documents/报告 1.txt");
         assert!(!entry.is_dir);
         assert_eq!(entry.size, 12);
         assert_eq!(entry.modified_time, 1_705_314_600_000);
@@ -1268,7 +1278,7 @@ mod tests {
         let entry = onedrive_graph_item_to_remote_entry(&item, "conn-a", "/");
 
         assert!(entry.is_dir);
-        assert_eq!(entry.path, "sfm://remote/conn-a/子目录");
+        assert_eq!(entry.path, "onedrive://conn-a/子目录");
     }
 
     #[test]

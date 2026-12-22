@@ -38,8 +38,8 @@ mod tests {
 
     #[test]
     fn association_types_for_directories_archive_paths_and_files() {
-        let archive_dir = Path::new("sfm://archive/C:/Users/demo/search.zip::docs");
-        let nested_archive_dir = Path::new("sfm://archive/C:/Users/demo/search.zip::docs/sub");
+        let archive_dir = Path::new("C:/Users/demo/search.zip/docs");
+        let nested_archive_dir = Path::new("C:/Users/demo/search.zip/docs/sub");
         assert_eq!(
             association_types_for_path(archive_dir, true).unwrap(),
             vec!["Folder".to_string(), "Directory".to_string()]
@@ -49,7 +49,7 @@ mod tests {
             vec!["Folder".to_string(), "Directory".to_string()]
         );
 
-        let archive_file = Path::new("sfm://archive/C:/Users/demo/search.zip::docs/README.TXT");
+        let archive_file = Path::new("C:/Users/demo/search.zip/docs/README.TXT");
         assert_eq!(
             association_types_for_path(archive_file, false).unwrap(),
             vec![".txt".to_string()]

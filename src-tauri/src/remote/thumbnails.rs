@@ -170,12 +170,12 @@ mod tests {
     /// 三个注册点里唯一有逻辑的一环：把云端来的路径切成「连接 + 云端路径」。
     /// 切错了会连到**别人的账号**上去，所以这条必须钉住。
     ///
-    /// 前缀只能是 `sfm://remote/`（`remote/path.rs` 里的 `REMOTE_SCHEME`），**不是** `remote://`。
+    /// 前缀只能是白名单里的协议 scheme（`remote/path.rs` 里的 `REMOTE_URL_SCHEMES`），**不是** `remote://`。
     /// 直觉写法 `remote://conn/x.jpg` 会被 `strip_prefix` 直接判 `None`，
     /// 所以这条用例同时是「防止有人按直觉把前缀改回去」的哨兵。
     #[test]
     fn splits_a_remote_path_into_connection_and_path() {
-        let parsed = parse_remote_path("sfm://remote/conn-42/album/IMG_0001.jpg").unwrap();
+        let parsed = parse_remote_path("ftp://conn-42/album/IMG_0001.jpg").unwrap();
         assert_eq!(parsed.connection_id, "conn-42");
         assert!(
             parsed.remote_path.starts_with('/'),
@@ -197,9 +197,9 @@ mod tests {
     fn non_remote_path_is_not_parsed() {
         assert!(parse_remote_path("C:\\Users\\me\\a.png").is_none());
         assert!(parse_remote_path("/home/me/a.png").is_none());
-        assert!(parse_remote_path("sfm://remote").is_none());
-        assert!(parse_remote_path("sfm://remote/").is_none());
-        assert!(parse_remote_path("sfm://remote//pub").is_none());
+        assert!(parse_remote_path("ftp://").is_none());
+        assert!(parse_remote_path("ftp://").is_none());
+        assert!(parse_remote_path("ftp:///pub").is_none());
         assert!(parse_remote_path("remote://conn-42/album/IMG_0001.jpg").is_none());
         assert!(parse_remote_path("").is_none());
     }

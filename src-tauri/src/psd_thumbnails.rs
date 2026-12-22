@@ -440,7 +440,7 @@ fn ensure_psd_preview_cache_file(
 /// 目录项的元信息（它只拿到一个路径），让前端去猜一个 `modifiedTime` 只会
 /// 让缓存键失真 —— 键失真表现为「改了 PSD 还看到旧预览」。
 ///
-/// FORK-MODIFICATION 2026-12-19（批次 94）：归档协议路径（`sfm://archive/...`）
+/// FORK-MODIFICATION 2026-12-19（批次 94）：归档协议路径（`<archive-local-path>/<inner-path>`）
 /// 改为经 `stat_archive_entry` + `read_archive_entry_bytes` 取元信息与字节。
 fn generate_psd_preview_file(
     cache_dir: PathBuf,

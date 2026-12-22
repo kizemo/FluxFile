@@ -500,6 +500,7 @@ async fn collect_side(
         LocationRef::Remote {
             connection_id,
             path,
+            ..
         } => {
             let provider = resolve_provider(app, connection_id).await?;
             let on_progress = collect_progress_emitter(app, job_id, side, 0);

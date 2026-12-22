@@ -16,6 +16,10 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+use serde::Serialize;
+
+use crate::utils::normalize_path;
+
 use super::encoding::ArchiveCheckResult;
 use super::extract::{
     copy_with_periodic_cancel, extract_zip_to_directory_with_sink, is_safe_archive_relative_path,
@@ -24,6 +28,28 @@ use super::extract::{
 use super::jobs::{
     ProgressSink, ARCHIVE_ERROR_OUTPUT_ALREADY_EXISTS, ARCHIVE_ERROR_WRONG_PASSWORD,
 };
+
+/// 可作为「文件夹浏览」的归档后缀。
+///
+/// FORK-MODIFICATION 2026-12-22（批次 110）：与前端
+/// `src/utils/archive-paths.ts` 的 `BROWSABLE_ARCHIVE_SUFFIXES` 逐字对齐，
+/// 并作为**单一来源** —— 归档路径协议（`archive::browse`）判断「这条路径是不是
+/// 归档内部」时用的就是这张表，不能另起一份，否则两边会漂。
+///
+/// 单文件压缩（`.gz` / `.bz2` / `.xz`）不在此列 —— 它们没有目录层级。
+pub const BROWSABLE_ARCHIVE_SUFFIXES: [&str; 11] = [
+    ".tar.gz",
+    ".tgz",
+    ".tar.bz2",
+    ".tbz2",
+    ".tbz",
+    ".tar.xz",
+    ".txz",
+    ".tar",
+    ".zip",
+    ".7z",
+    ".rar",
+];
 
 /// 支持解压的压缩格式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,6 +64,86 @@ pub enum ArchiveFormat {
     Xz,
     SevenZ,
     Rar,
+}
+
+/// 供前端「按内容嗅探归档」使用的轻量描述。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveFormatInfo {
+    pub format: &'static str,
+    pub browsable: bool,
+    pub extractable: bool,
+}
+
+/// 嗅探一个本地文件是不是压缩包（先认文件头魔数，认不出再回退扩展名）。
+///
+/// 前端用它给改了名的压缩包兜底：双击打开（`browsable`）与右键「解压到」
+/// （`extractable`）。目录或不存在的路径一律返回 `None`，避免扩展名兜底把
+/// 名叫 `x.zip` 的目录误判成归档。
+#[tauri::command]
+pub fn detect_archive_format(path: String) -> Result<Option<ArchiveFormatInfo>, String> {
+    let path = PathBuf::from(normalize_path(&path));
+
+    if !path.is_file() {
+        return Ok(None);
+    }
+
+    let Some(format) = ArchiveFormat::detect_from_path(&path) else {
+        return Ok(None);
+    };
+
+    // FORK-MODIFICATION 2026-12-22（缺陷：双击 pptx/docx/xlsx 等被当成归档目录跳转）。
+    // Office 文档、电子书、jar/apk 本身就是 ZIP 容器，只看文件头魔数会误判成压缩包，
+    // 前端随即把「打开文件」当成「进入归档浏览」，双击应用文档就变成打不开的目录。
+    if format == ArchiveFormat::Zip && zip_looks_like_document_container(&path) {
+        return Ok(None);
+    }
+
+    Ok(Some(ArchiveFormatInfo {
+        format: format.as_str(),
+        browsable: format.is_browsable(),
+        extractable: true,
+    }))
+}
+
+/// 这个 ZIP 文件其实是办公文档 / 电子书 / 应用包（而不是给人解压的压缩包）吗？
+///
+/// 判据取自这些容器固定的内部结构，而不是扩展名（改名后的文档仍应正常打开）：
+/// - OOXML（docx / xlsx / pptx / docm / xlsm …）：根目录有 `[Content_Types].xml`
+/// - ODF（odt / ods / odp …）：根目录 `mimetype` 以 `application/vnd.oasis.opendocument` 开头
+/// - EPUB：根目录 `mimetype` 是 `application/epub+zip`
+/// - jar / apk：`META-INF/MANIFEST.MF` 或 `AndroidManifest.xml`
+fn zip_looks_like_document_container(path: &Path) -> bool {
+    let Ok(file) = fs::File::open(path) else {
+        return false;
+    };
+    let Ok(mut archive) = zip::ZipArchive::new(file) else {
+        return false;
+    };
+
+    if archive.by_name("[Content_Types].xml").is_ok() {
+        return true;
+    }
+    if archive.by_name("AndroidManifest.xml").is_ok() {
+        return true;
+    }
+    if archive.by_name("META-INF/MANIFEST.MF").is_ok() {
+        return true;
+    }
+
+    if let Ok(entry) = archive.by_name("mimetype") {
+        let mut content = String::new();
+        if entry.take(128).read_to_string(&mut content).is_ok() {
+            let lower = content.trim().to_ascii_lowercase();
+            if lower.starts_with("application/vnd.oasis.opendocument")
+                || lower.starts_with("application/epub+zip")
+            {
+                return true;
+            }
+        }
+    }
+
+    false
 }
 
 impl ArchiveFormat {
@@ -80,10 +186,259 @@ impl ArchiveFormat {
         None
     }
 
+    /// 格式的稳定短名（前端只需要知道「认出了什么」）。
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Zip => "zip",
+            Self::Tar => "tar",
+            Self::TarGz => "tar.gz",
+            Self::TarBz2 => "tar.bz2",
+            Self::TarXz => "tar.xz",
+            Self::Gz => "gz",
+            Self::Bz2 => "bz2",
+            Self::Xz => "xz",
+            Self::SevenZ => "7z",
+            Self::Rar => "rar",
+        }
+    }
+
+    /// 能不能作为文件夹浏览（与前端 `BROWSABLE_ARCHIVE_SUFFIXES` 对齐）。
+    ///
+    /// 这张表与 [`BROWSABLE_ARCHIVE_SUFFIXES`] 必须一致 —— 归档路径协议
+    /// （`archive::browse`）用后者判断「这条路径是不是归档内部」，
+    /// 用前者判断「这个格式能不能被浏览」，两者漂了就判错。
+    pub fn is_browsable(self) -> bool {
+        matches!(
+            self,
+            Self::Zip
+                | Self::Tar
+                | Self::TarGz
+                | Self::TarBz2
+                | Self::TarXz
+                | Self::SevenZ
+                | Self::Rar
+        )
+    }
+
+    /// 按文件头（魔数）嗅探格式；文件头认不出来时回退到扩展名判定。
+    ///
+    /// 浏览归档树（`archive::browse`）统一走这里，因此把 `.zip` 改名成 `.bin`、
+    /// 或把 `.tar.gz` 改名成 `.tar`，仍能按实际内容识别并打开。
+    pub fn detect_from_path(path: &Path) -> Option<Self> {
+        Self::sniff_magic(path).or_else(|| Self::from_path(path))
+    }
+
+    fn sniff_magic(path: &Path) -> Option<Self> {
+        let mut file = fs::File::open(path).ok()?;
+        let mut prefix = [0u8; 512];
+        let mut filled = 0usize;
+        while filled < prefix.len() {
+            match file.read(&mut prefix[filled..]) {
+                Ok(0) => break,
+                Ok(n) => filled += n,
+                Err(_) => break,
+            }
+        }
+        Self::detect_from_magic(path, &prefix[..filled])
+    }
+
+    fn detect_from_magic(path: &Path, prefix: &[u8]) -> Option<Self> {
+        if prefix.starts_with(b"PK\x03\x04")
+            || prefix.starts_with(b"PK\x05\x06")
+            || prefix.starts_with(b"PK\x07\x08")
+        {
+            return Some(Self::Zip);
+        }
+        if prefix.starts_with(&[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]) {
+            return Some(Self::SevenZ);
+        }
+        if prefix.starts_with(b"Rar!\x1A\x07") {
+            return Some(Self::Rar);
+        }
+        if looks_like_tar_header(prefix) {
+            return Some(Self::Tar);
+        }
+        if prefix.starts_with(&[0x1F, 0x8B]) {
+            return Some(Self::compressed_stream_format(path, TarCodec::Gz));
+        }
+        if prefix.starts_with(b"BZh") {
+            return Some(Self::compressed_stream_format(path, TarCodec::Bz2));
+        }
+        if prefix.starts_with(&[0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00]) {
+            return Some(Self::compressed_stream_format(path, TarCodec::Xz));
+        }
+        None
+    }
+
+    /// gzip / bzip2 / xz 流：解出前 512 字节看看是不是 tar —— 是就是 tar 压缩包，否则是单文件压缩。
+    fn compressed_stream_format(path: &Path, codec: TarCodec) -> Self {
+        let Ok(file) = fs::File::open(path) else {
+            return codec.single_file_format();
+        };
+        let decompressed = match codec {
+            TarCodec::Gz => read_decompressed_prefix(flate2::read::GzDecoder::new(file)),
+            TarCodec::Bz2 => read_decompressed_prefix(bzip2::read::BzDecoder::new(file)),
+            TarCodec::Xz => read_decompressed_prefix(xz2::read::XzDecoder::new(file)),
+        };
+        if looks_like_tar_header(&decompressed) {
+            codec.tar_format()
+        } else {
+            codec.single_file_format()
+        }
+    }
+
     /// 这个格式能不能带密码。
     pub fn supports_password(&self) -> bool {
         matches!(self, Self::Zip | Self::SevenZ | Self::Rar)
     }
+}
+
+#[cfg(test)]
+mod browsable_suffix_tests {
+    use super::*;
+
+    #[test]
+    fn browsable_suffixes_all_map_to_browsable_formats() {
+        // 阳性对照：白名单里的每个后缀都要能被认出来，而且认出来的格式可浏览。
+        for suffix in BROWSABLE_ARCHIVE_SUFFIXES {
+            let file_name = format!("a{suffix}");
+            let path = Path::new(&file_name);
+            let format = ArchiveFormat::from_path(path)
+                .unwrap_or_else(|| panic!("{suffix} 应当能认出归档格式"));
+
+            assert!(
+                format.is_browsable(),
+                "{suffix} 认出的 {format:?} 应当可以浏览"
+            );
+        }
+    }
+
+    #[test]
+    fn single_file_compressions_are_not_browsable() {
+        // 阴性对照：单文件压缩没有目录层级，不在白名单里，也不可浏览。
+        for suffix in [".gz", ".bz2", ".xz"] {
+            let file_name = format!("a{suffix}");
+            let path = Path::new(&file_name);
+            let format = ArchiveFormat::from_path(path).expect("single file format");
+
+            assert!(!format.is_browsable(), "{suffix} 不可以当文件夹浏览");
+            assert!(
+                !BROWSABLE_ARCHIVE_SUFFIXES.contains(&suffix),
+                "{suffix} 不该出现在可浏览后缀表里"
+            );
+        }
+    }
+
+    #[test]
+    fn browsable_formats_all_have_a_suffix_in_the_table() {
+        let formats = [
+            ArchiveFormat::Zip,
+            ArchiveFormat::Tar,
+            ArchiveFormat::TarGz,
+            ArchiveFormat::TarBz2,
+            ArchiveFormat::TarXz,
+            ArchiveFormat::SevenZ,
+            ArchiveFormat::Rar,
+        ];
+
+        for format in formats {
+            assert!(format.is_browsable(), "{format:?} 应当可以浏览");
+        }
+
+        // 表里至少要覆盖到每种可浏览格式的一个代表后缀。
+        for suffix in [".zip", ".tar", ".tar.gz", ".tar.bz2", ".tar.xz", ".7z", ".rar"] {
+            assert!(
+                BROWSABLE_ARCHIVE_SUFFIXES.contains(&suffix),
+                "{suffix} 应当出现在可浏览后缀表里"
+            );
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum TarCodec {
+    Gz,
+    Bz2,
+    Xz,
+}
+
+impl TarCodec {
+    fn tar_format(self) -> ArchiveFormat {
+        match self {
+            Self::Gz => ArchiveFormat::TarGz,
+            Self::Bz2 => ArchiveFormat::TarBz2,
+            Self::Xz => ArchiveFormat::TarXz,
+        }
+    }
+
+    fn single_file_format(self) -> ArchiveFormat {
+        match self {
+            Self::Gz => ArchiveFormat::Gz,
+            Self::Bz2 => ArchiveFormat::Bz2,
+            Self::Xz => ArchiveFormat::Xz,
+        }
+    }
+}
+
+/// 解压流最多读 512 字节（一个 tar 头），用来判断里面是不是 tar。
+fn read_decompressed_prefix<R: Read>(mut decoder: R) -> Vec<u8> {
+    let mut out = vec![0u8; 512];
+    let mut filled = 0usize;
+    while filled < out.len() {
+        match decoder.read(&mut out[filled..]) {
+            Ok(0) => break,
+            Ok(n) => filled += n,
+            Err(_) => break,
+        }
+    }
+    out.truncate(filled);
+    out
+}
+
+/// 前 512 字节是否像一个 tar 头：优先看 offset 257 的 `ustar` 魔数，其次校验和字段与计算结果一致。
+fn looks_like_tar_header(bytes: &[u8]) -> bool {
+    if bytes.len() < 512 {
+        return false;
+    }
+    let header = &bytes[..512];
+    if header[..100].iter().all(|byte| *byte == 0) {
+        return false;
+    }
+    if &header[257..262] == b"ustar" {
+        return true;
+    }
+    let Some(stored) = parse_tar_octal(&header[148..156]) else {
+        return false;
+    };
+    if stored == 0 {
+        return false;
+    }
+    let mut sum: u32 = 0;
+    for (index, byte) in header.iter().enumerate() {
+        sum += if (148..156).contains(&index) {
+            0x20
+        } else {
+            u32::from(*byte)
+        };
+    }
+    stored == sum
+}
+
+fn parse_tar_octal(field: &[u8]) -> Option<u32> {
+    let trimmed: Vec<u8> = field
+        .iter()
+        .copied()
+        .skip_while(|byte| *byte == b' ' || *byte == 0)
+        .take_while(|byte| *byte != b' ' && *byte != 0)
+        .collect();
+    if trimmed.is_empty() || trimmed.iter().any(|byte| !(b'0'..=b'7').contains(byte)) {
+        return None;
+    }
+    let mut value: u32 = 0;
+    for byte in trimmed {
+        value = value.checked_mul(8)?.checked_add(u32::from(byte - b'0'))?;
+    }
+    Some(value)
 }
 
 /// 打开压缩包文件。
@@ -101,7 +456,7 @@ pub fn extract_archive_to_directory_with_sink(
     encoding: Option<&str>,
     sink: Option<&ProgressSink>,
 ) -> Result<(), String> {
-    let format = ArchiveFormat::from_path(archive_path)
+    let format = ArchiveFormat::detect_from_path(archive_path)
         .ok_or_else(|| format!("Unsupported archive format: {}", archive_path.display()))?;
 
     fs::create_dir_all(dest_dir)
@@ -999,6 +1354,217 @@ pub(crate) mod tests {
             "unexpected error: {}",
             error
         );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn extracts_renamed_zip_into_destination_by_magic_bytes() {
+        use zip::write::SimpleFileOptions;
+        use zip::ZipWriter;
+
+        let dir = temp_dir();
+
+        for file_name in ["renamed.bin", "noext"] {
+            let archive_path = dir.join(file_name);
+            {
+                let mut writer = ZipWriter::new(fs::File::create(&archive_path).unwrap());
+                writer
+                    .start_file("nested/hello.txt", SimpleFileOptions::default())
+                    .unwrap();
+                writer.write_all(b"zip payload").unwrap();
+                writer
+                    .start_file("top.txt", SimpleFileOptions::default())
+                    .unwrap();
+                writer.write_all(b"top level").unwrap();
+                writer.finish().unwrap();
+            }
+
+            let dest = dir.join(format!("out-{}", file_name));
+            extract_archive_to_directory_with_sink(&archive_path, &dest, None, None, None).unwrap();
+            assert_eq!(
+                fs::read(dest.join("nested").join("hello.txt")).unwrap(),
+                b"zip payload",
+                "renamed zip {} should extract by magic bytes",
+                file_name
+            );
+        }
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn extracts_gzip_wrapped_tar_named_tar_into_destination() {
+        let dir = temp_dir();
+        let archive_path = dir.join("disguised.tar");
+
+        {
+            let mut tar_bytes = Vec::new();
+            {
+                let mut builder = tar::Builder::new(&mut tar_bytes);
+                let payload = b"gzip wrapped tar";
+                let mut header = tar::Header::new_gnu();
+                header.set_size(payload.len() as u64);
+                header.set_mode(0o644);
+                header.set_cksum();
+                builder
+                    .append_data(&mut header, "wrapped/inside.txt", &payload[..])
+                    .unwrap();
+                builder.finish().unwrap();
+            }
+
+            let mut encoder =
+                flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+            encoder.write_all(&tar_bytes).unwrap();
+            fs::write(&archive_path, encoder.finish().unwrap()).unwrap();
+        }
+
+        assert_eq!(
+            ArchiveFormat::detect_from_path(&archive_path),
+            Some(ArchiveFormat::TarGz)
+        );
+
+        let dest = dir.join("out");
+        extract_archive_to_directory_with_sink(&archive_path, &dest, None, None, None).unwrap();
+        assert_eq!(
+            fs::read(dest.join("wrapped").join("inside.txt")).unwrap(),
+            b"gzip wrapped tar"
+        );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn detect_archive_format_recognizes_renamed_zip_for_frontend() {
+        use zip::write::SimpleFileOptions;
+        use zip::ZipWriter;
+
+        let dir = temp_dir();
+        let archive_path = dir.join("renamed.bin");
+        {
+            let mut writer = ZipWriter::new(fs::File::create(&archive_path).unwrap());
+            writer
+                .start_file("inside.txt", SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(b"zip payload").unwrap();
+            writer.finish().unwrap();
+        }
+
+        let info = detect_archive_format(archive_path.to_string_lossy().to_string())
+            .unwrap()
+            .expect("renamed zip should be detected");
+
+        assert_eq!(info.format, "zip");
+        assert!(info.browsable);
+        assert!(info.extractable);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn detect_archive_format_skips_office_and_ebook_zip_containers() {
+        use zip::write::SimpleFileOptions;
+        use zip::ZipWriter;
+
+        let dir = temp_dir();
+
+        // 阳性对照：普通改名 zip 仍会被认出（见上一个测试）。
+        // 阴性对照：pptx（OOXML 容器）不能被当成压缩包。
+        let pptx_path = dir.join("slides.pptx");
+        {
+            let mut writer = ZipWriter::new(fs::File::create(&pptx_path).unwrap());
+            writer
+                .start_file("[Content_Types].xml", SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(b"<Types/>").unwrap();
+            writer
+                .start_file("ppt/presentation.xml", SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(b"<presentation/>").unwrap();
+            writer.finish().unwrap();
+        }
+        assert!(detect_archive_format(pptx_path.to_string_lossy().to_string())
+            .unwrap()
+            .is_none());
+
+        // 改名的 OOXML 文档同样不能被当成压缩包。
+        let renamed_docx = dir.join("report.bin");
+        {
+            let mut writer = ZipWriter::new(fs::File::create(&renamed_docx).unwrap());
+            writer
+                .start_file("[Content_Types].xml", SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(b"<Types/>").unwrap();
+            writer.finish().unwrap();
+        }
+        assert!(detect_archive_format(renamed_docx.to_string_lossy().to_string())
+            .unwrap()
+            .is_none());
+
+        // ODF 演示文稿（mimetype 标记）也不能被当成压缩包。
+        let odp_path = dir.join("slides.odp");
+        {
+            let mut writer = ZipWriter::new(fs::File::create(&odp_path).unwrap());
+            writer
+                .start_file("mimetype", SimpleFileOptions::default())
+                .unwrap();
+            writer
+                .write_all(b"application/vnd.oasis.opendocument.presentation")
+                .unwrap();
+            writer.finish().unwrap();
+        }
+        assert!(detect_archive_format(odp_path.to_string_lossy().to_string())
+            .unwrap()
+            .is_none());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn detect_archive_format_returns_none_for_plain_text_and_directories() {
+        let dir = temp_dir();
+        let text_path = dir.join("notes.txt");
+        fs::write(&text_path, b"just some plain text").unwrap();
+
+        assert!(detect_archive_format(text_path.to_string_lossy().to_string())
+            .unwrap()
+            .is_none());
+
+        // 目录即使名字像压缩包也不能被扩展名兜底命中。
+        let directory_path = dir.join("folder.zip");
+        fs::create_dir(&directory_path).unwrap();
+        assert!(detect_archive_format(directory_path.to_string_lossy().to_string())
+            .unwrap()
+            .is_none());
+
+        // 不存在的路径同样返回 None。
+        let missing_path = dir.join("missing.zip");
+        assert!(detect_archive_format(missing_path.to_string_lossy().to_string())
+            .unwrap()
+            .is_none());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn detect_archive_format_marks_single_file_compression_not_browsable() {
+        let dir = temp_dir();
+        let gz_path = dir.join("renamed-document.bin");
+
+        {
+            let file = fs::File::create(&gz_path).unwrap();
+            let mut encoder = flate2::write::GzEncoder::new(file, flate2::Compression::default());
+            encoder.write_all(b"single file compression").unwrap();
+            encoder.finish().unwrap();
+        }
+
+        let info = detect_archive_format(gz_path.to_string_lossy().to_string())
+            .unwrap()
+            .expect("gzip stream should be detected");
+
+        assert_eq!(info.format, "gz");
+        assert!(!info.browsable);
+        assert!(info.extractable);
 
         let _ = fs::remove_dir_all(&dir);
     }

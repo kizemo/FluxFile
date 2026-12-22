@@ -49,10 +49,11 @@ use std::time::Duration;
 use async_trait::async_trait;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+use super::connection::RemoteProtocol;
 use super::connection_test::{decode, read_reply, send_command};
 use super::error::{RemoteError, RemoteErrorKind};
 use super::ftp_parsing::{parse_epsv_port, parse_list_line, parse_mlsd_line, parse_pasv_endpoint};
-use super::path::build_remote_path;
+use super::path::build_remote_path_with_scheme;
 use super::provider::{RemoteEntry, RemoteProvider, REMOTE_WRITE_CHUNK_BYTES};
 use super::registry::ResolvedConnection;
 use super::sftp_provider::{is_hidden_remote_name, SFTP_OPERATION_TIMEOUT};
@@ -726,9 +727,11 @@ impl FtpRemoteProvider {
             // **先算再移**：结构体字面量里 `name` 字段拿走所有权之后
             // 就不能再借用了，所以隐藏判定必须在构造之前完成。
             let is_hidden = is_hidden_remote_name(&name);
-            let path = build_remote_path(&connection_id, &child).ok_or_else(|| {
-                RemoteError::unknown(format!("拼不出合法的远端路径：{connection_id}{child}"))
-            })?;
+            let path =
+                build_remote_path_with_scheme(&connection_id, &child, RemoteProtocol::Ftp.url_scheme())
+                    .map_err(|message| {
+                        RemoteError::unknown(format!("拼不出合法的远端路径：{message}"))
+                    })?;
 
             entries.push(RemoteEntry {
                 path,
@@ -779,7 +782,7 @@ impl FtpRemoteProvider {
 
         let siblings = self.list(resolved, &parent).await?;
 
-        // `list` 返回的 `path` 形如 `sfm://remote/<id>/<父目录>/<名字>`。
+        // `list` 返回的 `path` 形如 `<scheme>://<id>/<父目录>/<名字>`。
         // 比**末段**而不是比后缀 —— 后缀匹配会把 `a.txt` 误认成 `xa.txt` 的子串，
         // 于是「点开 `a.txt`」拿到的是另一个文件的属性，而界面上毫无异常。
         let found = siblings
@@ -947,6 +950,9 @@ impl FtpRemoteProvider {
 
 #[async_trait]
 impl RemoteProvider for FtpRemoteProvider {
+    fn url_scheme(&self) -> &'static str {
+        RemoteProtocol::Ftp.url_scheme()
+    }
     async fn read_dir(
         &self,
         connection_id: &str,
@@ -1285,7 +1291,7 @@ mod tests {
         assert_eq!(entries[0].modified_time, 1_672_574_400_000);
         assert_eq!(entries[1].name, "pub");
         assert!(entries[1].is_dir);
-        assert_eq!(entries[0].path, "sfm://remote/conn-ftp/hello.txt");
+        assert_eq!(entries[0].path, "ftp://conn-ftp/hello.txt");
     }
 
     #[tokio::test]

@@ -1032,7 +1032,7 @@ fn generate_image_thumbnail_file(
         );
     }
 
-    // FORK-MODIFICATION 2026-12-20（批次 95）：归档协议路径（`sfm://archive/...`）不是
+    // FORK-MODIFICATION 2026-12-20（批次 95）：归档协议路径（`<archive-local-path>/<inner-path>`）不是
     // 文件系统路径，下面的 `fs::metadata` 对它必然失败 ⇒ 走归档条目解码分支，
     // 缓存链路（缓存键、限额、临时文件改名）与本地图片共用同一套。
     if crate::archive::browse::is_archive_path(&path) {
@@ -1207,7 +1207,7 @@ fn generate_shell_image_thumbnail_file(
     Ok(thumbnail_path.to_string_lossy().to_string())
 }
 
-/// 归档内图片（`sfm://archive/...`）的缩略图：从归档条目字节解码，缓存链路照旧。
+/// 归档内图片（`<archive-local-path>/<inner-path>`）的缩略图：从归档条目字节解码，缓存链路照旧。
 ///
 /// 元信息由 `stat_archive_entry` 读取（先挡掉目录与超限条目），读取上限比大小闸门多
 /// 1 字节用于判断截断；PSD 走 [`crate::psd_thumbnails::decode_psd_thumbnail_bytes`]
@@ -2546,7 +2546,7 @@ mod archive_thumbnail_tests {
 
         let archive_path_string = archive_path.to_string_lossy().replace('\\', "/");
         (
-            format!("sfm://archive/{archive_path_string}::images/photo.png"),
+            format!("{archive_path_string}/images/photo.png"),
             source_png.len(),
         )
     }
@@ -2585,7 +2585,7 @@ mod archive_thumbnail_tests {
         }
 
         let archive_path_string = archive_path.to_string_lossy().replace('\\', "/");
-        let entry_path = format!("sfm://archive/{archive_path_string}::images");
+        let entry_path = format!("{archive_path_string}/images");
 
         let error = generate_image_thumbnail_file(
             temp_dir.path().join("cache"),

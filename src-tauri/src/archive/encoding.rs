@@ -131,7 +131,7 @@ pub fn check_archive(archive_path: String) -> Result<ArchiveCheckResult, String>
     // FORK-MODIFICATION 2026-11-30（缺陷三）：非 zip 格式没有「条目名编码」这套问题，
     // 也不在这里预探测密码 —— 密码只有真正解压时才用得上。直接给一个「什么都没发现」
     // 的结果，别让前端在 rar / 7z 上白弹一次密码框。
-    if let Some(format) = super::formats::ArchiveFormat::from_path(&path) {
+    if let Some(format) = super::formats::ArchiveFormat::detect_from_path(&path) {
         if format != super::formats::ArchiveFormat::Zip {
             return super::formats::check_non_zip_archive(&path);
         }
@@ -272,6 +272,48 @@ mod tests {
             detect_zip_entry_encoding(&samples).as_deref(),
             Some("shift_jis")
         );
+    }
+
+    #[test]
+    fn check_archive_detects_renamed_zip_by_magic_bytes() {
+        let temp = tempfile::tempdir().unwrap();
+        let renamed_zip = temp.path().join("renamed.7z");
+        let mut zip_writer = ZipWriter::new(fs::File::create(&renamed_zip).unwrap());
+        let options = zip_file_options()
+            .with_deprecated_encryption(b"aaaaaa")
+            .unwrap();
+        zip_writer.start_file("secret.txt", options).unwrap();
+        zip_writer.write_all(b"hidden").unwrap();
+        zip_writer.finish().unwrap();
+
+        let result = check_archive(renamed_zip.to_string_lossy().to_string()).unwrap();
+        assert!(result.encrypted, "renamed zip should still run zip checks");
+        assert!(!result.encoding_undetermined);
+    }
+
+    #[test]
+    fn check_archive_returns_default_for_renamed_non_zip_archive() {
+        let temp = tempfile::tempdir().unwrap();
+        let tar_path = temp.path().join("renamed.bin");
+        let mut tar_bytes = Vec::new();
+        {
+            let mut builder = tar::Builder::new(&mut tar_bytes);
+            let payload = b"plain tar";
+            let mut header = tar::Header::new_gnu();
+            header.set_size(payload.len() as u64);
+            header.set_mode(0o644);
+            header.set_cksum();
+            builder
+                .append_data(&mut header, "hello.txt", &payload[..])
+                .unwrap();
+            builder.finish().unwrap();
+        }
+        fs::write(&tar_path, &tar_bytes).unwrap();
+
+        let result = check_archive(tar_path.to_string_lossy().to_string()).unwrap();
+        assert!(!result.encrypted);
+        assert!(!result.encoding_undetermined);
+        assert!(result.detected_encoding.is_none());
     }
 
     #[test]

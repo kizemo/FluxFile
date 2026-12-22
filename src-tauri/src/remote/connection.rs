@@ -79,13 +79,36 @@ impl RemoteProtocol {
             Self::OnedrivePan => "onedrive_pan",
         }
     }
+
+    /// 这个协议在**远程路径**里用的 URL scheme。
+    ///
+    /// FORK-MODIFICATION 2026-12-22（批次 110）：远程路径从自定义地址名
+    /// `sfm://remote/<id>/...` 换成标准协议 URL `<scheme>://<id>/...`，
+    /// 这个函数就是「协议 → scheme」的唯一映射表。
+    ///
+    /// 与前端 `REMOTE_PROTOCOL_URL_SCHEMES` 逐条对齐：
+    /// `ftps_explicit` / `ftps_implicit` 都是 FTPS，统一映射到 `ftps`；
+    /// 四家网盘各有各的 scheme。
+    ///
+    /// **不要**动 [`Self::as_str`] —— 那是协议名本身，连接表持久化依赖它。
+    pub fn url_scheme(self) -> &'static str {
+        match self {
+            Self::Ftp => "ftp",
+            Self::FtpsExplicit | Self::FtpsImplicit => "ftps",
+            Self::Sftp => "sftp",
+            Self::BaiduPan => "baidupan",
+            Self::QuarkPan => "quark",
+            Self::AliyunPan => "aliyunpan",
+            Self::OnedrivePan => "onedrive",
+        }
+    }
 }
 
 /// 一条已保存的远程连接。**不含密码**。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteConnection {
-    /// uuid v4 simple。**不得**含 `/` 或 `\` —— 它要嵌进 `sfm://remote/<id>/...` 路径。
+    /// uuid v4 simple。**不得**含 `/` 或 `\` —— 它要嵌进 `<scheme>://<id>/...` 路径。
     pub id: String,
     /// 用户自己起的名字，显示用。
     pub name: String,

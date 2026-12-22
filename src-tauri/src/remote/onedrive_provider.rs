@@ -36,6 +36,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 
+use super::connection::RemoteProtocol;
 use super::connection_test::{ConnectionTestReport, ProbeOutcome, ProbeTarget};
 use super::error::{RemoteError, RemoteErrorKind};
 use super::onedrive_api::{
@@ -1131,6 +1132,9 @@ impl OnedriveRemoteProvider {
 
 #[async_trait]
 impl RemoteProvider for OnedriveRemoteProvider {
+    fn url_scheme(&self) -> &'static str {
+        RemoteProtocol::OnedrivePan.url_scheme()
+    }
     async fn read_dir(
         &self,
         connection_id: &str,
@@ -1864,7 +1868,7 @@ mod tests {
         assert_eq!(entries[0].name, "readme.txt");
         assert_eq!(
             entries[0].path,
-            "sfm://remote/conn-onedrive/readme.txt"
+            "onedrive://conn-onedrive/readme.txt"
         );
         assert_eq!(entries[0].entry_id.as_deref(), Some("item-1"));
         assert!(!entries[0].is_dir);

@@ -493,11 +493,11 @@ async fn remote_child_names(
 
 /// 「已存在」时报告里记的完整路径。
 ///
-/// 上传侧记 `sfm://remote/...`（与前端地址栏一致），下载侧记本地绝对路径 ——
+/// 上传侧记 `<scheme>://...`（与前端地址栏一致），下载侧记本地绝对路径 ——
 /// 两侧用户看到的都是「自己刚操作的那个面板里」的路径。
 fn remote_display_path(connection_id: &str, remote_path: &str) -> String {
     super::path::build_remote_path(connection_id, remote_path)
-        .unwrap_or_else(|| format!("{}/{connection_id}{remote_path}", super::path::REMOTE_SCHEME))
+        .unwrap_or_else(|| format!("ftp://{connection_id}{remote_path}"))
 }
 
 // ---------------------------------------------------------------------------
@@ -1728,7 +1728,7 @@ mod tests {
         assert_eq!(
             report.skipped,
             vec![RemoteTransferSkip::new(
-                "sfm://remote/conn-a/pub/readme.txt".to_string(),
+                "ftp://conn-a/pub/readme.txt".to_string(),
                 RemoteTransferSkipReason::AlreadyExists,
             )],
             "跳过的条目必须带原因 —— 前端要能说出「为什么不覆盖」"
@@ -1933,11 +1933,11 @@ mod tests {
             report.skipped,
             vec![
                 RemoteTransferSkip::new(
-                    format!("sfm://remote/conn-a/{root}"),
+                    format!("ftp://conn-a/{root}"),
                     RemoteTransferSkipReason::AlreadyExists,
                 ),
                 RemoteTransferSkip::new(
-                    format!("sfm://remote/conn-a/{root}/locked"),
+                    format!("ftp://conn-a/{root}/locked"),
                     RemoteTransferSkipReason::AlreadyExists,
                 ),
             ],

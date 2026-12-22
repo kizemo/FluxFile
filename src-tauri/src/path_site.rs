@@ -1,18 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 
-//! 路径「站点」判定：一条路径落在本地磁盘、远程空间，还是虚拟位置。
+//! 路径「站点」判定：一条路径落在本地磁盘、远程空间、归档内部，还是虚拟位置。
 //!
 //! 设计借鉴自 Arke 的 `site_of` / `off_disk` 思路（clean-room 重实现，
 //! 不复制其 AGPL 源码；本项目许可见根目录 LICENSE）。目的是把散落各处的
-//! `starts_with("sfm://")` / `starts_with("sfm://remote")` / `//wsl.localhost`
-//! 判断收口到一处，避免某一处漏挡某个前缀。
+//! `starts_with("//wsl.localhost")` 之类的前缀判断收口到一处，
+//! 避免某一处漏挡某个前缀。
 //!
-//! 五态（批次 90 新增归档）：
-//! - [`PathSite::Remote`]：`sfm://remote`（及 `/...` 子路径），见
-//!   [`crate::remote::path::REMOTE_SCHEME`]
-//! - [`PathSite::Archive`]：`sfm://archive/<归档本机路径>::<内部路径>`（只读浏览）
-//! - [`PathSite::Virtual`]：`sfm://locations`、`//wsl.localhost/...`、
+//! FORK-MODIFICATION 2026-12-22（批次 110）：三类自定义地址名全部退役，
+//! 判定口径随之改成「与 Windows 一致的写法」：
+//! - 远程空间：`<scheme>://<连接id>/<远端路径>`（`ftp` / `sftp` / `ftps` / …）
+//! - 归档内部：`<归档包本机路径>/<包内路径>`（归档根保留尾斜杠）
+//! - 「位置 / 此电脑」虚拟页：`shell:MyComputerFolder`
+//!
+//! 五态：
+//! - [`PathSite::Remote`]：远程空间（`ftp://conn-a/pub` 等），见
+//!   [`crate::remote::path::REMOTE_URL_SCHEMES`]
+//! - [`PathSite::Archive`]：归档内部路径（`C:/Users/demo/a.zip/docs/readme`，只读浏览）
+//! - [`PathSite::Virtual`]：`shell:MyComputerFolder`（位置页）、`//wsl.localhost/...`、
 //!   `//wsl$/...`（与前端 `src/utils/virtual-path-constants.ts` 保持一致）
 //! - [`PathSite::ShellNamespace`]：Windows shell namespace 路径（`::{...}` / `shell:...`，
 //!   批次 89 纳入；`dir_reader::is_shell_namespace_path` 与 `lib.rs` 的启动参数过滤
@@ -21,30 +28,33 @@
 //!
 //! 约定：空串按 `Local` 返回，调用方若需要区分「空路径」请先自行判空。
 //!
-//! 批次 88（P1-2 第二阶段）：本站点判定是**唯一权威**。`has_remote_scheme` 为
-//! 本文件私有实现，[`crate::remote::is_remote_path`] 改为
-//! `site_of(path) == PathSite::Remote` 的派生判定（不再自己拼前缀）。
+//! 批次 88（P1-2 第二阶段）：本站点判定是**唯一权威**。
+//! [`crate::remote::is_remote_path`] 与本站点共用同一个原语
+//! （`remote_url_scheme_of`），两边永远一致。
 
-use crate::archive::browse::ARCHIVE_SCHEME;
-use crate::remote::REMOTE_SCHEME;
+use crate::archive::browse::is_archive_location_path;
+use crate::remote::remote_url_scheme_of;
 
 /// 一条路径所在的站点。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PathSite {
     /// 本地文件系统（盘符路径或普通 UNC 共享）。
     Local,
-    /// 远程空间：`sfm://remote/...`。
+    /// 远程空间：`<scheme>://<连接id>/<远端路径>`。
     Remote,
-    /// 归档内部路径：`sfm://archive/<归档本机路径>::<内部路径>`（只读，批次 90）。
+    /// 归档内部路径：`<归档包本机路径>/<包内路径>`（只读，批次 90 起）。
     Archive,
-    /// 虚拟位置：`sfm://locations`、`//wsl.localhost`、`//wsl$`。
+    /// 虚拟位置：`shell:MyComputerFolder`（位置页）、`//wsl.localhost`、`//wsl$`。
     Virtual,
     /// Windows shell namespace 路径：`::{...}`、`shell:...`（不透明路径，不是本地盘路径）。
     ShellNamespace,
 }
 
+/// 「位置 / 此电脑」虚拟页的地址，等于前端 `LOCATIONS_VIRTUAL_PATH`。
+const LOCATIONS_VIRTUAL_PATH: &str = "shell:MyComputerFolder";
+
 /// 虚拟位置前缀（小写、正斜杠归一后比较）。
-const VIRTUAL_PREFIXES: [&str; 3] = ["sfm://locations", "//wsl.localhost", "//wsl$"];
+const VIRTUAL_PREFIXES: [&str; 2] = ["//wsl.localhost", "//wsl$"];
 
 /// 前缀匹配：整段等于前缀，或前缀后紧跟 `/`（避免 `//wsl$foo` 误判）。
 fn matches_prefix_with_boundary(normalized_lower: &str, prefix: &str) -> bool {
@@ -58,22 +68,27 @@ fn matches_prefix_with_boundary(normalized_lower: &str, prefix: &str) -> bool {
     }
 }
 
-/// `sfm://remote` 前缀判定：整段等于 scheme，或 scheme 后紧跟 `/`。
+/// 「位置 / 此电脑」虚拟页判定。
 ///
-/// 与 `remote::path::is_remote_path` 旧实现逐字等价（大小写敏感、不做反斜杠归一）。
-fn has_remote_scheme(path: &str) -> bool {
-    path == REMOTE_SCHEME
-        || path
-            .strip_prefix(REMOTE_SCHEME)
-            .is_some_and(|rest| rest.starts_with('/'))
-}
+/// 口径与前端 `isVirtualLocationPath` 逐字一致：trim → 反斜杠转正斜杠 →
+/// 去尾斜杠 → 小写比较。
+fn is_locations_virtual_path(path: &str) -> bool {
+    let normalized = path.trim().replace('\\', "/");
+    let normalized = normalized.trim_end_matches('/');
 
-/// `sfm://archive` 前缀判定：整段等于 scheme，或 scheme 后紧跟 `/`（大小写敏感，与 remote 一致）。
-fn has_archive_scheme(path: &str) -> bool {
-    path == ARCHIVE_SCHEME
-        || path
-            .strip_prefix(ARCHIVE_SCHEME)
-            .is_some_and(|rest| rest.starts_with('/'))
+    // `shell:\MyComputerFolder` 归一化后是 `shell:/MyComputerFolder`，
+    // 与 `shell:MyComputerFolder` 只差一个斜杠 —— shell 命名空间不认这个
+    // 斜杠，比较前把它去掉（大小写不敏感）。
+    let candidate = match normalized.get(..6) {
+        Some(head) if head.eq_ignore_ascii_case("shell:") => {
+            let rest = normalized.get(6..).unwrap_or("");
+            let rest = rest.strip_prefix('/').unwrap_or(rest);
+            format!("{}{}", head, rest)
+        }
+        _ => normalized.to_string(),
+    };
+
+    candidate.eq_ignore_ascii_case(LOCATIONS_VIRTUAL_PATH)
 }
 
 /// Windows shell namespace 前缀：`::{...}`（字面量）或 `shell:...`（大小写不敏感）。
@@ -90,13 +105,26 @@ pub fn site_of(path: &str) -> PathSite {
         return PathSite::Local;
     }
 
-    if has_remote_scheme(trimmed) {
+    // 远程：`ftp://` / `sftp://` / … —— scheme 命中白名单即算远程。
+    if remote_url_scheme_of(trimmed).is_some() {
         return PathSite::Remote;
     }
 
     // FORK-MODIFICATION 2026-12-19（批次 90）：归档内部路径（只读浏览）。
-    if has_archive_scheme(trimmed) {
+    //
+    // 批次 110 起归档地址不再有自定义 scheme，改成普通本机路径 +
+    // 包内路径；判据是**严格**版「已经位于归档内部」（有包内路径，或带尾斜杠的归档根）。
+    // 宽松版「能拆出归档候选」不能用于站点判定 —— 本机的 `.zip` 文件
+    // 也能拆出候选，用宽松判会把它们误判成「已经在归档里」。
+    if is_archive_location_path(trimmed) {
         return PathSite::Archive;
+    }
+
+    // 「位置 / 此电脑」虚拟页：必须排在 shell namespace 之前 ——
+    // `shell:MyComputerFolder` 本身也是 shell 命名空间节点，
+    // 但它在应用里是「位置」这一层，站点判定不能把它降级。
+    if is_locations_virtual_path(trimmed) {
+        return PathSite::Virtual;
     }
 
     if has_shell_namespace_prefix(trimmed) {
@@ -136,16 +164,20 @@ mod tests {
 
     #[test]
     fn remote_scheme_is_remote() {
-        assert_eq!(site_of("sfm://remote"), PathSite::Remote);
-        assert_eq!(site_of("sfm://remote/conn1/home/user"), PathSite::Remote);
-        assert_eq!(site_of("  sfm://remote/conn1/  "), PathSite::Remote);
+        assert_eq!(site_of("ftp://"), PathSite::Remote);
+        assert_eq!(site_of("ftp://conn1/home/user"), PathSite::Remote);
+        assert_eq!(site_of("sftp://conn1/home/user"), PathSite::Remote);
+        assert_eq!(site_of("baidupan://conn1/home/user"), PathSite::Remote);
+        assert_eq!(site_of("  ftp://conn1/  "), PathSite::Remote);
     }
 
     #[test]
     fn locations_virtual_path_is_virtual() {
-        assert_eq!(site_of("sfm://locations"), PathSite::Virtual);
-        assert_eq!(site_of("sfm://locations/"), PathSite::Virtual);
-        assert_eq!(site_of("SFM://LOCATIONS/downloads"), PathSite::Virtual);
+        assert_eq!(site_of("shell:MyComputerFolder"), PathSite::Virtual);
+        assert_eq!(site_of("shell:mycomputerfolder"), PathSite::Virtual);
+        assert_eq!(site_of("  shell:MyComputerFolder  "), PathSite::Virtual);
+        assert_eq!(site_of("shell:MyComputerFolder/"), PathSite::Virtual);
+        assert_eq!(site_of(r"shell:\MyComputerFolder"), PathSite::Virtual);
     }
 
     #[test]
@@ -170,12 +202,14 @@ mod tests {
     }
 
     #[test]
-    fn remote_scheme_needs_a_slash_boundary() {
-        assert_eq!(site_of("sfm://remote/"), PathSite::Remote);
-        assert_eq!(site_of("sfm://remotex/conn-a"), PathSite::Local);
-        assert_eq!(site_of("sfm://remote-backup"), PathSite::Local);
-        // 远程前缀保持大小写敏感（与 REMOTE_SCHEME 契约一致）。
-        assert_eq!(site_of("SFM://REMOTE/conn-a"), PathSite::Local);
+    fn remote_scheme_needs_a_known_scheme() {
+        assert_eq!(site_of("ftp://"), PathSite::Remote);
+        assert_eq!(site_of("ftpx://conn-a"), PathSite::Local);
+        assert_eq!(site_of("http://conn-a"), PathSite::Local);
+        // 旧的自定义地址名已经退役，不再是任何站点。
+        assert_eq!(site_of("sfm://remote/conn-a"), PathSite::Local);
+        assert_eq!(site_of("sfm://locations"), PathSite::Local);
+        assert_eq!(site_of("sfm://archive/C:/a.zip::"), PathSite::Local);
     }
 
     #[test]
@@ -189,7 +223,7 @@ mod tests {
             PathSite::ShellNamespace
         );
         assert_eq!(site_of("shell:Programs"), PathSite::ShellNamespace);
-        assert_eq!(site_of("SHELL:MyComputerFolder"), PathSite::ShellNamespace);
+        assert_eq!(site_of("SHELL:Downloads"), PathSite::ShellNamespace);
         assert_eq!(site_of("  shell:Downloads  "), PathSite::ShellNamespace);
         // 普通路径里含 shell: 字样不是 shell namespace。
         assert_eq!(site_of(r"C:\shell:folder"), PathSite::Local);
@@ -198,39 +232,36 @@ mod tests {
 
     #[test]
     fn archive_paths_are_archive() {
-        assert_eq!(site_of("sfm://archive"), PathSite::Archive);
         assert_eq!(
-            site_of("sfm://archive/C:/Users/demo/a.zip::"),
+            site_of("C:/Users/demo/a.zip/docs/readme"),
             PathSite::Archive
         );
-        assert_eq!(
-            site_of("  sfm://archive/C:/Users/demo/a.zip::docs/readme  "),
-            PathSite::Archive
-        );
-        // 边界：前缀后不是 `/` 的不算归档。
-        assert_eq!(site_of("sfm://archivex/C:/a.zip::"), PathSite::Local);
-        assert_eq!(site_of("sfm://archive-backup/C:/a.zip::"), PathSite::Local);
-        assert_eq!(site_of("SFM://ARCHIVE/C:/a.zip::"), PathSite::Local);
+        // 归档根保留尾斜杠 —— 带尾斜杠才算「已经位于归档内部」。
+        assert_eq!(site_of("C:/Users/demo/a.zip/"), PathSite::Archive);
+        assert_eq!(site_of("//server/share/a.zip/docs"), PathSite::Archive);
+        // 本机的压缩包**文件**仍然是本机文件，不是「归档内部」。
+        assert_eq!(site_of("C:/Users/demo/a.zip"), PathSite::Local);
     }
 
     #[test]
     fn derived_is_remote_path_agrees_with_site_of() {
         let paths = [
-            "sfm://remote",
-            "sfm://remote/conn-a",
-            "sfm://remote/conn-a/pub/../x",
-            "  sfm://remote/conn-a/  ",
-            "sfm://locations",
-            "sfm://locations/downloads",
+            "ftp://",
+            "ftp://conn-a",
+            "ftp://conn-a/pub/../x",
+            "  ftp://conn-a/  ",
+            "sftp://conn-a/pub",
+            "shell:MyComputerFolder",
             r"\\wsl.localhost\Ubuntu",
             "//wsl$/Ubuntu",
             "C:/Users",
             r"\\server\share",
             "//server/share",
             "",
-            "sfm://remotex",
-            "sfm://archive/C:/Users/demo/a.zip::",
-            "sfm://archive/C:/Users/demo/a.zip::docs",
+            "ftpx://conn-a",
+            "C:/Users/demo/a.zip/docs",
+            "C:/Users/demo/a.zip/",
+            "C:/Users/demo/a.zip",
             "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}",
             "shell:Programs",
         ];

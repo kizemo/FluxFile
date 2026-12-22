@@ -2,6 +2,7 @@
 // License: GNU GPLv3 or later. See the license file in the project root for more information.
 // Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 
+use crate::remote::connection::RemoteProtocol;
 use crate::remote::error::RemoteError;
 use crate::remote::path::{
     build_remote_path, join_remote_parent_and_name, normalize_remote_path,
@@ -186,6 +187,11 @@ impl FakeRemoteProvider {
 
 #[async_trait]
 impl RemoteProvider for FakeRemoteProvider {
+    /// 假 provider 不对应真实协议；它只保证「路径族」这一层的行为可测，
+    /// 所以用最常见的 `ftp` scheme。
+    fn url_scheme(&self) -> &'static str {
+        RemoteProtocol::Ftp.url_scheme()
+    }
     async fn read_dir(
         &self,
         connection_id: &str,
@@ -690,7 +696,7 @@ mod tests {
             .next()
             .expect("one entry");
 
-        assert_eq!(entry.path, "sfm://remote/conn-a/pub/说明.txt");
+        assert_eq!(entry.path, "ftp://conn-a/pub/说明.txt");
     }
 
     #[tokio::test]
@@ -742,7 +748,7 @@ mod tests {
             .into_iter()
             .next()
             .expect("one child");
-        assert_eq!(child.path, "sfm://remote/conn-a/pub/改名后/inner.txt");
+        assert_eq!(child.path, "ftp://conn-a/pub/改名后/inner.txt");
 
         // 内容也要能按新路径读到。
         assert_eq!(

@@ -98,7 +98,7 @@ mod tests {
     fn entry(name: &str, is_dir: bool) -> RemoteEntry {
         RemoteEntry {
             name: name.to_string(),
-            path: format!("sfm://remote/conn-a/{name}"),
+            path: format!("ftp://conn-a/{name}"),
             is_dir,
             size: if is_dir { 0 } else { 12 },
             modified_time: 1_700_000_000_000,
@@ -171,7 +171,7 @@ mod tests {
     #[test]
     fn directory_listings_count_dirs_and_files_separately() {
         let contents = to_dir_contents(
-            "sfm://remote/conn-a".to_string(),
+            "ftp://conn-a".to_string(),
             vec![
                 entry("pub", true),
                 entry("logs", true),
@@ -188,7 +188,7 @@ mod tests {
 
     #[test]
     fn an_empty_directory_is_zero_counts_not_a_failure() {
-        let contents = to_dir_contents("sfm://remote/conn-a/empty".to_string(), Vec::new())
+        let contents = to_dir_contents("ftp://conn-a/empty".to_string(), Vec::new())
             .expect("wrap");
 
         assert_eq!(contents.total_count, 0);
@@ -198,7 +198,7 @@ mod tests {
 
     #[test]
     fn the_directory_time_stays_zero_rather_than_inventing_one() {
-        let contents = to_dir_contents("sfm://remote/conn-a".to_string(), Vec::new()).expect("wrap");
+        let contents = to_dir_contents("ftp://conn-a".to_string(), Vec::new()).expect("wrap");
 
         assert_eq!(contents.opened_directory_times.modified_time, 0);
         assert_eq!(contents.opened_directory_times.accessed_time, 0);
@@ -208,9 +208,9 @@ mod tests {
     #[test]
     fn the_echoed_path_is_the_normalized_one() {
         // 用户手输 `pub//docs` 之后，地址栏必须显示它实际去到的地方。
-        let contents = to_dir_contents("sfm://remote/conn-a/pub/docs".to_string(), Vec::new())
+        let contents = to_dir_contents("ftp://conn-a/pub/docs".to_string(), Vec::new())
             .expect("wrap");
 
-        assert_eq!(contents.path, "sfm://remote/conn-a/pub/docs");
+        assert_eq!(contents.path, "ftp://conn-a/pub/docs");
     }
 }

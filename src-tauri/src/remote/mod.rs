@@ -171,10 +171,12 @@ pub use known_hosts::{
     REMOTE_KNOWN_HOSTS_FILE,
 };
 pub use path::{
-    build_remote_connection_path, build_remote_path, contains_control_characters,
-    get_remote_parent_path, is_remote_connection_root_path, is_remote_path,
-    join_remote_parent_and_name, normalize_remote_path, parse_remote_path,
-    reject_path_control_characters, split_remote_parent_and_name, RemotePath, REMOTE_SCHEME,
+    build_remote_connection_path, build_remote_connection_path_with_scheme, build_remote_path,
+    build_remote_path_with_scheme, contains_control_characters, get_remote_parent_path,
+    is_remote_connection_root_path, is_remote_path, is_remote_root_path,
+    join_remote_parent_and_name, normalize_remote_path, normalize_remote_scheme,
+    parse_remote_path, reject_path_control_characters, remote_url_scheme_of,
+    split_remote_parent_and_name, RemotePath, REMOTE_ROOT_PATH, REMOTE_URL_SCHEMES,
 };
 pub use provider::{RemoteEntry, RemoteProvider};
 // 夸克会话层。裸名（`encode_session` / `decode_session` / `scan_cookies` / `describe_state` /

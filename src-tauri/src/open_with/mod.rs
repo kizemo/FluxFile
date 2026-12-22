@@ -253,7 +253,7 @@ pub fn open_with_program(
     }
 }
 
-fn open_local_path_with_default(file_path: &str) -> OpenWithResult {
+pub(crate) fn open_local_path_with_default(file_path: &str) -> OpenWithResult {
     #[cfg(target_os = "windows")]
     {
         windows::open_path_default_impl(file_path)

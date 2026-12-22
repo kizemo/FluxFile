@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RemoteEntry {
     pub name: String,
-    /// 完整 `sfm://remote/<连接id>/<远端路径>` 形式，可直接喂给前端导航。
+    /// 完整 `<scheme>://<连接id>/<远端路径>` 形式，可直接喂给前端导航。
     pub path: String,
     pub is_dir: bool,
     pub size: u64,
@@ -48,11 +48,22 @@ pub const REMOTE_WRITE_CHUNK_BYTES: usize = 256 * 1024;
 /// 有一条测试专门锁住这个决策（见下方 `providers_are_usable_through_a_trait_object`）。
 #[async_trait]
 pub trait RemoteProvider: Send + Sync {
+    /// 这个 provider 产出的远程路径用的 URL scheme。
+    ///
+    /// FORK-MODIFICATION 2026-12-22（批次 110）：远程路径从自定义地址名
+    /// `sfm://remote/<id>/...` 换成标准协议 URL `<scheme>://<id>/...`，
+    /// 这个方法就是「这个 provider 用哪个 scheme」的唯一权威 ——
+    /// 它产出的每个 [`RemoteEntry::path`] 都必须以这个 scheme 开头。
+    ///
+    /// **不给默认实现**：与 [`Self::write_file_with_progress`] 同一条理由 ——
+    /// 默认实现会变成「新加一个 provider 时忘了写」→ 路径前缀悄悄错一个协议。
+    fn url_scheme(&self) -> &'static str;
+
     /// 列出 `remote_path` 下的直接子项。
     ///
     /// 实现方**必须**把传入的 `remote_path` 过一遍 `normalize_remote_path` ——
     /// 调用方可能是用户手输的 `pub//docs`。返回的每个 `RemoteEntry.path`
-    /// 必须是完整的 `sfm://remote/...` 路径。
+    /// 必须是完整的 `<scheme>://...` 路径。
     async fn read_dir(
         &self,
         connection_id: &str,
@@ -238,7 +249,7 @@ mod tests {
         assert_eq!(entries.len(), 2);
         assert!(entries
             .iter()
-            .all(|entry| entry.path.starts_with("sfm://remote/conn-a/")));
+            .all(|entry| entry.path.starts_with("ftp://conn-a/")));
     }
 
     #[tokio::test]
@@ -366,7 +377,7 @@ mod tests {
     fn remote_entry_serializes_for_the_frontend() {
         let entry = RemoteEntry {
             name: "readme.txt".to_string(),
-            path: "sfm://remote/conn-a/readme.txt".to_string(),
+            path: "ftp://conn-a/readme.txt".to_string(),
             is_dir: false,
             size: 12,
             modified_time: 1_700_000_000_000,
@@ -378,7 +389,7 @@ mod tests {
         let json = serde_json::to_value(&entry).expect("serialize");
 
         assert_eq!(json["name"], "readme.txt");
-        assert_eq!(json["path"], "sfm://remote/conn-a/readme.txt");
+        assert_eq!(json["path"], "ftp://conn-a/readme.txt");
         assert_eq!(json["is_dir"], false);
         assert_eq!(json["size"], 12);
         assert_eq!(json["modified_time"], 1_700_000_000_000_u64);

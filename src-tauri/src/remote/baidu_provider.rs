@@ -38,7 +38,7 @@ use super::baidu_api::{
     BAIDU_LIST_PAGE_LIMIT,
 };
 use super::baidu_auth::{load_baidu_session, BaiduSessionState};
-use super::connection::RemoteConnection;
+use super::connection::{RemoteConnection, RemoteProtocol};
 use super::error::{RemoteError, RemoteErrorKind};
 use super::path::{
     join_remote_parent_and_name, normalize_remote_path, reject_path_control_characters,
@@ -635,6 +635,9 @@ impl BaiduRemoteProvider {
 
 #[async_trait]
 impl RemoteProvider for BaiduRemoteProvider {
+    fn url_scheme(&self) -> &'static str {
+        RemoteProtocol::BaiduPan.url_scheme()
+    }
     async fn read_dir(
         &self,
         connection_id: &str,
@@ -1220,7 +1223,7 @@ mod tests {
             .expect("read root");
 
         // 中文**原样**存放：不编码（与本项目本地路径的处理一致）。
-        assert_eq!(entries[0].path, "sfm://remote/conn-baidu/01A_软件");
+        assert_eq!(entries[0].path, "baidupan://conn-baidu/01A_软件");
         assert!(!entries[0].path.contains('%'));
     }
 
@@ -1359,7 +1362,7 @@ mod tests {
     #[tokio::test]
     async fn skips_entries_that_cannot_be_mapped() {
         let fixture = fixture("unmappable");
-        // `path` 为空 ⇒ 拼不出 `sfm://remote/...` ⇒ 这条要被跳过，而不是造半截数据。
+        // `path` 为空 ⇒ 拼不出 `<scheme>://...` ⇒ 这条要被跳过，而不是造半截数据。
         fixture.api.set_page(
             "/",
             0,

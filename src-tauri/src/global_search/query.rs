@@ -863,7 +863,7 @@ fn rotate_band_by_connection(band: Vec<GlobalSearchResultEntry>) -> Vec<GlobalSe
 
 /// 条目所属的云盘连接身份。
 ///
-/// 复用应用的 `sfm://` URI 权威解析器 `remote::path::parse_remote_path`（
+/// 复用应用的**远程路径**权威解析器 `remote::path::parse_remote_path`（
 /// `remote_index.rs` 的 `remote_path_of` 用的也是它），**不是**嗅探字面量前缀。批次 52
 /// 注释里「不嗅探 path 前缀」针对的是「本地 vs 云盘」的来源标记 —— 那个仍然由
 /// `merge_search_results` 的元组携带；这里只在**已经全是云盘条目的池内部**分连接。
@@ -993,7 +993,7 @@ pub(super) fn merge_search_results(
 ) -> Vec<GlobalSearchResultEntry> {
     // 元组第二位 = 「这条来自云盘」。`GlobalSearchResultEntry` 自身没有来源字段，
     // 而保底配额要按来源分席 ⇒ 在合并过程中就把来源带着走，
-    // 不去嗅探 path 前缀（`sfm://remote/` 是 `location.rs` 的实现细节，不是这里的契约）。
+    // 不去嗅探 path 前缀（`<scheme>://` 是 `location.rs` 的实现细节，不是这里的契约）。
     let mut merged: Vec<(GlobalSearchResultEntry, bool)> =
         Vec::with_capacity(local.len() + remote.len());
     let mut position_by_path: std::collections::HashMap<String, usize> =
@@ -1692,7 +1692,7 @@ fn search_remote_directory_scoped(
     let Some(parsed) = crate::remote::parse_remote_path(root_path) else {
         return Err(format!(
             "云盘目录递归检索失败（{root_path}）：路径格式不合法，\
-             期望 sfm://remote/<连接id>/<目录路径>"
+             期望 <scheme>://<连接id>/<目录路径>"
         ));
     };
 
@@ -1837,7 +1837,7 @@ pub(super) fn search_directory_recursive_blocking_with_base_dir(
 
     // FORK-MODIFICATION 批次 55：云盘路径不是本地文件系统路径。
     //
-    // 旧行为：`root.is_dir()` 对 `sfm://remote/<conn>/...` 恒为 false，
+    // 旧行为：`root.is_dir()` 对 `<scheme>://<conn>/...` 恒为 false，
     // 于是直接 `Ok(Vec::new())` —— 调用方（MCP 的 search_files）会把
     // 「这个通道不支持云盘」误读成「这个目录里没有匹配的文件」，
     // 拿到一个**看起来正常、实际是假**的空结果。
@@ -1857,7 +1857,7 @@ pub(super) fn search_directory_recursive_blocking_with_base_dir(
         );
     }
 
-    // FORK-MODIFICATION（批次 100）：归档路径（`sfm://archive/<归档>::<内部路径>`）
+    // FORK-MODIFICATION（批次 100）：归档路径（`<archive-local-path>/<inner-path>`）
     // 不是本地路径，`root.is_dir()` 恒为 false。旧行为直接返回空结果，表现为
     // 「归档内搜子目录永远搜不到」。改走归档目录树做递归粗筛，路径保持归档协议形式。
     if crate::archive::browse::is_archive_path(&root_path) {
@@ -2063,7 +2063,7 @@ pub(super) fn search_directory_recursive_blocking_with_base_dir(
 }
 
 /// 归档目录内递归检索：与本地目录走同一套粗筛（子串 + 可选容错）与过滤谓词，
-/// 条目来自归档目录树，路径是完整的 `sfm://archive/...` 协议路径。
+/// 条目来自归档目录树，路径是完整的 `<archive-local-path>/<inner-path>` 协议路径。
 fn search_archive_directory_recursive(
     root_path: &str,
     query: &str,
@@ -3762,7 +3762,7 @@ mod tests {
             remote_entry("C:/local/b.txt", "b.txt", 0.9),
         ];
         let remote = vec![
-            remote_entry("sfm://remote/conn-a/c.txt", "c.txt", 0.7),
+            remote_entry("ftp://conn-a/c.txt", "c.txt", 0.7),
             // 同一条目在两边都出现 ⇒ 只保留一条
             remote_entry("C:/local/a.txt", "a.txt", 0.1),
         ];
@@ -3771,7 +3771,7 @@ mod tests {
 
         assert_eq!(merged.len(), 3, "同一个 path 必须只留一条");
         assert_eq!(merged[0].path, "C:/local/b.txt");
-        assert_eq!(merged[1].path, "sfm://remote/conn-a/c.txt");
+        assert_eq!(merged[1].path, "ftp://conn-a/c.txt");
         assert_eq!(merged[2].path, "C:/local/a.txt");
     }
 
@@ -3795,7 +3795,7 @@ mod tests {
             remote_entry("C:/local/a.txt", "a.txt", 0.9),
             remote_entry("C:/local/b.txt", "b.txt", 0.8),
         ];
-        let remote = vec![remote_entry("sfm://remote/conn-a/c.txt", "c.txt", 0.7)];
+        let remote = vec![remote_entry("ftp://conn-a/c.txt", "c.txt", 0.7)];
 
         let merged = merge_search_results(local, remote, 2);
 
@@ -3828,7 +3828,7 @@ mod tests {
         let written = super::super::remote_index::write_remote_index(
             &remote_index_dir(&base_dir),
             &[super::super::remote_index::RemoteIndexDoc {
-                path: "sfm://remote/conn-a/readme.txt".to_string(),
+                path: "ftp://conn-a/readme.txt".to_string(),
                 name: "readme.txt".to_string(),
                 is_dir: false,
                 size: 12,
@@ -3844,7 +3844,7 @@ mod tests {
             .expect("云盘索引必须存在");
 
         assert_eq!(results.len(), 1);
-        assert_eq!(results[0].path, "sfm://remote/conn-a/readme.txt");
+        assert_eq!(results[0].path, "ftp://conn-a/readme.txt");
         assert_eq!(results[0].name, "readme.txt");
     }
 
@@ -3867,7 +3867,7 @@ mod tests {
             &remote_index_dir(&base_dir),
             &[
                 super::super::remote_index::RemoteIndexDoc {
-                    path: "sfm://remote/conn-ali/08艺术/Midjourney 使用心得+关键词分析.mp4".into(),
+                    path: "ftp://conn-ali/08艺术/Midjourney 使用心得+关键词分析.mp4".into(),
                     name: "Midjourney 使用心得+关键词分析.mp4".into(),
                     is_dir: false,
                     size: 485_900_000,
@@ -3875,7 +3875,7 @@ mod tests {
                     connection_id: "conn-ali".into(),
                 },
                 super::super::remote_index::RemoteIndexDoc {
-                    path: "sfm://remote/conn-ali/08艺术/使用心得.docx".into(),
+                    path: "ftp://conn-ali/08艺术/使用心得.docx".into(),
                     name: "使用心得.docx".into(),
                     is_dir: false,
                     size: 1_000,
@@ -3919,7 +3919,7 @@ mod tests {
             &remote_index_dir(&base_dir),
             &[
                 super::super::remote_index::RemoteIndexDoc {
-                    path: "sfm://remote/conn-a/report.pdf".to_string(),
+                    path: "ftp://conn-a/report.pdf".to_string(),
                     name: "report.pdf".to_string(),
                     is_dir: false,
                     size: 12,
@@ -3927,7 +3927,7 @@ mod tests {
                     connection_id: "conn-a".to_string(),
                 },
                 super::super::remote_index::RemoteIndexDoc {
-                    path: "sfm://remote/conn-b/report.pdf".to_string(),
+                    path: "ftp://conn-b/report.pdf".to_string(),
                     name: "report.pdf".to_string(),
                     is_dir: false,
                     size: 12,
@@ -3942,7 +3942,7 @@ mod tests {
             .expect("云盘索引必须存在");
 
         assert_eq!(results.len(), 1, "没勾选的连接必须一条都搜不到");
-        assert_eq!(results[0].path, "sfm://remote/conn-a/report.pdf");
+        assert_eq!(results[0].path, "ftp://conn-a/report.pdf");
     }
 
     /// **一个网盘都没勾** ⇒ 云盘一条都不出现。
@@ -3962,7 +3962,7 @@ mod tests {
         super::super::remote_index::write_remote_index(
             &remote_index_dir(&base_dir),
             &[super::super::remote_index::RemoteIndexDoc {
-                path: "sfm://remote/conn-a/report.pdf".to_string(),
+                path: "ftp://conn-a/report.pdf".to_string(),
                 name: "report.pdf".to_string(),
                 is_dir: false,
                 size: 12,
@@ -3993,7 +3993,7 @@ mod tests {
             &remote_index_dir(&base_dir),
             &[
                 super::super::remote_index::RemoteIndexDoc {
-                    path: "sfm://remote/conn-a/report.pdf".to_string(),
+                    path: "ftp://conn-a/report.pdf".to_string(),
                     name: "report.pdf".to_string(),
                     is_dir: false,
                     size: 12,
@@ -4001,7 +4001,7 @@ mod tests {
                     connection_id: "conn-a".to_string(),
                 },
                 super::super::remote_index::RemoteIndexDoc {
-                    path: "sfm://remote/conn-b/report.pdf".to_string(),
+                    path: "ftp://conn-b/report.pdf".to_string(),
                     name: "report.pdf".to_string(),
                     is_dir: false,
                     size: 12,
@@ -4045,7 +4045,7 @@ mod tests {
         use super::*;
 
         /// 只用 `remote_entry` 造条目：`connection_id` **不是索引字段**，连接身份由
-        /// `sfm://remote/<id>/...` 的 path 携带，批次 53 不改数据模型。
+        /// `<scheme>://<id>/...` 的 path 携带，批次 53 不改数据模型。
         fn cloud(path: &str, name: &str, score: f32, modified_time: u64) -> GlobalSearchResultEntry {
             GlobalSearchResultEntry {
                 modified_time,
@@ -4054,14 +4054,14 @@ mod tests {
         }
 
         fn conn_of(entry: &GlobalSearchResultEntry) -> Option<&str> {
-            entry.path.split('/').nth(3)
+            entry.path.split('/').nth(2)
         }
 
         fn band(count: usize, base: u64, score: f32) -> Vec<GlobalSearchResultEntry> {
             (0..count)
                 .map(|i| {
                     cloud(
-                        &format!("sfm://remote/conn-flat/dir{i:03}/报告{i}.mp4"),
+                        &format!("ftp://conn-flat/dir{i:03}/报告{i}.mp4"),
                         &format!("报告{i}.mp4"),
                         score,
                         base - i as u64,
@@ -4076,7 +4076,7 @@ mod tests {
             let mut hits: Vec<GlobalSearchResultEntry> = (0..20)
                 .map(|i| {
                     cloud(
-                        &format!("sfm://remote/conn-new/f{i:02}/分析报告.mp4"),
+                        &format!("ftp://conn-new/f{i:02}/分析报告.mp4"),
                         "分析报告.mp4",
                         0.92,
                         9_000 - i as u64,
@@ -4084,7 +4084,7 @@ mod tests {
                 })
                 .collect();
             hits.push(cloud(
-                "sfm://remote/conn-old/08艺术/Midjourney 使用心得+关键词分析.mp4",
+                "ftp://conn-old/08艺术/Midjourney 使用心得+关键词分析.mp4",
                 "Midjourney 使用心得+关键词分析.mp4",
                 0.92,
                 10,
@@ -4112,7 +4112,7 @@ mod tests {
                 (0..3)
                     .map(|i| {
                         cloud(
-                            &format!("sfm://remote/{conn}/d{i}/报告{i}.mp4"),
+                            &format!("ftp://{conn}/d{i}/报告{i}.mp4"),
                             &format!("{conn}-报告{i}.mp4"),
                             0.92,
                             latest - i as u64,
@@ -4150,12 +4150,12 @@ mod tests {
         #[test]
         fn rotation_never_touches_a_higher_score_band() {
             let mut hits = vec![
-                cloud("sfm://remote/conn-a/a/x1.mp4", "x1.mp4", 0.92, 9),
-                cloud("sfm://remote/conn-b/b/x2.mp4", "x2.mp4", 0.92, 8),
-                cloud("sfm://remote/conn-a/a/x3.mp4", "x3.mp4", 0.92, 7),
-                cloud("sfm://remote/conn-b/b/x4.mp4", "x4.mp4", 0.92, 6),
-                cloud("sfm://remote/conn-b/b/hot.mp4", "hot.mp4", 0.99, 1),
-                cloud("sfm://remote/conn-a/a/top.mp4", "top.mp4", 0.99, 2),
+                cloud("ftp://conn-a/a/x1.mp4", "x1.mp4", 0.92, 9),
+                cloud("ftp://conn-b/b/x2.mp4", "x2.mp4", 0.92, 8),
+                cloud("ftp://conn-a/a/x3.mp4", "x3.mp4", 0.92, 7),
+                cloud("ftp://conn-b/b/x4.mp4", "x4.mp4", 0.92, 6),
+                cloud("ftp://conn-b/b/hot.mp4", "hot.mp4", 0.99, 1),
+                cloud("ftp://conn-a/a/top.mp4", "top.mp4", 0.99, 2),
             ];
             order_remote_hits(&mut hits);
 
@@ -4166,7 +4166,7 @@ mod tests {
             assert_eq!(conns, vec!["conn-a", "conn-b", "conn-a", "conn-b"]);
         }
 
-        /// 没有连接身份（非 `sfm://remote/` 形态）的条目必须退回批次 52 的纯新近序，
+        /// 没有连接身份（非 `<scheme>://` 形态）的条目必须退回批次 52 的纯新近序，
         /// 且绝不能被误塞进「未知连接」这一组去参与轮转。
         #[test]
         fn entries_without_a_connection_keep_the_plain_recency_order() {
@@ -4183,9 +4183,9 @@ mod tests {
         #[test]
         fn distinct_scores_stay_in_their_own_bands() {
             let mut hits = vec![
-                cloud("sfm://remote/conn-c/c.txt", "c.txt", 0.5, 999),
-                cloud("sfm://remote/conn-a/a.txt", "a.txt", 0.9, 1),
-                cloud("sfm://remote/conn-b/b.txt", "b.txt", 0.7, 500),
+                cloud("ftp://conn-c/c.txt", "c.txt", 0.5, 999),
+                cloud("ftp://conn-a/a.txt", "a.txt", 0.9, 1),
+                cloud("ftp://conn-b/b.txt", "b.txt", 0.7, 500),
             ];
             order_remote_hits(&mut hits);
             let names: Vec<&str> = hits.iter().map(|e| e.name.as_str()).collect();
@@ -4208,7 +4208,7 @@ mod tests {
             let mut hits: Vec<GlobalSearchResultEntry> = (0..50)
                 .map(|i| {
                     cloud(
-                        &format!("sfm://remote/conn-{}/f{}", i % 4, i),
+                        &format!("ftp://conn-{}/f{}", i % 4, i),
                         &format!("f{i}.txt"),
                         0.92,
                         1_000 - i as u64,
@@ -4231,8 +4231,8 @@ mod tests {
     mod w14_cloud_band_quota {
         use super::*;
 
-        /// 云盘路径前缀（`location.rs` 的 `sfm://remote/{connection_id}{path}`）。
-        const CLOUD_PREFIX: &str = "sfm://remote/";
+        /// 云盘路径前缀（`location.rs` 的 `<scheme>://{connection_id}{path}`）。
+        const CLOUD_PREFIX: &str = "ftp://";
 
         /// 带 mtime 的云盘条目 —— `remote_entry` 的 `modified_time` 恒为 0，测「同分按新近」不够用。
         fn cloud_entry(
@@ -4274,10 +4274,10 @@ mod tests {
         #[test]
         fn a_long_same_score_local_band_must_still_leave_room_for_the_cloud() {
             let remote = vec![
-                cloud_entry("sfm://remote/conn-baidu/old.docx", "old.docx", 0.92, 100),
-                cloud_entry("sfm://remote/conn-ali/mid.docx", "mid.docx", 0.92, 200),
+                cloud_entry("ftp://conn-baidu/old.docx", "old.docx", 0.92, 100),
+                cloud_entry("ftp://conn-ali/mid.docx", "mid.docx", 0.92, 200),
                 cloud_entry(
-                    "sfm://remote/conn-ali/Midjourney 使用心得+关键词分析.mp4",
+                    "ftp://conn-ali/Midjourney 使用心得+关键词分析.mp4",
                     "Midjourney 使用心得+关键词分析.mp4",
                     0.92,
                     300,
@@ -4311,8 +4311,8 @@ mod tests {
             ];
             local.extend(local_band(8, 0.92));
             let remote = vec![
-                cloud_entry("sfm://remote/conn-ali/c1.txt", "c1.txt", 0.92, 100),
-                cloud_entry("sfm://remote/conn-ali/c2.txt", "c2.txt", 0.92, 200),
+                cloud_entry("ftp://conn-ali/c1.txt", "c1.txt", 0.92, 100),
+                cloud_entry("ftp://conn-ali/c2.txt", "c2.txt", 0.92, 200),
             ];
 
             let merged = merge_search_results(local, remote, 10);
@@ -4328,7 +4328,7 @@ mod tests {
         fn a_single_seat_cut_band_stays_local() {
             let local = vec![remote_entry("C:/local/a.txt", "a.txt", 0.92)];
             let remote = vec![cloud_entry(
-                "sfm://remote/conn-ali/b.txt",
+                "ftp://conn-ali/b.txt",
                 "b.txt",
                 0.92,
                 999,
@@ -4368,7 +4368,7 @@ mod tests {
                 &remote_index_dir(&base_dir),
                 &[
                     RemoteIndexDoc {
-                        path: "sfm://remote/conn-baidu/旧的分析报告.mp4".to_string(),
+                        path: "ftp://conn-baidu/旧的分析报告.mp4".to_string(),
                         name: "旧的分析报告.mp4".to_string(),
                         is_dir: false,
                         size: 1,
@@ -4376,7 +4376,7 @@ mod tests {
                         connection_id: "conn-baidu".to_string(),
                     },
                     RemoteIndexDoc {
-                        path: "sfm://remote/conn-ali/新的分析报告.mp4".to_string(),
+                        path: "ftp://conn-ali/新的分析报告.mp4".to_string(),
                         name: "新的分析报告.mp4".to_string(),
                         is_dir: false,
                         size: 1,
@@ -4425,7 +4425,7 @@ mod tests {
 
             let mut docs: Vec<RemoteIndexDoc> = (0..8)
                 .map(|i| RemoteIndexDoc {
-                    path: format!("sfm://remote/conn-fresh/f{i:02}/{TARGET_NAME}"),
+                    path: format!("ftp://conn-fresh/f{i:02}/{TARGET_NAME}"),
                     name: TARGET_NAME.to_string(),
                     is_dir: false,
                     size: 10,
@@ -4434,7 +4434,7 @@ mod tests {
                 })
                 .collect();
             docs.push(RemoteIndexDoc {
-                path: format!("sfm://remote/conn-stale/08艺术/{TARGET_NAME}"),
+                path: format!("ftp://conn-stale/08艺术/{TARGET_NAME}"),
                 name: TARGET_NAME.to_string(),
                 is_dir: false,
                 size: 11,
@@ -4460,7 +4460,7 @@ mod tests {
                 "只剩一条命中的旧连接必须拿到前排席位，实际下标 = {target}，窗口 = {:?}",
                 results
                     .iter()
-                    .map(|e| (e.path.split('/').nth(3).unwrap_or("?").to_string(), e.score, e.modified_time))
+                    .map(|e| (e.path.split('/').nth(2).unwrap_or("?").to_string(), e.score, e.modified_time))
                     .collect::<Vec<_>>()
             );
         }
@@ -4480,7 +4480,7 @@ mod tests {
                 &remote_index_dir(&base_dir),
                 &[
                     RemoteIndexDoc {
-                        path: "sfm://remote/conn-baidu/百度盘的分析素材.mp4".to_string(),
+                        path: "ftp://conn-baidu/百度盘的分析素材.mp4".to_string(),
                         name: "百度盘的分析素材.mp4".to_string(),
                         is_dir: false,
                         size: 1,
@@ -4488,7 +4488,7 @@ mod tests {
                         connection_id: "conn-baidu".to_string(),
                     },
                     RemoteIndexDoc {
-                        path: "sfm://remote/conn-ali/Midjourney 使用心得+关键词分析.mp4".to_string(),
+                        path: "ftp://conn-ali/Midjourney 使用心得+关键词分析.mp4".to_string(),
                         name: "Midjourney 使用心得+关键词分析.mp4".to_string(),
                         is_dir: false,
                         size: 1,
@@ -4519,7 +4519,7 @@ mod tests {
 // FORK-MODIFICATION 批次 55：云盘目录作用域检索的「静默 0 条」守卫。
 //
 // `search_directory_recursive_blocking` 走的是本地 WalkDir，
-// 对 `sfm://remote/<conn>/...` 这类云盘路径 `root.is_dir()` 恒为 false，
+// 对 `<scheme>://<conn>/...` 这类云盘路径 `root.is_dir()` 恒为 false，
 // 旧行为直接 `Ok(Vec::new())` —— 调用方（MCP 的 search_files）会把
 // 「这个通道不支持云盘」误读成「这个目录里没有匹配的文件」。
 // 批次 55 改成明确报错，并锁住「本地目录的行为一个字都没变」。
@@ -4531,7 +4531,7 @@ mod w18_remote_scope_guard {
     #[test]
     fn remote_directory_returns_explicit_error_instead_of_empty_result() {
         let error = search_directory_recursive_blocking(
-            "sfm://remote/conn-baidu/my-drive".to_string(),
+            "ftp://conn-baidu/my-drive".to_string(),
             "分析".to_string(),
             3,
             50,
@@ -4545,7 +4545,7 @@ mod w18_remote_scope_guard {
              而不是静默 0 条。实际：{error}"
         );
         assert!(
-            error.contains("sfm://remote/conn-baidu/my-drive"),
+            error.contains("ftp://conn-baidu/my-drive"),
             "错误信息必须带上原始路径，实际：{error}"
         );
     }
@@ -4553,7 +4553,7 @@ mod w18_remote_scope_guard {
     #[test]
     fn remote_connection_root_also_returns_explicit_error() {
         let error = search_directory_recursive_blocking(
-            "sfm://remote".to_string(),
+            "ftp://".to_string(),
             "分析".to_string(),
             3,
             50,
@@ -4629,7 +4629,7 @@ mod w18_remote_scope_guard {
 
     // ==================== 批次 59（W-18）：真正的云盘目录作用域递归检索 ====================
 
-    const W18_ROOT: &str = "sfm://remote/conn-ali/08艺术";
+    const W18_ROOT: &str = "ftp://conn-ali/08艺术";
     const W18_NAME: &str = "Midjourney 使用心得+关键词分析.mp4";
     const W18_QUERY: &str = "使用心得+关键";
 
@@ -4672,31 +4672,31 @@ mod w18_remote_scope_guard {
     #[test]
     fn scoped_path_pattern_is_a_bounded_literal_prefix_disjunction() {
         assert_eq!(
-            scoped_path_pattern("sfm://remote/conn-a/08艺术", 2),
-            "(?s)(sfm://remote/conn-a/08艺术/[^/]+|sfm://remote/conn-a/08艺术/[^/]+/[^/]+)"
+            scoped_path_pattern("ftp://conn-a/08艺术", 2),
+            "(?s)(ftp://conn-a/08艺术/[^/]+|ftp://conn-a/08艺术/[^/]+/[^/]+)"
         );
 
         // 正则元字符必须按字面转义，否则 `+` 会被自动机读成量词。
-        let escaped = scoped_path_pattern("sfm://remote/conn-a/a+b", 1);
+        let escaped = scoped_path_pattern("ftp://conn-a/a+b", 1);
         assert_ne!(
             escaped,
-            "(?s)(sfm://remote/conn-a/a+b/[^/]+)".to_string(),
+            "(?s)(ftp://conn-a/a+b/[^/]+)".to_string(),
             "元字符不能被当成正则原样送进自动机：{escaped}"
         );
 
         // 尾斜杠不该凭空多出一层；深度夹在 1..=8。
         assert_eq!(
-            scoped_path_pattern("sfm://remote/c/x/", 1),
-            scoped_path_pattern("sfm://remote/c/x", 1)
+            scoped_path_pattern("ftp://c/x/", 1),
+            scoped_path_pattern("ftp://c/x", 1)
         );
         assert_eq!(
-            scoped_path_pattern("sfm://remote/c/x", 0).matches("[^/]+").count(),
+            scoped_path_pattern("ftp://c/x", 0).matches("[^/]+").count(),
             1,
             "max_depth=0 应夹到 1 层"
         );
         // d 层析取的段数 = 1+2+..+d；封顶 8 层 ⇒ 36。
         assert_eq!(
-            scoped_path_pattern("sfm://remote/c/x", 99).matches("[^/]+").count(),
+            scoped_path_pattern("ftp://c/x", 99).matches("[^/]+").count(),
             36,
             "max_depth 应夹到 8，给词典遍历一个上界"
         );
@@ -4711,12 +4711,12 @@ mod w18_remote_scope_guard {
         w18_write_index(
             &base_dir,
             &[
-                w18_doc("sfm://remote/conn-ali/08艺术/Midjourney 使用心得+关键词分析.mp4", "conn-ali"),
-                w18_doc("sfm://remote/conn-ali/08艺术/子目录/Midjourney 使用心得+关键词分析.mp4", "conn-ali"),
+                w18_doc("ftp://conn-ali/08艺术/Midjourney 使用心得+关键词分析.mp4", "conn-ali"),
+                w18_doc("ftp://conn-ali/08艺术/子目录/Midjourney 使用心得+关键词分析.mp4", "conn-ali"),
                 // 同名文件，但在作用域外。
-                w18_doc("sfm://remote/conn-ali/09工作/Midjourney 使用心得+关键词分析.mp4", "conn-ali"),
+                w18_doc("ftp://conn-ali/09工作/Midjourney 使用心得+关键词分析.mp4", "conn-ali"),
                 // 同名文件、同样的目录名，但属于另一个连接。
-                w18_doc("sfm://remote/conn-tencent/08艺术/Midjourney 使用心得+关键词分析.mp4", "conn-tencent"),
+                w18_doc("ftp://conn-tencent/08艺术/Midjourney 使用心得+关键词分析.mp4", "conn-tencent"),
             ],
             &[("conn-ali", true), ("conn-tencent", false)],
         );
@@ -4726,15 +4726,15 @@ mod w18_remote_scope_guard {
         let paths: Vec<&str> = hits.iter().map(|h| h.path.as_str()).collect();
 
         assert!(
-            paths.contains(&"sfm://remote/conn-ali/08艺术/Midjourney 使用心得+关键词分析.mp4"),
+            paths.contains(&"ftp://conn-ali/08艺术/Midjourney 使用心得+关键词分析.mp4"),
             "作用域内的直接子项必须命中，got {paths:?}"
         );
         assert!(
-            paths.contains(&"sfm://remote/conn-ali/08艺术/子目录/Midjourney 使用心得+关键词分析.mp4"),
+            paths.contains(&"ftp://conn-ali/08艺术/子目录/Midjourney 使用心得+关键词分析.mp4"),
             "深度 2 之内的孙目录条目必须命中，got {paths:?}"
         );
         assert!(
-            paths.iter().all(|p| p.starts_with("sfm://remote/conn-ali/08艺术/")),
+            paths.iter().all(|p| p.starts_with("ftp://conn-ali/08艺术/")),
             "作用域外（09工作）与别的连接（conn-tencent）一律不得出现，got {paths:?}"
         );
     }
@@ -4748,8 +4748,8 @@ mod w18_remote_scope_guard {
         w18_write_index(
             &base_dir,
             &[
-                w18_doc("sfm://remote/conn-ali/08艺术/Midjourney 使用心得+关键词分析.mp4", "conn-ali"),
-                w18_doc("sfm://remote/conn-ali/08艺术/子目录/Midjourney 使用心得+关键词分析.mp4", "conn-ali"),
+                w18_doc("ftp://conn-ali/08艺术/Midjourney 使用心得+关键词分析.mp4", "conn-ali"),
+                w18_doc("ftp://conn-ali/08艺术/子目录/Midjourney 使用心得+关键词分析.mp4", "conn-ali"),
             ],
             &[("conn-ali", true)],
         );
@@ -4759,7 +4759,7 @@ mod w18_remote_scope_guard {
         let shallow_paths: Vec<&str> = shallow.iter().map(|h| h.path.as_str()).collect();
         assert_eq!(
             shallow_paths,
-            vec!["sfm://remote/conn-ali/08艺术/Midjourney 使用心得+关键词分析.mp4"],
+            vec!["ftp://conn-ali/08艺术/Midjourney 使用心得+关键词分析.mp4"],
             "max_depth=1 只能看到一层，got {shallow_paths:?}"
         );
     }
@@ -4787,7 +4787,7 @@ mod w18_remote_scope_guard {
         w18_write_index(
             &base_dir,
             &[w18_doc(
-                "sfm://remote/conn-ali/08艺术/Midjourney 使用心得+关键词分析.mp4",
+                "ftp://conn-ali/08艺术/Midjourney 使用心得+关键词分析.mp4",
                 "conn-ali",
             )],
             // 索引里有 conn-ali 的条目，但勾选表里只开了另一个连接。
@@ -4808,14 +4808,14 @@ mod w18_remote_scope_guard {
         w18_write_index(
             &base_dir,
             &[w18_doc(
-                "sfm://remote/conn-ali/08艺术/Midjourney 使用心得+关键词分析.mp4",
+                "ftp://conn-ali/08艺术/Midjourney 使用心得+关键词分析.mp4",
                 "conn-ali",
             )],
             &[("conn-ali", true)],
         );
 
         let empty = search_remote_directory_scoped(
-            "sfm://remote/conn-ali/99空目录",
+            "ftp://conn-ali/99空目录",
             W18_QUERY,
             3,
             20,
@@ -4836,8 +4836,8 @@ mod w18_remote_scope_guard {
         w18_write_index(
             &base_dir,
             &[
-                w18_doc("sfm://remote/conn-ali/08艺术/Midjourney 使用心得+关键词分析.mp4", "conn-ali"),
-                w18_doc("sfm://remote/conn-ali/09工作/Midjourney 使用心得+关键词分析.mp4", "conn-ali"),
+                w18_doc("ftp://conn-ali/08艺术/Midjourney 使用心得+关键词分析.mp4", "conn-ali"),
+                w18_doc("ftp://conn-ali/09工作/Midjourney 使用心得+关键词分析.mp4", "conn-ali"),
             ],
             &[("conn-ali", true)],
         );
@@ -4853,7 +4853,7 @@ mod w18_remote_scope_guard {
         .expect("云盘目录递归检索");
         assert_eq!(
             remote.iter().map(|e| e.path.as_str()).collect::<Vec<_>>(),
-            vec!["sfm://remote/conn-ali/08艺术/Midjourney 使用心得+关键词分析.mp4"],
+            vec!["ftp://conn-ali/08艺术/Midjourney 使用心得+关键词分析.mp4"],
             "生产入口要按作用域返回，且不含 09工作"
         );
 

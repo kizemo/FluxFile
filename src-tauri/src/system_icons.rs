@@ -619,8 +619,8 @@ mod tests {
     }
 
     #[test]
-    fn resolve_shell_icon_path_rejects_virtual_paths() {
-        assert!(resolve_shell_icon_path("sfm://locations", true, &None).is_none());
+    fn resolve_shell_icon_path_rejects_remote_paths() {
+        assert!(resolve_shell_icon_path("ftp://conn-a/pub", true, &None).is_none());
     }
 
     #[test]

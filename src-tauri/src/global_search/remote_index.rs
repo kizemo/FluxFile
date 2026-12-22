@@ -6,7 +6,7 @@
 //!
 //! # 为什么必须是**独立**的一份索引
 //!
-//! 本地全局检索索引由 `scan.rs` 的 `WalkDir` 全盘扫描建出来，对 `sfm://remote/...`
+//! 本地全局检索索引由 `scan.rs` 的 `WalkDir` 全盘扫描建出来，对 `<scheme>://...`
 //! 零感知。反过来，把云盘混进本地的 `drive_roots` 也不行：
 //!
 //! - `incremental.rs` 的 `same_drive_roots` 决定「全量重扫 vs 增量」，
@@ -68,7 +68,7 @@ pub(super) fn total_entry_limit(connection_count: usize) -> usize {
 /// 既不进索引也不进日志。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct RemoteIndexDoc {
-    /// 完整的 `sfm://remote/<连接id>/...` 路径 —— 前端可以直接拿它导航。
+    /// 完整的 `<scheme>://<连接id>/...` 路径 —— 前端可以直接拿它导航。
     pub(super) path: String,
     pub(super) name: String,
     pub(super) is_dir: bool,
@@ -101,7 +101,7 @@ pub(super) fn walk_should_continue(
         && total_entries < total_limit
 }
 
-/// 从完整的 `sfm://remote/<连接id>/...` 路径里取出**远端路径**部分。
+/// 从完整的 `<scheme>://<连接id>/...` 路径里取出**远端路径**部分。
 ///
 /// 解析不出来就返回 `None` —— 那时这个目录**不能**继续下钻
 /// （provider 只认远端路径），但条目本身照样进索引。
@@ -685,8 +685,8 @@ mod tests {
         let written = write_remote_index(
             &index_path,
             &[
-                doc("sfm://remote/conn-a/readme.txt", "readme.txt", false),
-                doc("sfm://remote/conn-a/pub", "pub", true),
+                doc("ftp://conn-a/readme.txt", "readme.txt", false),
+                doc("ftp://conn-a/pub", "pub", true),
             ],
         )
         .expect("write");
@@ -706,13 +706,13 @@ mod tests {
 
         write_remote_index(
             &index_path,
-            &[doc("sfm://remote/conn-a/old.txt", "old.txt", false)],
+            &[doc("ftp://conn-a/old.txt", "old.txt", false)],
         )
         .expect("first write");
 
         write_remote_index(
             &index_path,
-            &[doc("sfm://remote/conn-b/new.txt", "new.txt", false)],
+            &[doc("ftp://conn-b/new.txt", "new.txt", false)],
         )
         .expect("second write");
 
@@ -734,7 +734,7 @@ mod tests {
         let temp = TempDir::new().expect("temp dir");
         let index_path = temp.path().join("remote-index");
 
-        write_remote_index(&index_path, &[doc("sfm://remote/conn-a/a.txt", "a.txt", false)])
+        write_remote_index(&index_path, &[doc("ftp://conn-a/a.txt", "a.txt", false)])
             .expect("write");
         assert!(index_path.exists());
 
@@ -809,7 +809,7 @@ mod tests {
         let temp = TempDir::new().expect("temp dir");
         let index_path = temp.path().join("remote-index");
 
-        write_remote_index(&index_path, &[doc("sfm://remote/conn-a/a.txt", "a.txt", false)])
+        write_remote_index(&index_path, &[doc("ftp://conn-a/a.txt", "a.txt", false)])
             .expect("write");
 
         assert_eq!(remote_index_state(&index_path), RemoteIndexState::Ready);
@@ -829,7 +829,7 @@ mod tests {
         let mut writer = super::super::index::create_bulk_index_writer(&index).expect("writer");
         writer
             .add_document(doc!(
-                fields.path => "sfm://remote/conn-a/a.txt",
+                fields.path => "ftp://conn-a/a.txt",
                 fields.name => "a.txt",
                 fields.name_lower => "a.txt",
                 fields.is_file => 1u64,
@@ -865,15 +865,15 @@ mod tests {
         );
     }
 
-    /// `sfm://remote/<id>/...` → 远端路径；解析不出来就返回 `None`。
+    /// `<scheme>://<id>/...` → 远端路径；解析不出来就返回 `None`。
     #[test]
     fn extracts_the_remote_path_from_a_full_remote_entry_path() {
         assert_eq!(
-            remote_path_of("sfm://remote/conn-a/pub/docs").as_deref(),
+            remote_path_of("ftp://conn-a/pub/docs").as_deref(),
             Some("/pub/docs")
         );
         assert_eq!(
-            remote_path_of("sfm://remote/conn-a/readme.txt").as_deref(),
+            remote_path_of("ftp://conn-a/readme.txt").as_deref(),
             Some("/readme.txt")
         );
         assert_eq!(remote_path_of("C:/Users/duanyi/readme.txt"), None);
