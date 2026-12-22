@@ -101,6 +101,9 @@ pub fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, event: tauri::menu::Men
 
 pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window("main") {
+        // FORK-MODIFICATION 2026-12-22（B117）：窗口若是在托盘隐藏时被挂起的，
+        // 必须先恢复 webview，再显示窗口。
+        crate::webview_suspend::resume_main_webview(app);
         let _ = window.show();
         let _ = window.set_focus();
     }
@@ -125,6 +128,8 @@ pub fn focus_main_window<R: Runtime>(app: &AppHandle<R>) {
 
 pub fn reload_main_window<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window("main") {
+        // FORK-MODIFICATION 2026-12-22（B117）：挂起状态下 reload 不会生效，先恢复。
+        crate::webview_suspend::resume_main_webview(app);
         if let Err(error) = window.reload() {
             eprintln!("Failed to reload window: {:?}", error);
         }

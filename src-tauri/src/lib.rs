@@ -79,6 +79,7 @@ mod webview_guard;
 #[cfg(test)]
 mod webview_guard_probe;
 mod webview_guard_runtime;
+mod webview_suspend;
 mod windows_installation;
 #[cfg(windows)]
 mod windows_print_view_webview;
@@ -356,36 +357,43 @@ fn handle_second_instance(app: &tauri::AppHandle, argv: Vec<String>, cwd: String
 //
 // 只在 debug 构建生效：release 构建里这个环境变量根本不会被读，正式包既不会开调试端口，
 // 也不会被本地进程接管。
+//
+// FORK-MODIFICATION 2026-12-22（B117）：所有构建都给 WebView2 追加「零观感代价」省内存
+// 参数（关闭后台网络活动 / 组件更新 / 同步，跳过首次运行引导，压缩 V8 老生代堆上限）。
+// 因为设置 `additional_browser_args` 会整段替换 wry 默认参数，所以必须始终带上
+// WRY_DEFAULT_ARGS；环境变量里的调试参数仍只在 debug 构建转交。
 fn forward_webview2_browser_args<R: tauri::Runtime>(context: &mut tauri::Context<R>) {
+    // wry 的默认参数（wry-0.57.0/src/webview2/mod.rs:300-328）
+    const WRY_DEFAULT_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
+    // 省内存参数（零观感代价组）
+    const MEMORY_ARGS: &str = "--disable-background-networking --disable-component-update --disable-sync --no-first-run --js-flags=--max-old-space-size=128";
+
+    // 仅 debug 构建转交 WebDriver 注入的调试参数（release 不读该环境变量）。
     #[cfg(debug_assertions)]
-    {
-        let Ok(forwarded) = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") else {
-            return;
-        };
-        let forwarded = forwarded.trim();
-        if forwarded.is_empty() {
-            return;
-        }
+    let forwarded = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    #[cfg(not(debug_assertions))]
+    let forwarded: Option<String> = None;
 
-        // wry 的默认参数（wry-0.57.0/src/webview2/mod.rs:300-328）
-        const WRY_DEFAULT_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
-
-        for window in context.config_mut().app.windows.iter_mut() {
-            let mut arguments = String::from(WRY_DEFAULT_ARGS);
-            if let Some(existing) = window.additional_browser_args.as_deref() {
-                let existing = existing.trim();
-                if !existing.is_empty() {
-                    arguments.push(' ');
-                    arguments.push_str(existing);
-                }
+    for window in context.config_mut().app.windows.iter_mut() {
+        let mut arguments = String::from(WRY_DEFAULT_ARGS);
+        if let Some(existing) = window.additional_browser_args.as_deref() {
+            let existing = existing.trim();
+            if !existing.is_empty() {
+                arguments.push(' ');
+                arguments.push_str(existing);
             }
+        }
+        arguments.push(' ');
+        arguments.push_str(MEMORY_ARGS);
+        if let Some(forwarded) = forwarded.as_deref() {
             arguments.push(' ');
             arguments.push_str(forwarded);
-            window.additional_browser_args = Some(arguments);
         }
+        window.additional_browser_args = Some(arguments);
     }
-    #[cfg(not(debug_assertions))]
-    let _ = context;
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -725,6 +733,9 @@ pub fn run() {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
                     let _ = window.hide();
+                    // FORK-MODIFICATION 2026-12-22（B117）：隐藏到托盘后挂起 WebView2，
+                    // 释放渲染进程常驻内存；重新显示时由 system_tray 恢复。
+                    webview_suspend::suspend_main_webview(window.app_handle());
                     api.prevent_close();
                 } else {
                     handle_auxiliary_window_close_requested(window, api);

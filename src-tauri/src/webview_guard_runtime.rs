@@ -174,6 +174,11 @@ struct GuardInner {
     /// 用来量「看门狗自己迟到了多久」—— 主机被压满的独立信号。
     /// 0 表示还没跑过第一轮。
     last_tick_ms: u64,
+    /// 主窗口的 webview 是否处于「托盘隐藏后已挂起」状态。
+    ///
+    /// FORK-MODIFICATION 2026-12-22（B117）：挂起期间渲染进程与前端心跳都会停摆，
+    /// 看门狗必须跳过判定，否则会误判成 `RendererCrashed` / `WindowHung`。
+    main_suspended: bool,
 }
 
 /// 由 Tauri 托管的看门狗状态。
@@ -267,6 +272,34 @@ pub fn mark_shutting_down(app: &AppHandle) {
         .store(true, Ordering::Relaxed);
 }
 
+/// 标记主窗口 webview 是否处于「已挂起」状态（托盘隐藏时挂起）。
+///
+/// 返回是否发生了状态变化（true = 本次调用真正切换了状态）。
+///
+/// FORK-MODIFICATION 2026-12-22（B117）：主窗口挂起期间渲染进程与前端心跳都会停摆，
+/// 看门狗必须跳过判定；恢复时刷新 main 心跳并清空进程 bookkeeping，
+/// 避免恢复后的第一轮把挂起期间消失的子进程误当成崩溃旁证。
+pub fn set_main_suspended<R: tauri::Runtime>(app: &AppHandle<R>, suspended: bool) -> bool {
+    let state = app.state::<WebviewGuardState>();
+    let now = now_ms();
+    let mut inner = lock_inner(&state);
+    if inner.main_suspended == suspended {
+        return false;
+    }
+    inner.main_suspended = suspended;
+    if !suspended {
+        if let Some(heartbeat) = inner.heartbeats.get_mut("main") {
+            *heartbeat = now;
+        }
+        inner.known_pids.clear();
+        inner.known_browser_pids.clear();
+        inner.last_vanish_ms = None;
+    }
+    drop(inner);
+    log::info!("webview guard: main webview suspended={suspended}");
+    true
+}
+
 /// 启动看门狗线程。
 pub fn start_webview_guard(app: &AppHandle) {
     // 先记住主窗口的原生句柄：判定「主窗口还在不在」要靠 HWND，
@@ -350,6 +383,17 @@ fn tick(app: &AppHandle) {
     }
 
     let now = now_ms();
+
+    // FORK-MODIFICATION 2026-12-22（B117）：主窗口被挂起（托盘隐藏）⇒ 渲染进程与
+    // 前端心跳都停摆，这段时间跳过整轮判定，否则会被误判成崩溃或卡死。
+    {
+        let state = app.state::<WebviewGuardState>();
+        let mut inner = lock_inner(&state);
+        if inner.main_suspended {
+            inner.last_tick_ms = now;
+            return;
+        }
+    }
 
     // 主机是否繁忙 —— 三个互相独立的信号，任何一个成立就算「繁忙」：
     //
