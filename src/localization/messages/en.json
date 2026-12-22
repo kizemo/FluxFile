@@ -1,7 +1,7 @@
 {
   "app": {
     "name": "FluxFile",
-    "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
+    "description": "is an independent project derived from Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
     "copyright": "Credits to the original author Aleksey Hoffman.",
     "developerLabel": "Developed by ",
     "developer": "kizemo",
@@ -501,6 +501,26 @@
       "quickAccessOnHover": "Open quick access panel on hover",
       "quickAccessOnHoverDescription": "When enabled, the quick access panel opens automatically when hovering over the quick access button in the sidebar"
     },
+    "layoutEditor": {
+      "title": "Layout editor",
+      "description": "Show or hide sidebar sections and toolbar buttons. Hidden items stay hidden until you turn them back on or reset.",
+      "sidebar": "Sidebar sections",
+      "toolbar": "Toolbar buttons",
+      "sections": {
+        "quickAccess": "Quick access",
+        "personal": "Personal profile",
+        "remote": "Remote connections",
+        "drives": "Drives"
+      },
+      "buttons": {
+        "commandPalette": "Command palette",
+        "lanShare": "Share",
+        "statusCenter": "Status center",
+        "globalSearch": "Global search"
+      },
+      "resetAll": "Reset all",
+      "resetAllDescription": "Restore every section and button to visible."
+    },
     "tooltips": {
       "title": "Tooltips",
       "delay": "Tooltip delay ({n} ms)"
@@ -703,7 +723,15 @@
         "restartTitle": "{client} must be fully quit and restarted",
         "restartBody": "The config file is written, but MCP clients only read it at startup — they never reload it while running. Quit {client} from its tray icon (closing the window is not enough), reopen it, then come back here and press Re-check.",
         "restartBackup": "The original file was backed up to {backup}. To undo, rename the backup back.",
-        "restartDismiss": "Got it"
+        "restartDismiss": "Got it",
+        "approvalsTitle": "Pending write approvals",
+        "approvalsHint": "In the \"Ask each time\" mode, every write operation from an agent waits here for your confirmation. An approval only applies to that exact tool call and can be used once.",
+        "approvalsEmpty": "No pending write requests.",
+        "approve": "Approve",
+        "deny": "Deny",
+        "approvedToast": "Approved. The agent can retry the same call once.",
+        "deniedToast": "Denied. The request was discarded.",
+        "resolveFailed": "Failed to resolve the approval request"
       }
     },
     "storage": {
@@ -1020,6 +1048,7 @@
     "dateTime": "date, time, format",
     "uiElements": "ui, elements, visual, input, accent, color, timeline, quick access, page, recent, cards, home, drive, space, indicator, style",
     "quickAccess": "quick, access, panel, hover, sidebar",
+    "layoutEditor": "layout, editor, sidebar, toolbar, sections, buttons, show, hide, visibility, reset",
     "tooltips": "tooltip, tooltips, hover, delay, timing",
     "clipboard": "clipboard, paste, copy, cut, toolbar, image, screenshot, path, files",
     "homePageMediaBanner": "home, page, media, banner, background, image, video",
@@ -1308,8 +1337,10 @@
   "list": "List",
   "grid": "Grid",
   "tree": "Tree",
+  "photos": "Photos",
   "listLayout": "List layout",
   "gridLayout": "Grid layout",
+  "photosLayout": "Photos layout",
   "highlight": "Highlight",
   "unknown": "unknown",
   "appUpdates": "App updates",
@@ -1428,6 +1459,8 @@
   "when": "When",
   "source": "Source",
   "fileBrowser": {
+    "photosEmpty": "No photos in this folder",
+    "photosUnknownDate": "Unknown date",
     "goBack": "Go back",
     "goForward": "Go forward",
     "goUp": "Go up",
@@ -2247,7 +2280,9 @@
         "navigateToPage": "Navigate to page",
         "openRemoteLocations": "Open remote locations",
         "openExtensionPage": "Open extension page",
-        "openSettings": "Open settings"
+        "openSettings": "Open settings",
+        "expandSidebar": "Expand sidebar",
+        "collapseSidebar": "Collapse sidebar"
       }
     },
     "navigator": {

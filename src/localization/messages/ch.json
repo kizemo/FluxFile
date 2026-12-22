@@ -1,7 +1,7 @@
 {
   "app": {
     "name": "FluxFile",
-    "description": "基于 Sigma File Manager 二次开发，新增目录树、快速切换（文件对话框路径焦点同步）、批量重命名等实用能力，对很多细节进行了优化，打造体验更完善的文件管理器。",
+    "description": "是源自 Sigma File Manager 的独立项目，新增目录树、快速切换（文件对话框路径焦点同步）、批量重命名等实用能力，对很多细节进行了优化，打造体验更完善的文件管理器。",
     "copyright": "鸣谢原作者 Aleksey Hoffman。",
     "developerLabel": "开发：",
     "developer": "段燚",
@@ -464,6 +464,26 @@
       "quickAccessOnHover": "悬停时打开快速访问面板",
       "quickAccessOnHoverDescription": "启用后，将鼠标悬停在侧边栏的快速访问按钮上时，快速访问面板会自动打开"
     },
+    "layoutEditor": {
+      "title": "布局编辑器",
+      "description": "显示或隐藏侧栏区块与工具栏按钮。隐藏的项目会一直保持隐藏，直到您重新打开或重置。",
+      "sidebar": "侧栏区块",
+      "toolbar": "工具栏按钮",
+      "sections": {
+        "quickAccess": "快速访问",
+        "personal": "个人资料",
+        "remote": "远程连接",
+        "drives": "驱动器"
+      },
+      "buttons": {
+        "commandPalette": "命令面板",
+        "lanShare": "共享",
+        "statusCenter": "状态中心",
+        "globalSearch": "全局搜索"
+      },
+      "resetAll": "全部重置",
+      "resetAllDescription": "将所有区块与按钮恢复为可见。"
+    },
     "tooltips": {
       "title": "工具提示",
       "delay": "工具提示延迟（{n} 毫秒）"
@@ -666,7 +686,15 @@
         "restartTitle": "{client} 需要完整退出并重启",
         "restartBody": "配置文件已经写好，但 MCP 客户端只在启动时读取配置，运行时不会自动刷新。请在 {client} 的托盘图标上右键退出（关窗口不算），再重新打开，然后回到这里点「重新检测」确认。",
         "restartBackup": "原文件已备份为 {backup}，想撤销就把备份改回原名。",
-        "restartDismiss": "知道了"
+        "restartDismiss": "知道了",
+        "approvalsTitle": "待确认的写操作",
+        "approvalsHint": "在「每次审批」档位下，agent 的每个写操作都会停在这里等你确认。批准只对同一次工具调用生效，且只能用一次。",
+        "approvalsEmpty": "没有待确认的写操作请求。",
+        "approve": "批准",
+        "deny": "拒绝",
+        "approvedToast": "已批准，agent 可以用相同参数重试一次。",
+        "deniedToast": "已拒绝，请求已丢弃。",
+        "resolveFailed": "处理审批请求失败"
       }
     },
     "storage": {
@@ -983,6 +1011,7 @@
     "dateTime": "日期,时间,格式",
     "uiElements": "ui、元素、视觉、输入、重音、颜色、时间线、快速访问、页面、最近、卡片、主页、驱动器、空间、指示器、样式",
     "quickAccess": "quick, access, panel, hover, sidebar",
+    "layoutEditor": "布局, 编辑器, 侧栏, 工具栏, 区块, 按钮, 显示, 隐藏, 可见性, 重置",
     "tooltips": "tooltip, tooltips, hover, delay, timing",
     "clipboard": "剪贴板, 粘贴, 复制, 剪切, 工具栏, 图像, 截图, 路径, 文件",
     "homePageMediaBanner": "主页、页面、媒体、横幅、背景、图像、视频",
@@ -1270,8 +1299,10 @@
   "run": "运行",
   "list": "列表",
   "grid": "网格",
+  "photos": "照片",
   "listLayout": "列表布局",
   "gridLayout": "网格布局",
+  "photosLayout": "照片布局",
   "highlight": "高亮",
   "unknown": "未知",
   "appUpdates": "应用程序更新",
@@ -1389,6 +1420,8 @@
   "when": "条件",
   "source": "来源",
   "fileBrowser": {
+    "photosEmpty": "此文件夹中没有照片",
+    "photosUnknownDate": "日期未知",
     "goBack": "返回",
     "goForward": "前进",
     "goUp": "向上",
@@ -2247,7 +2280,9 @@
         "navigateToPage": "导航到页面",
         "openRemoteLocations": "打开远程位置",
         "openExtensionPage": "打开扩展页面",
-        "openSettings": "打开设置"
+        "openSettings": "打开设置",
+        "expandSidebar": "展开侧边栏",
+        "collapseSidebar": "收起侧边栏"
       }
     },
     "navigator": {

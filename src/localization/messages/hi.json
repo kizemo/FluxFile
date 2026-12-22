@@ -1,7 +1,7 @@
 {
   "app": {
     "name": "FluxFile",
-    "description": "is developed on top of Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
+    "description": "is an independent project derived from Sigma File Manager, adding practical features such as a directory tree, quick switching (path focus sync for file dialogs) and batch rename. Many details have been refined to deliver a more complete file manager experience.",
     "copyright": "Credits to the original author Aleksey Hoffman.",
     "developerLabel": "Developed by ",
     "developer": "kizemo",
@@ -703,7 +703,15 @@
         "restartTitle": "{client} must be fully quit and restarted",
         "restartBody": "The config file is written, but MCP clients only read it at startup — they never reload it while running. Quit {client} from its tray icon (closing the window is not enough), reopen it, then come back here and press Re-check.",
         "restartBackup": "The original file was backed up to {backup}. To undo, rename the backup back.",
-        "restartDismiss": "Got it"
+        "restartDismiss": "Got it",
+        "approvalsTitle": "Pending write approvals",
+        "approvalsHint": "In the \"Ask each time\" mode, every write operation from an agent waits here for your confirmation. An approval only applies to that exact tool call and can be used once.",
+        "approvalsEmpty": "No pending write requests.",
+        "approve": "Approve",
+        "deny": "Deny",
+        "approvedToast": "Approved. The agent can retry the same call once.",
+        "deniedToast": "Denied. The request was discarded.",
+        "resolveFailed": "Failed to resolve the approval request"
       }
     },
     "storage": {
@@ -988,6 +996,26 @@
       "wechat": "WeChat",
       "wechatAccount": "段燚的学习笔记",
       "scanQrCode": "फ़ॉलो करने के लिए स्कैन करें"
+    },
+    "layoutEditor": {
+      "title": "Layout editor",
+      "description": "Show or hide sidebar sections and toolbar buttons. Hidden items stay hidden until you turn them back on or reset.",
+      "sidebar": "Sidebar sections",
+      "toolbar": "Toolbar buttons",
+      "sections": {
+        "quickAccess": "Quick access",
+        "personal": "Personal profile",
+        "remote": "Remote connections",
+        "drives": "Drives"
+      },
+      "buttons": {
+        "commandPalette": "Command palette",
+        "lanShare": "Share",
+        "statusCenter": "Status center",
+        "globalSearch": "Global search"
+      },
+      "resetAll": "Reset all",
+      "resetAllDescription": "Restore every section and button to visible."
     }
   },
   "projectGithubButtons": {
@@ -1043,7 +1071,8 @@
     "startupPage": "स्टार्टअप पेज, स्टार्टअप, लॉन्च पर खोलें, होम, त्वरित पहुँच, नेविगेटर, अंतिम पृष्ठ, पुनर्स्थापित, पेज",
     "thumbnailCache": "thumbnail, cache, clear, image, video, preview, storage, disk, usage",
     "about": "परिचय, संस्करण, अपडेट, परिवर्तन लॉग, गिटहब, लेखक, वेबसाइट, वीचैट, क्यूआर कोड",
-    "settingsTransfer": "export, import, settings, favorites, remote connections, cloud drive, backup, restore"
+    "settingsTransfer": "export, import, settings, favorites, remote connections, cloud drive, backup, restore",
+    "layoutEditor": "layout, editor, sidebar, toolbar, sections, buttons, show, hide, visibility, reset"
   },
   "drag": {
     "holdShiftToChangeMode": "मोड बदलने के लिए [Shift] दबाए रखें",
@@ -1626,7 +1655,9 @@
     "deviceOpenFailed": "यह डिवाइस नहीं खोला जा सका",
     "deviceOpenFailedDescription": "संभव है कि डिवाइस का कनेक्ट टूट गया हो। इसे सिस्टम एक्सप्लोरर में खोलें।",
     "openInSystemExplorer": "सिस्टम एक्सप्लोरर में खोलें",
-    "recursiveSearchIndexedScopeNote": "Cloud search covers only the indexed scope"
+    "recursiveSearchIndexedScopeNote": "Cloud search covers only the indexed scope",
+    "photosEmpty": "No photos in this folder",
+    "photosUnknownDate": "Unknown date"
   },
   "openWith": {
     "loadingPrograms": "प्रोग्राम लोड हो रहे हैं...",
@@ -2247,7 +2278,9 @@
         "navigateToPage": "Navigate to page",
         "openRemoteLocations": "Open remote locations",
         "openExtensionPage": "Open extension page",
-        "openSettings": "Open settings"
+        "openSettings": "Open settings",
+        "expandSidebar": "साइडबार फैलाएँ",
+        "collapseSidebar": "साइडबार संकुचित करें"
       }
     },
     "navigator": {
@@ -2315,5 +2348,7 @@
         "closeTab": "Close tab"
       }
     }
-  }
+  },
+  "photos": "Photos",
+  "photosLayout": "Photos layout"
 }
