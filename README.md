@@ -17,14 +17,15 @@
   &nbsp;&nbsp;FluxFile
 </h1>
 
-**The best file manager for Windows and Linux** — with the two things you miss most
-in Explorer: a real folder tree, and file dialogs that follow you between apps.
+**A file manager for Windows and Linux** — with the two things Explorer keeps
+missing: a real folder tree, and file dialogs that follow you between apps.
 
 ![FluxFile](docs/screenshots/afm-main-window-en.png)
 
-FluxFile is an independent build of
+FluxFile is an independent project derived from
 [Sigma File Manager](https://github.com/aleksey-hoffman/sigma-file-manager),
-maintained by [kizemo](https://github.com/kizemo). It tracks upstream and layers on
+maintained by [kizemo](https://github.com/kizemo). It has its own development
+and release cadence, and layers on
 a permanent folder tree, cross-app dialog path sync, a built-in MCP server for AI
 assistants, remote servers over SFTP/FTP/FTPS, recursive folder comparison with
 sync, batch rename, and a long list of day-to-day fixes. **If you have been looking for the best file manager on Windows, this is the one worth trying.**
@@ -33,6 +34,56 @@ sync, batch rename, and a long list of day-to-day fixes. **If you have been look
 > **FluxFile is an independent community project.** It is not affiliated
 > with, endorsed by, or supported by the Sigma File Manager project. The base
 > application's features and branding belong to [Aleksey Hoffman](https://github.com/aleksey-hoffman).
+
+---
+
+## 📥 Download
+
+| | Platform | What you get | Where |
+|---|---|---|---|
+| 🪟 | **Windows 10 / 11 (64-bit)** | `FluxFile_5.1.3_x64-setup.exe` — one installer, per-user, never asks for administrator rights | [release 5.1.3](https://github.com/kizemo/FluxFile/releases/latest) |
+| 🐧 | **Linux** | `.deb` and `.AppImage`, built from source | [build from source](#-build-from-source) |
+
+**Not sure which one?** Most PCs are x64, and every Windows machine gets the same
+installer. It installs per user, upgrades in place, and uninstalls cleanly —
+your settings, extensions and window layout come along with the upgrade.
+
+> **Windows builds are unsigned**, so SmartScreen reports *"Unknown publisher"* —
+> click **More info → Run anyway**. The channel the application itself checks is
+> [www.aiec.fun/fluxfile](https://www.aiec.fun/fluxfile/); GitHub Releases carry the
+> same installer as a fallback. Files from any other site are not ours and do not
+> match the official releases.
+
+---
+
+## 📊 By the numbers
+
+| | |
+|---|---|
+| ⚡ | **4.1 s** to copy 600 small files — all 600 verified byte-identical afterwards |
+| 🗑️ | **One submission** to delete a folder of any size: the whole tree goes to the Windows shell engine instead of being walked entry by entry |
+| 🔎 | **0.13 s** to match a Chinese search term on a large index, down from about 0.6 s |
+| 🌍 | **17** interface languages, each with the search-syntax help translated into it |
+| 🔌 | **6** AI assistants with a one-click setup for the built-in MCP server |
+| ☁️ | **7** remote destinations — SFTP, FTP, FTPS, Baidu Netdisk, Quark Netdisk, Aliyun Drive, OneDrive |
+| 🖼️ | **4** thumbnail sizes, and a per-folder choice between list and grid |
+
+> Single samples measured on the development machine, not a benchmark suite: one
+> machine, one folder, one run each.
+
+---
+
+## 💡 Why FluxFile
+
+- **The tree is always there.** It follows the pane you are in, local or remote,
+  so a path is never typed twice.
+- **It follows you between applications.** *Focus Sync* makes every *Save As* and
+  *Open* dialog in any other Windows app open in the folder you are browsing.
+- **Remote servers and netdisks are connections, not separate programs.** The same
+  tree, the same listings, the same transfers — SFTP, FTP, FTPS, Baidu Netdisk,
+  Quark Netdisk, Aliyun Drive and OneDrive.
+- **An assistant can read your files, on your terms.** The built-in MCP server
+  listens on localhost only, with a random key and a permission check per call.
 
 ---
 
@@ -114,9 +165,10 @@ Three different tools, three different jobs. Here is the honest comparison.
 > Explorer ships no SFTP client at all, and no way to let an assistant see your
 > files without a third-party bridge.
 >
-> **Sigma File Manager** is the base application we build on. Take it if you
-> want the upstream project itself, its own release cadence and its community.
-> FluxFile is an independent fork of it and tracks upstream.
+> **Sigma File Manager** is the project FluxFile started from. Take it if you
+> want that project itself, its own release cadence and its community.
+> FluxFile has since grown into an independent project with its own development
+> and release cadence.
 
 ---
 
@@ -551,6 +603,67 @@ does not answer after an update, restart the application once.
 
 ---
 
+## 🔒 Privacy
+
+- **No account, no sign-in, no telemetry.** There is nothing to register for, and
+  nothing that measures what you do with the application.
+- **Your data stays on this machine.** Settings, favourites, connections and
+  credentials live in your own profile folder; credentials are encrypted with
+  Windows DPAPI and are never written into an export.
+- **Three reasons to go online, and no more.** Checking whether a new version
+  exists, downloading it when you ask, and reaching the locations you open
+  yourself — a remote server or a netdisk you added.
+- **The MCP server is local.** It binds to localhost, asks for a random access
+  key, and checks permission on every call.
+
+---
+
+## 🚫 What FluxFile will not do
+
+- **Run as administrator by itself.** Only the operation that needs it asks.
+- **Take over Explorer's shell extensions, codecs and network shares.** If that
+  is what you need, Explorer is the right tool, and we say so.
+- **Delete anything while syncing.** Comparison and sync copy, create and skip;
+  mirroring is a later release.
+- **Pretend Google Drive works today.** Baidu Netdisk, Quark Netdisk, Aliyun
+  Drive and OneDrive do; the rest are on the way.
+- **Ship a paid version.** Everything is free and open source under GPL-3.0.
+
+---
+
+## ❓ FAQ
+
+**Is FluxFile free?**
+Yes — GPL-3.0, no paid tier, no feature held back.
+
+**Can it replace Windows Explorer?**
+Yes, if you want it to: the setting is opt-in, the association is registered per
+user, and uninstalling FluxFile hands folders back to Explorer.
+
+**Does it need administrator rights?**
+No. The installer runs per user and never elevates.
+
+**Will my files be uploaded anywhere?**
+No. Only the locations you open yourself are contacted — see
+[Privacy](#-privacy).
+
+**Can an AI assistant read my files?**
+Yes, through the built-in MCP server: localhost only, a random key, a permission
+check per call, and a switch to turn it off in the settings.
+
+**Which netdisks work today?**
+Baidu Netdisk, Quark Netdisk, Aliyun Drive and OneDrive. Google Drive and the
+other mainstream netdisks are on the way.
+
+**Does it run on Linux?**
+Yes, built from source — `.deb` and `.AppImage` come out of the same tree.
+
+**How do I report a problem?**
+Open an issue on [GitHub](https://github.com/kizemo/FluxFile/issues): say what you
+did, what you expected, and add the version shown in the settings.
+
+---
+
 ## 👥 Community
 
 | | |
@@ -589,9 +702,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for prerequisites and the full workflow.
 
 ## Credits
 
-- **Upstream:** [aleksey-hoffman/sigma-file-manager](https://github.com/aleksey-hoffman/sigma-file-manager)
-  by [Aleksey Hoffman](https://github.com/aleksey-hoffman). The base application,
-  its features and its branding belong to upstream.
+- **Based on:** [aleksey-hoffman/sigma-file-manager](https://github.com/aleksey-hoffman/sigma-file-manager)
+  by [Aleksey Hoffman](https://github.com/aleksey-hoffman). The original application,
+  its features and its branding belong to its author.
 - **Focus Sync extension:** lives in THIS repository under
   [`extensions/kizemo.focus-sync/`](./extensions/kizemo.focus-sync/) —
   extension payload, sidecar source and the standalone installer. Released
@@ -607,7 +720,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for prerequisites and the full workflow.
 - **Publisher of our extensions:** [FluxFile](https://github.com/kizemo/FluxFile).
   Extensions we publish are badged *Official* next to their name and listed under
   *Featured* in the market.
-- **Maintainer of this fork:** [kizemo](https://github.com/kizemo)
+- **Maintainer:** [kizemo](https://github.com/kizemo)
 
 Additional code reused under its original terms:
 [inaku-Gyan/PathWrap](https://github.com/inaku-Gyan/PathWrap) (MIT) ·
@@ -619,14 +732,14 @@ Additional code reused under its original terms:
 
 **GPL-3.0-or-later** — the full text is in [`LICENSE.md`](./LICENSE.md), and the
 copyright notice plus a plain-language summary are in [`NOTICE.md`](./NOTICE.md).
-Fork additions are contributed under the same license.
+FluxFile's own additions are contributed under the same license.
 
 As required by GPL-3, the corresponding source for every shipped binary is
 available at:
 
 | Component | Source |
 |---|---|
-| FluxFile (this fork) | <https://github.com/kizemo/FluxFile> |
+| FluxFile | <https://github.com/kizemo/FluxFile> |
 | Sigma File Manager (base) | <https://github.com/aleksey-hoffman/sigma-file-manager> |
 | Focus Sync extension + sidecar | bundled in this repository, `extensions/kizemo.focus-sync/` |
 | Git Tools extension | bundled in this repository, `extensions/kizemo.git/` |

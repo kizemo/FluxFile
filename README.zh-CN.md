@@ -15,13 +15,13 @@
   &nbsp;&nbsp;FluxFile
 </h1>
 
-**最好用的资源管理器** —— 面向 Windows 与 Linux，补上 Windows 资源管理器最缺的两件事：
+**面向 Windows 与 Linux 的文件管理器** —— 补上 Windows 资源管理器最缺的两件事：
 一棵真正的目录树，以及会跟着你跨应用走的文件对话框。
 
 ![FluxFile 海报：让海量资料管理，像呼吸一样自然](docs/screenshots/fluxfile-poster-zh.jpg)
 
-FluxFile 是 [Sigma File Manager](https://github.com/aleksey-hoffman/sigma-file-manager)
-的独立衍生版本，由 [kizemo](https://github.com/kizemo) 维护。它跟随上游同步，并在其上叠加了
+FluxFile 是源自 [Sigma File Manager](https://github.com/aleksey-hoffman/sigma-file-manager)
+的独立项目，由 [kizemo](https://github.com/kizemo) 维护。它独立开发和发版，并叠加了
 常驻目录树、跨应用的文件对话框路径同步、给 AI 助手用的内置 MCP 服务、
 SFTP/FTP/FTPS 远程服务器、目录递归比较与同步、批量改名，以及一长串日常使用中的细节修复。
 **想找一个更好用的 Windows 资源管理器，FluxFile 就是它。**
@@ -30,6 +30,48 @@ SFTP/FTP/FTPS 远程服务器、目录递归比较与同步、批量改名，以
 > **FluxFile 是独立的社区项目**，与 Sigma File Manager 项目无隶属关系，
 > 未获其认可或官方支持。基础应用的功能与品牌归
 > [Aleksey Hoffman](https://github.com/aleksey-hoffman) 所有。
+
+---
+
+## 📥 下载
+
+| | 平台 | 拿到的是什么 | 去哪取 |
+|---|---|---|---|
+| 🪟 | **Windows 10 / 11（64 位）** | `FluxFile_5.1.3_x64-setup.exe` —— 一个安装包，按用户安装，全程不要管理员权限 | [5.1.3 发布页](https://github.com/kizemo/FluxFile/releases/latest) |
+| 🐧 | **Linux** | `.deb` 与 `.AppImage`，从源码构建 | [从源码构建](#-从源码构建) |
+
+**不确定该选哪个？** 绝大多数机器是 x64，Windows 侧所有机器用的是同一个安装包。
+它按用户安装、原地升级、干净卸载 —— 升级时你的设置、扩展与窗口布局都跟着走。
+
+> **Windows 构建没有签名**，所以 SmartScreen 会提示「未知发布者」——
+> 点「更多信息 → 仍要运行」。应用自己检查的更新通道是
+> [www.aiec.fun/fluxfile](https://www.aiec.fun/fluxfile/)，GitHub Releases 里是同一份安装包，可作备用。
+> 其它站点上的文件不是我们发布的，与官方发布版不一致。
+
+---
+
+## 📊 几个数字
+
+| | |
+|---|---|
+| ⚡ | **4.1 秒** 复制 600 个小文件 —— 事后 600 个逐字节校验一致 |
+| 🗑️ | **一次提交** 删掉任意规模的目录：整棵树交给 Windows 的 shell 引擎，不再一个条目一个条目地走 |
+| 🔎 | **0.13 秒** 在大索引里匹配一个中文搜索词，原来是约 0.6 秒 |
+| 🌍 | **17** 种界面语言，搜索语法帮助也一并翻译过去 |
+| 🔌 | **6** 家 AI 助手，内置 MCP 服务一键部署 |
+| ☁️ | **7** 个远程目的地 —— SFTP、FTP、FTPS、百度网盘、夸克网盘、阿里云盘、OneDrive |
+| 🖼️ | **4** 档缩略图，列表与网格两种视图按目录各自记忆 |
+
+> 以上是开发机上的单次采样，不是基准测试：同一台机器、同一个目录，每项跑一次。
+
+---
+
+## 💡 为什么选 FluxFile
+
+- **目录树一直在那儿。** 跟着你正在用的那一格走，本地远程都一样，路径不用敲第二遍。
+- **它跟着你跨应用走。** Focus Sync 让别的 Windows 应用里的「另存为」「打开」对话框，都开在你正浏览的目录。
+- **远程服务器与网盘只是连接。** 同一棵树、同一套列表、同一套传输 —— SFTP、FTP、FTPS、百度网盘、夸克网盘、阿里云盘、OneDrive。
+- **让助手读你的文件，但按你的规矩。** 内置 MCP 服务只监听本机，随机密钥，每次调用都过一遍权限。
 
 ---
 
@@ -98,8 +140,8 @@ SFTP/FTP/FTPS 远程服务器、目录递归比较与同步、批量改名，以
 > 目录树能跟着你走进其中任何一边，这就是 FluxFile。资源管理器不带 SFTP 客户端，
 > 也不存在「让助手看见你的文件」这件事，除非你再装一个第三方桥接。
 >
-> **Sigma File Manager** 是我们构建时用的底座。想要上游项目本身、它自己的发版节奏和它的社区，
-> 就去用它。FluxFile 是它的独立衍生版本，并且一直跟着上游同步。
+> **Sigma File Manager** 是 FluxFile 的起点。想要那个项目本身、它自己的发版节奏和它的社区，
+> 就去用它。FluxFile 此后已发展为独立项目，有自己的开发与发版节奏。
 
 ---
 
@@ -513,6 +555,54 @@ GitHub Releases 里放的是同一个安装包，作为备用镜像：
 
 ---
 
+## 🔒 隐私
+
+- **不用注册、不用登录、没有遥测。** 没有账号要建，也不会有人统计你拿这个应用做了什么。
+- **你的数据留在这台机器上。** 设置、收藏、连接与凭据都放在你自己的用户目录里；凭据用 Windows DPAPI 加密，导出时也不会被写进去。
+- **联网只有三个理由。** 检查有没有新版本、你让它下载，以及访问你自己打开的位置 —— 你加的远程服务器或网盘。
+- **MCP 服务只在本机。** 监听 localhost，随机访问密钥，每次调用都做权限检查。
+
+---
+
+## 🚫 FluxFile 不会做的事
+
+- **自己以管理员身份运行。** 只有确实需要的那一步才会问。
+- **接管资源管理器的 Shell 扩展、编解码器与网络共享。** 你要的是那个，就用资源管理器，我们不绕。
+- **在同步时删东西。** 比较与同步只做复制、新建与跳过，镜像同步是后面的版本。
+- **把 Google 云盘说成已经能用。** 现在能用的是百度网盘、夸克网盘、阿里云盘与 OneDrive，其余在路上。
+- **出付费版。** 全部功能都免费开源，按 GPL-3.0 发布。
+
+---
+
+## ❓ 常见问题
+
+**FluxFile 收费吗？**
+不收费，GPL-3.0，没有付费档，也没有把功能留着卖。
+
+**能替掉 Windows 资源管理器吗？**
+可以，但由你决定：这是需要手动打开的设置，按用户注册关联，卸载 FluxFile 时会把文件夹交还给资源管理器。
+
+**需要管理员权限吗？**
+不需要，安装包按用户安装，全程不提权。
+
+**我的文件会被上传吗？**
+不会。只会访问你自己打开的位置，详见[隐私](#-隐私)。
+
+**AI 助手能读我的文件吗？**
+能，通过内置 MCP 服务：只监听本机、随机密钥、每次调用查权限，也可以在设置里关掉。
+
+**现在哪些网盘能用？**
+百度网盘、夸克网盘、阿里云盘与 OneDrive。Google 云盘等主流网盘在路上。
+
+**支持 Linux 吗？**
+支持，从源码构建，同一套代码产出 `.deb` 与 `.AppImage`。
+
+**有问题去哪里反馈？**
+到 [GitHub](https://github.com/kizemo/FluxFile/issues) 提 issue，写清楚你做了什么、期待什么，
+再附上设置里显示的版本号。
+
+---
+
 ## 👥 社区
 
 | | |
@@ -550,8 +640,8 @@ Rust 版本由仓库根目录的 `rust-toolchain.toml` 固定，`rustup` 会装�
 
 ## 致谢
 
-- **上游：** [aleksey-hoffman/sigma-file-manager](https://github.com/aleksey-hoffman/sigma-file-manager)
-  by [Aleksey Hoffman](https://github.com/aleksey-hoffman)。基础应用、它的功能与品牌归上游所有。
+- **源自：** [aleksey-hoffman/sigma-file-manager](https://github.com/aleksey-hoffman/sigma-file-manager)
+  by [Aleksey Hoffman](https://github.com/aleksey-hoffman)。原始应用、它的功能与品牌归原作者所有。
 - **Focus Sync 扩展：** 就在本仓库的
   [`extensions/kizemo.focus-sync/`](./extensions/kizemo.focus-sync/) 下 ——
   扩展载荷、sidecar 源码与独立安装器。单独发布的安装包归档在
@@ -563,7 +653,7 @@ Rust 版本由仓库根目录的 `rust-toolchain.toml` 固定，`rustup` 会装�
   在扩展市场里作为**官方**源读取，排在上游 Sigma 清单（显示为**第三方**源）之上。
 - **我们发布的扩展，作者名统一为 FluxFile：** 名称右上角标注**官方**，
   并出现在市场的**精选**一栏。
-- **本衍生版本的维护者：** [kizemo](https://github.com/kizemo)
+- **维护者：** [kizemo](https://github.com/kizemo)
 
 按原条款复用的一小部分代码：
 [inaku-Gyan/PathWrap](https://github.com/inaku-Gyan/PathWrap)（MIT）·
@@ -575,13 +665,13 @@ Rust 版本由仓库根目录的 `rust-toolchain.toml` 固定，`rustup` 会装�
 
 **GPL-3.0-or-later** —— 许可证全文见 [`LICENSE.md`](./LICENSE.md)，
 版权声明与一段大白话摘要见 [`NOTICE.md`](./NOTICE.md)。
-本仓库的衍生改动同样按该许可证贡献。
+FluxFile 自身的新增改动同样按该许可证贡献。
 
 按 GPL-3 的要求，每个已发布二进制对应的源码都在这里：
 
 | 组件 | 源码 |
 |---|---|
-| FluxFile（本衍生版本） | <https://github.com/kizemo/FluxFile> |
+| FluxFile | <https://github.com/kizemo/FluxFile> |
 | Sigma File Manager（底座） | <https://github.com/aleksey-hoffman/sigma-file-manager> |
 | Focus Sync 扩展 + sidecar | 随本仓库分发，`extensions/kizemo.focus-sync/` |
 | Git Tools 扩展 | 随本仓库分发，`extensions/kizemo.git/` |
