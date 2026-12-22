@@ -32,6 +32,18 @@ set "RUST_BIN=%USERPROFILE%\.rustup\toolchains\%RUST_TC%\bin"
 call :inject_msvc
 if errorlevel 1 exit /b 1
 
+REM The Windows resource compiler (rc.exe) is required by tauri-winres, which
+REM runs inside the crate build script. vcvars64.bat normally puts the Windows
+REM SDK bin directory on PATH, but that step is not reliable in a sandbox (the
+REM registry lookups inside vcvars64.bat may be blocked), and without rc.exe the
+REM build script panics with "Are you sure you have RC.EXE in your $PATH...".
+REM Inject the newest SDK bin directory explicitly and point RC at it.
+REM Inject the Windows SDK resource compiler explicitly and point RC at it.
+REM The SDK version matches the one the fallback path below already uses.
+set "SDK_BIN=C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64"
+if exist "%SDK_BIN%\rc.exe" set "RC=%SDK_BIN%\rc.exe"
+if exist "%SDK_BIN%\rc.exe" set "PATH=%SDK_BIN%;%PATH%"
+
 if not exist "%RUST_BIN%\cargo.exe" (
   echo [build] rust toolchain missing: %RUST_BIN%
   echo [build] list available: dir /b "%USERPROFILE%\.rustup\toolchains"
