@@ -23,6 +23,13 @@ import { useUserSettingsStore } from '@/stores/storage/user-settings';
 import { useWorkspacesStore } from '@/stores/storage/workspaces';
 import { useDrives } from '@/modules/home/composables';
 import { getLucideIcon } from '@/utils/lucide-icons';
+// FORK-MODIFICATION 2026-12-22（批次 116）：侧栏公文夹改用「反色的深色公文夹」。
+//   logo-32x32.png       = 反色版（深色文件夹 + 浅色 FF），配浅色侧栏；
+//   logo-32x32-dark.png  = 米色版（浅色文件夹 + 深色 FF），配深色侧栏。
+// 侧栏底色是**按主题**变的（暖纸 / 跃动活力 / 冷杉都是深色轨，柔光通透是浅色玻璃轨），
+// 所以不能靠 <html> 的 .dark class 判断 —— 见 resolveSidebarLogoSource()。
+import logoInvertedImage from '@/assets/icons/logo-32x32.png';
+import logoPaleImage from '@/assets/icons/logo-32x32-dark.png';
 import {
   Tooltip,
   TooltipContent,
@@ -436,6 +443,71 @@ const indicatorReady = ref(false);
 let indicatorResizeObserver: ResizeObserver | null = null;
 let indicatorFrame = 0;
 
+// ---------------------------------------------------------------------------
+// 侧栏公文夹图标（2026-12-22，批次 116）
+//
+// 图标有两套配色，按**侧栏实际底色**选，不能按明暗主题选：
+//   logoInvertedImage（logo-32x32.png）  = 深色文件夹 + 浅色 FF，配浅色侧栏；
+//   logoPaleImage（logo-32x32-dark.png） = 米色文件夹 + 深色 FF，配深色侧栏。
+//
+// 原因是侧栏底色是「按主题」走的，不跟 <html> 的 .dark class 一一对应：
+// 暖纸浅色 / 暖纸暗色 / 跃动活力 / 冷杉四套的侧栏都是**深色轨**，
+// 柔光通透（afm-soft-light）是**浅色玻璃轨**。深色轨上摆深色文件夹会看不见，
+// 浅色轨上摆米色文件夹会糊掉。
+//
+// 所以这里读的是 `--surface-sidebar` 这条令牌的明度：> 50% 判浅色轨。
+// 主题切换时 use-theme.ts 会改写 <html> 的内联 style，用 MutationObserver
+// 盯着 style / class 两个属性即可跟上（一次切换会连着写几十条变量，
+// 所以回调里用 requestAnimationFrame 合并成一次重算）。
+// ---------------------------------------------------------------------------
+const sidebarLogoSource = ref<string>(logoInvertedImage);
+let sidebarLogoObserver: MutationObserver | null = null;
+let sidebarLogoFrame = 0;
+
+/** 从裸 HSL 三元组（"H S% L%"）里取明度；兜底兼容 hsl(H S% L%) 写法。 */
+function parseHslLightness(raw: string): number | null {
+  const trimmed = raw.trim();
+
+  if (!trimmed) {
+    return null;
+  }
+
+  const inner = /^hsl\((.*)\)$/i.exec(trimmed)?.[1] ?? trimmed;
+  const parts = inner.split(/[\s,/]+/).filter(Boolean);
+
+  if (parts.length < 3 || !parts[2].endsWith('%')) {
+    return null;
+  }
+
+  const lightness = Number.parseFloat(parts[2]);
+
+  return Number.isFinite(lightness) ? lightness : null;
+}
+
+function resolveSidebarLogoSource(): string {
+  const raw = getComputedStyle(document.documentElement)
+    .getPropertyValue('--surface-sidebar');
+  const lightness = parseHslLightness(raw);
+
+  // 读不到令牌（尚未应用主题）时保持当前图，不闪一下。
+  if (lightness === null) {
+    return sidebarLogoSource.value;
+  }
+
+  return lightness > 50 ? logoInvertedImage : logoPaleImage;
+}
+
+function refreshSidebarLogo() {
+  if (sidebarLogoFrame) {
+    return;
+  }
+
+  sidebarLogoFrame = requestAnimationFrame(() => {
+    sidebarLogoFrame = 0;
+    sidebarLogoSource.value = resolveSidebarLogoSource();
+  });
+}
+
 function updateActiveIndicator() {
   const root = navSidebarRef.value;
 
@@ -506,6 +578,17 @@ onMounted(async () => {
     indicatorResizeObserver = new ResizeObserver(scheduleActiveIndicatorUpdate);
     indicatorResizeObserver.observe(root);
   }
+
+  // FORK-MODIFICATION 2026-12-22（批次 116）：按侧栏底色明度挑公文夹图标配色。
+  refreshSidebarLogo();
+
+  if (typeof MutationObserver !== 'undefined') {
+    sidebarLogoObserver = new MutationObserver(refreshSidebarLogo);
+    sidebarLogoObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['style', 'class'],
+    });
+  }
 });
 
 onBeforeUnmount(() => {
@@ -515,6 +598,15 @@ onBeforeUnmount(() => {
   if (indicatorFrame) {
     cancelAnimationFrame(indicatorFrame);
     indicatorFrame = 0;
+  }
+
+  // FORK-MODIFICATION 2026-12-22（批次 116）：断开图标配色观察者。
+  sidebarLogoObserver?.disconnect();
+  sidebarLogoObserver = null;
+
+  if (sidebarLogoFrame) {
+    cancelAnimationFrame(sidebarLogoFrame);
+    sidebarLogoFrame = 0;
   }
 });
 
@@ -699,7 +791,7 @@ function handleNavSidebarKeydown(event: KeyboardEvent) {
       <div class="nav-sidebar-header-logo">
         <img
           :data-tauri-drag-region="windowDragRegion"
-          src="@/assets/icons/logo-32x32.png"
+          :src="sidebarLogoSource"
           width="20"
           height="20"
           alt=""
