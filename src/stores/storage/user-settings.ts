@@ -341,6 +341,8 @@ export const useUserSettingsStore = defineStore('userSettings', () => {
     // 同样必须出现在默认对象里，允许键集合才会包含 nativeShell.* 前缀。
     nativeShell: {
       theme: 'afm-soft-light',
+      // FORK-MODIFICATION 2026-12-23（批次 126）：信息面板可见性，与原生壳的 info-panel-visible 同步。
+      infoPanelVisible: true,
       shortcuts: {
         back: true,
         forward: true,

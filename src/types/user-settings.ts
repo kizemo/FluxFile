@@ -247,6 +247,8 @@ export type LayoutEditorSettings = {
 // 只在原生壳内使用，不影响 Vue 的 `theme` 字段。
 export type NativeShellSettings = {
   theme: string;
+  // FORK-MODIFICATION 2026-12-23（批次 126）：信息面板可见性。
+  infoPanelVisible: boolean;
   shortcuts: Record<'back' | 'forward' | 'up' | 'refresh' | 'select_all' | 'clear_selection', boolean>;
 };
 

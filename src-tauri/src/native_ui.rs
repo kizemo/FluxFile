@@ -1127,7 +1127,7 @@ fn user_data_directory() -> Option<std::path::PathBuf> {
 /// key listed here must also exist there (see the contract test).
 // Read by the TypeScript contract test (`native-shell-settings-contract.test.ts`).
 #[allow(dead_code)]
-pub(crate) const NATIVE_SHELL_SETTING_KEYS: [&str; 15] = [
+pub(crate) const NATIVE_SHELL_SETTING_KEYS: [&str; 16] = [
     KEY_THEME,
     KEY_NATIVE_THEME,
     KEY_VIEW_TYPE,
@@ -1143,6 +1143,7 @@ pub(crate) const NATIVE_SHELL_SETTING_KEYS: [&str; 15] = [
     KEY_SHORTCUT_REFRESH,
     KEY_SHORTCUT_SELECT_ALL,
     KEY_SHORTCUT_CLEAR_SELECTION,
+    KEY_INFO_PANEL_VISIBLE,
 ];
 
 const KEY_THEME: &str = "theme";
@@ -1163,6 +1164,7 @@ const KEY_SHORTCUT_UP: &str = "nativeShell.shortcuts.up";
 const KEY_SHORTCUT_REFRESH: &str = "nativeShell.shortcuts.refresh";
 const KEY_SHORTCUT_SELECT_ALL: &str = "nativeShell.shortcuts.select_all";
 const KEY_SHORTCUT_CLEAR_SELECTION: &str = "nativeShell.shortcuts.clear_selection";
+const KEY_INFO_PANEL_VISIBLE: &str = "nativeShell.infoPanelVisible";
 
 /// One storage key per entry of `SHORTCUT_IDS`, in the same order.
 const SHORTCUT_SETTING_KEYS: [&str; 6] = [
@@ -1221,6 +1223,7 @@ struct PersistedSettings {
     sort_mode: SortMode,
     show_hidden: bool,
     shortcuts: [bool; 6],
+    info_panel_visible: bool,
 }
 
 impl Default for PersistedSettings {
@@ -1232,6 +1235,7 @@ impl Default for PersistedSettings {
             sort_mode: SortMode::Name,
             show_hidden: false,
             shortcuts: [true; 6],
+            info_panel_visible: true,
         }
     }
 }
@@ -1316,6 +1320,13 @@ fn settings_from_map(map: &serde_json::Map<String, serde_json::Value>) -> Persis
 
     if let Some(value) = map.get(KEY_SHOW_HIDDEN).and_then(|value| value.as_bool()) {
         settings.show_hidden = value;
+    }
+
+    if let Some(value) = map
+        .get(KEY_INFO_PANEL_VISIBLE)
+        .and_then(|value| value.as_bool())
+    {
+        settings.info_panel_visible = value;
     }
 
     for (index, key) in SHORTCUT_SETTING_KEYS.iter().enumerate() {
@@ -1571,6 +1582,7 @@ fn run_native_ui(
     ui.set_active_page(active_page.into());
     ui.set_density_tier(density_value.as_str().into());
     ui.set_view_mode(view_value.as_str().into());
+    ui.set_info_panel_visible(stored.info_panel_visible);
 
     let mut initial = NavState {
         directory: directory.to_path_buf(),
@@ -2240,6 +2252,22 @@ fn run_native_ui(
             let options = display_items(&state.lock().unwrap());
             app.set_display_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(options)));
             refresh_view(&app, &state);
+        });
+    }
+
+    // ---- info panel visibility (batch 126) ----
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_info_panel_toggled(move |visible| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            persist_settings(
+                &app,
+                &state,
+                vec![(KEY_INFO_PANEL_VISIBLE, serde_json::json!(visible))],
+            );
         });
     }
 

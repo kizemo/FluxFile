@@ -55,6 +55,8 @@ export component NavigatorPage inherits Rectangle {
     callback select-all();
     callback clear-selection();
     callback view-mode-requested(string);
+    // The info panel toggle of the address bar (batch 126).
+    callback info-panel-toggled(bool);
     callback display-options-requested();
     // Right click inside the list: forwarded with window absolute coordinates.
     callback context-menu-requested(string, length, length);
@@ -197,6 +199,7 @@ export component NavigatorPage inherits Rectangle {
             }
             toggle-info-panel() => {
                 root.info-panel-visible = !root.info-panel-visible;
+                root.info-panel-toggled(root.info-panel-visible);
             }
             view-mode-requested(mode) => {
                 root.view-mode-requested(mode);
