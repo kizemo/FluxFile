@@ -176,6 +176,8 @@ const EXPECTED_NATIVE_SHELL_KEYS = [
   'nativeShell.infoPanelVisible',
   'focusWindowOnDriveConnected',
   'nativeShell.defaultDirectory',
+  'globalSearch.parallelScan',
+  'globalSearch.autoReindexWhenIdle',
 ];
 
 const SHORTCUT_KEYS = EXPECTED_NATIVE_SHELL_KEYS.slice(9, 15);
@@ -223,7 +225,7 @@ describe('原生壳设置持久化契约（批次 125）', () => {
     });
   });
 
-  it('Rust 写入的 18 个键全部落在 Vue 允许键集合内', async () => {
+  it('Rust 写入的 20 个键全部落在 Vue 允许键集合内', async () => {
     const userSettingsStore = useUserSettingsStore();
 
     await userSettingsStore.init(createBootstrap({}));
@@ -301,6 +303,8 @@ describe('原生壳设置持久化契约（批次 125）', () => {
       'nativeShell.shortcuts.clear_selection': false,
       'nativeShell.infoPanelVisible': false,
       'nativeShell.defaultDirectory': 'D:\\Files',
+      'globalSearch.parallelScan': true,
+      'globalSearch.autoReindexWhenIdle': false,
     }));
 
     expect(userSettingsStore.userSettings.nativeShell.theme).toBe('base-light');
@@ -312,5 +316,7 @@ describe('原生壳设置持久化契约（批次 125）', () => {
     expect(userSettingsStore.userSettings.navigator.thumbnailSize).toBe('large');
     expect(userSettingsStore.userSettings.navigator.listSortColumn).toBe('size');
     expect(userSettingsStore.userSettings.navigator.showHiddenFiles).toBe(true);
+    expect(userSettingsStore.userSettings.globalSearch.parallelScan).toBe(true);
+    expect(userSettingsStore.userSettings.globalSearch.autoReindexWhenIdle).toBe(false);
   });
 });

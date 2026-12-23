@@ -134,6 +134,9 @@ export component SettingsPage inherits Rectangle {
     in property <string> thumbnail-cache-label: "";
     // Tabs card (batch 129): default startup directory shown as text.
     in property <string> default-directory-label: "";
+    // Search card (batch 130): the shell owns the switch states.
+    in-out property <bool> parallel-scan-enabled: false;
+    in-out property <bool> auto-reindex-enabled: true;
 
     // Trigger rectangles of the selects that live in the shell window layer,
     // relative to this page. Both cards put their row at the same height, so
@@ -158,6 +161,8 @@ export component SettingsPage inherits Rectangle {
     callback clear-thumbnail-cache();
     callback change-default-directory();
     callback reset-default-directory();
+    callback parallel-scan-toggled(bool);
+    callback auto-reindex-toggled(bool);
 
     property <[SettingsCategory]> categories: [
         { id: "general", label: "常规" },
@@ -630,6 +635,110 @@ export component SettingsPage inherits Rectangle {
         }
     }
 
+    // ---- search: global search switches (batch 130) ----
+    Rectangle {
+        x: 224px;
+        y: 77px;
+        width: root.width - 248px;
+        height: 216px;
+        visible: root.category == "search";
+        border-radius: Theme.radius;
+        background: Theme.palette.surface-settings-card;
+        border-width: 1px;
+        border-color: Theme.palette.border-subtle;
+
+        Text {
+            x: 20px;
+            y: 16px;
+            text: "全局搜索";
+            font-size: 14px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 40px;
+            text: "搜索索引";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        Rectangle {
+            x: 20px;
+            y: 62px;
+            width: parent.width - 40px;
+            height: 1px;
+            background: Theme.palette.border-subtle;
+        }
+
+        Text {
+            x: 20px;
+            y: 76px;
+            text: "并行扫描";
+            font-size: 13px;
+            font-weight: 500;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 97px;
+            text: "同时扫描多个驱动器。速度更快但占用更多 CPU 和磁盘资源。";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        ToggleSwitch {
+            x: parent.width - 60px;
+            y: 89px;
+            width: 40px;
+            height: 22px;
+            checked <=> root.parallel-scan-enabled;
+
+            toggled(value) => {
+                root.parallel-scan-toggled(value);
+            }
+        }
+
+        Rectangle {
+            x: 20px;
+            y: 130px;
+            width: parent.width - 40px;
+            height: 1px;
+            background: Theme.palette.border-subtle;
+        }
+
+        Text {
+            x: 20px;
+            y: 144px;
+            text: "空闲时自动重新索引";
+            font-size: 13px;
+            font-weight: 500;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 165px;
+            text: "当应用程序空闲且索引超过指定时间时，自动重新索引驱动器。";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        ToggleSwitch {
+            x: parent.width - 60px;
+            y: 157px;
+            width: 40px;
+            height: 22px;
+            checked <=> root.auto-reindex-enabled;
+
+            toggled(value) => {
+                root.auto-reindex-toggled(value);
+            }
+        }
+    }
+
     // ---- tabs: startup default directory (batch 129) ----
     Rectangle {
         x: 224px;
@@ -902,7 +1011,7 @@ export component SettingsPage inherits Rectangle {
         y: 77px;
         width: root.width - 248px;
         height: 120px;
-        visible: root.category != "general" && root.category != "appearance" && root.category != "shortcuts" && root.category != "tabs" && root.category != "storage" && root.category != "stats" && root.category != "about";
+        visible: root.category != "general" && root.category != "appearance" && root.category != "shortcuts" && root.category != "tabs" && root.category != "search" && root.category != "storage" && root.category != "stats" && root.category != "about";
         border-radius: Theme.radius;
         background: Theme.palette.surface-settings-card;
         border-width: 1px;

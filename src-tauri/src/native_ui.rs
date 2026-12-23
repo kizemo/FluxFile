@@ -64,6 +64,12 @@ struct NavState {
     /// The stored startup directory of the native shell (batch 129):
     /// nativeShell.defaultDirectory, empty means the user home folder.
     default_directory: String,
+    /// Whether the global search scans several drives at once (batch 130).
+    /// Mirrors the shared globalSearch.parallelScan key of the Vue build.
+    parallel_scan: bool,
+    /// Whether the global search rebuilds its index while the app is idle
+    /// (batch 130). Mirrors globalSearch.autoReindexWhenIdle.
+    auto_reindex_when_idle: bool,
     /// What the shared path dialog is used for right now (batch 129).
     dialog_purpose: DialogPurpose,
 }
@@ -1335,7 +1341,7 @@ const THUMBNAIL_CACHE_UNAVAILABLE: &str = "无法读取缩略图缓存";
 /// key listed here must also exist there (see the contract test).
 // Read by the TypeScript contract test (`native-shell-settings-contract.test.ts`).
 #[allow(dead_code)]
-pub(crate) const NATIVE_SHELL_SETTING_KEYS: [&str; 18] = [
+pub(crate) const NATIVE_SHELL_SETTING_KEYS: [&str; 20] = [
     KEY_THEME,
     KEY_NATIVE_THEME,
     KEY_VIEW_TYPE,
@@ -1354,6 +1360,8 @@ pub(crate) const NATIVE_SHELL_SETTING_KEYS: [&str; 18] = [
     KEY_INFO_PANEL_VISIBLE,
     KEY_FOCUS_ON_DRIVE_CONNECTED,
     KEY_DEFAULT_DIRECTORY,
+    KEY_GLOBAL_SEARCH_PARALLEL_SCAN,
+    KEY_GLOBAL_SEARCH_AUTO_REINDEX,
 ];
 
 const KEY_THEME: &str = "theme";
@@ -1382,6 +1390,11 @@ const KEY_FOCUS_ON_DRIVE_CONNECTED: &str = "focusWindowOnDriveConnected";
 /// the Vue build resolves its own navigator.defaultDirectory for new tabs, so
 /// this key never changes the Vue behaviour.
 const KEY_DEFAULT_DIRECTORY: &str = "nativeShell.defaultDirectory";
+/// Shared with the Vue search category (globalSearch.parallelScan), so the
+/// switch of the native shell and the Vue build stay in sync (batch 130).
+const KEY_GLOBAL_SEARCH_PARALLEL_SCAN: &str = "globalSearch.parallelScan";
+/// Shared with the Vue search category (globalSearch.autoReindexWhenIdle).
+const KEY_GLOBAL_SEARCH_AUTO_REINDEX: &str = "globalSearch.autoReindexWhenIdle";
 
 /// One storage key per entry of `SHORTCUT_IDS`, in the same order.
 const SHORTCUT_SETTING_KEYS: [&str; 6] = [
@@ -1443,6 +1456,8 @@ struct PersistedSettings {
     info_panel_visible: bool,
     focus_window_on_drive_connected: bool,
     default_directory: String,
+    parallel_scan: bool,
+    auto_reindex_when_idle: bool,
 }
 
 impl Default for PersistedSettings {
@@ -1457,6 +1472,8 @@ impl Default for PersistedSettings {
             info_panel_visible: true,
             focus_window_on_drive_connected: true,
             default_directory: String::new(),
+            parallel_scan: false,
+            auto_reindex_when_idle: true,
         }
     }
 }
@@ -1559,6 +1576,20 @@ fn settings_from_map(map: &serde_json::Map<String, serde_json::Value>) -> Persis
 
     if let Some(value) = map.get(KEY_DEFAULT_DIRECTORY).and_then(|value| value.as_str()) {
         settings.default_directory = normalize_default_directory(value);
+    }
+
+    if let Some(value) = map
+        .get(KEY_GLOBAL_SEARCH_PARALLEL_SCAN)
+        .and_then(|value| value.as_bool())
+    {
+        settings.parallel_scan = value;
+    }
+
+    if let Some(value) = map
+        .get(KEY_GLOBAL_SEARCH_AUTO_REINDEX)
+        .and_then(|value| value.as_bool())
+    {
+        settings.auto_reindex_when_idle = value;
     }
 
     for (index, key) in SHORTCUT_SETTING_KEYS.iter().enumerate() {
@@ -1855,6 +1886,9 @@ fn run_native_ui(
     ui.set_view_mode(view_value.as_str().into());
     ui.set_info_panel_visible(stored.info_panel_visible);
     ui.set_focus_on_drive_connected(stored.focus_window_on_drive_connected);
+    // Search card (batch 130): the two global search switches.
+    ui.set_parallel_scan_enabled(stored.parallel_scan);
+    ui.set_auto_reindex_enabled(stored.auto_reindex_when_idle);
     // Tabs card (batch 129): the default directory row shows the stored
     // startup folder, or the fallback note when that folder is gone.
     ui.set_default_directory_label(slint::SharedString::from(default_directory_label(
@@ -1885,6 +1919,8 @@ fn run_native_ui(
         shortcuts: stored.shortcuts,
         focus_on_drive_connected: stored.focus_window_on_drive_connected,
         default_directory: stored.default_directory.clone(),
+        parallel_scan: stored.parallel_scan,
+        auto_reindex_when_idle: stored.auto_reindex_when_idle,
         dialog_purpose: DialogPurpose::OpenPath,
     };
     // The tree opens the chain of the starting folder so the folder is visible.
@@ -2566,6 +2602,46 @@ fn run_native_ui(
         });
     }
 
+    // ---- search: global search switches (batch 130) ----
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_parallel_scan_toggled(move |checked| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut guard = state.lock().unwrap();
+                guard.parallel_scan = checked;
+            }
+            app.set_parallel_scan_enabled(checked);
+            persist_settings(
+                &app,
+                &state,
+                vec![(KEY_GLOBAL_SEARCH_PARALLEL_SCAN, serde_json::json!(checked))],
+            );
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_auto_reindex_toggled(move |checked| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut guard = state.lock().unwrap();
+                guard.auto_reindex_when_idle = checked;
+            }
+            app.set_auto_reindex_enabled(checked);
+            persist_settings(
+                &app,
+                &state,
+                vec![(KEY_GLOBAL_SEARCH_AUTO_REINDEX, serde_json::json!(checked))],
+            );
+        });
+    }
+
     // ---- storage: drive detection and autoplay (batch 127) ----
     {
         let weak = ui.as_weak();
@@ -3043,5 +3119,30 @@ mod tests {
         assert_eq!(settings.default_directory, "D:\\\\Flux Files");
         assert_eq!(PersistedSettings::default().default_directory, "");
         assert!(NATIVE_SHELL_SETTING_KEYS.contains(&KEY_DEFAULT_DIRECTORY));
+    }
+
+    #[test]
+    fn settings_from_map_reads_global_search_switches() {
+        let mut map = serde_json::Map::new();
+        map.insert(
+            KEY_GLOBAL_SEARCH_PARALLEL_SCAN.to_string(),
+            serde_json::json!(true),
+        );
+        map.insert(
+            KEY_GLOBAL_SEARCH_AUTO_REINDEX.to_string(),
+            serde_json::json!(false),
+        );
+        let settings = settings_from_map(&map);
+        assert!(settings.parallel_scan);
+        assert!(!settings.auto_reindex_when_idle);
+        assert!(NATIVE_SHELL_SETTING_KEYS.contains(&KEY_GLOBAL_SEARCH_PARALLEL_SCAN));
+        assert!(NATIVE_SHELL_SETTING_KEYS.contains(&KEY_GLOBAL_SEARCH_AUTO_REINDEX));
+    }
+
+    #[test]
+    fn global_search_switches_keep_vue_defaults() {
+        let settings = settings_from_map(&serde_json::Map::new());
+        assert!(!settings.parallel_scan);
+        assert!(settings.auto_reindex_when_idle);
     }
 }

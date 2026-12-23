@@ -148,6 +148,9 @@ export component AppShell inherits Window {
     in property <string> thumbnail-cache-label: "";
     // Tabs card (batch 129): default startup directory shown as text.
     in property <string> default-directory-label: "";
+    // Search card (batch 130): global search switches.
+    in-out property <bool> parallel-scan-enabled: false;
+    in-out property <bool> auto-reindex-enabled: true;
 
     animate sidebar-width {
         duration: Motion.sidebar-width;
@@ -210,6 +213,8 @@ export component AppShell inherits Window {
     callback clear-thumbnail-cache();
     callback change-default-directory();
     callback reset-default-directory();
+    callback parallel-scan-toggled(bool);
+    callback auto-reindex-toggled(bool);
 
     callback drag-window();
     callback minimize();
@@ -321,6 +326,8 @@ export component AppShell inherits Window {
                 focus-on-drive-connected <=> root.focus-on-drive-connected;
                 thumbnail-cache-label: root.thumbnail-cache-label;
                 default-directory-label: root.default-directory-label;
+                parallel-scan-enabled <=> root.parallel-scan-enabled;
+                auto-reindex-enabled <=> root.auto-reindex-enabled;
 
                 category-selected(cat) => {
                     root.settings-category = cat;
@@ -357,6 +364,12 @@ export component AppShell inherits Window {
                 }
                 reset-default-directory() => {
                     root.reset-default-directory();
+                }
+                parallel-scan-toggled(value) => {
+                    root.parallel-scan-toggled(value);
+                }
+                auto-reindex-toggled(value) => {
+                    root.auto-reindex-toggled(value);
                 }
             }
 
