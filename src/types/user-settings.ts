@@ -241,6 +241,15 @@ export type LayoutEditorSettings = {
   toolbarButtons: Record<LayoutToolbarButtonId, boolean>;
 };
 
+// FORK-MODIFICATION 2026-12-23（批次 125）：Slint 原生壳的持久化设置。
+// 原生壳启动时读取这些键恢复上次的主题与快捷键开关，变更时原子写回。
+// `theme` 允许放原生壳专属 id（如 `base-light` / `base-dark`），
+// 只在原生壳内使用，不影响 Vue 的 `theme` 字段。
+export type NativeShellSettings = {
+  theme: string;
+  shortcuts: Record<'back' | 'forward' | 'up' | 'refresh' | 'select_all' | 'clear_selection', boolean>;
+};
+
 export type UserSettings = {
   language: LocalizationLanguage;
   theme: Theme;
@@ -281,6 +290,9 @@ export type UserSettings = {
   // 必须出现在默认对象里 —— 允许键集合（buildAllowedUserSettingsStorageKeys）
   // 从默认对象派生，缺了它读侧不认、写侧也存不进去。
   layoutEditor: LayoutEditorSettings;
+  // FORK-MODIFICATION 2026-12-23（批次 125）：Slint 原生壳设置持久化。
+  // 必须出现在默认对象里 —— 允许键集合从默认对象派生，缺了它读侧不认、写侧存不进去。
+  nativeShell: NativeShellSettings;
   tooltipDelayMs: number;
   launchAtStartup: boolean;
   launchAtStartupHidden: boolean;

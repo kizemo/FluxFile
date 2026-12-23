@@ -210,12 +210,14 @@ struct ToastRow {
 
 pub fn try_run_from_args() -> bool {
     let mut enabled = false;
-    let mut theme_id = DEFAULT_THEME_ID.to_string();
+    // Batch 125: `None` = the flag was not passed, so the stored user setting
+    // (or the default) applies. An explicit flag wins over the stored value.
+    let mut theme_id: Option<String> = None;
     let mut renderer = "software".to_string();
     let mut expanded = false;
     let mut active_page = "navigator".to_string();
-    let mut density = "medium".to_string();
-    let mut view_mode = "list".to_string();
+    let mut density: Option<String> = None;
+    let mut view_mode: Option<String> = None;
     let mut directory: Option<String> = None;
 
     for arg in std::env::args().skip(1) {
@@ -224,7 +226,7 @@ pub fn try_run_from_args() -> bool {
         }
         else if let Some(value) = arg.strip_prefix("--native-ui-theme=") {
             if THEME_IDS.contains(&value) {
-                theme_id = value.to_string();
+                theme_id = Some(value.to_string());
             }
             else {
                 eprintln!("[native-ui] unknown theme '{value}', falling back to {DEFAULT_THEME_ID}");
@@ -251,7 +253,7 @@ pub fn try_run_from_args() -> bool {
         }
         else if let Some(value) = arg.strip_prefix("--native-ui-density=") {
             if DENSITY_TIERS.contains(&value) {
-                density = value.to_string();
+                density = Some(value.to_string());
             }
             else {
                 eprintln!("[native-ui] unknown density tier '{value}', falling back to medium");
@@ -259,7 +261,7 @@ pub fn try_run_from_args() -> bool {
         }
         else if let Some(value) = arg.strip_prefix("--native-ui-view=") {
             if value == "grid" || value == "list" {
-                view_mode = value.to_string();
+                view_mode = Some(value.to_string());
             }
             else {
                 eprintln!("[native-ui] unknown view mode '{value}', falling back to list");
@@ -275,7 +277,15 @@ pub fn try_run_from_args() -> bool {
     }
 
     let directory = resolve_directory(directory.as_deref());
-    run_native_ui(&theme_id, &renderer, expanded, &active_page, &directory, &density, &view_mode);
+    run_native_ui(
+        theme_id.as_deref(),
+        &renderer,
+        expanded,
+        &active_page,
+        &directory,
+        density.as_deref(),
+        view_mode.as_deref(),
+    );
     true
 }
 
@@ -1097,11 +1107,275 @@ fn copy_to_clipboard(_text: &str) -> bool {
 /// The native shell starts before the Tauri app is built, so the folder is
 /// derived from the same identifier and storage config the Vue build uses.
 fn user_data_directory() -> Option<std::path::PathBuf> {
+    #[cfg(debug_assertions)]
+    if let Some(root) = crate::app_dirs::isolated_root() {
+        return Some(root.join("data"));
+    }
     let identifier = crate::app_identity::IDENTIFIER;
     let name = crate::user_storage_files_config::user_storage_files_config()
         .user_data_dir_name
         .as_str();
     dirs::data_dir().map(|dir| dir.join(identifier).join(name))
+}
+
+// ---------------------------------------------------------------------------
+// Persisted user settings (batch 125).
+// ---------------------------------------------------------------------------
+
+/// The storage keys the native shell writes into `user-settings.json`. The Vue
+/// side derives its allowed key set from the default settings object, so every
+/// key listed here must also exist there (see the contract test).
+// Read by the TypeScript contract test (`native-shell-settings-contract.test.ts`).
+#[allow(dead_code)]
+pub(crate) const NATIVE_SHELL_SETTING_KEYS: [&str; 15] = [
+    KEY_THEME,
+    KEY_NATIVE_THEME,
+    KEY_VIEW_TYPE,
+    KEY_DENSITY,
+    KEY_LIST_SORT_COLUMN,
+    KEY_LIST_SORT_DIRECTION,
+    KEY_GRID_SORT_COLUMN,
+    KEY_GRID_SORT_DIRECTION,
+    KEY_SHOW_HIDDEN,
+    KEY_SHORTCUT_BACK,
+    KEY_SHORTCUT_FORWARD,
+    KEY_SHORTCUT_UP,
+    KEY_SHORTCUT_REFRESH,
+    KEY_SHORTCUT_SELECT_ALL,
+    KEY_SHORTCUT_CLEAR_SELECTION,
+];
+
+const KEY_THEME: &str = "theme";
+/// The exact native theme id. `base-light` has no selectable counterpart in
+/// the Vue build, so the shared `theme` key carries a Vue-valid id while this
+/// key keeps the native selection intact across restarts.
+const KEY_NATIVE_THEME: &str = "nativeShell.theme";
+const KEY_VIEW_TYPE: &str = "navigator.layout.type";
+const KEY_DENSITY: &str = "navigator.thumbnailSize";
+const KEY_LIST_SORT_COLUMN: &str = "navigator.listSortColumn";
+const KEY_LIST_SORT_DIRECTION: &str = "navigator.listSortDirection";
+const KEY_GRID_SORT_COLUMN: &str = "navigator.gridSortColumn";
+const KEY_GRID_SORT_DIRECTION: &str = "navigator.gridSortDirection";
+const KEY_SHOW_HIDDEN: &str = "navigator.showHiddenFiles";
+const KEY_SHORTCUT_BACK: &str = "nativeShell.shortcuts.back";
+const KEY_SHORTCUT_FORWARD: &str = "nativeShell.shortcuts.forward";
+const KEY_SHORTCUT_UP: &str = "nativeShell.shortcuts.up";
+const KEY_SHORTCUT_REFRESH: &str = "nativeShell.shortcuts.refresh";
+const KEY_SHORTCUT_SELECT_ALL: &str = "nativeShell.shortcuts.select_all";
+const KEY_SHORTCUT_CLEAR_SELECTION: &str = "nativeShell.shortcuts.clear_selection";
+
+/// One storage key per entry of `SHORTCUT_IDS`, in the same order.
+const SHORTCUT_SETTING_KEYS: [&str; 6] = [
+    KEY_SHORTCUT_BACK,
+    KEY_SHORTCUT_FORWARD,
+    KEY_SHORTCUT_UP,
+    KEY_SHORTCUT_REFRESH,
+    KEY_SHORTCUT_SELECT_ALL,
+    KEY_SHORTCUT_CLEAR_SELECTION,
+];
+
+/// Native theme id -> the id stored in the shared `theme` key. The Vue side
+/// only accepts `dark` and the five AFM themes; `base-light` maps to the
+/// default light theme, `base-dark` to the classic dark theme.
+const THEME_VUE_IDS: [(&str, &str); 7] = [
+    ("base-light", "afm-soft-light"),
+    ("base-dark", "dark"),
+    ("afm-warm-light", "afm-warm-light"),
+    ("afm-warm-dark", "afm-warm-dark"),
+    ("afm-vivid-light", "afm-vivid-light"),
+    ("afm-cool-light", "afm-cool-light"),
+    ("afm-soft-light", "afm-soft-light"),
+];
+
+fn vue_theme_id(theme_id: &str) -> &str {
+    THEME_VUE_IDS
+        .iter()
+        .find(|(id, _)| *id == theme_id)
+        .map(|(_, vue_id)| *vue_id)
+        .unwrap_or(DEFAULT_THEME_ID)
+}
+
+fn native_theme_id(vue_theme: &str) -> Option<&'static str> {
+    match vue_theme {
+        "dark" => Some("base-dark"),
+        value if THEME_IDS.contains(&value) => THEME_IDS.iter().copied().find(|id| *id == value),
+        _ => None,
+    }
+}
+
+fn view_layout_title(mode: &str) -> &'static str {
+    match mode {
+        "grid" => "gridLayout",
+        _ => "listLayout",
+    }
+}
+
+/// The stored settings the native shell reads back at startup. Unknown or
+/// missing keys keep the default so an older or partial file never breaks the
+/// shell.
+#[derive(Clone, PartialEq, Eq)]
+struct PersistedSettings {
+    theme: String,
+    view_mode: String,
+    density: String,
+    sort_mode: SortMode,
+    show_hidden: bool,
+    shortcuts: [bool; 6],
+}
+
+impl Default for PersistedSettings {
+    fn default() -> Self {
+        Self {
+            theme: DEFAULT_THEME_ID.to_string(),
+            view_mode: "list".to_string(),
+            density: "medium".to_string(),
+            sort_mode: SortMode::Name,
+            show_hidden: false,
+            shortcuts: [true; 6],
+        }
+    }
+}
+
+fn user_settings_file_path() -> Option<std::path::PathBuf> {
+    let directory = user_data_directory()?;
+    let file_name = crate::user_storage_files_config::user_storage_files_config()
+        .file_names
+        .user_settings
+        .as_str();
+    Some(directory.join(file_name))
+}
+
+fn read_settings_object() -> Result<serde_json::Map<String, serde_json::Value>, String> {
+    let path = user_settings_file_path().ok_or_else(|| "无法解析用户设置路径".to_string())?;
+    match std::fs::read_to_string(&path) {
+        Ok(text) => {
+            if text.trim().is_empty() {
+                return Ok(serde_json::Map::new());
+            }
+            match serde_json::from_str::<serde_json::Value>(&text) {
+                Ok(serde_json::Value::Object(map)) => Ok(map),
+                Ok(_) => Err("用户设置文件格式无效".to_string()),
+                Err(error) => Err(format!("用户设置文件解析失败：{error}")),
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Ok(serde_json::Map::new())
+        }
+        Err(error) => Err(format!("读取用户设置失败：{error}")),
+    }
+}
+
+fn settings_from_map(map: &serde_json::Map<String, serde_json::Value>) -> PersistedSettings {
+    let mut settings = PersistedSettings::default();
+
+    let stored_native_theme = map
+        .get(KEY_NATIVE_THEME)
+        .and_then(|value| value.as_str())
+        .filter(|id| THEME_IDS.contains(id));
+    if let Some(id) = stored_native_theme {
+        settings.theme = id.to_string();
+    }
+    else if let Some(vue_theme) = map.get(KEY_THEME).and_then(|value| value.as_str()) {
+        if let Some(id) = native_theme_id(vue_theme) {
+            settings.theme = id.to_string();
+        }
+    }
+
+    let layout_name = map.get(KEY_VIEW_TYPE).and_then(|value| match value {
+        serde_json::Value::Object(object) => object
+            .get("name")
+            .and_then(|name| name.as_str())
+            .map(str::to_string),
+        serde_json::Value::String(name) => Some(name.clone()),
+        _ => None,
+    });
+    if let Some(name) = layout_name {
+        if name == "grid" || name == "list" {
+            settings.view_mode = name;
+        }
+    }
+
+    if let Some(tier) = map.get(KEY_DENSITY).and_then(|value| value.as_str()) {
+        if DENSITY_TIERS.contains(&tier) {
+            settings.density = tier.to_string();
+        }
+    }
+
+    let sort_column = map
+        .get(KEY_LIST_SORT_COLUMN)
+        .and_then(|value| value.as_str())
+        .or_else(|| map.get(KEY_GRID_SORT_COLUMN).and_then(|value| value.as_str()));
+    if let Some(column) = sort_column {
+        settings.sort_mode = match column {
+            "size" => SortMode::Size,
+            "modified" | "date" => SortMode::Date,
+            "name" => SortMode::Name,
+            _ => settings.sort_mode,
+        };
+    }
+
+    if let Some(value) = map.get(KEY_SHOW_HIDDEN).and_then(|value| value.as_bool()) {
+        settings.show_hidden = value;
+    }
+
+    for (index, key) in SHORTCUT_SETTING_KEYS.iter().enumerate() {
+        if let Some(value) = map.get(*key).and_then(|value| value.as_bool()) {
+            settings.shortcuts[index] = value;
+        }
+    }
+
+    settings
+}
+
+fn load_persisted_settings() -> PersistedSettings {
+    match read_settings_object() {
+        Ok(map) => settings_from_map(&map),
+        Err(error) => {
+            eprintln!("[native-ui] {error}; using default settings");
+            PersistedSettings::default()
+        }
+    }
+}
+
+fn write_settings_keys(updates: Vec<(&str, serde_json::Value)>) -> Result<(), String> {
+    let path = user_settings_file_path().ok_or_else(|| "无法解析用户设置路径".to_string())?;
+    let mut map = read_settings_object()?;
+    for (key, value) in updates {
+        map.insert(key.to_string(), value);
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("创建用户设置目录失败：{error}"))?;
+    }
+    let text = serde_json::to_string_pretty(&serde_json::Value::Object(map))
+        .map_err(|error| format!("序列化用户设置失败：{error}"))?;
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("user-settings.json");
+    let temp_path = path.with_file_name(format!("{file_name}.tmp-{}", std::process::id()));
+    if let Err(error) = std::fs::write(&temp_path, text.as_bytes()) {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(format!("写入用户设置失败：{error}"));
+    }
+    if let Err(error) = std::fs::rename(&temp_path, &path) {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(format!("替换用户设置失败：{error}"));
+    }
+    Ok(())
+}
+
+/// Writes the changed keys and tells the user when the write fails: a silent
+/// failure would look like the setting was saved while it is lost on restart.
+fn persist_settings(
+    ui: &AppShell,
+    state: &Arc<Mutex<NavState>>,
+    updates: Vec<(&str, serde_json::Value)>,
+) {
+    if let Err(error) = write_settings_keys(updates) {
+        eprintln!("[native-ui] {error}");
+        push_toast(ui, state, "设置保存失败", error.as_str(), "error");
+    }
 }
 
 /// Rebuilds the list view and the folder tree from the current directory and
@@ -1256,13 +1530,13 @@ fn go_up(ui: &AppShell, state: &Arc<Mutex<NavState>>) {
 }
 
 fn run_native_ui(
-    theme_id: &str,
+    theme_id: Option<&str>,
     renderer: &str,
     expanded: bool,
     active_page: &str,
     directory: &std::path::Path,
-    density: &str,
-    view_mode: &str,
+    density: Option<&str>,
+    view_mode: Option<&str>,
 ) {
     crate::app_user_model_id::apply();
 
@@ -1285,11 +1559,18 @@ fn run_native_ui(
         .window()
         .set_size(slint::LogicalSize::new(1280.0, 720.0));
 
-    ui.global::<Theme>().set_theme_id(theme_id.into());
+    // Batch 125: an explicit command line flag wins, then the value stored in
+    // `user-settings.json`, then the default.
+    let stored = load_persisted_settings();
+    let theme_value = theme_id.unwrap_or(stored.theme.as_str()).to_string();
+    let density_value = density.unwrap_or(stored.density.as_str()).to_string();
+    let view_value = view_mode.unwrap_or(stored.view_mode.as_str()).to_string();
+
+    ui.global::<Theme>().set_theme_id(theme_value.as_str().into());
     ui.set_sidebar_expanded(expanded);
     ui.set_active_page(active_page.into());
-    ui.set_density_tier(density.into());
-    ui.set_view_mode(view_mode.into());
+    ui.set_density_tier(density_value.as_str().into());
+    ui.set_view_mode(view_value.as_str().into());
 
     let mut initial = NavState {
         directory: directory.to_path_buf(),
@@ -1297,16 +1578,16 @@ fn run_native_ui(
         forward: Vec::new(),
         selected_index: -1,
         selected_count: 0,
-        show_hidden: false,
+        show_hidden: stored.show_hidden,
         visible_kinds: [true; 4],
         toasts: Vec::new(),
         next_toast_id: 0,
         expanded: std::collections::HashSet::new(),
-        sort_mode: SortMode::Name,
-        density: density.to_string(),
-        view_mode: view_mode.to_string(),
-        theme: theme_id.to_string(),
-        shortcuts: [true; 6],
+        sort_mode: stored.sort_mode,
+        density: density_value.clone(),
+        view_mode: view_value.clone(),
+        theme: theme_value.clone(),
+        shortcuts: stored.shortcuts,
     };
     // The tree opens the chain of the starting folder so the folder is visible.
     for path in tree_chain(directory) {
@@ -1326,26 +1607,28 @@ fn run_native_ui(
     let sorts = sort_items(&state.lock().unwrap());
     ui.set_sort_item_count(sorts.len() as i32);
     ui.set_sort_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(sorts)));
-    ui.set_sort_label(slint::SharedString::from(SortMode::Name.label()));
+    ui.set_sort_label(slint::SharedString::from(stored.sort_mode.label()));
 
     // The density select carries a snapshot of the density in use.
     let densities = density_items(&state.lock().unwrap());
     ui.set_density_item_count(densities.len() as i32);
     ui.set_density_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(densities)));
-    ui.set_density_label(slint::SharedString::from(density_label(density)));
+    ui.set_density_label(slint::SharedString::from(density_label(&density_value)));
 
     // The settings page opens on its first category with the switch matching
-    // the state of the display options popup (batch 122).
+    // the state of the display options popup (batch 122). The stored value is
+    // shown again after a restart (batch 125).
     ui.set_settings_category("general".into());
-    ui.set_show_hidden_setting(false);
+    ui.set_show_hidden_setting(stored.show_hidden);
 
-    // The shortcut switches of the settings page start enabled (batch 123).
-    ui.set_kb_back_enabled(true);
-    ui.set_kb_forward_enabled(true);
-    ui.set_kb_up_enabled(true);
-    ui.set_kb_refresh_enabled(true);
-    ui.set_kb_select_all_enabled(true);
-    ui.set_kb_clear_selection_enabled(true);
+    // The shortcut switches of the settings page restore the stored state
+    // (batch 123 / 125).
+    ui.set_kb_back_enabled(stored.shortcuts[0]);
+    ui.set_kb_forward_enabled(stored.shortcuts[1]);
+    ui.set_kb_up_enabled(stored.shortcuts[2]);
+    ui.set_kb_refresh_enabled(stored.shortcuts[3]);
+    ui.set_kb_select_all_enabled(stored.shortcuts[4]);
+    ui.set_kb_clear_selection_enabled(stored.shortcuts[5]);
 
     // The about card shows the version of the binary and the stats card
     // shows the resolved user data directory (batch 124).
@@ -1361,13 +1644,13 @@ fn run_native_ui(
     let themes = theme_items(&state.lock().unwrap());
     ui.set_theme_item_count(themes.len() as i32);
     ui.set_theme_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(themes)));
-    ui.set_theme_label(slint::SharedString::from(theme_label(theme_id)));
+    ui.set_theme_label(slint::SharedString::from(theme_label(&theme_value)));
 
     // The default view select of the settings page mirrors the view mode.
     let views = view_items(&state.lock().unwrap());
     ui.set_view_item_count(views.len() as i32);
     ui.set_view_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(views)));
-    ui.set_view_label(slint::SharedString::from(view_label(view_mode)));
+    ui.set_view_label(slint::SharedString::from(view_label(&view_value)));
 
     // The context menu is a fixed action set of the native shell; it is pushed
     // once because the entries never change while the window lives.
@@ -1540,6 +1823,17 @@ fn run_native_ui(
             app.set_view_label(slint::SharedString::from(view_label(&value)));
             let views = view_items(&state.lock().unwrap());
             app.set_view_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(views)));
+            persist_settings(
+                &app,
+                &state,
+                vec![(
+                    KEY_VIEW_TYPE,
+                    serde_json::json!({
+                        "name": value.as_str(),
+                        "title": view_layout_title(&value),
+                    }),
+                )],
+            );
         });
     }
     {
@@ -1581,6 +1875,11 @@ fn run_native_ui(
             if id.as_str() == "hidden" {
                 // The switch of the settings page mirrors the same state.
                 app.set_show_hidden_setting(checked);
+                persist_settings(
+                    &app,
+                    &state,
+                    vec![(KEY_SHOW_HIDDEN, serde_json::json!(checked))],
+                );
             }
             // The check marks are a snapshot, so the list is rebuilt.
             let options = display_items(&state.lock().unwrap());
@@ -1664,6 +1963,21 @@ fn run_native_ui(
             // The check mark is a snapshot, so the items are rebuilt.
             let sorts = sort_items(&state.lock().unwrap());
             app.set_sort_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(sorts)));
+            let (column, direction) = match mode {
+                SortMode::Name => ("name", "asc"),
+                SortMode::Size => ("size", "desc"),
+                SortMode::Date => ("modified", "desc"),
+            };
+            persist_settings(
+                &app,
+                &state,
+                vec![
+                    (KEY_LIST_SORT_COLUMN, serde_json::json!(column)),
+                    (KEY_LIST_SORT_DIRECTION, serde_json::json!(direction)),
+                    (KEY_GRID_SORT_COLUMN, serde_json::json!(column)),
+                    (KEY_GRID_SORT_DIRECTION, serde_json::json!(direction)),
+                ],
+            );
             refresh_view(&app, &state);
         });
     }
@@ -1709,6 +2023,11 @@ fn run_native_ui(
             app.set_density_menu_visible(false);
             let densities = density_items(&state.lock().unwrap());
             app.set_density_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(densities)));
+            persist_settings(
+                &app,
+                &state,
+                vec![(KEY_DENSITY, serde_json::json!(tier))],
+            );
         });
     }
     {
@@ -1839,6 +2158,14 @@ fn run_native_ui(
             app.set_theme_menu_visible(false);
             let themes = theme_items(&state.lock().unwrap());
             app.set_theme_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(themes)));
+            persist_settings(
+                &app,
+                &state,
+                vec![
+                    (KEY_THEME, serde_json::json!(vue_theme_id(&theme_id))),
+                    (KEY_NATIVE_THEME, serde_json::json!(theme_id)),
+                ],
+            );
         });
     }
     {
@@ -1879,6 +2206,17 @@ fn run_native_ui(
             app.set_view_menu_visible(false);
             let views = view_items(&state.lock().unwrap());
             app.set_view_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(views)));
+            persist_settings(
+                &app,
+                &state,
+                vec![(
+                    KEY_VIEW_TYPE,
+                    serde_json::json!({
+                        "name": mode.as_str(),
+                        "title": view_layout_title(&mode),
+                    }),
+                )],
+            );
         });
     }
     {
@@ -1893,6 +2231,11 @@ fn run_native_ui(
                 guard.show_hidden = checked;
             }
             app.set_show_hidden_setting(checked);
+            persist_settings(
+                &app,
+                &state,
+                vec![(KEY_SHOW_HIDDEN, serde_json::json!(checked))],
+            );
             // The display options popup carries the same switch.
             let options = display_items(&state.lock().unwrap());
             app.set_display_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(options)));
@@ -1924,6 +2267,11 @@ fn run_native_ui(
                 5 => app.set_kb_clear_selection_enabled(checked),
                 _ => {}
             }
+            persist_settings(
+                &app,
+                &state,
+                vec![(SHORTCUT_SETTING_KEYS[index], serde_json::json!(checked))],
+            );
         });
     }
     {

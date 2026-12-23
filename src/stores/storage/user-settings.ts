@@ -336,6 +336,20 @@ export const useUserSettingsStore = defineStore('userSettings', () => {
     // 默认对象里没有 ⇒ 读侧不认、写侧也存不进去。
     // 默认值取自共享 util，避免与设置页 / 单测各抄一份清单后漂移。
     layoutEditor: createDefaultLayoutEditorSettings(),
+    // FORK-MODIFICATION 2026-12-23（批次 125）：Slint 原生壳设置持久化。
+    // 缺键时运行时回落到这里（快捷键开关默认全开，快捷键行才可用）。
+    // 同样必须出现在默认对象里，允许键集合才会包含 nativeShell.* 前缀。
+    nativeShell: {
+      theme: 'afm-soft-light',
+      shortcuts: {
+        back: true,
+        forward: true,
+        up: true,
+        refresh: true,
+        select_all: true,
+        clear_selection: true,
+      },
+    },
     tooltipDelayMs: 0,
     launchAtStartup: false,
     launchAtStartupHidden: false,
