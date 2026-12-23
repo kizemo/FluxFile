@@ -265,6 +265,9 @@ windows-sys = { version = "0.59", features = [
     "Win32_UI_WindowsAndMessaging",
     "Win32_Graphics_Gdi",
     "Win32_System_Environment",
+    # FORK-MODIFICATION 2026-12-23（批次 117）：`native_ui.rs` 的本地时间格式化要用
+    # `FileTimeToSystemTime`（在 `Win32_System_Time`）；`SYSTEMTIME` 在 `Win32_Foundation`（已开）。
+    "Win32_System_Time",
     # FORK-MODIFICATION 2026-12-18（批次 83）：Everything 兼容语法层要用**本机本地时区**
     # 把「今天 / 昨天 / 本月」这类相对日期解析成绝对区间。
     # `GetLocalTime` 在 `Win32_System_SystemInformation`，`SYSTEMTIME` 在 `Win32_Foundation`

@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Navigator page skeleton (batch 117): folder tree on the left (240px), the
+// main column (address bar 42px / file list / status bar 28px), and the info
+// panel on the right (280px).
+//
+// The page owns no state of its own: it forwards every user action to the
+// application shell, and the Rust side owns the directory, the history and the
+// selection.
+
+import { Theme } from "../theme.slint";
+import { Metrics } from "../metrics.slint";
+import { FileEntry, TreeNode } from "../models.slint";
+import { FileBrowserTreeView } from "./file-browser-tree-view.slint";
+import { FileBrowserAddressBar } from "./file-browser-address-bar.slint";
+import { FileBrowserListView } from "./file-browser-list-view.slint";
+import { FileBrowserStatusBar } from "./file-browser-status-bar.slint";
+
+export component NavigatorPage inherits Rectangle {
+    in property <[FileEntry]> entries;
+    in property <[TreeNode]> tree-nodes;
+    in property <string> current-path: "";
+    in property <string> summary-text: "";
+    in property <string> selected-text: "";
+    in property <int> total-count: 0;
+    in property <int> selected-index: -1;
+    in property <int> selected-count: 0;
+    in property <string> density-tier: "medium";
+
+    in-out property <bool> info-panel-visible: true;
+    in-out property <bool> tree-visible: true;
+
+    callback path-activated(string);
+    callback entry-activated(string);
+    callback row-selected(int);
+    callback navigate-back();
+    callback navigate-forward();
+    callback navigate-up();
+    callback refresh();
+    callback select-all();
+    callback clear-selection();
+    callback toggle-item-view();
+
+    background: Theme.palette.background-3;
+
+    // ---- left: folder tree panel ----
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: root.tree-visible ? Metrics.folder-tree-panel-width : 0px;
+        height: root.height;
+        visible: root.tree-visible;
+        background: Theme.palette.surface-sidebar;
+        clip: true;
+
+        FileBrowserTreeView {
+            x: 0;
+            y: 0;
+            width: parent.width - 1px;
+            height: parent.height;
+            nodes: root.tree-nodes;
+
+            node-activated(path) => {
+                root.path-activated(path);
+            }
+        }
+
+        // right edge divider
+        Rectangle {
+            x: parent.width - 1px;
+            y: 0;
+            width: 1px;
+            height: parent.height;
+            background: Theme.palette.border;
+        }
+    }
+
+    // ---- center: main column ----
+    Rectangle {
+        x: root.tree-visible ? Metrics.folder-tree-panel-width : 0px;
+        y: 0;
+        width: root.width
+            - (root.tree-visible ? Metrics.folder-tree-panel-width : 0px)
+            - (root.info-panel-visible ? Metrics.info-panel-width : 0px);
+        height: root.height;
+        background: Theme.palette.background;
+
+        FileBrowserAddressBar {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: Metrics.address-bar-height;
+            current-path: root.current-path;
+            info-panel-visible: root.info-panel-visible;
+
+            navigate-back() => {
+                root.navigate-back();
+            }
+            navigate-forward() => {
+                root.navigate-forward();
+            }
+            navigate-up() => {
+                root.navigate-up();
+            }
+            refresh() => {
+                root.refresh();
+            }
+            toggle-info-panel() => {
+                root.info-panel-visible = !root.info-panel-visible;
+            }
+        }
+
+        FileBrowserListView {
+            x: 0;
+            y: Metrics.address-bar-height;
+            width: parent.width;
+            height: parent.height - Metrics.address-bar-height - Metrics.status-bar-height;
+            entries: root.entries;
+            total-count: root.total-count;
+            selected-index: root.selected-index;
+            selected-count: root.selected-count;
+            density-tier: root.density-tier;
+
+            row-selected(index) => {
+                root.row-selected(index);
+            }
+            entry-activated(path) => {
+                root.entry-activated(path);
+            }
+        }
+
+        FileBrowserStatusBar {
+            x: 0;
+            y: parent.height - Metrics.status-bar-height;
+            width: parent.width;
+            height: Metrics.status-bar-height;
+            summary-text: root.summary-text;
+            selected-text: root.selected-text;
+            total-count: root.total-count;
+
+            select-all() => {
+                root.select-all();
+            }
+            clear-selection() => {
+                root.clear-selection();
+            }
+            toggle-item-view() => {
+                root.toggle-item-view();
+            }
+        }
+    }
+
+    // ---- right: info panel ----
+    Rectangle {
+        x: root.width - Metrics.info-panel-width;
+        y: 0;
+        width: Metrics.info-panel-width;
+        height: root.height;
+        visible: root.info-panel-visible;
+        background: Theme.palette.surface-panel;
+        clip: true;
+
+        // left edge divider
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: 1px;
+            height: parent.height;
+            background: Theme.palette.border;
+        }
+
+        Text {
+            x: 16px;
+            y: 16px;
+            width: parent.width - 32px;
+            height: 20px;
+            text: "信息";
+            font-size: 12px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 16px;
+            y: 44px;
+            width: parent.width - 32px;
+            height: parent.height - 60px;
+            text: "选择文件后显示详细信息。";
+            font-size: 11px;
+            font-weight: 400;
+            color: Theme.palette.muted-foreground;
+            wrap: word-wrap;
+        }
+    }
+}

@@ -2,16 +2,17 @@
 // License: GNU GPLv3 or later. See the license file in the project root for more information.
 // Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 //
-// First native shell: frameless window with the nav rail on the left and the
-// window toolbar on top of the content column. The taskbar / window icon uses
-// the light-folder / dark-letter mark (logo-1024x1024-dark.png), while the
-// sidebar header logo follows the theme's surface brightness.
+// Application shell: frameless window with the nav rail on the left, the window
+// toolbar on top and the active page below the toolbar. Batch 117 mounts the
+// navigator page skeleton; the other pages still show a placeholder.
 
 import { Theme } from "theme.slint";
 import { Metrics } from "metrics.slint";
 import { Motion } from "motion.slint";
 import { NavSidebar } from "components/nav-sidebar.slint";
 import { WindowToolbar } from "components/window-toolbar.slint";
+import { NavigatorPage } from "components/navigator-page.slint";
+import { FileEntry, TreeNode } from "models.slint";
 
 export component AppShell inherits Window {
     title: "FluxFile";
@@ -25,10 +26,33 @@ export component AppShell inherits Window {
     in-out property <string> active-page: "navigator";
     in-out property <length> sidebar-width: sidebar-expanded ? 196px : 54px;
 
+    // navigator page data (filled by the Rust side)
+    in-out property <[FileEntry]> entries;
+    in-out property <[TreeNode]> tree-nodes;
+    in-out property <string> current-path: "";
+    in-out property <string> summary-text: "";
+    in-out property <string> selected-text: "";
+    in-out property <int> total-count: 0;
+    in-out property <int> selected-index: -1;
+    in-out property <int> selected-count: 0;
+    in-out property <string> density-tier: "medium";
+
     animate sidebar-width {
         duration: Motion.sidebar-width;
         easing: ease-out-quint;
     }
+
+    // navigator page actions (handled by the Rust side)
+    callback path-activated(string);
+    callback entry-activated(string);
+    callback row-selected(int);
+    callback navigate-back();
+    callback navigate-forward();
+    callback navigate-up();
+    callback refresh();
+    callback select-all();
+    callback clear-selection();
+    callback toggle-item-view();
 
     callback drag-window();
     callback minimize();
@@ -40,13 +64,85 @@ export component AppShell inherits Window {
         height: 100%;
         background: transparent;
 
-        // Content column placeholder (router view mounts here later).
+        // ---- page area (below the window toolbar) ----
         Rectangle {
             x: root.sidebar-width;
-            y: 0;
+            y: Metrics.window-toolbar-height;
             width: parent.width - root.sidebar-width;
-            height: parent.height;
+            height: parent.height - Metrics.window-toolbar-height;
             background: Theme.palette.background-3;
+            clip: true;
+
+            NavigatorPage {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                visible: root.active-page == "navigator";
+                entries: root.entries;
+                tree-nodes: root.tree-nodes;
+                current-path: root.current-path;
+                summary-text: root.summary-text;
+                selected-text: root.selected-text;
+                total-count: root.total-count;
+                selected-index: root.selected-index;
+                selected-count: root.selected-count;
+                density-tier: root.density-tier;
+
+                path-activated(path) => {
+                    root.path-activated(path);
+                }
+                entry-activated(path) => {
+                    root.entry-activated(path);
+                }
+                row-selected(index) => {
+                    root.row-selected(index);
+                }
+                navigate-back() => {
+                    root.navigate-back();
+                }
+                navigate-forward() => {
+                    root.navigate-forward();
+                }
+                navigate-up() => {
+                    root.navigate-up();
+                }
+                refresh() => {
+                    root.refresh();
+                }
+                select-all() => {
+                    root.select-all();
+                }
+                clear-selection() => {
+                    root.clear-selection();
+                }
+                toggle-item-view() => {
+                    root.toggle-item-view();
+                }
+            }
+
+            // placeholder for the pages that are not rewritten yet
+            Rectangle {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                visible: root.active-page != "navigator";
+                background: Theme.palette.background-3;
+
+                Text {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: root.active-page;
+                    font-size: 13px;
+                    font-weight: 400;
+                    color: Theme.palette.muted-foreground;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
         }
 
         WindowToolbar {

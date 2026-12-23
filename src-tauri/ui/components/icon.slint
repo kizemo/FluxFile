@@ -6,10 +6,12 @@
 // src-tauri/ui/icons.slint). The path viewbox is Lucide's 24x24 grid and the
 // stroke width is specified in logical pixels (Lucide's 2/24 ratio at 18px is 1.5px).
 
+import { Theme } from "../theme.slint";
+
 export component Icon inherits Rectangle {
     in property <string> commands;
     in property <length> icon-size: 18px;
-    in property <brush> icon-color: #000000;
+    in property <brush> icon-color: Theme.palette.icon;
     in property <length> stroke-width: 1.5px;
 
     width: icon-size;

@@ -46,4 +46,36 @@ export global Metrics {
     out property <length> tab-height: 32px;
     out property <length> ring-outline-offset: -2px;
     out property <length> font-size-offset: 0px;
+
+    // ---- navigator density tiers ----
+    // Source of truth: src/modules/navigator/components/file-browser/utils/
+    // file-browser-thumbnail-sizes.ts (FILE_BROWSER_THUMBNAIL_METRICS).
+    // The 42px fallback in vars.css is a diagnostic signal for the web build and
+    // must NOT be reused here: the list view has to follow 48/64/80/96.
+    out property <length> list-row-height-small: 48px;
+    out property <length> list-row-height-medium: 64px;
+    out property <length> list-row-height-large: 80px;
+    out property <length> list-row-height-xlarge: 96px;
+    out property <length> list-thumbnail-small: 32px;
+    out property <length> list-thumbnail-medium: 48px;
+    out property <length> list-thumbnail-large: 64px;
+    out property <length> list-thumbnail-xlarge: 80px;
+    out property <length> grid-card-height-small: 120px;
+    out property <length> grid-card-height-medium: 180px;
+    out property <length> grid-card-height-large: 240px;
+    out property <length> grid-card-height-xlarge: 300px;
+    out property <length> grid-dir-card-height: 52px;
+    out property <length> grid-file-card-height: 86px;
+    out property <length> grid-min-column-small: 170px;
+    out property <length> grid-min-column-medium: 225px;
+    out property <length> grid-min-column-large: 300px;
+    out property <length> grid-min-column-xlarge: 420px;
+
+    // ---- navigator layout ----
+    out property <length> folder-tree-panel-width: 240px;
+    out property <length> address-bar-height: 42px;
+    out property <length> status-bar-height: 28px;
+    out property <length> tree-row-height: 28px;
+    out property <length> list-modified-column-width: 160px;
+    out property <length> list-size-column-width: 110px;
 }

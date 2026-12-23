@@ -175,6 +175,33 @@ for (const id of themeIds) {
   }
 }
 
+// Derived selection colours. The original file-browser list paints a selected
+// row with `hsl(var(--primary) / 12%)` plus a 1px `hsl(var(--primary) / 40%)`
+// inset ring
+// (src/modules/navigator/components/file-browser/file-browser-list-view.vue:1130).
+// Slint has no per-slot alpha syntax, so bake the alpha into the 8-digit hex
+// (#rrggbbaa) the renderer already understands; the value stays straight
+// (non-premultiplied) alpha, exactly like the CSS `hsl() / N%` it mirrors.
+const DERIVED_ALPHA = [
+  ['state-selected-fill', 'primary', 0.12],
+  ['state-selected-outline', 'primary', 0.4],
+];
+for (const id of themeIds) {
+  for (const [name, src, alpha] of DERIVED_ALPHA) {
+    const rgb = palettes[id][src];
+    if (!rgb || !rgb.startsWith('#') || rgb.length !== 7) {
+      fail('cannot derive ' + name + ' from ' + src + ' for ' + id);
+    }
+    palettes[id][name] = rgb + byteHex(channelByte(alpha));
+  }
+  for (const [name] of DERIVED_ALPHA) {
+    if (!seenFields.has(name)) {
+      seenFields.add(name);
+      fields.push(name);
+    }
+  }
+}
+
 function resolveToken(themeId, name) {
   const token = themeRaw[themeId] && themeRaw[themeId][name];
   if (!token) return null;

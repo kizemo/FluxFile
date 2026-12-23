@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Native list view of the navigator page (batch 117). Three columns (name /
+// modified / size) under a 36px sorting header; row height and thumbnail size
+// follow the locked density tiers 48/64/80/96px (source of truth:
+// src/modules/navigator/components/file-browser/utils/
+// file-browser-thumbnail-sizes.ts).
+//
+// `total-count` is the number of rows carried by the `entries` model (the Rust
+// side truncates long listings), so the scrollable extent never relies on
+// model-length semantics that Slint does not expose.
+//
+// A single click selects the row (reported through `row-selected`), a double
+// click opens it (reported through `entry-activated`).
+
+import { Theme } from "../theme.slint";
+import { Metrics } from "../metrics.slint";
+import { Icons } from "../icons.slint";
+import { Icon } from "./icon.slint";
+import { FileEntry } from "../models.slint";
+
+export component FileBrowserListView inherits Rectangle {
+    in property <[FileEntry]> entries;
+    in property <int> total-count: 0;
+    in property <int> selected-index: -1;
+    in property <int> selected-count: 0;
+    in property <string> density-tier: "medium";
+
+    callback row-selected(int);
+    callback entry-activated(string);
+
+    property <length> row-height: root.density-tier == "small" ? Metrics.list-row-height-small
+        : root.density-tier == "large" ? Metrics.list-row-height-large
+        : root.density-tier == "xlarge" ? Metrics.list-row-height-xlarge
+        : Metrics.list-row-height-medium;
+    property <length> thumb-size: root.density-tier == "small" ? Metrics.list-thumbnail-small
+        : root.density-tier == "large" ? Metrics.list-thumbnail-large
+        : root.density-tier == "xlarge" ? Metrics.list-thumbnail-xlarge
+        : Metrics.list-thumbnail-medium;
+    property <length> icon-size: root.thumb-size <= 32px ? 16px
+        : root.thumb-size <= 48px ? 20px
+        : 24px;
+    property <length> name-indent: 12px + root.icon-size + 10px;
+    property <length> modified-column-width: Metrics.list-modified-column-width;
+    property <length> size-column-width: Metrics.list-size-column-width;
+
+    background: Theme.palette.background;
+    clip: true;
+
+    // ---- sorting header (36px) ----
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: Metrics.navigator-sorting-header-height;
+        background: Theme.palette.list-header-bg;
+
+        Text {
+            x: 12px;
+            y: 0;
+            width: parent.width - root.modified-column-width - root.size-column-width - 12px;
+            height: parent.height;
+            text: "名称";
+            font-size: 12px;
+            font-weight: 600;
+            color: Theme.palette.list-header-foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Text {
+            x: parent.width - root.modified-column-width - root.size-column-width;
+            y: 0;
+            width: root.modified-column-width;
+            height: parent.height;
+            text: "修改时间";
+            font-size: 12px;
+            font-weight: 600;
+            color: Theme.palette.list-header-foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Text {
+            x: parent.width - root.size-column-width;
+            y: 0;
+            width: root.size-column-width - 12px;
+            height: parent.height;
+            text: "大小";
+            font-size: 12px;
+            font-weight: 600;
+            color: Theme.palette.list-header-foreground;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        // bottom border
+        Rectangle {
+            x: 0;
+            y: parent.height - 1px;
+            width: parent.width;
+            height: 1px;
+            background: Theme.palette.list-header-border;
+        }
+    }
+
+    // ---- scrolling rows ----
+    Flickable {
+        x: 0;
+        y: Metrics.navigator-sorting-header-height;
+        width: root.width;
+        height: root.height - Metrics.navigator-sorting-header-height;
+        viewport-width: root.width;
+        viewport-height: root.total-count * root.row-height;
+        interactive: true;
+
+        for entry[i] in root.entries : Rectangle {
+            x: 0;
+            y: i * root.row-height;
+            width: root.width;
+            height: root.row-height;
+            background: transparent;
+
+            // selection highlight (painted behind the row content).
+            // Mirrors the original file-browser list: `hsl(var(--primary) / 12%)`
+            // fill + 1px `hsl(var(--primary) / 40%)` inset ring.
+            Rectangle {
+                x: 0;
+                y: 0;
+                // `parent` is the row rectangle; `root` would be the whole list
+                // view, whose height made the highlight bleed over every row
+                // below (single selection tinted the entire list, select-all
+                // stacked one translucent layer per row into a gradient).
+                width: parent.width;
+                height: parent.height;
+                background: (i == root.selected-index
+                    || (root.selected-count > 0 && root.selected-count == root.total-count))
+                    ? Theme.palette.state-selected-fill : transparent;
+                border-width: (i == root.selected-index
+                    || (root.selected-count > 0 && root.selected-count == root.total-count))
+                    ? 1px : 0px;
+                border-color: Theme.palette.state-selected-outline;
+            }
+
+            Icon {
+                x: 12px;
+                y: (parent.height - root.icon-size) / 2;
+                width: root.icon-size;
+                height: root.icon-size;
+                commands: entry.is_dir ? Icons.folder : Icons.file;
+                icon-color: Theme.palette.icon-stroke;
+                stroke-width: 1.5px;
+            }
+
+            Text {
+                x: root.name-indent;
+                y: 0;
+                width: root.width - root.name-indent - root.modified-column-width - root.size-column-width;
+                height: parent.height;
+                text: entry.name;
+                font-size: 12px;
+                font-weight: 400;
+                color: Theme.palette.foreground;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            Text {
+                x: root.width - root.modified-column-width - root.size-column-width;
+                y: 0;
+                width: root.modified-column-width;
+                height: parent.height;
+                text: entry.modified;
+                font-size: 12px;
+                font-weight: 400;
+                color: Theme.palette.muted-foreground;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            Text {
+                x: root.width - root.size-column-width;
+                y: 0;
+                width: root.size-column-width - 12px;
+                height: parent.height;
+                text: entry.size;
+                font-size: 12px;
+                font-weight: 400;
+                color: Theme.palette.muted-foreground;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.row-selected(i);
+                }
+                double-clicked => {
+                    root.entry-activated(entry.path);
+                }
+            }
+        }
+    }
+}

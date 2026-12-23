@@ -32,7 +32,7 @@
     "test:unit": "node ./scripts/vitest-run.mjs",
     "test:unit:run": "node ./scripts/vitest-run.mjs run",
     "build-only": "vite build",
-    "check": "run-s ts lint:check test:unit:run verify-changelog verify:readme verify:changelog-language verify:commit-subject-language verify:sandbox verify:tokens verify:icons verify:sliders",
+    "check": "run-s ts lint:check test:unit:run verify-changelog verify:readme verify:changelog-language verify:commit-subject-language verify:sandbox verify:tokens verify:icons verify:sliders verify:slint-ui",
     "check:win": "run-s ts lint:check test:unit:run test:e2e:webdriver verify:sandbox",
     "ts": "vue-tsc --build",
     "lint:eslint": "eslint . --fix",
@@ -73,6 +73,7 @@
     "verify:tokens": "node ./scripts/verify-tokens.mjs",
     "verify:icons": "node ./scripts/audit-icon-button-names.mjs --strict",
     "verify:sliders": "node ./scripts/audit-slider-names.mjs",
+    "verify:slint-ui": "node ./scripts/verify-slint-ui.mjs",
     "test:visual": "playwright test --config e2e-visual/playwright.config.ts"
   },
   "dependencies": {

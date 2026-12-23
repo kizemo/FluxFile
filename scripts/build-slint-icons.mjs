@@ -7,7 +7,7 @@
 // one SVG path command string that Slint's Path element can draw.
 // Icon path data comes from Lucide (ISC License).
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -38,6 +38,20 @@ const ICON_NAMES = [
   'minus',
   'square',
   'x',
+  // navigator page skeleton (batch 117)
+  'folder',
+  'file',
+  'chevron-right',
+  'chevron-down',
+  'arrow-left',
+  'arrow-right',
+  'arrow-up',
+  'refresh-cw',
+  'panel-right',
+  'list',
+  'grid-2x2',
+  'info',
+  'check',
 ];
 
 const trimNum = (value) => {
@@ -105,13 +119,13 @@ function elementToPath(tag, attrs) {
 
 function buildIconPath(name) {
   const file = path.join(ROOT, 'node_modules/@lucide/vue/dist/esm/icons', name + '.mjs');
-  let source;
-  try {
-    source = readFileSync(file, 'utf8');
+  if (!existsSync(file)) {
+    // A missing upstream icon must not break the whole generation chain:
+    // skip it and let the UI verify gate report the missing reference.
+    console.warn('SLINT_ICONS_WARN: missing lucide icon, skipped: ' + name);
+    return null;
   }
-  catch {
-    fail('missing lucide icon file ' + file);
-  }
+  const source = readFileSync(file, 'utf8');
   const nodeMatch = source.match(/__iconNode\s*=\s*\[([\s\S]*?)\];/);
   if (!nodeMatch) fail('cannot find __iconNode in ' + name);
   const elementRe = /\[\s*"([a-z]+)"\s*,\s*\{([^}]*)\}\s*\]/g;
@@ -139,9 +153,12 @@ L.push('// Generated from node_modules/@lucide/vue by scripts/build-slint-icons.
 L.push('// Icon path data from Lucide (ISC License).');
 L.push('');
 L.push('export global Icons {');
+let written = 0;
 for (const name of ICON_NAMES) {
   const d = buildIconPath(name);
+  if (d === null) continue;
   L.push('    out property <string> ' + name + ': "' + d + '";');
+  written += 1;
 }
 L.push('}');
 L.push('');
@@ -149,4 +166,4 @@ L.push('');
 const target = path.join(OUT_DIR, 'src-tauri/ui/icons.slint');
 mkdirSync(path.dirname(target), { recursive: true });
 writeFileSync(target, L.join('\n'), 'utf8');
-console.log('SLINT_ICONS_OK icons=' + ICON_NAMES.length);
+console.log('SLINT_ICONS_OK icons=' + written);

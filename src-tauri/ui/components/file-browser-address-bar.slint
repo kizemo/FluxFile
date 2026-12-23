@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Address bar of the navigator page (batch 117): back / forward / up / refresh
+// on the left, the current path field in the middle, and the info panel
+// toggle on the right. 42px high (Metrics.address-bar-height).
+
+import { Theme } from "../theme.slint";
+import { Metrics } from "../metrics.slint";
+import { Icons } from "../icons.slint";
+import { Icon } from "./icon.slint";
+
+export component FileBrowserAddressBar inherits Rectangle {
+    in property <string> current-path: "";
+    in-out property <bool> info-panel-visible: true;
+
+    callback navigate-back();
+    callback navigate-forward();
+    callback navigate-up();
+    callback refresh();
+    callback toggle-info-panel();
+
+    background: Theme.palette.surface-stripe;
+
+    // ---- bottom divider ----
+    Rectangle {
+        x: 0;
+        y: parent.height - 1px;
+        width: parent.width;
+        height: 1px;
+        background: Theme.palette.border;
+    }
+
+    // ---- navigation buttons ----
+    back-button := Rectangle {
+        x: 8px;
+        y: (parent.height - 24px) / 2;
+        width: 24px;
+        height: 24px;
+        border-radius: Theme.radius-sm;
+        background: back-area.has-hover ? Theme.palette.state-hover : transparent;
+
+        Icon {
+            x: 3px;
+            y: 3px;
+            width: 18px;
+            height: 18px;
+            commands: Icons.arrow-left;
+            icon-color: Theme.palette.icon;
+            stroke-width: 1.5px;
+        }
+
+        back-area := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.navigate-back();
+            }
+        }
+    }
+
+    forward-button := Rectangle {
+        x: 36px;
+        y: (parent.height - 24px) / 2;
+        width: 24px;
+        height: 24px;
+        border-radius: Theme.radius-sm;
+        background: forward-area.has-hover ? Theme.palette.state-hover : transparent;
+
+        Icon {
+            x: 3px;
+            y: 3px;
+            width: 18px;
+            height: 18px;
+            commands: Icons.arrow-right;
+            icon-color: Theme.palette.icon;
+            stroke-width: 1.5px;
+        }
+
+        forward-area := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.navigate-forward();
+            }
+        }
+    }
+
+    up-button := Rectangle {
+        x: 64px;
+        y: (parent.height - 24px) / 2;
+        width: 24px;
+        height: 24px;
+        border-radius: Theme.radius-sm;
+        background: up-area.has-hover ? Theme.palette.state-hover : transparent;
+
+        Icon {
+            x: 3px;
+            y: 3px;
+            width: 18px;
+            height: 18px;
+            commands: Icons.arrow-up;
+            icon-color: Theme.palette.icon;
+            stroke-width: 1.5px;
+        }
+
+        up-area := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.navigate-up();
+            }
+        }
+    }
+
+    refresh-button := Rectangle {
+        x: 92px;
+        y: (parent.height - 24px) / 2;
+        width: 24px;
+        height: 24px;
+        border-radius: Theme.radius-sm;
+        background: refresh-area.has-hover ? Theme.palette.state-hover : transparent;
+
+        Icon {
+            x: 3px;
+            y: 3px;
+            width: 18px;
+            height: 18px;
+            commands: Icons.refresh-cw;
+            icon-color: Theme.palette.icon;
+            stroke-width: 1.5px;
+        }
+
+        refresh-area := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.refresh();
+            }
+        }
+    }
+
+    // ---- path field ----
+    Rectangle {
+        x: 124px;
+        y: (parent.height - 26px) / 2;
+        width: parent.width - 124px - 40px;
+        height: 26px;
+        border-radius: Theme.radius-sm;
+        border-width: 1px;
+        border-color: Theme.palette.border;
+        background: Theme.palette.input;
+
+        Text {
+            x: 10px;
+            y: 0;
+            width: parent.width - 20px;
+            height: parent.height;
+            text: root.current-path;
+            font-size: 12px;
+            font-weight: 400;
+            color: Theme.palette.foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    // ---- info panel toggle ----
+    info-button := Rectangle {
+        x: parent.width - 32px;
+        y: (parent.height - 24px) / 2;
+        width: 24px;
+        height: 24px;
+        border-radius: Theme.radius-sm;
+        background: info-area.has-hover ? Theme.palette.state-hover : transparent;
+
+        Icon {
+            x: 3px;
+            y: 3px;
+            width: 18px;
+            height: 18px;
+            commands: Icons.panel-right;
+            icon-color: root.info-panel-visible ? Theme.palette.primary : Theme.palette.icon;
+            stroke-width: 1.5px;
+        }
+
+        info-area := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.toggle-info-panel();
+            }
+        }
+    }
+}

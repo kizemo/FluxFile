@@ -11,14 +11,30 @@
 //   --native-ui-renderer=software   software (default) or femtovg (OpenGL)
 //   --native-ui-expanded            start with the sidebar expanded
 //   --native-ui-active=<page>       navigator | dashboard | personal | remote | drives | settings
-
+//   --native-ui-dir=<path>          directory the navigator page opens (default: user home)
+//   --native-ui-density=<tier>      small | medium | large | xlarge (default medium)
+//
 // The `slint!` proc-macro compiles the `.slint` files in-process (it pulls in
 // `i-slint-compiler` via `slint-macros`), so no `slint-build` build-dependency
 // is needed. Paths are relative to this `.rs` file on Rust >= 1.88.
 slint::slint! {
     import { Theme } from "../ui/theme.slint";
     import { AppShell } from "../ui/app-shell.slint";
-    export { AppShell, Theme }
+    import { FileEntry, TreeNode } from "../ui/models.slint";
+    export { AppShell, Theme, FileEntry, TreeNode }
+}
+
+use std::sync::{Arc, Mutex};
+
+/// Navigation state shared by the Slint callbacks: the directory the navigator
+/// page shows, the back / forward history and the current selection.
+struct NavState {
+    directory: std::path::PathBuf,
+    back: Vec<std::path::PathBuf>,
+    forward: Vec<std::path::PathBuf>,
+    selected_index: i32,
+    selected_count: i32,
+    show_hidden: bool,
 }
 
 pub const THEME_IDS: &[&str] = &[
@@ -31,6 +47,7 @@ pub const THEME_IDS: &[&str] = &[
     "afm-soft-light",
 ];
 pub const DEFAULT_THEME_ID: &str = "afm-soft-light";
+pub const DENSITY_TIERS: &[&str] = &["small", "medium", "large", "xlarge"];
 const ACTIVE_PAGES: &[&str] = &[
     "navigator",
     "dashboard",
@@ -39,6 +56,24 @@ const ACTIVE_PAGES: &[&str] = &[
     "drives",
     "settings",
 ];
+const MAX_ENTRIES: usize = 1000;
+const MAX_TREE_NODES: usize = 120;
+
+struct EntryRow {
+    name: String,
+    path: String,
+    is_dir: bool,
+    size: String,
+    modified: String,
+}
+
+struct TreeRow {
+    label: String,
+    path: String,
+    depth: i32,
+    expanded: bool,
+    is_dir: bool,
+}
 
 pub fn try_run_from_args() -> bool {
     let mut enabled = false;
@@ -46,6 +81,8 @@ pub fn try_run_from_args() -> bool {
     let mut renderer = "software".to_string();
     let mut expanded = false;
     let mut active_page = "navigator".to_string();
+    let mut density = "medium".to_string();
+    let mut directory: Option<String> = None;
 
     for arg in std::env::args().skip(1) {
         if arg == "--native-ui" {
@@ -78,17 +115,407 @@ pub fn try_run_from_args() -> bool {
                 eprintln!("[native-ui] unknown active page '{value}', falling back to navigator");
             }
         }
+        else if let Some(value) = arg.strip_prefix("--native-ui-density=") {
+            if DENSITY_TIERS.contains(&value) {
+                density = value.to_string();
+            }
+            else {
+                eprintln!("[native-ui] unknown density tier '{value}', falling back to medium");
+            }
+        }
+        else if let Some(value) = arg.strip_prefix("--native-ui-dir=") {
+            directory = Some(value.to_string());
+        }
     }
 
     if !enabled {
         return false;
     }
 
-    run_native_ui(&theme_id, &renderer, expanded, &active_page);
+    let directory = resolve_directory(directory.as_deref());
+    run_native_ui(&theme_id, &renderer, expanded, &active_page, &directory, &density);
     true
 }
 
-fn run_native_ui(theme_id: &str, renderer: &str, expanded: bool, active_page: &str) {
+fn resolve_directory(requested: Option<&str>) -> std::path::PathBuf {
+    use std::path::PathBuf;
+
+    let candidates: Vec<PathBuf> = requested
+        .map(|value| vec![PathBuf::from(value)])
+        .unwrap_or_else(|| {
+            let mut list = Vec::new();
+            if let Ok(home) = std::env::var("USERPROFILE") {
+                list.push(PathBuf::from(home));
+            }
+            if let Ok(home) = std::env::var("HOME") {
+                list.push(PathBuf::from(home));
+            }
+            list
+        });
+
+    for candidate in candidates {
+        if candidate.is_dir() {
+            return candidate;
+        }
+    }
+
+    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+}
+
+/// Reads the directory listing: folders first, then files, both sorted by name.
+/// Hidden entries (a leading dot) are skipped unless `show_hidden` is set.
+fn collect_entries(
+    directory: &std::path::Path,
+    show_hidden: bool,
+) -> (Vec<EntryRow>, usize, u64) {
+    let mut folders: Vec<EntryRow> = Vec::new();
+    let mut files: Vec<EntryRow> = Vec::new();
+    let mut count = 0usize;
+    let mut bytes = 0u64;
+
+    let listing = match std::fs::read_dir(directory) {
+        Ok(listing) => listing,
+        Err(_) => return (Vec::new(), 0, 0),
+    };
+
+    for item in listing.flatten() {
+        let name = item.file_name().to_string_lossy().to_string();
+        if !show_hidden && name.starts_with('.') {
+            continue;
+        }
+        let metadata = match item.metadata() {
+            Ok(metadata) => metadata,
+            Err(_) => continue,
+        };
+        count += 1;
+        let is_dir = metadata.is_dir();
+        let size = if is_dir { 0 } else { metadata.len() };
+        if !is_dir {
+            bytes += size;
+        }
+        let modified = metadata
+            .modified()
+            .ok()
+            .map(format_local_time)
+            .unwrap_or_default();
+        let row = EntryRow {
+            name,
+            path: item.path().to_string_lossy().to_string(),
+            is_dir,
+            size: if is_dir {
+                String::new()
+            }
+            else {
+                format_size(size)
+            },
+            modified,
+        };
+        if is_dir {
+            folders.push(row);
+        }
+        else {
+            files.push(row);
+        }
+    }
+
+    folders.sort_by(|left, right| left.name.to_lowercase().cmp(&right.name.to_lowercase()));
+    files.sort_by(|left, right| left.name.to_lowercase().cmp(&right.name.to_lowercase()));
+    folders.append(&mut files);
+    folders.truncate(MAX_ENTRIES);
+
+    (folders, count, bytes)
+}
+
+/// Builds the tree rows: the ancestor chain of the current directory, then its
+/// sub folders.
+fn collect_tree(directory: &std::path::Path, show_hidden: bool) -> Vec<TreeRow> {
+    use std::path::PathBuf;
+
+    let mut rows: Vec<TreeRow> = Vec::new();
+    let mut chain: Vec<PathBuf> = Vec::new();
+    let mut cursor = directory.to_path_buf();
+    for _ in 0..10 {
+        chain.push(cursor.clone());
+        match cursor.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => cursor = parent.to_path_buf(),
+            _ => break,
+        }
+    }
+    chain.reverse();
+
+    let mut depth = 0i32;
+    for path in &chain {
+        let label = match path.file_name() {
+            Some(name) => name.to_string_lossy().to_string(),
+            None => path.display().to_string(),
+        };
+        rows.push(TreeRow {
+            label,
+            path: path.to_string_lossy().to_string(),
+            depth,
+            expanded: true,
+            is_dir: true,
+        });
+        depth += 1;
+    }
+
+    let mut children: Vec<String> = Vec::new();
+    if let Ok(listing) = std::fs::read_dir(directory) {
+        for item in listing.flatten() {
+            let name = item.file_name().to_string_lossy().to_string();
+            // Hidden entries stay hidden in the tree, same as in the list view.
+            if !show_hidden && name.starts_with('.') {
+                continue;
+            }
+            if let Ok(metadata) = item.metadata() {
+                if metadata.is_dir() {
+                    children.push(name);
+                }
+            }
+        }
+    }
+    children.sort_by_key(|name| name.to_lowercase());
+    for name in children.into_iter().take(MAX_TREE_NODES) {
+        rows.push(TreeRow {
+            path: directory.join(&name).to_string_lossy().to_string(),
+            label: name,
+            depth,
+            expanded: false,
+            is_dir: true,
+        });
+    }
+
+    rows
+}
+
+fn format_size(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut value = bytes as f64;
+    let mut unit = 0usize;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{} {}", bytes, UNITS[0])
+    }
+    else {
+        format!("{:.1} {}", value, UNITS[unit])
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn format_local_time(time: std::time::SystemTime) -> String {
+    use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
+    use windows_sys::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
+
+    let duration = match time.duration_since(std::time::UNIX_EPOCH) {
+        Ok(duration) => duration,
+        Err(error) => error.duration(),
+    };
+    // FILETIME counts 100-nanosecond ticks since 1601-01-01, while `SystemTime`
+    // counts seconds since the Unix epoch: the two epochs differ by
+    // 11644473600 seconds, so the FILETIME value needs that offset added.
+    const FILETIME_UNIX_EPOCH_OFFSET: u64 = 116_444_736_000_000_000;
+    let ticks = duration
+        .as_secs()
+        .saturating_mul(10_000_000)
+        .saturating_add(u64::from(duration.subsec_nanos()) / 100)
+        .saturating_add(FILETIME_UNIX_EPOCH_OFFSET);
+    let file_time = FILETIME {
+        dwLowDateTime: ticks as u32,
+        dwHighDateTime: (ticks >> 32) as u32,
+    };
+    let mut system_time = SYSTEMTIME {
+        wYear: 0,
+        wMonth: 0,
+        wDayOfWeek: 0,
+        wDay: 0,
+        wHour: 0,
+        wMinute: 0,
+        wSecond: 0,
+        wMilliseconds: 0,
+    };
+    let mut local_time = system_time;
+    unsafe {
+        FileTimeToSystemTime(&file_time, &mut system_time);
+        // Passing a null TIME_ZONE_INFORMATION makes Windows use the timezone in effect.
+        SystemTimeToTzSpecificLocalTime(std::ptr::null(), &system_time, &mut local_time);
+    }
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}",
+        local_time.wYear,
+        local_time.wMonth,
+        local_time.wDay,
+        local_time.wHour,
+        local_time.wMinute
+    )
+}
+
+#[cfg(not(target_os = "windows"))]
+fn format_local_time(time: std::time::SystemTime) -> String {
+    let duration = match time.duration_since(std::time::UNIX_EPOCH) {
+        Ok(duration) => duration,
+        Err(error) => error.duration(),
+    };
+    let total_seconds = duration.as_secs() as i64;
+    let days = total_seconds.div_euclid(86_400);
+    let seconds_of_day = total_seconds.rem_euclid(86_400);
+    let (year, month, day) = civil_from_days(days);
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}",
+        year,
+        month,
+        day,
+        seconds_of_day / 3600,
+        (seconds_of_day % 3600) / 60
+    )
+}
+
+/// Days since 1970-01-01 to a civil date (Howard Hinnant's algorithm).
+#[cfg(not(target_os = "windows"))]
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let shifted = days + 719_468;
+    let era = if shifted >= 0 { shifted } else { shifted - 146_096 } / 146_097;
+    let day_of_era = (shifted - era * 146_097) as u64;
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let year = year_of_era as i64 + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_prime = (5 * day_of_year + 2) / 153;
+    let day = (day_of_year - (153 * month_prime + 2) / 5 + 1) as u32;
+    let month = if month_prime < 10 {
+        month_prime + 3
+    }
+    else {
+        month_prime - 9
+    } as u32;
+    let year = if month <= 2 { year + 1 } else { year };
+    (year, month, day)
+}
+
+/// Rebuilds the list view and the folder tree from the current directory and
+/// pushes the result into the Slint models. The selection is cleared because
+/// the row indexes no longer match.
+fn refresh_view(ui: &AppShell, state: &Arc<Mutex<NavState>>) {
+    let (directory, show_hidden) = {
+        let guard = state.lock().unwrap();
+        (guard.directory.clone(), guard.show_hidden)
+    };
+
+    let (entries, count, bytes) = collect_entries(&directory, show_hidden);
+    let entries: Vec<FileEntry> = entries
+        .into_iter()
+        .map(|entry| FileEntry {
+            name: entry.name.into(),
+            path: entry.path.into(),
+            is_dir: entry.is_dir,
+            size: entry.size.into(),
+            modified: entry.modified.into(),
+        })
+        .collect();
+    ui.set_entries(slint::ModelRc::new(slint::VecModel::<FileEntry>::from(entries)));
+
+    let tree: Vec<TreeNode> = collect_tree(&directory, show_hidden)
+        .into_iter()
+        .map(|node| TreeNode {
+            label: node.label.into(),
+            path: node.path.into(),
+            depth: node.depth,
+            expanded: node.expanded,
+            is_dir: node.is_dir,
+        })
+        .collect();
+    ui.set_tree_nodes(slint::ModelRc::new(slint::VecModel::<TreeNode>::from(tree)));
+
+    ui.set_current_path(directory.display().to_string().into());
+    ui.set_total_count(count as i32);
+    ui.set_summary_text(format!("共 {} 项 · {}", count, format_size(bytes)).into());
+    ui.set_selected_index(-1);
+    ui.set_selected_count(0);
+    ui.set_selected_text(String::new().into());
+
+    let mut guard = state.lock().unwrap();
+    guard.selected_index = -1;
+    guard.selected_count = 0;
+}
+
+/// Opens a directory and records it in the history.
+fn navigate_to(ui: &AppShell, state: &Arc<Mutex<NavState>>, target: &std::path::Path) {
+    let target = target.to_path_buf();
+    if !target.is_dir() {
+        return;
+    }
+    {
+        let mut guard = state.lock().unwrap();
+        if guard.directory == target {
+            return;
+        }
+        let current = guard.directory.clone();
+        guard.back.push(current);
+        guard.forward.clear();
+        guard.directory = target;
+    }
+    refresh_view(ui, state);
+}
+
+fn go_back(ui: &AppShell, state: &Arc<Mutex<NavState>>) {
+    let moved = {
+        let mut guard = state.lock().unwrap();
+        match guard.back.pop() {
+            Some(previous) => {
+                let current = guard.directory.clone();
+                guard.forward.push(current);
+                guard.directory = previous;
+                true
+            }
+            None => false,
+        }
+    };
+    if moved {
+        refresh_view(ui, state);
+    }
+}
+
+fn go_forward(ui: &AppShell, state: &Arc<Mutex<NavState>>) {
+    let moved = {
+        let mut guard = state.lock().unwrap();
+        match guard.forward.pop() {
+            Some(next) => {
+                let current = guard.directory.clone();
+                guard.back.push(current);
+                guard.directory = next;
+                true
+            }
+            None => false,
+        }
+    };
+    if moved {
+        refresh_view(ui, state);
+    }
+}
+
+fn go_up(ui: &AppShell, state: &Arc<Mutex<NavState>>) {
+    let parent = {
+        let guard = state.lock().unwrap();
+        guard.directory.parent().map(|parent| parent.to_path_buf())
+    };
+    if let Some(parent) = parent {
+        if parent.as_os_str().is_empty() {
+            return;
+        }
+        navigate_to(ui, state, &parent);
+    }
+}
+
+fn run_native_ui(
+    theme_id: &str,
+    renderer: &str,
+    expanded: bool,
+    active_page: &str,
+    directory: &std::path::Path,
+    density: &str,
+) {
     crate::app_user_model_id::apply();
 
     if let Err(error) = slint::BackendSelector::new()
@@ -113,6 +540,17 @@ fn run_native_ui(theme_id: &str, renderer: &str, expanded: bool, active_page: &s
     ui.global::<Theme>().set_theme_id(theme_id.into());
     ui.set_sidebar_expanded(expanded);
     ui.set_active_page(active_page.into());
+    ui.set_density_tier(density.into());
+
+    let state = Arc::new(Mutex::new(NavState {
+        directory: directory.to_path_buf(),
+        back: Vec::new(),
+        forward: Vec::new(),
+        selected_index: -1,
+        selected_count: 0,
+        show_hidden: false,
+    }));
+    refresh_view(&ui, &state);
 
     ui.on_drag_window(|| {
         begin_window_drag();
@@ -143,6 +581,136 @@ fn run_native_ui(theme_id: &str, renderer: &str, expanded: bool, active_page: &s
                 let _ = app.window().hide();
             }
             let _ = slint::quit_event_loop();
+        });
+    }
+
+    // ---- navigator page wiring ----
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_path_activated(move |path| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            navigate_to(&app, &state, std::path::Path::new(path.as_str()));
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_entry_activated(move |path| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let target = std::path::PathBuf::from(path.as_str());
+            if target.is_dir() {
+                navigate_to(&app, &state, &target);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_row_selected(move |index| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut guard = state.lock().unwrap();
+                guard.selected_index = index;
+                guard.selected_count = 1;
+            }
+            app.set_selected_index(index);
+            app.set_selected_count(1);
+            let text: slint::SharedString = format!("已选择 {} 项", 1).into();
+            app.set_selected_text(text);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_select_all(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let total = app.get_total_count();
+            {
+                let mut guard = state.lock().unwrap();
+                guard.selected_index = -1;
+                guard.selected_count = total;
+            }
+            app.set_selected_index(-1);
+            app.set_selected_count(total);
+            let text: slint::SharedString = format!("已选择 {} 项", total).into();
+            app.set_selected_text(text);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_clear_selection(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut guard = state.lock().unwrap();
+                guard.selected_index = -1;
+                guard.selected_count = 0;
+            }
+            app.set_selected_index(-1);
+            app.set_selected_count(0);
+            let text: slint::SharedString = String::new().into();
+            app.set_selected_text(text);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_navigate_back(move || {
+            if let Some(app) = weak.upgrade() {
+                go_back(&app, &state);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_navigate_forward(move || {
+            if let Some(app) = weak.upgrade() {
+                go_forward(&app, &state);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_navigate_up(move || {
+            if let Some(app) = weak.upgrade() {
+                go_up(&app, &state);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_refresh(move || {
+            if let Some(app) = weak.upgrade() {
+                refresh_view(&app, &state);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_toggle_item_view(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut guard = state.lock().unwrap();
+                guard.show_hidden = !guard.show_hidden;
+            }
+            refresh_view(&app, &state);
         });
     }
 
