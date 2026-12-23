@@ -1,0 +1,297 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Settings page (batch 122): the left category list and the card content of
+// the selected category. The category labels mirror the Vue build
+// (src/localization/messages/ch.json, settingsTabs). This batch wires two
+// categories for real: "general" (default view + show hidden) and
+// "appearance" (theme). The remaining categories show an honest placeholder.
+//
+// The two selects are mounted in the window layer of the shell (same reason
+// as the density select and the path combobox: a popup nested in the page
+// would be painted below the scrim). The page therefore exposes the trigger
+// rectangles of both selects as out properties and paints only the labels,
+// the cards and the toggle switch.
+
+import { Theme } from "../theme.slint";
+import { ToggleSwitch } from "toggle-switch.slint";
+
+struct SettingsCategory {
+    id: string,
+    label: string,
+}
+
+export component SettingsPage inherits Rectangle {
+    in-out property <string> category: "general";
+    in-out property <bool> show-hidden: false;
+    in property <string> theme-label: "";
+    in property <string> view-label: "";
+    in property <bool> theme-open: false;
+    in property <bool> view-open: false;
+
+    // Trigger rectangles of the selects that live in the shell window layer,
+    // relative to this page. Both cards put their row at the same height, so
+    // the two triggers share x / y.
+    out property <length> view-trigger-x: root.width - 214px;
+    out property <length> view-trigger-y: 140px;
+    out property <length> view-trigger-width: 170px;
+    out property <length> view-trigger-height: 28px;
+    out property <length> theme-trigger-x: root.width - 214px;
+    out property <length> theme-trigger-y: 140px;
+    out property <length> theme-trigger-width: 170px;
+    out property <length> theme-trigger-height: 28px;
+
+    callback category-selected(string);
+    callback hidden-toggled(bool);
+
+    property <[SettingsCategory]> categories: [
+        { id: "general", label: "常规" },
+        { id: "appearance", label: "UI 外观" },
+        { id: "shortcuts", label: "快捷键" },
+        { id: "tabs", label: "选项卡" },
+        { id: "search", label: "搜索" },
+        { id: "storage", label: "数据存储" },
+        { id: "stats", label: "统计" },
+        { id: "remote", label: "远程" },
+        { id: "experimental", label: "实验性" },
+        { id: "extensions", label: "拓展功能" },
+        { id: "about", label: "关于" },
+    ];
+
+    background: Theme.palette.background-3;
+
+    // ---- header ----
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: 56px;
+        background: Theme.palette.background-3;
+
+        Text {
+            x: 24px;
+            y: 0;
+            height: 56px;
+            text: "设置";
+            font-size: 20px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+            vertical-alignment: center;
+        }
+
+        Rectangle {
+            x: 24px;
+            y: 55px;
+            width: parent.width - 48px;
+            height: 1px;
+            background: Theme.palette.border-subtle;
+        }
+    }
+
+    // ---- left category list ----
+    Rectangle {
+        x: 0;
+        y: 56px;
+        width: 200px;
+        height: parent.height - 56px;
+        background: Theme.palette.surface-panel;
+
+        for cat[i] in root.categories : Rectangle {
+            x: 8px;
+            y: 8px + i * 36px;
+            width: 184px;
+            height: 32px;
+            border-radius: Theme.radius-sm;
+            background: root.category == cat.id
+                ? Theme.palette.state-selected
+                : (cat-area.has-hover ? Theme.palette.state-hover : transparent);
+
+            Rectangle {
+                x: 0;
+                y: 7px;
+                width: 3px;
+                height: 18px;
+                border-radius: 1.5px;
+                background: Theme.palette.primary;
+                visible: root.category == cat.id;
+            }
+
+            Text {
+                x: 16px;
+                y: 0;
+                width: 160px;
+                height: 32px;
+                vertical-alignment: center;
+                text: cat.label;
+                font-size: 13px;
+                font-weight: root.category == cat.id ? 600 : 400;
+                color: root.category == cat.id
+                    ? Theme.palette.foreground
+                    : Theme.palette.muted-foreground;
+            }
+
+            cat-area := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.category-selected(cat.id);
+                }
+            }
+        }
+
+        Rectangle {
+            x: 199px;
+            y: 0;
+            width: 1px;
+            height: parent.height;
+            background: Theme.palette.border-subtle;
+        }
+    }
+
+    // ---- general: file view card ----
+    Rectangle {
+        x: 224px;
+        y: 77px;
+        width: root.width - 248px;
+        height: 176px;
+        visible: root.category == "general";
+        border-radius: Theme.radius;
+        background: Theme.palette.surface-settings-card;
+        border-width: 1px;
+        border-color: Theme.palette.border-subtle;
+
+        Text {
+            x: 20px;
+            y: 16px;
+            text: "文件视图";
+            font-size: 14px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 52px;
+            text: "默认视图";
+            font-size: 13px;
+            font-weight: 500;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 73px;
+            text: "在列表视图和网格视图之间切换";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        Rectangle {
+            x: 20px;
+            y: 106px;
+            width: parent.width - 40px;
+            height: 1px;
+            background: Theme.palette.border-subtle;
+        }
+
+        Text {
+            x: 20px;
+            y: 112px;
+            text: "显示隐藏的项目";
+            font-size: 13px;
+            font-weight: 500;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 131px;
+            text: "在文件列表和目录树中显示以点开头的项目";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        ToggleSwitch {
+            x: parent.width - 60px;
+            y: 125px;
+            width: 40px;
+            height: 22px;
+            checked <=> root.show-hidden;
+
+            toggled(value) => {
+                root.hidden-toggled(value);
+            }
+        }
+    }
+
+    // ---- appearance: theme card ----
+    Rectangle {
+        x: 224px;
+        y: 77px;
+        width: root.width - 248px;
+        height: 124px;
+        visible: root.category == "appearance";
+        border-radius: Theme.radius;
+        background: Theme.palette.surface-settings-card;
+        border-width: 1px;
+        border-color: Theme.palette.border-subtle;
+
+        Text {
+            x: 20px;
+            y: 16px;
+            text: "主题";
+            font-size: 14px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 52px;
+            text: "配色主题";
+            font-size: 13px;
+            font-weight: 500;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 73px;
+            text: "切换后立即生效，本次会话内保留";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+        }
+    }
+
+    // ---- categories that are not wired yet ----
+    Rectangle {
+        x: 224px;
+        y: 77px;
+        width: root.width - 248px;
+        height: 120px;
+        visible: root.category != "general" && root.category != "appearance";
+        border-radius: Theme.radius;
+        background: Theme.palette.surface-settings-card;
+        border-width: 1px;
+        border-color: Theme.palette.border-subtle;
+
+        Text {
+            x: 20px;
+            y: 16px;
+            text: "尚未接入";
+            font-size: 14px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 46px;
+            width: parent.width - 40px;
+            text: "该分类的设置项尚未接入原生界面，将在后续批次补齐。";
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+            wrap: word-wrap;
+        }
+    }
+}

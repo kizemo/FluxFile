@@ -13,6 +13,9 @@
 // Batch 121 adds the two generic controls of the dropdown family: the density
 // select of the status bar and the path combobox of the address bar. Both are
 // mounted in the window layer as well, so their popups float above the scrim.
+//
+// Batch 122 mounts the settings page and its two selects (theme and default
+// view); their popups are mounted in the window layer as well.
 
 import { Theme } from "theme.slint";
 import { Metrics } from "metrics.slint";
@@ -20,6 +23,7 @@ import { Motion } from "motion.slint";
 import { NavSidebar } from "components/nav-sidebar.slint";
 import { WindowToolbar } from "components/window-toolbar.slint";
 import { NavigatorPage } from "components/navigator-page.slint";
+import { SettingsPage } from "components/settings-page.slint";
 import { Toaster } from "components/toaster.slint";
 import { ContextMenu } from "components/context-menu.slint";
 import { ModalDialog } from "components/modal-dialog.slint";
@@ -104,6 +108,20 @@ export component AppShell inherits Window {
     // into it after every navigation.
     in-out property <string> combo-text: "";
 
+    // ---- settings page (batch 122) ----
+    in-out property <string> settings-category: "general";
+    // The switch of the "show hidden" row in the file view card mirrors the
+    // same state the display options popup toggles.
+    in-out property <bool> show-hidden-setting: false;
+    in property <[PopupItem]> theme-items;
+    in property <int> theme-item-count: 0;
+    in property <string> theme-label: "";
+    in-out property <bool> theme-menu-visible: false;
+    in property <[PopupItem]> view-items;
+    in property <int> view-item-count: 0;
+    in property <string> view-label: "";
+    in-out property <bool> view-menu-visible: false;
+
     animate sidebar-width {
         duration: Motion.sidebar-width;
         easing: ease-out-quint;
@@ -141,6 +159,12 @@ export component AppShell inherits Window {
     callback combo-text-changed(string);
     callback combo-item-selected(string);
     callback combo-accepted(string);
+    // The selects and the switch of the settings page (batch 122).
+    callback theme-menu-toggled();
+    callback theme-selected(string);
+    callback view-menu-toggled();
+    callback view-selected(string);
+    callback hidden-setting-toggled(bool);
 
     callback drag-window();
     callback minimize();
@@ -225,13 +249,38 @@ export component AppShell inherits Window {
                 }
             }
 
+            // Settings page (batch 122).
+            settings-page := SettingsPage {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                visible: root.active-page == "settings";
+                category <=> root.settings-category;
+                show-hidden <=> root.show-hidden-setting;
+                theme-label: root.theme-label;
+                view-label: root.view-label;
+                theme-open: root.theme-menu-visible;
+                view-open: root.view-menu-visible;
+
+                category-selected(cat) => {
+                    root.settings-category = cat;
+                    // Switching category closes the selects of the old card.
+                    root.theme-menu-visible = false;
+                    root.view-menu-visible = false;
+                }
+                hidden-toggled(value) => {
+                    root.hidden-setting-toggled(value);
+                }
+            }
+
             // placeholder for the pages that are not rewritten yet
             Rectangle {
                 x: 0;
                 y: 0;
                 width: parent.width;
                 height: parent.height;
-                visible: root.active-page != "navigator";
+                visible: root.active-page != "navigator" && root.active-page != "settings";
                 background: Theme.palette.background-3;
 
                 Text {
@@ -279,6 +328,8 @@ export component AppShell inherits Window {
 
             select-page(page) => {
                 root.active-page = page;
+                root.theme-menu-visible = false;
+                root.view-menu-visible = false;
             }
             toggle-expanded() => {
                 root.sidebar-expanded = !root.sidebar-expanded;
@@ -293,7 +344,8 @@ export component AppShell inherits Window {
             width: parent.width;
             height: parent.height;
             visible: root.menu-visible || root.display-menu-visible || root.sort-menu-visible
-                || root.density-menu-visible || root.combo-menu-visible;
+                || root.density-menu-visible || root.combo-menu-visible
+                || root.theme-menu-visible || root.view-menu-visible;
             background: transparent;
 
             TouchArea {
@@ -303,6 +355,8 @@ export component AppShell inherits Window {
                     root.sort-menu-visible = false;
                     root.density-menu-visible = false;
                     root.combo-menu-visible = false;
+                    root.theme-menu-visible = false;
+                    root.view-menu-visible = false;
                 }
             }
         }
@@ -459,6 +513,64 @@ export component AppShell inherits Window {
             }
             accepted(text) => {
                 root.combo-accepted(text);
+            }
+        }
+
+        // The default view select of the settings page (batch 122). It is
+        // anchored over the trigger of the "文件视图" card, so the popup opens
+        // downwards below the selector row.
+        Select {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            visible: root.active-page == "settings" && root.settings-category == "general";
+            selected-label: root.view-label;
+            title: "默认视图";
+            items: root.view-items;
+            item-count: root.view-item-count;
+            open: root.view-menu-visible;
+            trigger-x: root.sidebar-width + settings-page.view-trigger-x;
+            trigger-y: Metrics.window-toolbar-height + settings-page.view-trigger-y;
+            trigger-width: settings-page.view-trigger-width;
+            trigger-height: settings-page.view-trigger-height;
+            popup-width: 180px;
+            open-upwards: false;
+
+            toggled() => {
+                root.view-menu-toggled();
+            }
+            item-selected(id) => {
+                root.view-menu-visible = false;
+                root.view-selected(id);
+            }
+        }
+
+        // The theme select of the settings page (batch 122).
+        Select {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            visible: root.active-page == "settings" && root.settings-category == "appearance";
+            selected-label: root.theme-label;
+            title: "主题";
+            items: root.theme-items;
+            item-count: root.theme-item-count;
+            open: root.theme-menu-visible;
+            trigger-x: root.sidebar-width + settings-page.theme-trigger-x;
+            trigger-y: Metrics.window-toolbar-height + settings-page.theme-trigger-y;
+            trigger-width: settings-page.theme-trigger-width;
+            trigger-height: settings-page.theme-trigger-height;
+            popup-width: 200px;
+            open-upwards: false;
+
+            toggled() => {
+                root.theme-menu-toggled();
+            }
+            item-selected(id) => {
+                root.theme-menu-visible = false;
+                root.theme-selected(id);
             }
         }
 

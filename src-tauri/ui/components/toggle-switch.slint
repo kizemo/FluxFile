@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Toggle switch (batch 122): the on / off switch of the settings page. The
+// control owns the checked state and emits the new value when the user flips
+// it; the owner mirrors it into the shared state so other views follow.
+
+import { Theme } from "../theme.slint";
+
+export component ToggleSwitch inherits Rectangle {
+    in-out property <bool> checked: false;
+    callback toggled(bool);
+
+    width: 40px;
+    height: 22px;
+    background: transparent;
+
+    track := Rectangle {
+        x: 0;
+        y: 0;
+        width: 40px;
+        height: 22px;
+        border-radius: 11px;
+        background: root.checked ? Theme.palette.switch-checked-background : Theme.palette.input;
+        border-width: 1px;
+        border-color: root.checked ? Theme.palette.switch-checked-background : Theme.palette.border-subtle;
+
+        knob := Rectangle {
+            x: root.checked ? 20px : 3px;
+            y: 3px;
+            width: 16px;
+            height: 16px;
+            border-radius: 8px;
+            background: Theme.palette.light;
+
+            animate x {
+                duration: 120ms;
+                easing: ease-out;
+            }
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}

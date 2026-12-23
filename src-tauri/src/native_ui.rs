@@ -50,6 +50,11 @@ struct NavState {
     /// The density of the file list (batch 121): the tier the user picked in
     /// the density select of the status bar.
     density: String,
+    /// The view mode the settings page select shows (batch 122): it mirrors
+    /// the view-mode switch of the navigator toolbar.
+    view_mode: String,
+    /// The color theme the settings page select shows (batch 122).
+    theme: String,
 }
 
 /// The sort orders of the file list (batch 120). The folders always come
@@ -711,6 +716,71 @@ fn density_items(state: &NavState) -> Vec<PopupItem> {
         .collect()
 }
 
+// ---------------------------------------------------------------------------
+// Settings page selects and switch (batch 122).
+// ---------------------------------------------------------------------------
+
+/// The color themes of the settings page. The identifiers are the ones of
+/// `THEME_IDS`; the labels are the theme names of the Vue build (ch.json
+/// afmThemes). The two base themes have no Chinese name in the Vue build, so
+/// they are named here after their look.
+const THEME_OPTIONS: [(&str, &str); 7] = [
+    ("base-light", "经典 · 浅色"),
+    ("base-dark", "经典 · 深色"),
+    ("afm-warm-light", "暖纸 · 浅色"),
+    ("afm-warm-dark", "暖纸 · 深色"),
+    ("afm-vivid-light", "跃动活力"),
+    ("afm-cool-light", "冷杉"),
+    ("afm-soft-light", "柔光通透"),
+];
+
+/// The label of the theme select trigger.
+fn theme_label(theme_id: &str) -> &'static str {
+    THEME_OPTIONS
+        .iter()
+        .find(|(id, _)| *id == theme_id)
+        .map(|(_, label)| *label)
+        .unwrap_or("柔光通透")
+}
+
+/// The rows of the theme select. The check mark marks the theme in use.
+fn theme_items(state: &NavState) -> Vec<PopupItem> {
+    THEME_OPTIONS
+        .iter()
+        .map(|(id, label)| PopupItem {
+            id: (*id).to_string().into(),
+            label: (*label).to_string().into(),
+            checked: state.theme == *id,
+            toggleable: true,
+        })
+        .collect()
+}
+
+/// The default view modes of the settings page. The identifiers are the ones
+/// the view-mode switch of the navigator toolbar sends.
+const VIEW_OPTIONS: [(&str, &str); 2] = [("list", "列表"), ("grid", "网格")];
+
+/// The label of the default view select trigger.
+fn view_label(mode: &str) -> &'static str {
+    match mode {
+        "grid" => "网格",
+        _ => "列表",
+    }
+}
+
+/// The rows of the default view select. The check mark marks the mode in use.
+fn view_items(state: &NavState) -> Vec<PopupItem> {
+    VIEW_OPTIONS
+        .iter()
+        .map(|(id, label)| PopupItem {
+            id: (*id).to_string().into(),
+            label: (*label).to_string().into(),
+            checked: state.view_mode == *id,
+            toggleable: true,
+        })
+        .collect()
+}
+
 /// The drive roots of the system. The list is read once: the drives of a
 /// machine rarely change while the window lives.
 fn drive_roots() -> &'static Vec<String> {
@@ -1209,6 +1279,8 @@ fn run_native_ui(
         expanded: std::collections::HashSet::new(),
         sort_mode: SortMode::Name,
         density: density.to_string(),
+        view_mode: view_mode.to_string(),
+        theme: theme_id.to_string(),
     };
     // The tree opens the chain of the starting folder so the folder is visible.
     for path in tree_chain(directory) {
@@ -1235,6 +1307,24 @@ fn run_native_ui(
     ui.set_density_item_count(densities.len() as i32);
     ui.set_density_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(densities)));
     ui.set_density_label(slint::SharedString::from(density_label(density)));
+
+    // The settings page opens on its first category with the switch matching
+    // the state of the display options popup (batch 122).
+    ui.set_settings_category("general".into());
+    ui.set_show_hidden_setting(false);
+
+    // The theme select of the settings page carries a snapshot of the theme
+    // in use.
+    let themes = theme_items(&state.lock().unwrap());
+    ui.set_theme_item_count(themes.len() as i32);
+    ui.set_theme_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(themes)));
+    ui.set_theme_label(slint::SharedString::from(theme_label(theme_id)));
+
+    // The default view select of the settings page mirrors the view mode.
+    let views = view_items(&state.lock().unwrap());
+    ui.set_view_item_count(views.len() as i32);
+    ui.set_view_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(views)));
+    ui.set_view_label(slint::SharedString::from(view_label(view_mode)));
 
     // The context menu is a fixed action set of the native shell; it is pushed
     // once because the entries never change while the window lives.
@@ -1391,11 +1481,22 @@ fn run_native_ui(
     }
     {
         let weak = ui.as_weak();
+        let state = state.clone();
         ui.on_view_mode_requested(move |mode| {
             let Some(app) = weak.upgrade() else {
                 return;
             };
+            let value = mode.as_str().to_string();
+            {
+                let mut guard = state.lock().unwrap();
+                guard.view_mode = value.clone();
+            }
             app.set_view_mode(mode);
+            // The default view select of the settings page mirrors the same
+            // state as the switch of the navigator toolbar.
+            app.set_view_label(slint::SharedString::from(view_label(&value)));
+            let views = view_items(&state.lock().unwrap());
+            app.set_view_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(views)));
         });
     }
     {
@@ -1404,7 +1505,16 @@ fn run_native_ui(
             let Some(app) = weak.upgrade() else {
                 return;
             };
-            app.set_display_menu_visible(!app.get_display_menu_visible());
+            let open = !app.get_display_menu_visible();
+            app.set_display_menu_visible(open);
+            if open {
+                // Only one popup is open at a time.
+                app.set_sort_menu_visible(false);
+                app.set_density_menu_visible(false);
+                app.set_combo_menu_visible(false);
+                app.set_theme_menu_visible(false);
+                app.set_view_menu_visible(false);
+            }
         });
     }
     {
@@ -1424,6 +1534,10 @@ fn run_native_ui(
                     "hidden" => guard.show_hidden = checked,
                     _ => {}
                 }
+            }
+            if id.as_str() == "hidden" {
+                // The switch of the settings page mirrors the same state.
+                app.set_show_hidden_setting(checked);
             }
             // The check marks are a snapshot, so the list is rebuilt.
             let options = display_items(&state.lock().unwrap());
@@ -1476,7 +1590,16 @@ fn run_native_ui(
             let Some(app) = weak.upgrade() else {
                 return;
             };
-            app.set_sort_menu_visible(!app.get_sort_menu_visible());
+            let open = !app.get_sort_menu_visible();
+            app.set_sort_menu_visible(open);
+            if open {
+                // Only one popup is open at a time.
+                app.set_display_menu_visible(false);
+                app.set_density_menu_visible(false);
+                app.set_combo_menu_visible(false);
+                app.set_theme_menu_visible(false);
+                app.set_view_menu_visible(false);
+            }
         });
     }
     {
@@ -1516,6 +1639,8 @@ fn run_native_ui(
                 app.set_sort_menu_visible(false);
                 app.set_display_menu_visible(false);
                 app.set_combo_menu_visible(false);
+                app.set_theme_menu_visible(false);
+                app.set_view_menu_visible(false);
             }
         });
     }
@@ -1562,6 +1687,8 @@ fn run_native_ui(
                 app.set_sort_menu_visible(false);
                 app.set_display_menu_visible(false);
                 app.set_density_menu_visible(false);
+                app.set_theme_menu_visible(false);
+                app.set_view_menu_visible(false);
             }
         });
     }
@@ -1625,6 +1752,108 @@ fn run_native_ui(
             else {
                 push_toast(&app, &state, "打开失败", "目录不存在", "error");
             }
+        });
+    }
+
+    // ---- settings page wiring (batch 122) ----
+    {
+        let weak = ui.as_weak();
+        ui.on_theme_menu_toggled(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let open = !app.get_theme_menu_visible();
+            app.set_theme_menu_visible(open);
+            if open {
+                // Only one popup is open at a time.
+                app.set_sort_menu_visible(false);
+                app.set_display_menu_visible(false);
+                app.set_density_menu_visible(false);
+                app.set_combo_menu_visible(false);
+                app.set_view_menu_visible(false);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_theme_selected(move |id| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let theme_id = id.as_str().to_string();
+            if !THEME_IDS.contains(&theme_id.as_str()) {
+                return;
+            }
+            {
+                let mut guard = state.lock().unwrap();
+                guard.theme = theme_id.clone();
+            }
+            // The theme global drives the palette of every surface, so the
+            // whole window recolors as soon as it is written.
+            app.global::<Theme>().set_theme_id(theme_id.as_str().into());
+            app.set_theme_label(slint::SharedString::from(theme_label(&theme_id)));
+            app.set_theme_menu_visible(false);
+            let themes = theme_items(&state.lock().unwrap());
+            app.set_theme_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(themes)));
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_view_menu_toggled(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let open = !app.get_view_menu_visible();
+            app.set_view_menu_visible(open);
+            if open {
+                // Only one popup is open at a time.
+                app.set_sort_menu_visible(false);
+                app.set_display_menu_visible(false);
+                app.set_density_menu_visible(false);
+                app.set_combo_menu_visible(false);
+                app.set_theme_menu_visible(false);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_view_selected(move |id| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let mode = id.as_str().to_string();
+            if mode != "list" && mode != "grid" {
+                return;
+            }
+            {
+                let mut guard = state.lock().unwrap();
+                guard.view_mode = mode.clone();
+            }
+            app.set_view_mode(mode.as_str().into());
+            app.set_view_label(slint::SharedString::from(view_label(&mode)));
+            app.set_view_menu_visible(false);
+            let views = view_items(&state.lock().unwrap());
+            app.set_view_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(views)));
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_hidden_setting_toggled(move |checked| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut guard = state.lock().unwrap();
+                guard.show_hidden = checked;
+            }
+            app.set_show_hidden_setting(checked);
+            // The display options popup carries the same switch.
+            let options = display_items(&state.lock().unwrap());
+            app.set_display_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(options)));
+            refresh_view(&app, &state);
         });
     }
 

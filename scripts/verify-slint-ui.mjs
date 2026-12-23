@@ -49,6 +49,8 @@ const REQUIRED_FILES = [
   'src-tauri/ui/components/dropdown-trigger.slint',
   'src-tauri/ui/components/select.slint',
   'src-tauri/ui/components/combobox.slint',
+  'src-tauri/ui/components/settings-page.slint',
+  'src-tauri/ui/components/toggle-switch.slint',
 ];
 
 const LOCKED_METRICS = [
