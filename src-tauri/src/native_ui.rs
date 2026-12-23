@@ -58,6 +58,9 @@ struct NavState {
     /// Which keyboard shortcuts of the shell are active (batch 123). The order
     /// follows SHORTCUT_IDS.
     shortcuts: [bool; 6],
+    /// Whether a newly connected drive brings the window to the front
+    /// (batch 127). Mirrors `focusWindowOnDriveConnected` of the Vue build.
+    focus_on_drive_connected: bool,
 }
 
 /// The keyboard shortcuts of the native shell (batch 123). The settings page
@@ -805,23 +808,28 @@ fn view_items(state: &NavState) -> Vec<PopupItem> {
         .collect()
 }
 
-/// The drive roots of the system. The list is read once: the drives of a
-/// machine rarely change while the window lives.
+/// Reads the drive roots that currently exist. Called again by the drive
+/// detection loop of batch 127 to notice drives that were connected later.
+fn read_drive_roots() -> Vec<String> {
+    (b'A'..=b'Z')
+        .filter_map(|letter| {
+            let root = format!("{}:\\", letter as char);
+            if std::path::Path::new(&root).exists() {
+                Some(root)
+            }
+            else {
+                None
+            }
+        })
+        .collect()
+}
+
+/// The drive roots of the system. The list is read once: the navigator
+/// suggestion list is a snapshot, while batch 127 polls `read_drive_roots`
+/// separately to keep the snapshot stable.
 fn drive_roots() -> &'static Vec<String> {
     static ROOTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-    ROOTS.get_or_init(|| {
-        (b'A'..=b'Z')
-            .filter_map(|letter| {
-                let root = format!("{}:\\", letter as char);
-                if std::path::Path::new(&root).exists() {
-                    Some(root)
-                }
-                else {
-                    None
-                }
-            })
-            .collect()
-    })
+    ROOTS.get_or_init(read_drive_roots)
 }
 
 /// Adds one suggestion to the list of the path combobox. The suggestion is
@@ -1061,6 +1069,116 @@ fn handle_menu_action(
     }
 }
 
+/// Activates and restores the largest visible top-level window of this
+/// process (batch 127). Used when a newly connected drive should bring the
+/// window to the front.
+#[cfg(target_os = "windows")]
+fn focus_app_window() -> bool {
+    use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
+    use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        keybd_event, KEYEVENTF_KEYUP, VK_MENU,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        BringWindowToTop, EnumWindows, GetForegroundWindow, GetWindowRect,
+        GetWindowThreadProcessId, IsWindowVisible, SetForegroundWindow, ShowWindow, SW_RESTORE,
+    };
+
+    struct Search {
+        pid: u32,
+        best: Option<(HWND, i64)>,
+    }
+
+    unsafe extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let search = &mut *(lparam as *mut Search);
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        if pid == search.pid && IsWindowVisible(hwnd) != 0 {
+            let mut rect: RECT = std::mem::zeroed();
+            if GetWindowRect(hwnd, &mut rect) != 0 {
+                let area = (rect.right - rect.left) as i64 * (rect.bottom - rect.top) as i64;
+                if area > 0 && search.best.map(|(_, best)| area > best).unwrap_or(true) {
+                    search.best = Some((hwnd, area));
+                }
+            }
+        }
+        1
+    }
+
+    let mut search = Search {
+        pid: std::process::id(),
+        best: None,
+    };
+    unsafe {
+        EnumWindows(Some(visit), &mut search as *mut Search as LPARAM);
+    }
+    match search.best {
+        Some((hwnd, _)) => unsafe {
+            ShowWindow(hwnd, SW_RESTORE);
+            if SetForegroundWindow(hwnd) != 0 {
+                return true;
+            }
+            // Windows 前台锁：后台线程直接 SetForegroundWindow 会被拒绝
+            // （"聚焦窗口失败"）。先注入一次 ALT 按下/抬起，让本进程成为
+            // "最后输入事件"接收者（前台锁的放行条件之一），再置前重试。
+            keybd_event(VK_MENU as u8, 0, 0, 0);
+            keybd_event(VK_MENU as u8, 0, KEYEVENTF_KEYUP, 0);
+            if SetForegroundWindow(hwnd) != 0 || GetForegroundWindow() == hwnd {
+                return true;
+            }
+            // 仍失败时：把本线程输入队列临时挂到当前前台线程上，再置前并
+            // 提到 Z 序顶部；拿到前台后立刻解除挂接。
+            let foreground = GetForegroundWindow();
+            let fg_thread = if !foreground.is_null() {
+                let mut fg_pid = 0u32;
+                GetWindowThreadProcessId(foreground, &mut fg_pid)
+            } else {
+                0
+            };
+            let current = GetCurrentThreadId();
+            let attached =
+                fg_thread != 0 && fg_thread != current && AttachThreadInput(current, fg_thread, 1) != 0;
+            BringWindowToTop(hwnd);
+            let raised = SetForegroundWindow(hwnd) != 0;
+            if attached {
+                AttachThreadInput(current, fg_thread, 0);
+            }
+            raised || GetForegroundWindow() == hwnd
+        },
+        None => false,
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn focus_app_window() -> bool {
+    false
+}
+
+/// Opens a Windows settings URI through the shell (batch 127).
+#[cfg(target_os = "windows")]
+fn open_windows_settings(uri: &str) -> bool {
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+
+    let verb: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
+    let target: Vec<u16> = uri.encode_utf16().chain(std::iter::once(0)).collect();
+    let result = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            target.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            1,
+        )
+    };
+    result as isize > 32
+}
+
+#[cfg(not(target_os = "windows"))]
+fn open_windows_settings(_uri: &str) -> bool {
+    false
+}
+
 /// Opens a file with the default handler of the operating system.
 #[cfg(target_os = "windows")]
 fn open_with_default_app(path: &std::path::Path) -> bool {
@@ -1127,7 +1245,7 @@ fn user_data_directory() -> Option<std::path::PathBuf> {
 /// key listed here must also exist there (see the contract test).
 // Read by the TypeScript contract test (`native-shell-settings-contract.test.ts`).
 #[allow(dead_code)]
-pub(crate) const NATIVE_SHELL_SETTING_KEYS: [&str; 16] = [
+pub(crate) const NATIVE_SHELL_SETTING_KEYS: [&str; 17] = [
     KEY_THEME,
     KEY_NATIVE_THEME,
     KEY_VIEW_TYPE,
@@ -1144,6 +1262,7 @@ pub(crate) const NATIVE_SHELL_SETTING_KEYS: [&str; 16] = [
     KEY_SHORTCUT_SELECT_ALL,
     KEY_SHORTCUT_CLEAR_SELECTION,
     KEY_INFO_PANEL_VISIBLE,
+    KEY_FOCUS_ON_DRIVE_CONNECTED,
 ];
 
 const KEY_THEME: &str = "theme";
@@ -1165,6 +1284,9 @@ const KEY_SHORTCUT_REFRESH: &str = "nativeShell.shortcuts.refresh";
 const KEY_SHORTCUT_SELECT_ALL: &str = "nativeShell.shortcuts.select_all";
 const KEY_SHORTCUT_CLEAR_SELECTION: &str = "nativeShell.shortcuts.clear_selection";
 const KEY_INFO_PANEL_VISIBLE: &str = "nativeShell.infoPanelVisible";
+/// Shared with the Vue storage category (`focusWindowOnDriveConnected`), so
+/// the switch of the native shell and the Vue build stay in sync.
+const KEY_FOCUS_ON_DRIVE_CONNECTED: &str = "focusWindowOnDriveConnected";
 
 /// One storage key per entry of `SHORTCUT_IDS`, in the same order.
 const SHORTCUT_SETTING_KEYS: [&str; 6] = [
@@ -1224,6 +1346,7 @@ struct PersistedSettings {
     show_hidden: bool,
     shortcuts: [bool; 6],
     info_panel_visible: bool,
+    focus_window_on_drive_connected: bool,
 }
 
 impl Default for PersistedSettings {
@@ -1236,6 +1359,7 @@ impl Default for PersistedSettings {
             show_hidden: false,
             shortcuts: [true; 6],
             info_panel_visible: true,
+            focus_window_on_drive_connected: true,
         }
     }
 }
@@ -1327,6 +1451,13 @@ fn settings_from_map(map: &serde_json::Map<String, serde_json::Value>) -> Persis
         .and_then(|value| value.as_bool())
     {
         settings.info_panel_visible = value;
+    }
+
+    if let Some(value) = map
+        .get(KEY_FOCUS_ON_DRIVE_CONNECTED)
+        .and_then(|value| value.as_bool())
+    {
+        settings.focus_window_on_drive_connected = value;
     }
 
     for (index, key) in SHORTCUT_SETTING_KEYS.iter().enumerate() {
@@ -1583,6 +1714,7 @@ fn run_native_ui(
     ui.set_density_tier(density_value.as_str().into());
     ui.set_view_mode(view_value.as_str().into());
     ui.set_info_panel_visible(stored.info_panel_visible);
+    ui.set_focus_on_drive_connected(stored.focus_window_on_drive_connected);
 
     let mut initial = NavState {
         directory: directory.to_path_buf(),
@@ -1600,6 +1732,7 @@ fn run_native_ui(
         view_mode: view_value.clone(),
         theme: theme_value.clone(),
         shortcuts: stored.shortcuts,
+        focus_on_drive_connected: stored.focus_window_on_drive_connected,
     };
     // The tree opens the chain of the starting folder so the folder is visible.
     for path in tree_chain(directory) {
@@ -2271,6 +2404,48 @@ fn run_native_ui(
         });
     }
 
+    // ---- storage: drive detection and autoplay (batch 127) ----
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_focus_on_drive_toggled(move |checked| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut guard = state.lock().unwrap();
+                guard.focus_on_drive_connected = checked;
+            }
+            app.set_focus_on_drive_connected(checked);
+            persist_settings(
+                &app,
+                &state,
+                vec![(KEY_FOCUS_ON_DRIVE_CONNECTED, serde_json::json!(checked))],
+            );
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_open_autoplay(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            if open_windows_settings("ms-settings:autoplay") {
+                push_toast(
+                    &app,
+                    &state,
+                    "已打开自动播放设置",
+                    "ms-settings:autoplay",
+                    "success",
+                );
+            }
+            else {
+                push_toast(&app, &state, "打开失败", "无法打开自动播放设置", "error");
+            }
+        });
+    }
+
     // ---- keyboard shortcuts (batch 123) ----
     {
         let weak = ui.as_weak();
@@ -2461,6 +2636,52 @@ fn run_native_ui(
             }
             else {
                 push_toast(&app, &state, "打开失败", "目录不存在", "error");
+            }
+        });
+    }
+
+    // ---- drive connection detection (batch 127) ----
+    // The drive roots are polled rather than listening for device
+    // notifications: a new root exists as soon as the drive is mounted (or a
+    // `subst` mapping is created). The initial set never fires.
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        std::thread::spawn(move || {
+            let mut known = read_drive_roots();
+            loop {
+                std::thread::sleep(std::time::Duration::from_millis(1500));
+                let current = read_drive_roots();
+                let added: Vec<String> = current
+                    .iter()
+                    .filter(|root| !known.contains(root))
+                    .cloned()
+                    .collect();
+                known = current;
+                if added.is_empty() {
+                    continue;
+                }
+                let should_focus = state.lock().unwrap().focus_on_drive_connected;
+                let message = added.join("、");
+                eprintln!("[native-ui] drive-connected: {message} focus={should_focus}");
+                let weak = weak.clone();
+                let state = state.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(app) = weak.upgrade() else {
+                        return;
+                    };
+                    let focused = should_focus && focus_app_window();
+                    let description = if focused {
+                        format!("{message} · 已聚焦窗口")
+                    }
+                    else if should_focus {
+                        format!("{message} · 聚焦窗口失败")
+                    }
+                    else {
+                        message.clone()
+                    };
+                    push_toast(&app, &state, "检测到新驱动器", description.as_str(), "info");
+                });
             }
         });
     }

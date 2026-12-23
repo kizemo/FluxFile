@@ -10,7 +10,10 @@
 // shortcut of the native shell (the shell owns the real state and the key
 // scope only consumes a key while its switch is on). Batch 124 wires "stats"
 // (user data directory) and "about" (version, project links, copy version).
-// The remaining categories show an honest placeholder.
+// Batch 127 wires "storage": the drive-detection switch (persisted in the
+// shared settings file, the shell polls for new drive roots) and the autoplay
+// row (opens the Windows autoplay settings page). The remaining categories
+// show an honest placeholder.
 //
 // The two selects are mounted in the window layer of the shell (same reason
 // as the density select and the path combobox: a popup nested in the page
@@ -123,6 +126,8 @@ export component SettingsPage inherits Rectangle {
     // and the user data directory and passes them in as text.
     in property <string> app-version-label: "";
     in property <string> user-data-dir: "";
+    // Storage card (batch 127): the shell owns the switch state.
+    in-out property <bool> focus-on-drive-connected: true;
 
     // Trigger rectangles of the selects that live in the shell window layer,
     // relative to this page. Both cards put their row at the same height, so
@@ -142,6 +147,8 @@ export component SettingsPage inherits Rectangle {
     callback open-user-data();
     callback open-link(string);
     callback copy-version-info();
+    callback focus-on-drive-toggled(bool);
+    callback open-autoplay();
 
     property <[SettingsCategory]> categories: [
         { id: "general", label: "常规" },
@@ -481,6 +488,94 @@ export component SettingsPage inherits Rectangle {
         }
     }
 
+    // ---- storage: drive detection and autoplay (batch 127) ----
+    Rectangle {
+        x: 224px;
+        y: 77px;
+        width: root.width - 248px;
+        height: 176px;
+        visible: root.category == "storage";
+        border-radius: Theme.radius;
+        background: Theme.palette.surface-settings-card;
+        border-width: 1px;
+        border-color: Theme.palette.border-subtle;
+
+        Text {
+            x: 20px;
+            y: 16px;
+            text: "数据存储";
+            font-size: 14px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 52px;
+            text: "当驱动器连接时聚焦应用";
+            font-size: 13px;
+            font-weight: 500;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 73px;
+            text: "检测到新的驱动器时，将 FluxFile 窗口切换到前台";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        ToggleSwitch {
+            x: parent.width - 60px;
+            y: 65px;
+            width: 40px;
+            height: 22px;
+            checked <=> root.focus-on-drive-connected;
+
+            toggled(value) => {
+                root.focus-on-drive-toggled(value);
+            }
+        }
+
+        Rectangle {
+            x: 20px;
+            y: 106px;
+            width: parent.width - 40px;
+            height: 1px;
+            background: Theme.palette.border-subtle;
+        }
+
+        Text {
+            x: 20px;
+            y: 112px;
+            text: "自动播放设置";
+            font-size: 13px;
+            font-weight: 500;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 131px;
+            text: "打开 Windows 的自动播放设置页面";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        ActionButton {
+            x: parent.width - 108px;
+            y: 118px;
+            width: 88px;
+            height: 32px;
+            button-label: "打开";
+
+            pressed => {
+                root.open-autoplay();
+            }
+        }
+    }
+
     // ---- stats: user data card (batch 124) ----
     Rectangle {
         x: 224px;
@@ -669,7 +764,7 @@ export component SettingsPage inherits Rectangle {
         y: 77px;
         width: root.width - 248px;
         height: 120px;
-        visible: root.category != "general" && root.category != "appearance" && root.category != "shortcuts" && root.category != "stats" && root.category != "about";
+        visible: root.category != "general" && root.category != "appearance" && root.category != "shortcuts" && root.category != "storage" && root.category != "stats" && root.category != "about";
         border-radius: Theme.radius;
         background: Theme.palette.surface-settings-card;
         border-width: 1px;

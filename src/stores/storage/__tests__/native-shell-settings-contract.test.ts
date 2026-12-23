@@ -174,6 +174,7 @@ const EXPECTED_NATIVE_SHELL_KEYS = [
   'nativeShell.shortcuts.select_all',
   'nativeShell.shortcuts.clear_selection',
   'nativeShell.infoPanelVisible',
+  'focusWindowOnDriveConnected',
 ];
 
 const SHORTCUT_KEYS = EXPECTED_NATIVE_SHELL_KEYS.slice(9, 15);
@@ -220,7 +221,7 @@ describe('原生壳设置持久化契约（批次 125）', () => {
     });
   });
 
-  it('Rust 写入的 16 个键全部落在 Vue 允许键集合内', async () => {
+  it('Rust 写入的 17 个键全部落在 Vue 允许键集合内', async () => {
     const userSettingsStore = useUserSettingsStore();
 
     await userSettingsStore.init(createBootstrap({}));

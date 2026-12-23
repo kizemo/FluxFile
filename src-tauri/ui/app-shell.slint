@@ -139,6 +139,9 @@ export component AppShell inherits Window {
     in property <string> app-version-label: "";
     in property <string> user-data-dir: "";
 
+    // ---- settings page: storage card (batch 127) ----
+    in-out property <bool> focus-on-drive-connected: true;
+
     animate sidebar-width {
         duration: Motion.sidebar-width;
         easing: ease-out-quint;
@@ -193,6 +196,9 @@ export component AppShell inherits Window {
     callback open-user-data();
     callback open-link(string);
     callback copy-version-info();
+    // The storage card of the settings page (batch 127).
+    callback focus-on-drive-toggled(bool);
+    callback open-autoplay();
 
     callback drag-window();
     callback minimize();
@@ -301,6 +307,7 @@ export component AppShell inherits Window {
                 shortcut-clear-selection-enabled <=> root.kb-clear-selection-enabled;
                 app-version-label: root.app-version-label;
                 user-data-dir: root.user-data-dir;
+                focus-on-drive-connected <=> root.focus-on-drive-connected;
 
                 category-selected(cat) => {
                     root.settings-category = cat;
@@ -322,6 +329,12 @@ export component AppShell inherits Window {
                 }
                 copy-version-info() => {
                     root.copy-version-info();
+                }
+                focus-on-drive-toggled(value) => {
+                    root.focus-on-drive-toggled(value);
+                }
+                open-autoplay() => {
+                    root.open-autoplay();
                 }
             }
 
