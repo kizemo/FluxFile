@@ -141,6 +141,8 @@ export component AppShell inherits Window {
 
     // ---- settings page: storage card (batch 127) ----
     in-out property <bool> focus-on-drive-connected: true;
+    // ---- settings page: storage card thumbnail cache (batch 128) ----
+    in property <string> thumbnail-cache-label: "";
 
     animate sidebar-width {
         duration: Motion.sidebar-width;
@@ -199,6 +201,8 @@ export component AppShell inherits Window {
     // The storage card of the settings page (batch 127).
     callback focus-on-drive-toggled(bool);
     callback open-autoplay();
+    // The storage card of the settings page (batch 128).
+    callback clear-thumbnail-cache();
 
     callback drag-window();
     callback minimize();
@@ -308,6 +312,7 @@ export component AppShell inherits Window {
                 app-version-label: root.app-version-label;
                 user-data-dir: root.user-data-dir;
                 focus-on-drive-connected <=> root.focus-on-drive-connected;
+                thumbnail-cache-label: root.thumbnail-cache-label;
 
                 category-selected(cat) => {
                     root.settings-category = cat;
@@ -335,6 +340,9 @@ export component AppShell inherits Window {
                 }
                 open-autoplay() => {
                     root.open-autoplay();
+                }
+                clear-thumbnail-cache() => {
+                    root.clear-thumbnail-cache();
                 }
             }
 

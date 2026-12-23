@@ -128,6 +128,8 @@ export component SettingsPage inherits Rectangle {
     in property <string> user-data-dir: "";
     // Storage card (batch 127): the shell owns the switch state.
     in-out property <bool> focus-on-drive-connected: true;
+    // Storage card (batch 128): thumbnail cache totals shown as text.
+    in property <string> thumbnail-cache-label: "";
 
     // Trigger rectangles of the selects that live in the shell window layer,
     // relative to this page. Both cards put their row at the same height, so
@@ -149,6 +151,7 @@ export component SettingsPage inherits Rectangle {
     callback copy-version-info();
     callback focus-on-drive-toggled(bool);
     callback open-autoplay();
+    callback clear-thumbnail-cache();
 
     property <[SettingsCategory]> categories: [
         { id: "general", label: "常规" },
@@ -493,7 +496,7 @@ export component SettingsPage inherits Rectangle {
         x: 224px;
         y: 77px;
         width: root.width - 248px;
-        height: 176px;
+        height: 264px;
         visible: root.category == "storage";
         border-radius: Theme.radius;
         background: Theme.palette.surface-settings-card;
@@ -572,6 +575,51 @@ export component SettingsPage inherits Rectangle {
 
             pressed => {
                 root.open-autoplay();
+            }
+        }
+
+        Rectangle {
+            x: 20px;
+            y: 164px;
+            width: parent.width - 40px;
+            height: 1px;
+            background: Theme.palette.border-subtle;
+        }
+
+        Text {
+            x: 20px;
+            y: 176px;
+            text: "缩略图缓存";
+            font-size: 13px;
+            font-weight: 500;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 197px;
+            text: "本地与远程缩略图的磁盘占用，可随时清理";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 222px;
+            text: root.thumbnail-cache-label;
+            font-size: 12px;
+            color: Theme.palette.foreground;
+        }
+
+        ActionButton {
+            x: parent.width - 108px;
+            y: 190px;
+            width: 88px;
+            height: 32px;
+            button-label: "清除";
+
+            pressed => {
+                root.clear-thumbnail-cache();
             }
         }
     }

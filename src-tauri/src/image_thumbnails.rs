@@ -262,7 +262,7 @@ fn thumbnail_cache_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 /// 下面的测试才能证明「即使 app_data_dir 下摆着 settings.json 和扩展目录，
 /// 统计也不会把它们算进来」。若改成直接收 cache_dir，越界就无从构造，
 /// 测试会变成恒真。
-fn thumbnail_cache_stats_in_app_data_dir(
+pub(crate) fn thumbnail_cache_stats_in_app_data_dir(
     app_data_dir: &Path,
 ) -> Result<ThumbnailCacheStats, String> {
     let cache_dir = thumbnail_cache_dir_in(app_data_dir);
@@ -295,7 +295,7 @@ fn thumbnail_cache_stats_in_app_data_dir(
 /// 下一次自动限额检查无论如何都会判定"无需处理"。不重置的唯一后果是自动
 /// 检查最多推迟 `THUMBNAIL_CACHE_LIMIT_CHECK_INTERVAL` 次生成，不影响正确性；
 /// 换来的是清理路径不必去碰维护状态的内部字段。
-fn clear_thumbnail_cache_in_app_data_dir(app_data_dir: &Path) -> Result<(), String> {
+pub(crate) fn clear_thumbnail_cache_in_app_data_dir(app_data_dir: &Path) -> Result<(), String> {
     let cache_dir = thumbnail_cache_dir_in(app_data_dir);
     let remote_dir = remote_thumbnail_cache_dir_in(app_data_dir);
 

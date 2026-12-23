@@ -1236,6 +1236,36 @@ fn user_data_directory() -> Option<std::path::PathBuf> {
     dirs::data_dir().map(|dir| dir.join(identifier).join(name))
 }
 
+/// Resolves the app's data folder (`%APPDATA%\<identifier>`), the parent of the
+/// user data directory. The thumbnail cache lives directly in this folder; the
+/// native shell starts before the Tauri app exists, so the path is derived from
+/// the same identifier the Tauri path resolver uses.
+fn app_data_base_directory() -> Option<std::path::PathBuf> {
+    #[cfg(debug_assertions)]
+    if let Some(root) = crate::app_dirs::isolated_root() {
+        return Some(root.join("data"));
+    }
+    dirs::data_dir().map(|dir| dir.join(crate::app_identity::IDENTIFIER))
+}
+
+/// Reads the thumbnail cache totals (local + remote caches) for the storage
+/// card. Reuses the same stat code the Vue settings page reaches through the
+/// `get_thumbnail_cache_stats` command.
+fn thumbnail_cache_stats() -> Result<crate::image_thumbnails::ThumbnailCacheStats, String> {
+    let base = app_data_base_directory()
+        .ok_or_else(|| "Failed to resolve app data directory".to_string())?;
+    crate::image_thumbnails::thumbnail_cache_stats_in_app_data_dir(&base)
+}
+
+/// Formats the cache totals in the same style as the file browser summary:
+/// `占用 51.5 MB · 878 项`.
+fn thumbnail_cache_summary(stats: &crate::image_thumbnails::ThumbnailCacheStats) -> String {
+    format!("占用 {} · {} 项", format_size(stats.size_bytes), stats.item_count)
+}
+
+/// Label shown when the cache totals cannot be read.
+const THUMBNAIL_CACHE_UNAVAILABLE: &str = "无法读取缩略图缓存";
+
 // ---------------------------------------------------------------------------
 // Persisted user settings (batch 125).
 // ---------------------------------------------------------------------------
@@ -1783,6 +1813,15 @@ fn run_native_ui(
     if let Some(data_dir) = user_data_directory() {
         ui.set_user_data_dir(slint::SharedString::from(data_dir.display().to_string()));
     }
+    // The thumbnail cache row of the storage card shows the current totals on
+    // open (batch 128); the stats call walks both cache folders once.
+    ui.set_thumbnail_cache_label(slint::SharedString::from(match thumbnail_cache_stats() {
+        Ok(stats) => thumbnail_cache_summary(&stats),
+        Err(error) => {
+            eprintln!("[native-ui] thumbnail-cache stats failed: {error}");
+            THUMBNAIL_CACHE_UNAVAILABLE.to_string()
+        }
+    }));
 
     // The theme select of the settings page carries a snapshot of the theme
     // in use.
@@ -2442,6 +2481,48 @@ fn run_native_ui(
             }
             else {
                 push_toast(&app, &state, "打开失败", "无法打开自动播放设置", "error");
+            }
+        });
+    }
+
+    // ---- storage: thumbnail cache (batch 128) ----
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_clear_thumbnail_cache(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let Some(base) = app_data_base_directory() else {
+                push_toast(&app, &state, "清理失败", "无法解析应用数据目录", "error");
+                return;
+            };
+            match crate::image_thumbnails::clear_thumbnail_cache_in_app_data_dir(&base) {
+                Ok(()) => {
+                    match thumbnail_cache_stats() {
+                        Ok(stats) => {
+                            let summary = thumbnail_cache_summary(&stats);
+                            app.set_thumbnail_cache_label(summary.as_str().into());
+                            push_toast(&app, &state, "已清除缩略图缓存", &summary, "success");
+                        }
+                        Err(error) => {
+                            eprintln!("[native-ui] thumbnail-cache stats failed after clear: {error}");
+                            app.set_thumbnail_cache_label(THUMBNAIL_CACHE_UNAVAILABLE.into());
+                            push_toast(
+                                &app,
+                                &state,
+                                "已清除缩略图缓存",
+                                "缓存已清空",
+                                "success",
+                            );
+                        }
+                    }
+                }
+                Err(error) => {
+                    eprintln!("[native-ui] clear-thumbnail-cache failed: {error}");
+                    app.set_thumbnail_cache_label(THUMBNAIL_CACHE_UNAVAILABLE.into());
+                    push_toast(&app, &state, "清理失败", &error, "error");
+                }
             }
         });
     }
