@@ -249,6 +249,8 @@ export type NativeShellSettings = {
   theme: string;
   // FORK-MODIFICATION 2026-12-23（批次 126）：信息面板可见性。
   infoPanelVisible: boolean;
+  // FORK-MODIFICATION 2026-12-24（批次 129）：原生壳启动目录，空串表示用户主目录。
+  defaultDirectory: string;
   shortcuts: Record<'back' | 'forward' | 'up' | 'refresh' | 'select_all' | 'clear_selection', boolean>;
 };
 

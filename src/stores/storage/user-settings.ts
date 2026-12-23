@@ -343,6 +343,8 @@ export const useUserSettingsStore = defineStore('userSettings', () => {
       theme: 'afm-soft-light',
       // FORK-MODIFICATION 2026-12-23（批次 126）：信息面板可见性，与原生壳的 info-panel-visible 同步。
       infoPanelVisible: true,
+      // FORK-MODIFICATION 2026-12-24（批次 129）：原生壳启动目录，空串表示用户主目录。
+      defaultDirectory: '',
       shortcuts: {
         back: true,
         forward: true,

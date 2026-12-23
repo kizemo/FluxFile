@@ -85,6 +85,9 @@ export component AppShell inherits Window {
     in property <string> menu-target: "";
     in-out property <bool> dialog-visible: false;
     in-out property <string> dialog-path: "";
+    in property <string> dialog-title: "打开路径";
+    in property <string> dialog-message: "输入要打开的文件夹路径，按 Enter 确认。";
+    in property <string> dialog-confirm-label: "打开";
 
     // ---- display options popup (batch 119) ----
     in property <[PopupItem]> display-items;
@@ -143,6 +146,8 @@ export component AppShell inherits Window {
     in-out property <bool> focus-on-drive-connected: true;
     // ---- settings page: storage card thumbnail cache (batch 128) ----
     in property <string> thumbnail-cache-label: "";
+    // Tabs card (batch 129): default startup directory shown as text.
+    in property <string> default-directory-label: "";
 
     animate sidebar-width {
         duration: Motion.sidebar-width;
@@ -203,6 +208,8 @@ export component AppShell inherits Window {
     callback open-autoplay();
     // The storage card of the settings page (batch 128).
     callback clear-thumbnail-cache();
+    callback change-default-directory();
+    callback reset-default-directory();
 
     callback drag-window();
     callback minimize();
@@ -313,6 +320,7 @@ export component AppShell inherits Window {
                 user-data-dir: root.user-data-dir;
                 focus-on-drive-connected <=> root.focus-on-drive-connected;
                 thumbnail-cache-label: root.thumbnail-cache-label;
+                default-directory-label: root.default-directory-label;
 
                 category-selected(cat) => {
                     root.settings-category = cat;
@@ -343,6 +351,12 @@ export component AppShell inherits Window {
                 }
                 clear-thumbnail-cache() => {
                     root.clear-thumbnail-cache();
+                }
+                change-default-directory() => {
+                    root.change-default-directory();
+                }
+                reset-default-directory() => {
+                    root.reset-default-directory();
                 }
             }
 
@@ -666,8 +680,9 @@ export component AppShell inherits Window {
             height: parent.height;
             visible: root.dialog-visible;
             path-text <=> root.dialog-path;
-            dialog-title: "打开路径";
-            dialog-message: "输入要打开的文件夹路径，按 Enter 确认。";
+            dialog-title: root.dialog-title;
+            dialog-message: root.dialog-message;
+            confirm-label: root.dialog-confirm-label;
 
             dialog-confirm(path) => {
                 root.dialog-confirm(path);

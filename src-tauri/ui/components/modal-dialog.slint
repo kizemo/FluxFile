@@ -19,6 +19,9 @@ export component ModalDialog inherits Rectangle {
     in-out property <string> path-text: "";
     in property <string> dialog-title: "";
     in property <string> dialog-message: "";
+    // Batch 129: the confirm button label follows the dialog purpose
+    // ("打开" for the open-path action, "保存" for the default directory row).
+    in property <string> confirm-label: "打开";
 
     callback dialog-confirm(string);
     callback dialog-cancel();
@@ -148,7 +151,7 @@ export component ModalDialog inherits Rectangle {
                 y: 0;
                 width: parent.width;
                 height: parent.height;
-                text: "打开";
+                text: root.confirm-label;
                 font-size: 12px;
                 font-weight: 600;
                 color: Theme.palette.primary-foreground;

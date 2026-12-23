@@ -61,6 +61,20 @@ struct NavState {
     /// Whether a newly connected drive brings the window to the front
     /// (batch 127). Mirrors `focusWindowOnDriveConnected` of the Vue build.
     focus_on_drive_connected: bool,
+    /// The stored startup directory of the native shell (batch 129):
+    /// nativeShell.defaultDirectory, empty means the user home folder.
+    default_directory: String,
+    /// What the shared path dialog is used for right now (batch 129).
+    dialog_purpose: DialogPurpose,
+}
+
+/// What the shared path dialog is used for (batch 129). The same modal
+/// serves the open-path action of the menu and the default directory row of
+/// the tabs card.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DialogPurpose {
+    OpenPath,
+    DefaultDirectory,
 }
 
 /// The keyboard shortcuts of the native shell (batch 123). The settings page
@@ -279,7 +293,15 @@ pub fn try_run_from_args() -> bool {
         return false;
     }
 
-    let directory = resolve_directory(directory.as_deref());
+    // Batch 129: an explicit flag wins; otherwise the stored default directory
+    // (when it still exists) beats the user home folder.
+    let stored_default = if directory.is_none() {
+        load_persisted_settings().default_directory
+    }
+    else {
+        String::new()
+    };
+    let directory = resolve_directory(directory.as_deref(), &stored_default);
     run_native_ui(
         theme_id.as_deref(),
         &renderer,
@@ -292,21 +314,28 @@ pub fn try_run_from_args() -> bool {
     true
 }
 
-fn resolve_directory(requested: Option<&str>) -> std::path::PathBuf {
+/// Resolves the directory the navigator opens (batch 129): an explicit flag
+/// wins, then the stored default directory (only while it still is a folder),
+/// then the user home folder, then the current working directory.
+fn resolve_directory(requested: Option<&str>, stored_default: &str) -> std::path::PathBuf {
     use std::path::PathBuf;
 
-    let candidates: Vec<PathBuf> = requested
-        .map(|value| vec![PathBuf::from(value)])
-        .unwrap_or_else(|| {
-            let mut list = Vec::new();
-            if let Ok(home) = std::env::var("USERPROFILE") {
-                list.push(PathBuf::from(home));
-            }
-            if let Ok(home) = std::env::var("HOME") {
-                list.push(PathBuf::from(home));
-            }
-            list
-        });
+    let stored = normalize_default_directory(stored_default);
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Some(value) = requested {
+        candidates.push(PathBuf::from(value));
+    }
+    else {
+        if !stored.is_empty() {
+            candidates.push(PathBuf::from(stored));
+        }
+        if let Ok(home) = std::env::var("USERPROFILE") {
+            candidates.push(PathBuf::from(home));
+        }
+        if let Ok(home) = std::env::var("HOME") {
+            candidates.push(PathBuf::from(home));
+        }
+    }
 
     for candidate in candidates {
         if candidate.is_dir() {
@@ -315,6 +344,31 @@ fn resolve_directory(requested: Option<&str>) -> std::path::PathBuf {
     }
 
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+}
+
+/// Trims the typed path and strips one pair of wrapping quotes: Explorer's
+/// "Copy as path" wraps the path in double quotes (batch 129).
+fn normalize_default_directory(input: &str) -> String {
+    let trimmed = input.trim();
+    let unquoted = trimmed
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+        .unwrap_or(trimmed);
+    unquoted.trim().to_string()
+}
+
+/// The text shown on the default directory row of the tabs card (batch 129).
+fn default_directory_label(stored: &str) -> String {
+    let stored = normalize_default_directory(stored);
+    if stored.is_empty() {
+        return "使用默认（用户主目录）".to_string();
+    }
+    if std::path::Path::new(&stored).is_dir() {
+        stored
+    }
+    else {
+        format!("{stored}（目录不存在，启动时使用用户主目录）")
+    }
 }
 
 /// Reads the directory listing: folders first, then files. Hidden entries (a
@@ -1055,9 +1109,15 @@ fn handle_menu_action(
         }
         "open-path" => {
             let current = {
-                let guard = state.lock().unwrap();
+                let mut guard = state.lock().unwrap();
+                guard.dialog_purpose = DialogPurpose::OpenPath;
                 guard.directory.display().to_string()
             };
+            ui.set_dialog_title(slint::SharedString::from("打开路径"));
+            ui.set_dialog_message(slint::SharedString::from(
+                "输入要打开的文件夹路径，按 Enter 确认。",
+            ));
+            ui.set_dialog_confirm_label(slint::SharedString::from("打开"));
             ui.set_dialog_path(current.into());
             ui.set_dialog_visible(true);
         }
@@ -1275,7 +1335,7 @@ const THUMBNAIL_CACHE_UNAVAILABLE: &str = "无法读取缩略图缓存";
 /// key listed here must also exist there (see the contract test).
 // Read by the TypeScript contract test (`native-shell-settings-contract.test.ts`).
 #[allow(dead_code)]
-pub(crate) const NATIVE_SHELL_SETTING_KEYS: [&str; 17] = [
+pub(crate) const NATIVE_SHELL_SETTING_KEYS: [&str; 18] = [
     KEY_THEME,
     KEY_NATIVE_THEME,
     KEY_VIEW_TYPE,
@@ -1293,6 +1353,7 @@ pub(crate) const NATIVE_SHELL_SETTING_KEYS: [&str; 17] = [
     KEY_SHORTCUT_CLEAR_SELECTION,
     KEY_INFO_PANEL_VISIBLE,
     KEY_FOCUS_ON_DRIVE_CONNECTED,
+    KEY_DEFAULT_DIRECTORY,
 ];
 
 const KEY_THEME: &str = "theme";
@@ -1317,6 +1378,10 @@ const KEY_INFO_PANEL_VISIBLE: &str = "nativeShell.infoPanelVisible";
 /// Shared with the Vue storage category (`focusWindowOnDriveConnected`), so
 /// the switch of the native shell and the Vue build stay in sync.
 const KEY_FOCUS_ON_DRIVE_CONNECTED: &str = "focusWindowOnDriveConnected";
+/// Startup folder of the native shell (batch 129). Native-shell specific:
+/// the Vue build resolves its own navigator.defaultDirectory for new tabs, so
+/// this key never changes the Vue behaviour.
+const KEY_DEFAULT_DIRECTORY: &str = "nativeShell.defaultDirectory";
 
 /// One storage key per entry of `SHORTCUT_IDS`, in the same order.
 const SHORTCUT_SETTING_KEYS: [&str; 6] = [
@@ -1377,6 +1442,7 @@ struct PersistedSettings {
     shortcuts: [bool; 6],
     info_panel_visible: bool,
     focus_window_on_drive_connected: bool,
+    default_directory: String,
 }
 
 impl Default for PersistedSettings {
@@ -1390,6 +1456,7 @@ impl Default for PersistedSettings {
             shortcuts: [true; 6],
             info_panel_visible: true,
             focus_window_on_drive_connected: true,
+            default_directory: String::new(),
         }
     }
 }
@@ -1490,6 +1557,10 @@ fn settings_from_map(map: &serde_json::Map<String, serde_json::Value>) -> Persis
         settings.focus_window_on_drive_connected = value;
     }
 
+    if let Some(value) = map.get(KEY_DEFAULT_DIRECTORY).and_then(|value| value.as_str()) {
+        settings.default_directory = normalize_default_directory(value);
+    }
+
     for (index, key) in SHORTCUT_SETTING_KEYS.iter().enumerate() {
         if let Some(value) = map.get(*key).and_then(|value| value.as_bool()) {
             settings.shortcuts[index] = value;
@@ -1548,6 +1619,45 @@ fn persist_settings(
         eprintln!("[native-ui] {error}");
         push_toast(ui, state, "设置保存失败", error.as_str(), "error");
     }
+}
+
+/// Saves the startup directory picked in the tabs card (batch 129). An empty
+/// value resets to the user home folder; a path that is not a folder is
+/// rejected with an error toast and leaves the stored value untouched.
+fn save_default_directory(ui: &AppShell, state: &Arc<Mutex<NavState>>, input: &str) {
+    let normalized = normalize_default_directory(input);
+    if normalized.is_empty() {
+        {
+            let mut guard = state.lock().unwrap();
+            guard.default_directory.clear();
+        }
+        let label = default_directory_label("");
+        ui.set_default_directory_label(label.into());
+        persist_settings(
+            ui,
+            state,
+            vec![(KEY_DEFAULT_DIRECTORY, serde_json::json!(""))],
+        );
+        push_toast(ui, state, "已恢复默认目录", "启动时将打开用户主目录", "success");
+        return;
+    }
+    let path = std::path::PathBuf::from(&normalized);
+    if !path.is_dir() {
+        push_toast(ui, state, "保存失败", "目录不存在或不是文件夹", "error");
+        return;
+    }
+    {
+        let mut guard = state.lock().unwrap();
+        guard.default_directory = normalized.clone();
+    }
+    let label = default_directory_label(&normalized);
+    ui.set_default_directory_label(label.into());
+    persist_settings(
+        ui,
+        state,
+        vec![(KEY_DEFAULT_DIRECTORY, serde_json::json!(normalized.clone()))],
+    );
+    push_toast(ui, state, "已保存默认目录", &normalized, "success");
 }
 
 /// Rebuilds the list view and the folder tree from the current directory and
@@ -1745,6 +1855,17 @@ fn run_native_ui(
     ui.set_view_mode(view_value.as_str().into());
     ui.set_info_panel_visible(stored.info_panel_visible);
     ui.set_focus_on_drive_connected(stored.focus_window_on_drive_connected);
+    // Tabs card (batch 129): the default directory row shows the stored
+    // startup folder, or the fallback note when that folder is gone.
+    ui.set_default_directory_label(slint::SharedString::from(default_directory_label(
+        &stored.default_directory,
+    )));
+    let stored_default = normalize_default_directory(&stored.default_directory);
+    if !stored_default.is_empty() && !std::path::Path::new(&stored_default).is_dir() {
+        eprintln!(
+            "[native-ui] stored default directory not found: {stored_default}; using fallback"
+        );
+    }
 
     let mut initial = NavState {
         directory: directory.to_path_buf(),
@@ -1763,6 +1884,8 @@ fn run_native_ui(
         theme: theme_value.clone(),
         shortcuts: stored.shortcuts,
         focus_on_drive_connected: stored.focus_window_on_drive_connected,
+        default_directory: stored.default_directory.clone(),
+        dialog_purpose: DialogPurpose::OpenPath,
     };
     // The tree opens the chain of the starting folder so the folder is visible.
     for path in tree_chain(directory) {
@@ -2527,6 +2650,45 @@ fn run_native_ui(
         });
     }
 
+    // ---- tabs: default directory (batch 129) ----
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_change_default_directory(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let prefill = {
+                let mut guard = state.lock().unwrap();
+                guard.dialog_purpose = DialogPurpose::DefaultDirectory;
+                let stored = normalize_default_directory(&guard.default_directory);
+                if stored.is_empty() {
+                    guard.directory.display().to_string()
+                }
+                else {
+                    stored
+                }
+            };
+            app.set_dialog_title(slint::SharedString::from("默认目录"));
+            app.set_dialog_message(slint::SharedString::from(
+                "输入原生界面启动时要打开的文件夹路径，按 Enter 保存；留空则恢复用户主目录。",
+            ));
+            app.set_dialog_confirm_label(slint::SharedString::from("保存"));
+            app.set_dialog_path(prefill.into());
+            app.set_dialog_visible(true);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_reset_default_directory(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            save_default_directory(&app, &state, "");
+        });
+    }
+
     // ---- keyboard shortcuts (batch 123) ----
     {
         let weak = ui.as_weak();
@@ -2694,6 +2856,11 @@ fn run_native_ui(
                 return;
             };
             app.set_dialog_visible(false);
+            let purpose = { state.lock().unwrap().dialog_purpose };
+            if purpose == DialogPurpose::DefaultDirectory {
+                save_default_directory(&app, &state, path.as_str());
+                return;
+            }
             let trimmed = path.trim();
             if trimmed.is_empty() {
                 return;
@@ -2795,4 +2962,86 @@ fn begin_window_drag() {
 #[cfg(not(target_os = "windows"))]
 fn begin_window_drag() {
     // Window dragging on non-Windows targets is not wired up in this batch.
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn normalize_default_directory_trims_and_unquotes() {
+        assert_eq!(normalize_default_directory("  C:\\Files  "), "C:\\Files");
+        assert_eq!(normalize_default_directory("\"C:\\Files\"\r\n"), "C:\\Files");
+        assert_eq!(normalize_default_directory("  \"  \" "), "");
+        assert_eq!(normalize_default_directory("\"\""), "");
+        assert_eq!(normalize_default_directory("   "), "");
+    }
+
+    #[test]
+    fn default_directory_label_falls_back_when_empty() {
+        assert_eq!(
+            default_directory_label(""),
+            "使用默认（用户主目录）"
+        );
+        assert_eq!(
+            default_directory_label("\"  \""),
+            "使用默认（用户主目录）"
+        );
+    }
+
+    #[test]
+    fn default_directory_label_shows_existing_folder() {
+        let dir = std::env::temp_dir();
+        let text = dir.display().to_string();
+        assert_eq!(default_directory_label(&text), text);
+        assert_eq!(default_directory_label(&format!("\"{text}\"")), text);
+    }
+
+    #[test]
+    fn default_directory_label_notes_missing_folder() {
+        let missing = "Z:\\fluxfile-b129-missing-folder";
+        assert_eq!(
+            default_directory_label(missing),
+            format!("{missing}（目录不存在，启动时使用用户主目录）")
+        );
+    }
+
+    #[test]
+    fn resolve_directory_prefers_explicit_flag() {
+        let explicit = std::env::temp_dir();
+        let resolved = resolve_directory(
+            explicit.to_str(),
+            "Z:\\fluxfile-b129-missing-folder",
+        );
+        assert_eq!(resolved, explicit);
+    }
+
+    #[test]
+    fn resolve_directory_uses_stored_default_when_it_exists() {
+        let stored = std::env::temp_dir();
+        let resolved = resolve_directory(None, stored.to_str().unwrap());
+        assert_eq!(resolved, stored);
+    }
+
+    #[test]
+    fn resolve_directory_skips_missing_stored_default() {
+        let missing = PathBuf::from("Z:\\fluxfile-b129-missing-folder");
+        let resolved = resolve_directory(None, missing.to_str().unwrap());
+        assert_ne!(resolved, missing);
+        assert!(resolved.is_dir());
+    }
+
+    #[test]
+    fn settings_from_map_reads_native_default_directory() {
+        let mut map = serde_json::Map::new();
+        map.insert(
+            KEY_DEFAULT_DIRECTORY.to_string(),
+            serde_json::json!("  \"D:\\\\Flux Files\"  "),
+        );
+        let settings = settings_from_map(&map);
+        assert_eq!(settings.default_directory, "D:\\\\Flux Files");
+        assert_eq!(PersistedSettings::default().default_directory, "");
+        assert!(NATIVE_SHELL_SETTING_KEYS.contains(&KEY_DEFAULT_DIRECTORY));
+    }
 }

@@ -12,8 +12,10 @@
 // (user data directory) and "about" (version, project links, copy version).
 // Batch 127 wires "storage": the drive-detection switch (persisted in the
 // shared settings file, the shell polls for new drive roots) and the autoplay
-// row (opens the Windows autoplay settings page). The remaining categories
-// show an honest placeholder.
+// row (opens the Windows autoplay settings page). Batch 129 wires "tabs":
+// the default directory row edits the startup folder through the shared path
+// dialog and stores it in nativeShell.defaultDirectory. The remaining
+// categories show an honest placeholder.
 //
 // The two selects are mounted in the window layer of the shell (same reason
 // as the density select and the path combobox: a popup nested in the page
@@ -130,6 +132,8 @@ export component SettingsPage inherits Rectangle {
     in-out property <bool> focus-on-drive-connected: true;
     // Storage card (batch 128): thumbnail cache totals shown as text.
     in property <string> thumbnail-cache-label: "";
+    // Tabs card (batch 129): default startup directory shown as text.
+    in property <string> default-directory-label: "";
 
     // Trigger rectangles of the selects that live in the shell window layer,
     // relative to this page. Both cards put their row at the same height, so
@@ -152,6 +156,8 @@ export component SettingsPage inherits Rectangle {
     callback focus-on-drive-toggled(bool);
     callback open-autoplay();
     callback clear-thumbnail-cache();
+    callback change-default-directory();
+    callback reset-default-directory();
 
     property <[SettingsCategory]> categories: [
         { id: "general", label: "常规" },
@@ -624,6 +630,90 @@ export component SettingsPage inherits Rectangle {
         }
     }
 
+    // ---- tabs: startup default directory (batch 129) ----
+    Rectangle {
+        x: 224px;
+        y: 77px;
+        width: root.width - 248px;
+        height: 172px;
+        visible: root.category == "tabs";
+        border-radius: Theme.radius;
+        background: Theme.palette.surface-settings-card;
+        border-width: 1px;
+        border-color: Theme.palette.border-subtle;
+
+        Text {
+            x: 20px;
+            y: 16px;
+            text: "选项卡";
+            font-size: 14px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+        }
+
+        Rectangle {
+            x: 20px;
+            y: 46px;
+            width: parent.width - 40px;
+            height: 1px;
+            background: Theme.palette.border-subtle;
+        }
+
+        Text {
+            x: 20px;
+            y: 60px;
+            text: "默认目录";
+            font-size: 13px;
+            font-weight: 500;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 82px;
+            width: parent.width - 40px;
+            text: "原生界面启动时打开的文件夹；留空或重置时使用用户主目录";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+            overflow: elide;
+        }
+
+        Text {
+            x: 20px;
+            y: 108px;
+            width: parent.width - 240px;
+            height: 20px;
+            text: root.default-directory-label;
+            font-size: 12px;
+            color: Theme.palette.foreground;
+            overflow: elide;
+        }
+
+        ActionButton {
+            x: parent.width - 200px;
+            y: 100px;
+            width: 88px;
+            height: 32px;
+            button-label: "更改";
+
+            pressed => {
+                root.change-default-directory();
+            }
+        }
+
+        ActionButton {
+            x: parent.width - 108px;
+            y: 100px;
+            width: 88px;
+            height: 32px;
+            button-label: "重置";
+
+            pressed => {
+                root.reset-default-directory();
+            }
+        }
+    }
+
     // ---- stats: user data card (batch 124) ----
     Rectangle {
         x: 224px;
@@ -812,7 +902,7 @@ export component SettingsPage inherits Rectangle {
         y: 77px;
         width: root.width - 248px;
         height: 120px;
-        visible: root.category != "general" && root.category != "appearance" && root.category != "shortcuts" && root.category != "storage" && root.category != "stats" && root.category != "about";
+        visible: root.category != "general" && root.category != "appearance" && root.category != "shortcuts" && root.category != "tabs" && root.category != "storage" && root.category != "stats" && root.category != "about";
         border-radius: Theme.radius;
         background: Theme.palette.surface-settings-card;
         border-width: 1px;
