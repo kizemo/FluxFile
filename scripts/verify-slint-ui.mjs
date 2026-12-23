@@ -38,6 +38,10 @@ const REQUIRED_FILES = [
   'src-tauri/ui/components/file-browser-status-bar.slint',
   'src-tauri/ui/components/file-browser-tree-view.slint',
   'src-tauri/ui/components/navigator-page.slint',
+  'src-tauri/ui/components/toast-card.slint',
+  'src-tauri/ui/components/toaster.slint',
+  'src-tauri/ui/components/context-menu.slint',
+  'src-tauri/ui/components/modal-dialog.slint',
 ];
 
 const LOCKED_METRICS = [

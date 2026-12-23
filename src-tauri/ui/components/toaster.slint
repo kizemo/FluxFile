@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Toast container of the native shell, mounted at window level.
+//
+// The Vue toaster is `position: fixed; z-index: 60; max-width: 420px` with a
+// 6px gap between cards and the newest card at the bottom
+// (src/components/ui/toaster/toaster.vue). The native shell keeps the same
+// geometry: cards are stacked bottom-right, 6px apart, newest at the bottom.
+//
+// `toast-count` is carried next to the model because Slint does not expose
+// the length of a model property.
+
+import { Theme } from "../theme.slint";
+import { ToastItem } from "../models.slint";
+import { ToastCard } from "./toast-card.slint";
+
+export component Toaster inherits Rectangle {
+    in property <[ToastItem]> toasts;
+    in property <int> toast-count: 0;
+    callback toast-dismissed(int);
+
+    // The toaster owns the skin of the stack, every card renders it.
+    property <color> surface: Theme.palette.overlay-toast;
+    property <color> surface-border: Theme.palette.border;
+    property <length> surface-radius: Theme.radius;
+
+    background: transparent;
+
+    for toast[i] in root.toasts : ToastCard {
+        x: parent.width - 376px;
+        y: parent.height - 88px - (root.toast-count - 1 - i) * 78px;
+        width: 360px;
+        height: 72px;
+        toast: toast;
+        surface: root.surface;
+        surface-border: root.surface-border;
+        surface-radius: root.surface-radius;
+
+        dismissed(id) => {
+            root.toast-dismissed(id);
+        }
+    }
+}

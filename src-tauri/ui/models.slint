@@ -31,3 +31,21 @@ export struct TreeNode {
     expanded: bool,
     is_dir: bool,
 }
+
+// A toast of the native shell (batch 118). `kind` is one of
+// "info" | "success" | "warning" | "error" and picks the accent colour.
+export struct ToastItem {
+    id: int,
+    title: string,
+    description: string,
+    kind: string,
+}
+
+// One entry of the context menu (batch 118). `action` is the identifier the
+// Rust side dispatches on ("open" | "copy-path" | "open-path" | "refresh").
+export struct MenuItem {
+    id: int,
+    label: string,
+    action: string,
+    enabled: bool,
+}

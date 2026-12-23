@@ -12,7 +12,10 @@ import { Motion } from "motion.slint";
 import { NavSidebar } from "components/nav-sidebar.slint";
 import { WindowToolbar } from "components/window-toolbar.slint";
 import { NavigatorPage } from "components/navigator-page.slint";
-import { FileEntry, TreeNode } from "models.slint";
+import { Toaster } from "components/toaster.slint";
+import { ContextMenu } from "components/context-menu.slint";
+import { ModalDialog } from "components/modal-dialog.slint";
+import { FileEntry, TreeNode, ToastItem, MenuItem } from "models.slint";
 
 export component AppShell inherits Window {
     title: "FluxFile";
@@ -42,6 +45,20 @@ export component AppShell inherits Window {
     in-out property <string> density-tier: "medium";
     in-out property <string> view-mode: "list";
 
+    // ---- overlay state (toast / context menu / modal dialog) ----
+    // The counts are carried next to the models because Slint does not expose
+    // the length of a model property.
+    in property <[ToastItem]> toasts;
+    in property <int> toast-count: 0;
+    in property <[MenuItem]> menu-items;
+    in property <int> menu-item-count: 0;
+    in-out property <bool> menu-visible: false;
+    in property <length> menu-x: 0px;
+    in property <length> menu-y: 0px;
+    in property <string> menu-target: "";
+    in-out property <bool> dialog-visible: false;
+    in-out property <string> dialog-path: "";
+
     animate sidebar-width {
         duration: Motion.sidebar-width;
         easing: ease-out-quint;
@@ -58,6 +75,12 @@ export component AppShell inherits Window {
     callback select-all();
     callback clear-selection();
     callback toggle-item-view();
+
+    // ---- overlay actions (handled by the Rust side) ----
+    callback context-menu-requested(string, length, length);
+    callback toast-dismissed(int);
+    callback menu-action(string, string);
+    callback dialog-confirm(string);
 
     callback drag-window();
     callback minimize();
@@ -129,6 +152,9 @@ export component AppShell inherits Window {
                 toggle-item-view() => {
                     root.toggle-item-view();
                 }
+                context-menu-requested(path, x, y) => {
+                    root.context-menu-requested(path, x, y);
+                }
             }
 
             // placeholder for the pages that are not rewritten yet
@@ -188,6 +214,72 @@ export component AppShell inherits Window {
             }
             toggle-expanded() => {
                 root.sidebar-expanded = !root.sidebar-expanded;
+            }
+        }
+
+        // ---- overlays (batch 118) ----
+        // Clicking outside an open context menu closes it.
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            visible: root.menu-visible;
+            background: transparent;
+
+            TouchArea {
+                clicked => {
+                    root.menu-visible = false;
+                }
+            }
+        }
+
+        ContextMenu {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            visible: root.menu-visible;
+            items: root.menu-items;
+            item-count: root.menu-item-count;
+            menu-x: root.menu-x;
+            menu-y: root.menu-y;
+            menu-target: root.menu-target;
+
+            menu-action(action, target) => {
+                root.menu-visible = false;
+                root.menu-action(action, target);
+            }
+        }
+
+        Toaster {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            toasts: root.toasts;
+            toast-count: root.toast-count;
+
+            toast-dismissed(id) => {
+                root.toast-dismissed(id);
+            }
+        }
+
+        ModalDialog {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            visible: root.dialog-visible;
+            path-text <=> root.dialog-path;
+            dialog-title: "打开路径";
+            dialog-message: "输入要打开的文件夹路径，按 Enter 确认。";
+
+            dialog-confirm(path) => {
+                root.dialog-confirm(path);
+            }
+            dialog-cancel() => {
+                root.dialog-visible = false;
             }
         }
     }

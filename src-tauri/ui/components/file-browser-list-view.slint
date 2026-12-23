@@ -30,6 +30,10 @@ export component FileBrowserListView inherits Rectangle {
 
     callback row-selected(int);
     callback entry-activated(string);
+    // Right click on a row: the coordinates are absolute window positions, so
+    // the menu can be placed without converting between the tree, the list and
+    // the page.
+    callback context-menu-requested(string, length, length);
 
     property <length> row-height: root.density-tier == "small" ? Metrics.list-row-height-small
         : root.density-tier == "large" ? Metrics.list-row-height-large
@@ -202,6 +206,11 @@ export component FileBrowserListView inherits Rectangle {
                 }
                 double-clicked => {
                     root.entry-activated(entry.path);
+                }
+                pointer-event(pe) => {
+                    if (pe.kind == PointerEventKind.down && pe.button == PointerEventButton.right) {
+                        root.context-menu-requested(entry.path, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                    }
                 }
             }
         }

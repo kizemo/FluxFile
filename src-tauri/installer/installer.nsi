@@ -1581,6 +1581,19 @@ Section Uninstall
       !insertmacro UnpinShortcut "$SMPROGRAMS\${PRODUCTNAME}.lnk"
       Delete "$SMPROGRAMS\${PRODUCTNAME}.lnk"
     ${EndIf}
+    ; remove the native UI shortcut of the Slint rewrite (batch 118)
+    !insertmacro IsShortcutTarget "$SMPROGRAMS\$AppStartMenuFolder\${PRODUCTNAME} 原生界面.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+    Pop $0
+    ${If} $0 = 1
+      !insertmacro UnpinShortcut "$SMPROGRAMS\$AppStartMenuFolder\${PRODUCTNAME} 原生界面.lnk"
+      Delete "$SMPROGRAMS\$AppStartMenuFolder\${PRODUCTNAME} 原生界面.lnk"
+    ${EndIf}
+    !insertmacro IsShortcutTarget "$SMPROGRAMS\${PRODUCTNAME} 原生界面.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+    Pop $0
+    ${If} $0 = 1
+      !insertmacro UnpinShortcut "$SMPROGRAMS\${PRODUCTNAME} 原生界面.lnk"
+      Delete "$SMPROGRAMS\${PRODUCTNAME} 原生界面.lnk"
+    ${EndIf}
 
     ; Remove desktop shortcuts
     !insertmacro IsShortcutTarget "$DESKTOP\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
@@ -1769,6 +1782,21 @@ Function un.SkipIfPassive
 FunctionEnd
 
 Function CreateOrUpdateStartMenuShortcut
+  ; Slint native shell (batch 118): a second entry that opens the rewritten UI.
+  ; It is created FIRST because the migration branch below returns early when
+  ; the old shortcut still points at the previous binary name - the native
+  ; entry never existed before, so it must not depend on that branch.
+  ${If} $NoShortcutMode = 0
+    !if "${STARTMENUFOLDER}" != ""
+      CreateDirectory "$SMPROGRAMS\$AppStartMenuFolder"
+      CreateShortcut "$SMPROGRAMS\$AppStartMenuFolder\${PRODUCTNAME} 原生界面.lnk" "$INSTDIR\${MAINBINARYNAME}.exe" "--native-ui"
+      !insertmacro SetLnkAppUserModelId "$SMPROGRAMS\$AppStartMenuFolder\${PRODUCTNAME} 原生界面.lnk"
+    !else
+      CreateShortcut "$SMPROGRAMS\${PRODUCTNAME} 原生界面.lnk" "$INSTDIR\${MAINBINARYNAME}.exe" "--native-ui"
+      !insertmacro SetLnkAppUserModelId "$SMPROGRAMS\${PRODUCTNAME} 原生界面.lnk"
+    !endif
+  ${EndIf}
+
   ; We used to use product name as MAINBINARYNAME
   ; migrate old shortcuts to target the new MAINBINARYNAME
   StrCpy $R0 0

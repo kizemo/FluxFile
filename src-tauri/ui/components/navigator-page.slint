@@ -48,6 +48,8 @@ export component NavigatorPage inherits Rectangle {
     callback select-all();
     callback clear-selection();
     callback toggle-item-view();
+    // Right click inside the list: forwarded with window absolute coordinates.
+    callback context-menu-requested(string, length, length);
 
     background: Theme.palette.background-3;
 
@@ -135,6 +137,9 @@ export component NavigatorPage inherits Rectangle {
             }
             entry-activated(path) => {
                 root.entry-activated(path);
+            }
+            context-menu-requested(path, x, y) => {
+                root.context-menu-requested(path, x, y);
             }
         }
 

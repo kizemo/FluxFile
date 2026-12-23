@@ -196,13 +196,26 @@ const DERIVED_ALPHA = [
   // Media card bottom overlay: linear-gradient(to top, black / 80%, transparent).
   ['grid-media-overlay-start', 'dark', 0.8],
   ['grid-media-overlay-end', 'dark', 0],
+  // Floating surfaces (batch 118). The Vue context menu, dialog and toast card
+  // use `backdrop-filter: blur(...)` over a translucent background. Slint 1.16
+  // cannot blur what is behind an element, so the floating panels fall back to
+  // the tier C skin of the parity spec: a solid semi-transparent surface.
+  //   context menu / dialog panel: hsl(var(--popover))  -> overlay-surface
+  //   toast card: hsl(var(--background) / 50%)          -> overlay-toast
+  //   dialog overlay: rgb(0 0 0 / 60%)                  -> overlay-scrim
+  ['overlay-surface', 'popover', 0.92],
+  ['overlay-toast', 'background', 0.92],
+  ['overlay-scrim', 'dark', 0.6],
 ];
 for (const id of themeIds) {
   for (const [name, src, alpha] of DERIVED_ALPHA) {
-    const rgb = palettes[id][src];
-    if (!rgb || !rgb.startsWith('#') || rgb.length !== 7) {
+    const raw = palettes[id][src];
+    if (!raw || !raw.startsWith('#') || (raw.length !== 7 && raw.length !== 9)) {
       fail('cannot derive ' + name + ' from ' + src + ' for ' + id);
     }
+    // A source token may carry its own alpha (#rrggbbaa, e.g. the dark theme
+    // popover). The derived token replaces that alpha, so keep the RGB part.
+    const rgb = raw.slice(0, 7);
     palettes[id][name] = rgb + byteHex(channelByte(alpha));
   }
   for (const [name] of DERIVED_ALPHA) {

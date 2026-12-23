@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Toast card of the native shell. Mirrors the Vue toast card
+// (src/components/ui/toaster/toast-card.vue): 1px border, radius --radius,
+// 1rem padding, a title row, a description row and a 16px close button.
+//
+// The Vue card relies on `backdrop-filter: blur(24px)` over
+// `hsl(var(--background) / 50%)`. Slint 1.16 cannot blur what is behind an
+// element, so the card uses the tier C skin of the parity spec: a solid
+// semi-transparent surface (token `overlay-toast`).
+
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Icon } from "./icon.slint";
+import { ToastItem } from "../models.slint";
+
+export component ToastCard inherits Rectangle {
+    in property <ToastItem> toast;
+    callback dismissed(int);
+
+    // The container owns the skin of the stack, the card only renders it.
+    in property <color> surface: Theme.palette.overlay-toast;
+    in property <color> surface-border: Theme.palette.border;
+    in property <length> surface-radius: Theme.radius;
+
+    property <color> accent: root.toast.kind == "success" ? Theme.palette.success
+        : root.toast.kind == "error" ? Theme.palette.destructive
+        : root.toast.kind == "warning" ? Theme.palette.warning
+        : Theme.palette.primary;
+    property <string> accent-icon: root.toast.kind == "success" ? Icons.check
+        : root.toast.kind == "error" ? Icons.x
+        : Icons.info;
+
+    background: root.surface;
+    border-width: 1px;
+    border-color: root.surface-border;
+    border-radius: root.surface-radius;
+
+    Icon {
+        x: 16px;
+        y: 16px;
+        width: 16px;
+        height: 16px;
+        icon-size: 16px;
+        commands: root.accent-icon;
+        icon-color: root.accent;
+        stroke-width: 1.5px;
+    }
+
+    Text {
+        x: 40px;
+        y: 14px;
+        width: parent.width - 76px;
+        height: 18px;
+        text: root.toast.title;
+        font-size: 13px;
+        font-weight: 600;
+        color: Theme.palette.foreground;
+        overflow: elide;
+    }
+
+    Text {
+        x: 40px;
+        y: 36px;
+        width: parent.width - 76px;
+        height: 16px;
+        text: root.toast.description;
+        font-size: 12px;
+        font-weight: 400;
+        color: Theme.palette.muted-foreground;
+        overflow: elide;
+    }
+
+    close := Rectangle {
+        x: parent.width - 36px;
+        y: 12px;
+        width: 24px;
+        height: 24px;
+        background: close-hover.has-hover ? Theme.palette.state-hover : transparent;
+        border-radius: Theme.radius-sm;
+
+        close-hover := TouchArea {
+            clicked => {
+                root.dismissed(root.toast.id);
+            }
+        }
+
+        Icon {
+            x: 4px;
+            y: 4px;
+            width: 16px;
+            height: 16px;
+            icon-size: 16px;
+            commands: Icons.x;
+            icon-color: Theme.palette.muted-foreground;
+            stroke-width: 1.5px;
+        }
+    }
+
+    // Auto dismiss. The Vue build dismisses toasts through the caller; the
+    // native shell gives every card its own lifetime instead.
+    Timer {
+        interval: 5s;
+        running: true;
+        triggered => {
+            root.dismissed(root.toast.id);
+        }
+    }
+}

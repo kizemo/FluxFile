@@ -21,8 +21,8 @@
 slint::slint! {
     import { Theme } from "../ui/theme.slint";
     import { AppShell } from "../ui/app-shell.slint";
-    import { FileEntry, TreeNode } from "../ui/models.slint";
-    export { AppShell, Theme, FileEntry, TreeNode }
+    import { FileEntry, TreeNode, ToastItem, MenuItem } from "../ui/models.slint";
+    export { AppShell, Theme, FileEntry, TreeNode, ToastItem, MenuItem }
 }
 
 use std::sync::{Arc, Mutex};
@@ -36,6 +36,9 @@ struct NavState {
     selected_index: i32,
     selected_count: i32,
     show_hidden: bool,
+    /// Toasts of the native shell (batch 118).
+    toasts: Vec<ToastRow>,
+    next_toast_id: i32,
 }
 
 pub const THEME_IDS: &[&str] = &[
@@ -59,6 +62,9 @@ const ACTIVE_PAGES: &[&str] = &[
 ];
 const MAX_ENTRIES: usize = 1000;
 const MAX_TREE_NODES: usize = 120;
+/// The Vue build stacks toasts without a hard limit; the native shell keeps at
+/// most five on screen so the stack never covers the whole window.
+const MAX_TOASTS: usize = 5;
 
 #[derive(Clone)]
 struct EntryRow {
@@ -115,6 +121,15 @@ struct TreeRow {
     depth: i32,
     expanded: bool,
     is_dir: bool,
+}
+
+/// A toast of the native shell (batch 118). `kind` picks the accent colour:
+/// "info" | "success" | "warning" | "error".
+struct ToastRow {
+    id: i32,
+    title: String,
+    description: String,
+    kind: &'static str,
 }
 
 pub fn try_run_from_args() -> bool {
@@ -467,6 +482,181 @@ fn push_model(entries: Vec<EntryRow>) -> slint::ModelRc<FileEntry> {
     slint::ModelRc::new(slint::VecModel::<FileEntry>::from(rows))
 }
 
+// ---------------------------------------------------------------------------
+// Overlays (batch 118): toast stack, context menu and modal dialog.
+// ---------------------------------------------------------------------------
+
+fn to_toast_item(row: &ToastRow) -> ToastItem {
+    ToastItem {
+        id: row.id,
+        title: row.title.clone().into(),
+        description: row.description.clone().into(),
+        kind: row.kind.into(),
+    }
+}
+
+/// Appends a toast to the stack and pushes the new model into the shell.
+fn push_toast(
+    ui: &AppShell,
+    state: &Arc<Mutex<NavState>>,
+    title: &str,
+    description: &str,
+    kind: &'static str,
+) {
+    let (items, count) = {
+        let mut guard = state.lock().unwrap();
+        guard.next_toast_id += 1;
+        let id = guard.next_toast_id;
+        guard.toasts.push(ToastRow {
+            id,
+            title: title.to_string(),
+            description: description.to_string(),
+            kind,
+        });
+        while guard.toasts.len() > MAX_TOASTS {
+            guard.toasts.remove(0);
+        }
+        let items: Vec<ToastItem> = guard.toasts.iter().map(to_toast_item).collect();
+        let count = items.len() as i32;
+        (items, count)
+    };
+    ui.set_toasts(slint::ModelRc::new(slint::VecModel::<ToastItem>::from(items)));
+    ui.set_toast_count(count);
+}
+
+/// Removes a toast from the stack (the card timed out or the user closed it).
+fn dismiss_toast(ui: &AppShell, state: &Arc<Mutex<NavState>>, id: i32) {
+    let (items, count) = {
+        let mut guard = state.lock().unwrap();
+        guard.toasts.retain(|toast| toast.id != id);
+        let items: Vec<ToastItem> = guard.toasts.iter().map(to_toast_item).collect();
+        let count = items.len() as i32;
+        (items, count)
+    };
+    ui.set_toasts(slint::ModelRc::new(slint::VecModel::<ToastItem>::from(items)));
+    ui.set_toast_count(count);
+}
+
+/// The context menu of the native shell. The Vue build fills the menu from the
+/// action registry (src/core/actions/registry.ts); the native shell ships the
+/// subset the rewritten navigator can execute.
+fn menu_items() -> Vec<MenuItem> {
+    vec![
+        MenuItem {
+            id: 0,
+            label: "打开".into(),
+            action: "open".into(),
+            enabled: true,
+        },
+        MenuItem {
+            id: 1,
+            label: "复制路径".into(),
+            action: "copy-path".into(),
+            enabled: true,
+        },
+        MenuItem {
+            id: 2,
+            label: "打开路径…".into(),
+            action: "open-path".into(),
+            enabled: true,
+        },
+        MenuItem {
+            id: 3,
+            label: "刷新".into(),
+            action: "refresh".into(),
+            enabled: true,
+        },
+    ]
+}
+
+/// Executes a context menu action.
+fn handle_menu_action(
+    ui: &AppShell,
+    state: &Arc<Mutex<NavState>>,
+    action: &str,
+    target: &str,
+) {
+    ui.set_menu_visible(false);
+    match action {
+        "open" => {
+            let path = std::path::PathBuf::from(target);
+            if path.is_dir() {
+                navigate_to(ui, state, &path);
+                push_toast(ui, state, "已打开文件夹", target, "success");
+            }
+            else if open_with_default_app(&path) {
+                push_toast(ui, state, "已打开", target, "success");
+            }
+            else {
+                push_toast(ui, state, "打开失败", target, "error");
+            }
+        }
+        "copy-path" => {
+            if copy_to_clipboard(target) {
+                push_toast(ui, state, "已复制路径", target, "success");
+            }
+            else {
+                push_toast(ui, state, "复制失败", "剪贴板不可用", "error");
+            }
+        }
+        "open-path" => {
+            let current = {
+                let guard = state.lock().unwrap();
+                guard.directory.display().to_string()
+            };
+            ui.set_dialog_path(current.into());
+            ui.set_dialog_visible(true);
+        }
+        "refresh" => {
+            refresh_view(ui, state);
+            push_toast(ui, state, "已刷新", "", "info");
+        }
+        _ => {}
+    }
+}
+
+/// Opens a file with the default handler of the operating system.
+#[cfg(target_os = "windows")]
+fn open_with_default_app(path: &std::path::Path) -> bool {
+    std::process::Command::new("explorer.exe")
+        .arg(path)
+        .spawn()
+        .is_ok()
+}
+
+#[cfg(not(target_os = "windows"))]
+fn open_with_default_app(_path: &std::path::Path) -> bool {
+    false
+}
+
+/// Copies a text into the clipboard of the operating system.
+#[cfg(target_os = "windows")]
+fn copy_to_clipboard(text: &str) -> bool {
+    use std::io::Write;
+
+    let mut child = match std::process::Command::new("clip.exe")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(_) => return false,
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        if stdin.write_all(text.as_bytes()).is_err() {
+            return false;
+        }
+    }
+    let _ = child.wait();
+    true
+}
+
+#[cfg(not(target_os = "windows"))]
+fn copy_to_clipboard(_text: &str) -> bool {
+    false
+}
+
 /// Rebuilds the list view and the folder tree from the current directory and
 /// pushes the result into the Slint models. The selection is cleared because
 /// the row indexes no longer match.
@@ -642,8 +832,16 @@ fn run_native_ui(
         selected_index: -1,
         selected_count: 0,
         show_hidden: false,
+        toasts: Vec::new(),
+        next_toast_id: 0,
     }));
     refresh_view(&ui, &state);
+
+    // The context menu is a fixed action set of the native shell; it is pushed
+    // once because the entries never change while the window lives.
+    let menu: Vec<MenuItem> = menu_items();
+    ui.set_menu_item_count(menu.len() as i32);
+    ui.set_menu_items(slint::ModelRc::new(slint::VecModel::<MenuItem>::from(menu)));
 
     ui.on_drag_window(|| {
         begin_window_drag();
@@ -804,6 +1002,60 @@ fn run_native_ui(
                 guard.show_hidden = !guard.show_hidden;
             }
             refresh_view(&app, &state);
+        });
+    }
+
+    // ---- overlay wiring (batch 118) ----
+    {
+        let weak = ui.as_weak();
+        ui.on_context_menu_requested(move |path, x, y| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            app.set_menu_target(path);
+            app.set_menu_x(x);
+            app.set_menu_y(y);
+            app.set_menu_visible(true);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_toast_dismissed(move |id| {
+            if let Some(app) = weak.upgrade() {
+                dismiss_toast(&app, &state, id);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_menu_action(move |action, target| {
+            if let Some(app) = weak.upgrade() {
+                handle_menu_action(&app, &state, action.as_str(), target.as_str());
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_dialog_confirm(move |path| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            app.set_dialog_visible(false);
+            let trimmed = path.trim();
+            if trimmed.is_empty() {
+                return;
+            }
+            let target = std::path::PathBuf::from(trimmed);
+            if target.is_dir() {
+                navigate_to(&app, &state, &target);
+                push_toast(&app, &state, "已打开文件夹", trimmed, "success");
+            }
+            else {
+                push_toast(&app, &state, "打开失败", "目录不存在", "error");
+            }
         });
     }
 

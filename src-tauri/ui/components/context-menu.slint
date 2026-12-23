@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Context menu of the native shell, drawn inside the window (no popup
+// window), so the coordinates stay in one space.
+//
+// Mirrors the Vue menu (src/components/ui/context-menu/context-menu-content.vue):
+// 8rem minimum width, 0.25rem padding, 1px border, radius --radius-md,
+// background --popover. The Vue item (context-menu-item.vue) uses
+// `padding: 0.375rem 0.5rem` with a 1.25rem line height, so an item is 32px
+// tall and the focus fill is `hsl(var(--secondary) / 50%)`.
+//
+// `item-count` is carried next to the model because Slint does not expose
+// the length of a model property.
+
+import { Theme } from "../theme.slint";
+import { MenuItem } from "../models.slint";
+
+export component ContextMenu inherits Rectangle {
+    in property <[MenuItem]> items;
+    in property <int> item-count: 0;
+    in property <length> menu-x: 0px;
+    in property <length> menu-y: 0px;
+    in property <string> menu-target: "";
+
+    callback menu-action(string, string);
+
+    property <length> item-height: 32px;
+    property <length> menu-width: 148px;
+
+    background: transparent;
+
+    Rectangle {
+        // Keep the menu inside the window: 8px margin on every side.
+        x: max(8px, min(root.menu-x, parent.width - 156px));
+        y: max(8px, min(root.menu-y, parent.height - 144px));
+        width: root.menu-width;
+        height: 8px + root.item-count * root.item-height;
+        background: Theme.palette.overlay-surface;
+        border-width: 1px;
+        border-color: Theme.palette.border;
+        border-radius: Theme.radius-md;
+
+        for item[i] in root.items : Rectangle {
+            x: 4px;
+            y: 4px + i * root.item-height;
+            width: parent.width - 8px;
+            height: root.item-height;
+            background: item-hover.has-hover ? Theme.palette.state-hover : transparent;
+            border-radius: Theme.radius-sm;
+
+            Text {
+                x: 8px;
+                y: 0;
+                width: parent.width - 16px;
+                height: parent.height;
+                text: item.label;
+                font-size: 12px;
+                font-weight: 400;
+                color: Theme.palette.popover-foreground;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            item-hover := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    if (item.enabled) {
+                        root.menu-action(item.action, root.menu-target);
+                    }
+                }
+            }
+        }
+    }
+}
