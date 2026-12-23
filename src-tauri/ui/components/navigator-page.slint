@@ -42,6 +42,8 @@ export component NavigatorPage inherits Rectangle {
     in-out property <bool> tree-visible: true;
 
     callback path-activated(string);
+    // The tree chevron expands or collapses a node (batch 120).
+    callback node-toggled(string);
     callback entry-activated(string);
     callback row-selected(int);
     callback navigate-back();
@@ -76,6 +78,9 @@ export component NavigatorPage inherits Rectangle {
 
             node-activated(path) => {
                 root.path-activated(path);
+            }
+            node-toggled(path) => {
+                root.node-toggled(path);
             }
         }
 

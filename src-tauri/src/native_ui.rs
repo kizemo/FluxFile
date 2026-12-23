@@ -42,6 +42,49 @@ struct NavState {
     /// Toasts of the native shell (batch 118).
     toasts: Vec<ToastRow>,
     next_toast_id: i32,
+    /// The folders of the tree that are open (batch 120). The children of a
+    /// folder are read when it is opened, not up front.
+    expanded: std::collections::HashSet<String>,
+    /// The sort order of the file list (batch 120).
+    sort_mode: SortMode,
+}
+
+/// The sort orders of the file list (batch 120). The folders always come
+/// first, the order applies inside the group.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SortMode {
+    Name,
+    Size,
+    Date,
+}
+
+impl SortMode {
+    /// The identifier the Slint side dispatches on.
+    fn id(self) -> &'static str {
+        match self {
+            SortMode::Name => "name",
+            SortMode::Size => "size",
+            SortMode::Date => "date",
+        }
+    }
+
+    /// The label of the dropdown trigger.
+    fn label(self) -> &'static str {
+        match self {
+            SortMode::Name => "排序：名称",
+            SortMode::Size => "排序：大小",
+            SortMode::Date => "排序：修改时间",
+        }
+    }
+
+    fn from_id(id: &str) -> Option<SortMode> {
+        match id {
+            "name" => Some(SortMode::Name),
+            "size" => Some(SortMode::Size),
+            "date" => Some(SortMode::Date),
+            _ => None,
+        }
+    }
 }
 
 pub const THEME_IDS: &[&str] = &[
@@ -76,6 +119,11 @@ struct EntryRow {
     is_dir: bool,
     size: String,
     modified: String,
+    /// The byte size of the entry: the sort key of the "大小" order.
+    size_bytes: u64,
+    /// The modification time in seconds since the epoch: the sort key of the
+    /// "修改时间" order.
+    modified_epoch: u64,
     ext: String,
     variant: &'static str,
     source_index: i32,
@@ -124,6 +172,9 @@ struct TreeRow {
     depth: i32,
     expanded: bool,
     is_dir: bool,
+    /// True when the folder holds at least one sub folder (batch 120): the
+    /// chevron is only drawn for those.
+    has_children: bool,
 }
 
 /// A toast of the native shell (batch 118). `kind` picks the accent colour:
@@ -231,13 +282,15 @@ fn resolve_directory(requested: Option<&str>) -> std::path::PathBuf {
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
 }
 
-/// Reads the directory listing: folders first, then files, both sorted by name.
-/// Hidden entries (a leading dot) are skipped unless `show_hidden` is set and
-/// the kinds the display options switched off are skipped as well.
+/// Reads the directory listing: folders first, then files. Hidden entries (a
+/// leading dot) are skipped unless `show_hidden` is set and the kinds the
+/// display options switched off are skipped as well. The folders always come
+/// first; the sort order applies inside the group (batch 120).
 fn collect_entries(
     directory: &std::path::Path,
     show_hidden: bool,
     kinds: [bool; 4],
+    sort_mode: SortMode,
 ) -> (Vec<EntryRow>, usize, u64) {
     let mut folders: Vec<EntryRow> = Vec::new();
     let mut files: Vec<EntryRow> = Vec::new();
@@ -280,6 +333,13 @@ fn collect_entries(
             .ok()
             .map(format_local_time)
             .unwrap_or_default();
+        // The sort keys of the "大小" and "修改时间" orders.
+        let modified_epoch = metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|duration| duration.as_secs())
+            .unwrap_or(0);
         let row = EntryRow {
             name,
             path: item.path().to_string_lossy().to_string(),
@@ -291,6 +351,8 @@ fn collect_entries(
                 format_size(size)
             },
             modified,
+            size_bytes: size,
+            modified_epoch,
             ext,
             variant,
             source_index: 0,
@@ -303,23 +365,69 @@ fn collect_entries(
         }
     }
 
-    folders.sort_by(|left, right| left.name.to_lowercase().cmp(&right.name.to_lowercase()));
-    files.sort_by(|left, right| left.name.to_lowercase().cmp(&right.name.to_lowercase()));
+    match sort_mode {
+        SortMode::Name => {
+            folders.sort_by(|left, right| {
+                left.name.to_lowercase().cmp(&right.name.to_lowercase())
+            });
+            files.sort_by(|left, right| {
+                left.name.to_lowercase().cmp(&right.name.to_lowercase())
+            });
+        }
+        SortMode::Size => {
+            folders.sort_by(|left, right| {
+                left.name.to_lowercase().cmp(&right.name.to_lowercase())
+            });
+            files.sort_by(|left, right| right.size_bytes.cmp(&left.size_bytes));
+        }
+        SortMode::Date => {
+            folders.sort_by(|left, right| {
+                left.name.to_lowercase().cmp(&right.name.to_lowercase())
+            });
+            files.sort_by(|left, right| right.modified_epoch.cmp(&left.modified_epoch));
+        }
+    }
     folders.append(&mut files);
     folders.truncate(MAX_ENTRIES);
 
     (folders, count, bytes)
 }
 
-/// Builds the tree rows: the ancestor chain of the current directory, then its
-/// sub folders.
-fn collect_tree(directory: &std::path::Path, show_hidden: bool) -> Vec<TreeRow> {
-    use std::path::PathBuf;
-
+/// Builds the tree rows (batch 120). The tree starts at the root of the
+/// current directory and walks down the ancestor chain. A folder shows its
+/// children only when it is open, so the listing of a folder is read on
+/// demand instead of walking the whole disk.
+fn collect_tree(
+    directory: &std::path::Path,
+    expanded: &std::collections::HashSet<String>,
+    show_hidden: bool,
+) -> Vec<TreeRow> {
     let mut rows: Vec<TreeRow> = Vec::new();
-    let mut chain: Vec<PathBuf> = Vec::new();
+    let root = tree_root(directory);
+    push_tree_row(&mut rows, &root, 0, expanded, show_hidden, 0);
+    rows.truncate(MAX_TREE_NODES);
+    rows
+}
+
+/// The topmost ancestor of a directory: the drive root on Windows, the file
+/// system root elsewhere.
+fn tree_root(directory: &std::path::Path) -> std::path::PathBuf {
     let mut cursor = directory.to_path_buf();
-    for _ in 0..10 {
+    for _ in 0..16 {
+        match cursor.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => cursor = parent.to_path_buf(),
+            _ => break,
+        }
+    }
+    cursor
+}
+
+/// The ancestor chain of a directory, from the root down to the directory
+/// itself. The chain is opened when the navigator moves into a folder.
+fn tree_chain(directory: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut chain: Vec<std::path::PathBuf> = Vec::new();
+    let mut cursor = directory.to_path_buf();
+    for _ in 0..16 {
         chain.push(cursor.clone());
         match cursor.parent() {
             Some(parent) if !parent.as_os_str().is_empty() => cursor = parent.to_path_buf(),
@@ -327,23 +435,11 @@ fn collect_tree(directory: &std::path::Path, show_hidden: bool) -> Vec<TreeRow> 
         }
     }
     chain.reverse();
+    chain
+}
 
-    let mut depth = 0i32;
-    for path in &chain {
-        let label = match path.file_name() {
-            Some(name) => name.to_string_lossy().to_string(),
-            None => path.display().to_string(),
-        };
-        rows.push(TreeRow {
-            label,
-            path: path.to_string_lossy().to_string(),
-            depth,
-            expanded: true,
-            is_dir: true,
-        });
-        depth += 1;
-    }
-
+/// The sub folders of a directory, sorted by name.
+fn child_folders(directory: &std::path::Path, show_hidden: bool) -> Vec<String> {
     let mut children: Vec<String> = Vec::new();
     if let Ok(listing) = std::fs::read_dir(directory) {
         for item in listing.flatten() {
@@ -360,17 +456,43 @@ fn collect_tree(directory: &std::path::Path, show_hidden: bool) -> Vec<TreeRow> 
         }
     }
     children.sort_by_key(|name| name.to_lowercase());
-    for name in children.into_iter().take(MAX_TREE_NODES) {
-        rows.push(TreeRow {
-            path: directory.join(&name).to_string_lossy().to_string(),
-            label: name,
-            depth,
-            expanded: false,
-            is_dir: true,
-        });
-    }
+    children
+}
 
-    rows
+/// Appends a node and, when it is open, its children.
+fn push_tree_row(
+    rows: &mut Vec<TreeRow>,
+    path: &std::path::Path,
+    depth: i32,
+    expanded: &std::collections::HashSet<String>,
+    show_hidden: bool,
+    level: u32,
+) {
+    if rows.len() >= MAX_TREE_NODES || level > 12 {
+        return;
+    }
+    let path_text = path.to_string_lossy().to_string();
+    let label = match path.file_name() {
+        Some(name) => name.to_string_lossy().to_string(),
+        None => path.display().to_string(),
+    };
+    let is_open = expanded.contains(&path_text);
+    let children = child_folders(path, show_hidden);
+    rows.push(TreeRow {
+        label,
+        path: path_text.clone(),
+        depth,
+        expanded: is_open,
+        is_dir: true,
+        has_children: !children.is_empty(),
+    });
+    if !is_open {
+        return;
+    }
+    for name in children {
+        let child = path.join(&name);
+        push_tree_row(rows, &child, depth + 1, expanded, show_hidden, level + 1);
+    }
 }
 
 fn format_size(bytes: u64) -> String {
@@ -527,6 +649,24 @@ fn display_items(state: &NavState) -> Vec<PopupItem> {
                 "hidden" => state.show_hidden,
                 _ => false,
             },
+            toggleable: true,
+        })
+        .collect()
+}
+
+/// The rows of the sort dropdown (batch 120). The check mark marks the order
+/// that is in use.
+fn sort_items(state: &NavState) -> Vec<PopupItem> {
+    ["name", "size", "date"]
+        .iter()
+        .map(|id| PopupItem {
+            id: (*id).to_string().into(),
+            label: match *id {
+                "name" => "名称".into(),
+                "size" => "大小".into(),
+                _ => "修改时间".into(),
+            },
+            checked: state.sort_mode.id() == *id,
             toggleable: true,
         })
         .collect()
@@ -711,12 +851,18 @@ fn copy_to_clipboard(_text: &str) -> bool {
 /// pushes the result into the Slint models. The selection is cleared because
 /// the row indexes no longer match.
 fn refresh_view(ui: &AppShell, state: &Arc<Mutex<NavState>>) {
-    let (directory, show_hidden, kinds) = {
+    let (directory, show_hidden, kinds, sort_mode) = {
         let guard = state.lock().unwrap();
-        (guard.directory.clone(), guard.show_hidden, guard.visible_kinds)
+        (
+            guard.directory.clone(),
+            guard.show_hidden,
+            guard.visible_kinds,
+            guard.sort_mode,
+        )
     };
 
-    let (mut entries, count, bytes) = collect_entries(&directory, show_hidden, kinds);
+    let (mut entries, count, bytes) =
+        collect_entries(&directory, show_hidden, kinds, sort_mode);
     for (index, entry) in entries.iter_mut().enumerate() {
         entry.source_index = index as i32;
     }
@@ -747,7 +893,11 @@ fn refresh_view(ui: &AppShell, state: &Arc<Mutex<NavState>>) {
     ui.set_video_entries(push_model(video_entries));
     ui.set_other_entries(push_model(other_entries));
 
-    let tree: Vec<TreeNode> = collect_tree(&directory, show_hidden)
+    let expanded = {
+        let guard = state.lock().unwrap();
+        guard.expanded.clone()
+    };
+    let tree: Vec<TreeNode> = collect_tree(&directory, &expanded, show_hidden)
         .into_iter()
         .map(|node| TreeNode {
             label: node.label.into(),
@@ -755,6 +905,7 @@ fn refresh_view(ui: &AppShell, state: &Arc<Mutex<NavState>>) {
             depth: node.depth,
             expanded: node.expanded,
             is_dir: node.is_dir,
+            has_children: node.has_children,
         })
         .collect();
     ui.set_tree_nodes(slint::ModelRc::new(slint::VecModel::<TreeNode>::from(tree)));
@@ -785,7 +936,14 @@ fn navigate_to(ui: &AppShell, state: &Arc<Mutex<NavState>>, target: &std::path::
         let current = guard.directory.clone();
         guard.back.push(current);
         guard.forward.clear();
-        guard.directory = target;
+        guard.directory = target.clone();
+        // The tree follows the navigator: the chain of the new folder is
+        // opened so the folder stays visible in the tree.
+        for path in tree_chain(&target) {
+            guard
+                .expanded
+                .insert(path.to_string_lossy().to_string());
+        }
     }
     refresh_view(ui, state);
 }
@@ -875,7 +1033,7 @@ fn run_native_ui(
     ui.set_density_tier(density.into());
     ui.set_view_mode(view_mode.into());
 
-    let state = Arc::new(Mutex::new(NavState {
+    let mut initial = NavState {
         directory: directory.to_path_buf(),
         back: Vec::new(),
         forward: Vec::new(),
@@ -885,13 +1043,28 @@ fn run_native_ui(
         visible_kinds: [true; 4],
         toasts: Vec::new(),
         next_toast_id: 0,
-    }));
+        expanded: std::collections::HashSet::new(),
+        sort_mode: SortMode::Name,
+    };
+    // The tree opens the chain of the starting folder so the folder is visible.
+    for path in tree_chain(directory) {
+        initial
+            .expanded
+            .insert(path.to_string_lossy().to_string());
+    }
+    let state = Arc::new(Mutex::new(initial));
     refresh_view(&ui, &state);
 
     // The display options popup carries a snapshot of the current state.
     let options = display_items(&state.lock().unwrap());
     ui.set_display_item_count(options.len() as i32);
     ui.set_display_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(options)));
+
+    // The sort dropdown carries a snapshot of the sort order in use.
+    let sorts = sort_items(&state.lock().unwrap());
+    ui.set_sort_item_count(sorts.len() as i32);
+    ui.set_sort_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(sorts)));
+    ui.set_sort_label(slint::SharedString::from(SortMode::Name.label()));
 
     // The context menu is a fixed action set of the native shell; it is pushed
     // once because the entries never change while the window lives.
@@ -1085,6 +1258,76 @@ fn run_native_ui(
             // The check marks are a snapshot, so the list is rebuilt.
             let options = display_items(&state.lock().unwrap());
             app.set_display_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(options)));
+            refresh_view(&app, &state);
+        });
+    }
+
+    // ---- tree and sort wiring (batch 120) ----
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_tree_node_toggled(move |path| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut guard = state.lock().unwrap();
+                let key = path.as_str().to_string();
+                if !guard.expanded.remove(&key) {
+                    guard.expanded.insert(key);
+                }
+            }
+            // Only the tree changes: the file list keeps what it shows.
+            let (directory, show_hidden, expanded) = {
+                let guard = state.lock().unwrap();
+                (
+                    guard.directory.clone(),
+                    guard.show_hidden,
+                    guard.expanded.clone(),
+                )
+            };
+            let tree: Vec<TreeNode> = collect_tree(&directory, &expanded, show_hidden)
+                .into_iter()
+                .map(|node| TreeNode {
+                    label: node.label.into(),
+                    path: node.path.into(),
+                    depth: node.depth,
+                    expanded: node.expanded,
+                    is_dir: node.is_dir,
+                    has_children: node.has_children,
+                })
+                .collect();
+            app.set_tree_nodes(slint::ModelRc::new(slint::VecModel::<TreeNode>::from(tree)));
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_sort_menu_toggled(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            app.set_sort_menu_visible(!app.get_sort_menu_visible());
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_sort_selected(move |id| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let Some(mode) = SortMode::from_id(id.as_str()) else {
+                return;
+            };
+            {
+                let mut guard = state.lock().unwrap();
+                guard.sort_mode = mode;
+            }
+            app.set_sort_label(slint::SharedString::from(mode.label()));
+            app.set_sort_menu_visible(false);
+            // The check mark is a snapshot, so the items are rebuilt.
+            let sorts = sort_items(&state.lock().unwrap());
+            app.set_sort_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(sorts)));
             refresh_view(&app, &state);
         });
     }

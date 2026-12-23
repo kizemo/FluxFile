@@ -12,6 +12,7 @@ fn main() {
     build_default_file_manager_launcher();
 
     emit_icon_rerun_guards();
+    emit_slint_rerun_guards();
 
     // Tauri 2.12 起：只要应用定义了 app 级 ACL manifest，**所有**自定义命令
     // （含本地来源）都会走 ACL 判定。`permissions/app-commands.toml` 就是本应用的
@@ -130,4 +131,70 @@ fn launcher_source_path(launcher_target_dir: &Path, target: &str, profile: &str)
         .join(target)
         .join(profile)
         .join("fluxfile-launcher.exe")
+}
+
+/// Re-runs the build script AND recompiles the application crate when a Slint
+/// UI file changes.
+///
+/// WHY THIS EXISTS (measured 2026-12-23, batch 120)
+/// -------------------------------------------------
+/// The Slint UI lives in `src-tauri/ui/**.slint` and is compiled by the
+/// `slint!` proc macro in `src-tauri/src/native_ui.rs`. A proc macro CANNOT
+/// emit `cargo:rerun-if-changed` (only a build script can), and cargo had no
+/// other reason to look at the `.slint` files: the build script emitted
+/// `rerun-if-changed` lines for the icons, the launcher sources, Cargo.lock,
+/// `tauri.conf.json`, the capabilities and the permissions - and NOT ONE line
+/// for a `.slint` file.
+///
+/// The consequence was silent: editing `ui/app-shell.slint` did not recompile
+/// the crate, the macro kept the previously compiled UI, and a freshly
+/// packaged installer shipped the OLD interface. The fix was in the source
+/// tree but not in the product (batch 120 shipped a sort trigger that was
+/// still 70px wide, because the widening only lived in the `.slint` file).
+///
+/// The guard has two halves:
+///   * `cargo:rerun-if-changed=ui` makes the build script re-run whenever a
+///     file below `ui/` changes.
+///   * `cargo:rustc-env=FLUXFILE_UI_FINGERPRINT` makes the recompilation
+///     visible to cargo: the value is a hash over the CONTENTS of the UI
+///     sources, so it changes with them, and a changed `rustc-env` forces the
+///     crate to be rebuilt - which re-expands the Slint macro against the
+///     current files.
+fn emit_slint_rerun_guards() {
+    println!("cargo:rerun-if-changed=ui");
+
+    let mut files: Vec<std::path::PathBuf> = Vec::new();
+    let mut dirs: Vec<std::path::PathBuf> = vec![std::path::PathBuf::from("ui")];
+    while let Some(dir) = dirs.pop() {
+        let entries = match std::fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(_) => continue,
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+
+    // FNV-1a, 64 bit: the value only has to CHANGE when the sources change.
+    let mut fingerprint: u64 = 0xcbf2_9ce4_8422_2325;
+    for file in &files {
+        let bytes = std::fs::read(file).unwrap_or_default();
+        for byte in file
+            .to_string_lossy()
+            .as_bytes()
+            .iter()
+            .chain(bytes.iter())
+        {
+            fingerprint ^= u64::from(*byte);
+            fingerprint = fingerprint.wrapping_mul(0x100_0000_01b3);
+        }
+    }
+
+    println!("cargo:rustc-env=FLUXFILE_UI_FINGERPRINT={fingerprint:016x}");
 }

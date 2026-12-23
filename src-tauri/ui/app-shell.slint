@@ -5,6 +5,10 @@
 // Application shell: frameless window with the nav rail on the left, the window
 // toolbar on top and the active page below the toolbar. Batch 117 mounts the
 // navigator page skeleton; the other pages still show a placeholder.
+//
+// Batch 120 adds the sort dropdown: the trigger is drawn in the window layer
+// (the status bar leaves the space free) and the popup list is mounted here as
+// well, above the scrim that closes it when the user clicks outside.
 
 import { Theme } from "theme.slint";
 import { Metrics } from "metrics.slint";
@@ -16,6 +20,7 @@ import { Toaster } from "components/toaster.slint";
 import { ContextMenu } from "components/context-menu.slint";
 import { ModalDialog } from "components/modal-dialog.slint";
 import { PopupList, PopupMetrics } from "components/popup-list.slint";
+import { Dropdown } from "components/dropdown.slint";
 import { FileEntry, TreeNode, ToastItem, MenuItem, PopupItem } from "models.slint";
 
 export component AppShell inherits Window {
@@ -68,6 +73,12 @@ export component AppShell inherits Window {
     in property <int> display-item-count: 0;
     in-out property <bool> display-menu-visible: false;
 
+    // ---- sort dropdown (batch 120) ----
+    in property <[PopupItem]> sort-items;
+    in property <int> sort-item-count: 0;
+    in property <string> sort-label: "";
+    in-out property <bool> sort-menu-visible: false;
+
     animate sidebar-width {
         duration: Motion.sidebar-width;
         easing: ease-out-quint;
@@ -84,6 +95,8 @@ export component AppShell inherits Window {
     callback select-all();
     callback clear-selection();
     callback view-mode-requested(string);
+    // The folder tree chevron expands or collapses a node (batch 120).
+    callback tree-node-toggled(string);
 
     // ---- overlay actions (handled by the Rust side) ----
     callback context-menu-requested(string, length, length);
@@ -92,6 +105,9 @@ export component AppShell inherits Window {
     callback dialog-confirm(string);
     callback display-options-requested();
     callback display-option-toggled(string, bool);
+    // The sort dropdown of the status bar (batch 120).
+    callback sort-menu-toggled();
+    callback sort-selected(string);
 
     callback drag-window();
     callback minimize();
@@ -136,6 +152,9 @@ export component AppShell inherits Window {
 
                 path-activated(path) => {
                     root.path-activated(path);
+                }
+                node-toggled(path) => {
+                    root.tree-node-toggled(path);
                 }
                 entry-activated(path) => {
                     root.entry-activated(path);
@@ -239,13 +258,14 @@ export component AppShell inherits Window {
             y: 0;
             width: parent.width;
             height: parent.height;
-            visible: root.menu-visible || root.display-menu-visible;
+            visible: root.menu-visible || root.display-menu-visible || root.sort-menu-visible;
             background: transparent;
 
             TouchArea {
                 clicked => {
                     root.menu-visible = false;
                     root.display-menu-visible = false;
+                    root.sort-menu-visible = false;
                 }
             }
         }
@@ -297,6 +317,40 @@ export component AppShell inherits Window {
             }
             item-activated(id) => {
                 root.display-menu-visible = false;
+            }
+        }
+
+        // The sort dropdown (batch 120). Its trigger sits in the status bar
+        // row, on the left hand side of the "全选" button: the status bar
+        // leaves that space free. The right hand edge of the status bar is the
+        // right hand edge of the window minus the info panel.
+        Dropdown {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            visible: root.active-page == "navigator";
+            label: root.sort-label;
+            title: "排序方式";
+            items: root.sort-items;
+            item-count: root.sort-item-count;
+            open: root.sort-menu-visible;
+            // The trigger is 110px wide, so the label "排序：名称" is not
+            // elided; the right edge keeps the 312px distance from the window
+            // edge, which leaves the gap to the "全选" button untouched.
+            trigger-x: parent.width
+                - (root.info-panel-visible ? Metrics.info-panel-width : 0px)
+                - 352px;
+            trigger-y: parent.height - Metrics.status-bar-height + 3px;
+            trigger-width: 110px;
+            trigger-height: 22px;
+
+            toggled() => {
+                root.sort-menu-toggled();
+            }
+            item-selected(id) => {
+                root.sort-menu-visible = false;
+                root.sort-selected(id);
             }
         }
 

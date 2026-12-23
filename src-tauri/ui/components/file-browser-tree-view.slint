@@ -5,6 +5,12 @@
 // Folder tree panel of the navigator page (batch 117). Rows are 28px high,
 // indented by 16px per depth level, with a chevron that flips between
 // chevron-right (collapsed) and chevron-down (expanded).
+//
+// Batch 120: the chevron became a button of its own. Clicking it toggles the
+// node (the Rust side loads the children on demand), clicking the label
+// navigates into the folder. The chevron touch area is declared after the row
+// touch area so it sits on top of it: Slint hands the click to the topmost
+// element only.
 
 import { Theme } from "../theme.slint";
 import { Metrics } from "../metrics.slint";
@@ -16,6 +22,8 @@ export component FileBrowserTreeView inherits Rectangle {
     in property <[TreeNode]> nodes;
 
     callback node-activated(string);
+    // Clicking the chevron expands or collapses the node (batch 120).
+    callback node-toggled(string);
 
     property <length> scroll-offset: 0px;
 
@@ -35,13 +43,13 @@ export component FileBrowserTreeView inherits Rectangle {
             height: Metrics.tree-row-height;
             background: transparent;
 
-            // ---- expand chevron (directories only) ----
+            // ---- expand chevron (directories with sub folders only) ----
             Rectangle {
                 x: 8px + node.depth * 16px;
                 y: (parent.height - 14px) / 2;
                 width: 14px;
                 height: 14px;
-                visible: node.is_dir;
+                visible: node.is_dir && node.has_children;
 
                 Icon {
                     x: 0;
@@ -90,6 +98,20 @@ export component FileBrowserTreeView inherits Rectangle {
                 mouse-cursor: pointer;
                 clicked => {
                     root.node-activated(node.path);
+                }
+            }
+
+            // The chevron sits on top of the row: it toggles the node instead
+            // of navigating into it.
+            chevron-area := TouchArea {
+                x: 8px + node.depth * 16px;
+                y: (parent.height - 14px) / 2;
+                width: 14px;
+                height: 14px;
+                visible: node.is_dir && node.has_children;
+                mouse-cursor: pointer;
+                clicked => {
+                    root.node-toggled(node.path);
                 }
             }
         }

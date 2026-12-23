@@ -45,6 +45,7 @@ const REQUIRED_FILES = [
   'src-tauri/ui/components/tooltip.slint',
   'src-tauri/ui/components/popup-list.slint',
   'src-tauri/ui/components/view-mode-switch.slint',
+  'src-tauri/ui/components/dropdown.slint',
 ];
 
 const LOCKED_METRICS = [

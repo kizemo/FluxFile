@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Dropdown control (batch 120): the shell of the single select drop downs of
+// the native UI. It is the trigger button plus the shared popup list kernel
+// (components/popup-list.slint), so the dropdown / select and the combobox
+// share one popup implementation.
+//
+// The component is mounted in the window layer of the application shell, not
+// inside the bar that owns the trigger: the shell draws a scrim above the
+// pages while a popup is open, and a popup nested deeper would be painted
+// below that scrim and would never receive a click.
+//
+// The trigger position is passed in window coordinates (`trigger-x` /
+// `trigger-y`), so the owner of the control decides where the button sits
+// while the popup is anchored to it.
+
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Icon } from "./icon.slint";
+import { PopupList, PopupMetrics } from "./popup-list.slint";
+import { PopupItem } from "../models.slint";
+
+export component Dropdown inherits Rectangle {
+    in property <string> label: "";
+    in property <string> title: "";
+    in property <[PopupItem]> items;
+    in property <int> item-count: 0;
+
+    // Trigger geometry in window coordinates.
+    in property <length> trigger-x: 0px;
+    in property <length> trigger-y: 0px;
+    in property <length> trigger-width: 70px;
+    in property <length> trigger-height: 22px;
+
+    // The owner of the control opens and closes it: the component never
+    // writes to `open` itself, so the binding stays intact.
+    in property <bool> open: false;
+
+    callback toggled();
+    callback item-selected(string);
+
+    // The popup opens upwards: the trigger of this batch sits in the status
+    // bar at the bottom of the window.
+    property <length> popup-height: PopupMetrics.title-height
+        + root.item-count * PopupMetrics.row-height
+        + PopupMetrics.padding * 2;
+
+    background: transparent;
+
+    // ---- trigger button ----
+    Rectangle {
+        x: root.trigger-x;
+        y: root.trigger-y;
+        width: root.trigger-width;
+        height: root.trigger-height;
+        border-radius: Theme.radius-sm;
+        background: trigger-area.has-hover ? Theme.palette.state-hover : transparent;
+
+        Text {
+            x: 4px;
+            y: 0;
+            width: parent.width - 22px;
+            height: parent.height;
+            text: root.label;
+            font-size: 11px;
+            font-weight: 400;
+            color: Theme.palette.toolbar-action-foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Icon {
+            x: parent.width - 18px;
+            y: 4px;
+            width: 14px;
+            height: 14px;
+            commands: Icons.chevron-down;
+            icon-color: Theme.palette.toolbar-action-foreground;
+            stroke-width: 1.5px;
+        }
+
+        trigger-area := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.toggled();
+            }
+        }
+    }
+
+    // ---- popup list ----
+    PopupList {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        visible: root.open;
+        items: root.items;
+        item-count: root.item-count;
+        title: root.title;
+        popup-x: root.trigger-x + root.trigger-width - PopupMetrics.width;
+        popup-y: root.trigger-y - root.popup-height - 4px;
+
+        item-activated(id) => {
+            root.item-selected(id);
+        }
+        item-toggled(id, checked) => {
+            root.item-selected(id);
+        }
+    }
+}

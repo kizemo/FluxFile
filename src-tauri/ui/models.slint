@@ -30,6 +30,9 @@ export struct TreeNode {
     depth: int,
     expanded: bool,
     is_dir: bool,
+    // True when the folder holds at least one sub folder. The chevron is only
+    // drawn for those, so an empty folder does not look expandable.
+    has_children: bool,
 }
 
 // A toast of the native shell (batch 118). `kind` is one of
