@@ -21,8 +21,8 @@
 slint::slint! {
     import { Theme } from "../ui/theme.slint";
     import { AppShell } from "../ui/app-shell.slint";
-    import { FileEntry, TreeNode, ToastItem, MenuItem } from "../ui/models.slint";
-    export { AppShell, Theme, FileEntry, TreeNode, ToastItem, MenuItem }
+    import { FileEntry, TreeNode, ToastItem, MenuItem, PopupItem } from "../ui/models.slint";
+    export { AppShell, Theme, FileEntry, TreeNode, ToastItem, MenuItem, PopupItem }
 }
 
 use std::sync::{Arc, Mutex};
@@ -36,6 +36,9 @@ struct NavState {
     selected_index: i32,
     selected_count: i32,
     show_hidden: bool,
+    /// Which item kinds the display options show (batch 119): folders, images,
+    /// videos and the other files.
+    visible_kinds: [bool; 4],
     /// Toasts of the native shell (batch 118).
     toasts: Vec<ToastRow>,
     next_toast_id: i32,
@@ -229,10 +232,12 @@ fn resolve_directory(requested: Option<&str>) -> std::path::PathBuf {
 }
 
 /// Reads the directory listing: folders first, then files, both sorted by name.
-/// Hidden entries (a leading dot) are skipped unless `show_hidden` is set.
+/// Hidden entries (a leading dot) are skipped unless `show_hidden` is set and
+/// the kinds the display options switched off are skipped as well.
 fn collect_entries(
     directory: &std::path::Path,
     show_hidden: bool,
+    kinds: [bool; 4],
 ) -> (Vec<EntryRow>, usize, u64) {
     let mut folders: Vec<EntryRow> = Vec::new();
     let mut files: Vec<EntryRow> = Vec::new();
@@ -253,8 +258,19 @@ fn collect_entries(
             Ok(metadata) => metadata,
             Err(_) => continue,
         };
-        count += 1;
         let is_dir = metadata.is_dir();
+        let (ext, variant) = classify_entry(&name, is_dir);
+        // The display options decide which kinds are shown (batch 119).
+        let kind_visible = match variant {
+            "dir" => kinds[0],
+            "image" => kinds[1],
+            "video" => kinds[2],
+            _ => kinds[3],
+        };
+        if !kind_visible {
+            continue;
+        }
+        count += 1;
         let size = if is_dir { 0 } else { metadata.len() };
         if !is_dir {
             bytes += size;
@@ -264,7 +280,6 @@ fn collect_entries(
             .ok()
             .map(format_local_time)
             .unwrap_or_default();
-        let (ext, variant) = classify_entry(&name, is_dir);
         let row = EntryRow {
             name,
             path: item.path().to_string_lossy().to_string(),
@@ -483,6 +498,41 @@ fn push_model(entries: Vec<EntryRow>) -> slint::ModelRc<FileEntry> {
 }
 
 // ---------------------------------------------------------------------------
+// Display options (batch 119): the item kinds the user can switch on and off.
+// ---------------------------------------------------------------------------
+
+/// The rows of the display options popup.  The identifier is what the Rust
+/// side dispatches on, the label is shown in the popup.
+const DISPLAY_OPTIONS: [(&str, &str); 5] = [
+    ("dir", "显示文件夹"),
+    ("image", "显示图片"),
+    ("video", "显示视频"),
+    ("other", "显示其他文件"),
+    ("hidden", "显示隐藏文件"),
+];
+
+/// Builds the rows of the display options popup.  The check marks are a
+/// snapshot of the current state, so the list is rebuilt after every change.
+fn display_items(state: &NavState) -> Vec<PopupItem> {
+    DISPLAY_OPTIONS
+        .iter()
+        .map(|(id, label)| PopupItem {
+            id: (*id).to_string().into(),
+            label: (*label).to_string().into(),
+            checked: match *id {
+                "dir" => state.visible_kinds[0],
+                "image" => state.visible_kinds[1],
+                "video" => state.visible_kinds[2],
+                "other" => state.visible_kinds[3],
+                "hidden" => state.show_hidden,
+                _ => false,
+            },
+            toggleable: true,
+        })
+        .collect()
+}
+
+// ---------------------------------------------------------------------------
 // Overlays (batch 118): toast stack, context menu and modal dialog.
 // ---------------------------------------------------------------------------
 
@@ -661,12 +711,12 @@ fn copy_to_clipboard(_text: &str) -> bool {
 /// pushes the result into the Slint models. The selection is cleared because
 /// the row indexes no longer match.
 fn refresh_view(ui: &AppShell, state: &Arc<Mutex<NavState>>) {
-    let (directory, show_hidden) = {
+    let (directory, show_hidden, kinds) = {
         let guard = state.lock().unwrap();
-        (guard.directory.clone(), guard.show_hidden)
+        (guard.directory.clone(), guard.show_hidden, guard.visible_kinds)
     };
 
-    let (mut entries, count, bytes) = collect_entries(&directory, show_hidden);
+    let (mut entries, count, bytes) = collect_entries(&directory, show_hidden, kinds);
     for (index, entry) in entries.iter_mut().enumerate() {
         entry.source_index = index as i32;
     }
@@ -832,10 +882,16 @@ fn run_native_ui(
         selected_index: -1,
         selected_count: 0,
         show_hidden: false,
+        visible_kinds: [true; 4],
         toasts: Vec::new(),
         next_toast_id: 0,
     }));
     refresh_view(&ui, &state);
+
+    // The display options popup carries a snapshot of the current state.
+    let options = display_items(&state.lock().unwrap());
+    ui.set_display_item_count(options.len() as i32);
+    ui.set_display_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(options)));
 
     // The context menu is a fixed action set of the native shell; it is pushed
     // once because the entries never change while the window lives.
@@ -992,15 +1048,43 @@ fn run_native_ui(
     }
     {
         let weak = ui.as_weak();
+        ui.on_view_mode_requested(move |mode| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            app.set_view_mode(mode);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_display_options_requested(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            app.set_display_menu_visible(!app.get_display_menu_visible());
+        });
+    }
+    {
+        let weak = ui.as_weak();
         let state = state.clone();
-        ui.on_toggle_item_view(move || {
+        ui.on_display_option_toggled(move |id, checked| {
             let Some(app) = weak.upgrade() else {
                 return;
             };
             {
                 let mut guard = state.lock().unwrap();
-                guard.show_hidden = !guard.show_hidden;
+                match id.as_str() {
+                    "dir" => guard.visible_kinds[0] = checked,
+                    "image" => guard.visible_kinds[1] = checked,
+                    "video" => guard.visible_kinds[2] = checked,
+                    "other" => guard.visible_kinds[3] = checked,
+                    "hidden" => guard.show_hidden = checked,
+                    _ => {}
+                }
             }
+            // The check marks are a snapshot, so the list is rebuilt.
+            let options = display_items(&state.lock().unwrap());
+            app.set_display_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(options)));
             refresh_view(&app, &state);
         });
     }

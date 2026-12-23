@@ -42,6 +42,9 @@ const REQUIRED_FILES = [
   'src-tauri/ui/components/toaster.slint',
   'src-tauri/ui/components/context-menu.slint',
   'src-tauri/ui/components/modal-dialog.slint',
+  'src-tauri/ui/components/tooltip.slint',
+  'src-tauri/ui/components/popup-list.slint',
+  'src-tauri/ui/components/view-mode-switch.slint',
 ];
 
 const LOCKED_METRICS = [

@@ -9,6 +9,9 @@
 // The page owns no state of its own: it forwards every user action to the
 // application shell, and the Rust side owns the directory, the history and the
 // selection.
+//
+// Batch 119 moved the address bar to the end of the center column: the
+// tooltips hang below it and have to float over the file list.
 
 import { Theme } from "../theme.slint";
 import { Metrics } from "../metrics.slint";
@@ -47,7 +50,8 @@ export component NavigatorPage inherits Rectangle {
     callback refresh();
     callback select-all();
     callback clear-selection();
-    callback toggle-item-view();
+    callback view-mode-requested(string);
+    callback display-options-requested();
     // Right click inside the list: forwarded with window absolute coordinates.
     callback context-menu-requested(string, length, length);
 
@@ -94,31 +98,6 @@ export component NavigatorPage inherits Rectangle {
             - (root.info-panel-visible ? Metrics.info-panel-width : 0px);
         height: root.height;
         background: Theme.palette.background;
-
-        FileBrowserAddressBar {
-            x: 0;
-            y: 0;
-            width: parent.width;
-            height: Metrics.address-bar-height;
-            current-path: root.current-path;
-            info-panel-visible: root.info-panel-visible;
-
-            navigate-back() => {
-                root.navigate-back();
-            }
-            navigate-forward() => {
-                root.navigate-forward();
-            }
-            navigate-up() => {
-                root.navigate-up();
-            }
-            refresh() => {
-                root.refresh();
-            }
-            toggle-info-panel() => {
-                root.info-panel-visible = !root.info-panel-visible;
-            }
-        }
 
         FileBrowserListView {
             x: 0;
@@ -181,8 +160,39 @@ export component NavigatorPage inherits Rectangle {
             clear-selection() => {
                 root.clear-selection();
             }
-            toggle-item-view() => {
-                root.toggle-item-view();
+            display-options-requested() => {
+                root.display-options-requested();
+            }
+        }
+
+        // The address bar is the last element: its tooltips hang below it and
+        // have to float over the file list.
+        FileBrowserAddressBar {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: Metrics.address-bar-height;
+            current-path: root.current-path;
+            view-mode: root.view-mode;
+            info-panel-visible: root.info-panel-visible;
+
+            navigate-back() => {
+                root.navigate-back();
+            }
+            navigate-forward() => {
+                root.navigate-forward();
+            }
+            navigate-up() => {
+                root.navigate-up();
+            }
+            refresh() => {
+                root.refresh();
+            }
+            toggle-info-panel() => {
+                root.info-panel-visible = !root.info-panel-visible;
+            }
+            view-mode-requested(mode) => {
+                root.view-mode-requested(mode);
             }
         }
     }

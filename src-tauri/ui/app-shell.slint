@@ -15,7 +15,8 @@ import { NavigatorPage } from "components/navigator-page.slint";
 import { Toaster } from "components/toaster.slint";
 import { ContextMenu } from "components/context-menu.slint";
 import { ModalDialog } from "components/modal-dialog.slint";
-import { FileEntry, TreeNode, ToastItem, MenuItem } from "models.slint";
+import { PopupList, PopupMetrics } from "components/popup-list.slint";
+import { FileEntry, TreeNode, ToastItem, MenuItem, PopupItem } from "models.slint";
 
 export component AppShell inherits Window {
     title: "FluxFile";
@@ -44,6 +45,9 @@ export component AppShell inherits Window {
     in-out property <int> selected-count: 0;
     in-out property <string> density-tier: "medium";
     in-out property <string> view-mode: "list";
+    // The info panel toggle lives on the page, but the shell needs it to
+    // anchor the display options popup.
+    in-out property <bool> info-panel-visible: true;
 
     // ---- overlay state (toast / context menu / modal dialog) ----
     // The counts are carried next to the models because Slint does not expose
@@ -58,6 +62,11 @@ export component AppShell inherits Window {
     in property <string> menu-target: "";
     in-out property <bool> dialog-visible: false;
     in-out property <string> dialog-path: "";
+
+    // ---- display options popup (batch 119) ----
+    in property <[PopupItem]> display-items;
+    in property <int> display-item-count: 0;
+    in-out property <bool> display-menu-visible: false;
 
     animate sidebar-width {
         duration: Motion.sidebar-width;
@@ -74,13 +83,15 @@ export component AppShell inherits Window {
     callback refresh();
     callback select-all();
     callback clear-selection();
-    callback toggle-item-view();
+    callback view-mode-requested(string);
 
     // ---- overlay actions (handled by the Rust side) ----
     callback context-menu-requested(string, length, length);
     callback toast-dismissed(int);
     callback menu-action(string, string);
     callback dialog-confirm(string);
+    callback display-options-requested();
+    callback display-option-toggled(string, bool);
 
     callback drag-window();
     callback minimize();
@@ -121,6 +132,7 @@ export component AppShell inherits Window {
                 selected-count: root.selected-count;
                 density-tier: root.density-tier;
                 view-mode: root.view-mode;
+                info-panel-visible <=> root.info-panel-visible;
 
                 path-activated(path) => {
                     root.path-activated(path);
@@ -149,8 +161,11 @@ export component AppShell inherits Window {
                 clear-selection() => {
                     root.clear-selection();
                 }
-                toggle-item-view() => {
-                    root.toggle-item-view();
+                view-mode-requested(mode) => {
+                    root.view-mode-requested(mode);
+                }
+                display-options-requested() => {
+                    root.display-options-requested();
                 }
                 context-menu-requested(path, x, y) => {
                     root.context-menu-requested(path, x, y);
@@ -218,18 +233,19 @@ export component AppShell inherits Window {
         }
 
         // ---- overlays (batch 118) ----
-        // Clicking outside an open context menu closes it.
+        // Clicking outside an open menu closes it.
         Rectangle {
             x: 0;
             y: 0;
             width: parent.width;
             height: parent.height;
-            visible: root.menu-visible;
+            visible: root.menu-visible || root.display-menu-visible;
             background: transparent;
 
             TouchArea {
                 clicked => {
                     root.menu-visible = false;
+                    root.display-menu-visible = false;
                 }
             }
         }
@@ -249,6 +265,38 @@ export component AppShell inherits Window {
             menu-action(action, target) => {
                 root.menu-visible = false;
                 root.menu-action(action, target);
+            }
+        }
+
+        // The display options popup is anchored above the "显示项目" button of
+        // the status bar, so it sits above the right hand edge of the file
+        // list and below the toolbar.
+        PopupList {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            visible: root.display-menu-visible;
+            items: root.display-items;
+            item-count: root.display-item-count;
+            title: "显示项目";
+            popup-x: parent.width
+                - (root.info-panel-visible ? Metrics.info-panel-width : 0px)
+                - PopupMetrics.width - 8px;
+            popup-y: parent.height
+                - Metrics.window-toolbar-height
+                - Metrics.status-bar-height
+                - 6px
+                - (PopupMetrics.title-height
+                    + root.display-item-count * PopupMetrics.row-height
+                    + PopupMetrics.padding * 2);
+
+            item-toggled(id, checked) => {
+                root.display-menu-visible = false;
+                root.display-option-toggled(id, checked);
+            }
+            item-activated(id) => {
+                root.display-menu-visible = false;
             }
         }
 

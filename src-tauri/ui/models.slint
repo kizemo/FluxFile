@@ -49,3 +49,14 @@ export struct MenuItem {
     action: string,
     enabled: bool,
 }
+
+// One entry of a popup list (batch 119). The popup list is the shared kernel
+// of the dropdown, select and combobox popups: `id` is the identifier the Rust
+// side dispatches on, `checked` carries the state of a checkbox row and
+// `toggleable` tells the kernel to draw the check box.
+export struct PopupItem {
+    id: string,
+    label: string,
+    checked: bool,
+    toggleable: bool,
+}

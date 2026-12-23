@@ -3,16 +3,22 @@
 // Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
 //
 // Address bar of the navigator page (batch 117): back / forward / up / refresh
-// on the left, the current path field in the middle, and the info panel
-// toggle on the right. 42px high (Metrics.address-bar-height).
+// on the left, the current path field in the middle, and the view switch plus
+// the info panel toggle on the right. 42px high (Metrics.address-bar-height).
+//
+// Batch 119 added the tooltips of the navigation buttons and the view switch
+// that picks the list view or the grid view.
 
 import { Theme } from "../theme.slint";
 import { Metrics } from "../metrics.slint";
 import { Icons } from "../icons.slint";
 import { Icon } from "./icon.slint";
+import { Tooltip } from "./tooltip.slint";
+import { ViewModeSwitch } from "./view-mode-switch.slint";
 
 export component FileBrowserAddressBar inherits Rectangle {
     in property <string> current-path: "";
+    in property <string> view-mode: "list";
     in-out property <bool> info-panel-visible: true;
 
     callback navigate-back();
@@ -20,6 +26,7 @@ export component FileBrowserAddressBar inherits Rectangle {
     callback navigate-up();
     callback refresh();
     callback toggle-info-panel();
+    callback view-mode-requested(string);
 
     background: Theme.palette.surface-stripe;
 
@@ -141,7 +148,7 @@ export component FileBrowserAddressBar inherits Rectangle {
     Rectangle {
         x: 124px;
         y: (parent.height - 26px) / 2;
-        width: parent.width - 124px - 40px;
+        width: parent.width - 264px;
         height: 26px;
         border-radius: Theme.radius-sm;
         border-width: 1px;
@@ -159,6 +166,19 @@ export component FileBrowserAddressBar inherits Rectangle {
             color: Theme.palette.foreground;
             vertical-alignment: center;
             overflow: elide;
+        }
+    }
+
+    // ---- view switch (list / grid) ----
+    ViewModeSwitch {
+        x: parent.width - 132px;
+        y: 0;
+        width: 94px;
+        height: parent.height;
+        view-mode: root.view-mode;
+
+        view-mode-requested(mode) => {
+            root.view-mode-requested(mode);
         }
     }
 
@@ -187,5 +207,64 @@ export component FileBrowserAddressBar inherits Rectangle {
                 root.toggle-info-panel();
             }
         }
+    }
+
+    // ---- tooltips (batch 119) ----
+    // The bubbles hang below the address bar, so the address bar has to be the
+    // last element of the center column: otherwise the file list would paint
+    // over them.
+    Tooltip {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        text: "后退";
+        requested: back-area.has-hover;
+        tip-x: 8px;
+        tip-y: 46px;
+    }
+
+    Tooltip {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        text: "前进";
+        requested: forward-area.has-hover;
+        tip-x: 36px;
+        tip-y: 46px;
+    }
+
+    Tooltip {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        text: "上一级";
+        requested: up-area.has-hover;
+        tip-x: 64px;
+        tip-y: 46px;
+    }
+
+    Tooltip {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        text: "刷新";
+        requested: refresh-area.has-hover;
+        tip-x: 92px;
+        tip-y: 46px;
+    }
+
+    Tooltip {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        text: "信息面板";
+        requested: info-area.has-hover;
+        tip-x: parent.width - 148px;
+        tip-y: 46px;
     }
 }

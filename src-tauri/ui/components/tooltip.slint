@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Tooltip (batch 119): the floating hint of the native shell.  The tooltip
+// appears 500ms after the pointer rested on the anchor and disappears as soon
+// as the pointer leaves it again.
+//
+// The component is transparent and only paints the bubble, so it can be
+// mounted over any element without hiding it.  The bubble keeps the frosted
+// glass tier C of the other overlays (semi transparent solid surface).
+
+import { Theme } from "../theme.slint";
+
+export component Tooltip inherits Rectangle {
+    in property <string> text: "";
+    // The anchor asks for the tooltip; the tooltip decides when it is shown.
+    in property <bool> requested: false;
+    // Position of the bubble inside the component root.
+    in property <length> tip-x: 0px;
+    in property <length> tip-y: 0px;
+
+    property <int> hover-ms: 0;
+    property <bool> shown: root.requested && root.hover-ms >= 500;
+    property <length> bubble-width: 140px;
+
+    background: transparent;
+
+    // The delay timer runs while the pointer rests on the anchor.
+    Timer {
+        interval: 500ms;
+        running: root.requested && !root.shown;
+        triggered => {
+            root.hover-ms = 500;
+        }
+    }
+
+    // The reset timer clears the delay once the pointer left the anchor.
+    Timer {
+        interval: 50ms;
+        running: !root.requested && root.hover-ms != 0;
+        triggered => {
+            root.hover-ms = 0;
+        }
+    }
+
+    Rectangle {
+        x: root.tip-x;
+        y: root.tip-y;
+        width: root.bubble-width;
+        height: 26px;
+        visible: root.shown;
+        background: Theme.palette.overlay-surface;
+        border-width: 1px;
+        border-color: Theme.palette.border;
+        border-radius: Theme.radius-sm;
+
+        Text {
+            x: 8px;
+            y: 0;
+            width: parent.width - 16px;
+            height: parent.height;
+            text: root.text;
+            font-size: 11px;
+            font-weight: 400;
+            color: Theme.palette.popover-foreground;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}

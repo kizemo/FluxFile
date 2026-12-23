@@ -9,6 +9,9 @@
 // The left slot shows the selection summary ("已选择 N 项") while a selection
 // is active; the Rust side formats that string because Slint has no string
 // formatting built in.
+//
+// Batch 119 turned the right hand button into the anchor of the "显示项目"
+// popup: it opens the list of the item kinds the user can switch on and off.
 
 import { Theme } from "../theme.slint";
 import { Metrics } from "../metrics.slint";
@@ -22,7 +25,7 @@ export component FileBrowserStatusBar inherits Rectangle {
 
     callback select-all();
     callback clear-selection();
-    callback toggle-item-view();
+    callback display-options-requested();
 
     background: Theme.palette.surface-stripe;
 
@@ -51,7 +54,7 @@ export component FileBrowserStatusBar inherits Rectangle {
 
     // ---- right: actions ----
     select-all-button := Rectangle {
-        x: parent.width - 220px;
+        x: parent.width - 236px;
         y: (parent.height - 22px) / 2;
         width: 64px;
         height: 22px;
@@ -80,7 +83,7 @@ export component FileBrowserStatusBar inherits Rectangle {
     }
 
     clear-selection-button := Rectangle {
-        x: parent.width - 152px;
+        x: parent.width - 168px;
         y: (parent.height - 22px) / 2;
         width: 64px;
         height: 22px;
@@ -109,9 +112,9 @@ export component FileBrowserStatusBar inherits Rectangle {
     }
 
     item-view-button := Rectangle {
-        x: parent.width - 84px;
+        x: parent.width - 100px;
         y: (parent.height - 22px) / 2;
-        width: 76px;
+        width: 92px;
         height: 22px;
         border-radius: Theme.radius-sm;
         background: item-view-area.has-hover ? Theme.palette.state-hover : transparent;
@@ -129,7 +132,7 @@ export component FileBrowserStatusBar inherits Rectangle {
         Text {
             x: 24px;
             y: 0;
-            width: parent.width - 24px;
+            width: 44px;
             height: parent.height;
             text: "显示项目";
             font-size: 11px;
@@ -138,10 +141,20 @@ export component FileBrowserStatusBar inherits Rectangle {
             vertical-alignment: center;
         }
 
+        Icon {
+            x: 68px;
+            y: 4px;
+            width: 14px;
+            height: 14px;
+            commands: Icons.chevron-down;
+            icon-color: Theme.palette.toolbar-action-foreground;
+            stroke-width: 1.5px;
+        }
+
         item-view-area := TouchArea {
             mouse-cursor: pointer;
             clicked => {
-                root.toggle-item-view();
+                root.display-options-requested();
             }
         }
     }

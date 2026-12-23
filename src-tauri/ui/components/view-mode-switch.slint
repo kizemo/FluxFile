@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// View mode switch (batch 119): the segmented control that switches the
+// navigator page between the list view and the grid view.  The segments carry
+// text labels, so the control stays readable in every theme.
+
+import { Theme } from "../theme.slint";
+
+export component ViewModeSwitch inherits Rectangle {
+    in property <string> view-mode: "list";
+    callback view-mode-requested(string);
+
+    background: transparent;
+
+    list-segment := Rectangle {
+        x: 0;
+        y: (parent.height - 24px) / 2;
+        width: 46px;
+        height: 24px;
+        border-radius: Theme.radius-sm;
+        border-width: root.view-mode == "list" ? 1px : 0px;
+        border-color: Theme.palette.primary;
+        background: root.view-mode == "list" ? Theme.palette.state-selected : (list-hover.has-hover ? Theme.palette.state-hover : transparent);
+
+        Text {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            text: "列表";
+            font-size: 11px;
+            font-weight: 400;
+            color: root.view-mode == "list" ? Theme.palette.primary : Theme.palette.toolbar-action-foreground;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        list-hover := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.view-mode-requested("list");
+            }
+        }
+    }
+
+    grid-segment := Rectangle {
+        x: 48px;
+        y: (parent.height - 24px) / 2;
+        width: 46px;
+        height: 24px;
+        border-radius: Theme.radius-sm;
+        border-width: root.view-mode == "grid" ? 1px : 0px;
+        border-color: Theme.palette.primary;
+        background: root.view-mode == "grid" ? Theme.palette.state-selected : (grid-hover.has-hover ? Theme.palette.state-hover : transparent);
+
+        Text {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            text: "网格";
+            font-size: 11px;
+            font-weight: 400;
+            color: root.view-mode == "grid" ? Theme.palette.primary : Theme.palette.toolbar-action-foreground;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        grid-hover := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.view-mode-requested("grid");
+            }
+        }
+    }
+}

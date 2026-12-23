@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Popup list (batch 119): the shared kernel of the dropdown, select and
+// combobox popups.  A title row, then one row per item; a row carries a check
+// box when the item is toggleable, otherwise it behaves like a command.
+//
+// The kernel is drawn inside the window, so the coordinates stay in one space
+// and the popup never leaves the window frame.  `PopupMetrics` is exported so
+// the owner of the popup can compute the anchor point before the kernel is
+// placed.
+
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Icon } from "./icon.slint";
+import { PopupItem } from "../models.slint";
+
+export global PopupMetrics {
+    out property <length> row-height: 30px;
+    out property <length> title-height: 28px;
+    out property <length> padding: 6px;
+    out property <length> width: 200px;
+}
+
+export component PopupList inherits Rectangle {
+    in property <[PopupItem]> items;
+    in property <int> item-count: 0;
+    in property <string> title: "";
+    // Top left corner of the bubble inside the component root.
+    in property <length> popup-x: 0px;
+    in property <length> popup-y: 0px;
+
+    callback item-activated(string);
+    callback item-toggled(string, bool);
+
+    property <length> popup-height: PopupMetrics.title-height
+        + root.item-count * PopupMetrics.row-height
+        + PopupMetrics.padding * 2;
+
+    background: transparent;
+
+    Rectangle {
+        // Keep the bubble inside the window: the padding is the margin.
+        x: max(PopupMetrics.padding, min(root.popup-x, parent.width - PopupMetrics.width - PopupMetrics.padding));
+        y: max(PopupMetrics.padding, min(root.popup-y, parent.height - root.popup-height - PopupMetrics.padding));
+        width: PopupMetrics.width;
+        height: root.popup-height;
+        background: Theme.palette.overlay-surface;
+        border-width: 1px;
+        border-color: Theme.palette.border;
+        border-radius: Theme.radius-md;
+
+        // ---- title row ----
+        Text {
+            x: PopupMetrics.padding + 4px;
+            y: 0;
+            width: parent.width - PopupMetrics.padding * 2 - 8px;
+            height: PopupMetrics.title-height;
+            text: root.title;
+            font-size: 11px;
+            font-weight: 600;
+            color: Theme.palette.muted-foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        // ---- item rows ----
+        for item[i] in root.items : Rectangle {
+            x: PopupMetrics.padding;
+            y: PopupMetrics.title-height + i * PopupMetrics.row-height;
+            width: parent.width - PopupMetrics.padding * 2;
+            height: PopupMetrics.row-height;
+            background: row-hover.has-hover ? Theme.palette.state-hover : transparent;
+            border-radius: Theme.radius-sm;
+
+            // ---- check box ----
+            Rectangle {
+                x: 4px;
+                y: (parent.height - 16px) / 2;
+                width: 16px;
+                height: 16px;
+                visible: item.toggleable;
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: item.checked ? Theme.palette.primary : Theme.palette.border;
+                background: item.checked ? Theme.palette.primary : Theme.palette.input;
+
+                Icon {
+                    x: 2px;
+                    y: 2px;
+                    width: 12px;
+                    height: 12px;
+                    visible: item.checked;
+                    commands: Icons.check;
+                    icon-color: Theme.palette.primary-foreground;
+                    stroke-width: 2px;
+                }
+            }
+
+            Text {
+                x: 26px;
+                y: 0;
+                width: parent.width - 32px;
+                height: parent.height;
+                text: item.label;
+                font-size: 12px;
+                font-weight: 400;
+                color: Theme.palette.popover-foreground;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            row-hover := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    if (item.toggleable) {
+                        root.item-toggled(item.id, !item.checked);
+                    }
+                    else {
+                        root.item-activated(item.id);
+                    }
+                }
+            }
+        }
+    }
+}
