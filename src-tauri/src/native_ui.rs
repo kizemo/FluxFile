@@ -1093,6 +1093,17 @@ fn copy_to_clipboard(_text: &str) -> bool {
     false
 }
 
+/// Resolves the per-user data directory of the app (`%APPDATA%\<identifier>\<user-data>`).
+/// The native shell starts before the Tauri app is built, so the folder is
+/// derived from the same identifier and storage config the Vue build uses.
+fn user_data_directory() -> Option<std::path::PathBuf> {
+    let identifier = crate::app_identity::IDENTIFIER;
+    let name = crate::user_storage_files_config::user_storage_files_config()
+        .user_data_dir_name
+        .as_str();
+    dirs::data_dir().map(|dir| dir.join(identifier).join(name))
+}
+
 /// Rebuilds the list view and the folder tree from the current directory and
 /// pushes the result into the Slint models. The selection is cleared because
 /// the row indexes no longer match.
@@ -1335,6 +1346,15 @@ fn run_native_ui(
     ui.set_kb_refresh_enabled(true);
     ui.set_kb_select_all_enabled(true);
     ui.set_kb_clear_selection_enabled(true);
+
+    // The about card shows the version of the binary and the stats card
+    // shows the resolved user data directory (batch 124).
+    ui.set_app_version_label(
+        slint::SharedString::from(format!("当前版本: {}", env!("CARGO_PKG_VERSION"))),
+    );
+    if let Some(data_dir) = user_data_directory() {
+        ui.set_user_data_dir(slint::SharedString::from(data_dir.display().to_string()));
+    }
 
     // The theme select of the settings page carries a snapshot of the theme
     // in use.
@@ -1934,6 +1954,71 @@ fn run_native_ui(
                 "select_all" => app.invoke_select_all(),
                 "clear_selection" => app.invoke_clear_selection(),
                 _ => {}
+            }
+        });
+    }
+
+    // ---- stats and about cards (batch 124) ----
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_open_user_data(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let Some(dir) = user_data_directory() else {
+                push_toast(&app, &state, "打开失败", "无法解析数据目录", "error");
+                return;
+            };
+            if !dir.is_dir() {
+                push_toast(&app, &state, "打开失败", "数据目录不存在", "error");
+                return;
+            }
+            app.set_active_page("navigator".into());
+            navigate_to(&app, &state, &dir);
+            push_toast(
+                &app,
+                &state,
+                "已打开数据目录",
+                &dir.display().to_string(),
+                "success",
+            );
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_open_link(move |target| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let url = target.as_str();
+            let allowed = url.starts_with("https://github.com/kizemo/FluxFile")
+                || url == "https://www.aiec.fun";
+            if !allowed {
+                return;
+            }
+            if open_with_default_app(std::path::Path::new(url)) {
+                push_toast(&app, &state, "已打开链接", url, "success");
+            }
+            else {
+                push_toast(&app, &state, "打开失败", url, "error");
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_copy_version_info(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let text = format!("FluxFile {}", env!("CARGO_PKG_VERSION"));
+            if copy_to_clipboard(&text) {
+                push_toast(&app, &state, "已复制版本信息", text.as_str(), "success");
+            }
+            else {
+                push_toast(&app, &state, "复制失败", "剪贴板不可用", "error");
             }
         });
     }

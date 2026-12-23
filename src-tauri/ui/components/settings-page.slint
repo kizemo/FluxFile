@@ -8,8 +8,9 @@
 // categories for real: "general" (default view + show hidden) and
 // "appearance" (theme). Batch 123 adds "shortcuts": one switch per keyboard
 // shortcut of the native shell (the shell owns the real state and the key
-// scope only consumes a key while its switch is on). The remaining categories
-// show an honest placeholder.
+// scope only consumes a key while its switch is on). Batch 124 wires "stats"
+// (user data directory) and "about" (version, project links, copy version).
+// The remaining categories show an honest placeholder.
 //
 // The two selects are mounted in the window layer of the shell (same reason
 // as the density select and the path combobox: a popup nested in the page
@@ -71,6 +72,39 @@ component ShortcutRow inherits Rectangle {
     }
 }
 
+// A small secondary action button of the about and stats cards (batch 124).
+component ActionButton inherits Rectangle {
+    in property <string> button-label: "";
+    callback pressed();
+
+    border-radius: Theme.radius-sm;
+    background: button-touch.has-hover
+        ? Theme.palette.state-hover
+        : Theme.palette.surface-panel;
+    border-width: 1px;
+    border-color: Theme.palette.border-subtle;
+
+    Text {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        text: root.button-label;
+        font-size: 12px;
+        font-weight: 500;
+        color: Theme.palette.foreground;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    button-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.pressed();
+        }
+    }
+}
+
 export component SettingsPage inherits Rectangle {
     in-out property <string> category: "general";
     in-out property <bool> show-hidden: false;
@@ -85,6 +119,10 @@ export component SettingsPage inherits Rectangle {
     in-out property <bool> shortcut-refresh-enabled: true;
     in-out property <bool> shortcut-select-all-enabled: true;
     in-out property <bool> shortcut-clear-selection-enabled: true;
+    // About and user data cards (batch 124). The shell resolves the version
+    // and the user data directory and passes them in as text.
+    in property <string> app-version-label: "";
+    in property <string> user-data-dir: "";
 
     // Trigger rectangles of the selects that live in the shell window layer,
     // relative to this page. Both cards put their row at the same height, so
@@ -101,6 +139,9 @@ export component SettingsPage inherits Rectangle {
     callback category-selected(string);
     callback hidden-toggled(bool);
     callback shortcut-toggled(string, bool);
+    callback open-user-data();
+    callback open-link(string);
+    callback copy-version-info();
 
     property <[SettingsCategory]> categories: [
         { id: "general", label: "常规" },
@@ -440,13 +481,195 @@ export component SettingsPage inherits Rectangle {
         }
     }
 
+    // ---- stats: user data card (batch 124) ----
+    Rectangle {
+        x: 224px;
+        y: 77px;
+        width: root.width - 248px;
+        height: 152px;
+        visible: root.category == "stats";
+        border-radius: Theme.radius;
+        background: Theme.palette.surface-settings-card;
+        border-width: 1px;
+        border-color: Theme.palette.border-subtle;
+
+        Text {
+            x: 20px;
+            y: 16px;
+            text: "用户数据";
+            font-size: 14px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 42px;
+            width: parent.width - 40px;
+            text: "应用程序在本地存储数据（标签、收藏、历史记录、最近打开的项目）。这些数据存储在应用程序目录中。";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+            wrap: word-wrap;
+        }
+
+        Text {
+            x: 20px;
+            y: 66px;
+            width: parent.width - 40px;
+            text: root.user-data-dir;
+            font-size: 12px;
+            color: Theme.palette.foreground;
+            overflow: elide;
+        }
+
+        ActionButton {
+            x: 20px;
+            y: 96px;
+            width: 168px;
+            height: 32px;
+            button-label: "打开数据目录";
+
+            pressed => {
+                root.open-user-data();
+            }
+        }
+    }
+
+    // ---- about: version and project links (batch 124) ----
+    Rectangle {
+        x: 224px;
+        y: 77px;
+        width: root.width - 248px;
+        height: 304px;
+        visible: root.category == "about";
+        border-radius: Theme.radius;
+        background: Theme.palette.surface-settings-card;
+        border-width: 1px;
+        border-color: Theme.palette.border-subtle;
+
+        Text {
+            x: 20px;
+            y: 16px;
+            text: "FluxFile";
+            font-size: 20px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 48px;
+            text: root.app-version-label;
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 68px;
+            text: "源自 Sigma File Manager 的独立项目 · GPL-3.0-or-later";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        Rectangle {
+            x: 20px;
+            y: 96px;
+            width: parent.width - 40px;
+            height: 1px;
+            background: Theme.palette.border-subtle;
+        }
+
+        Text {
+            x: 20px;
+            y: 108px;
+            text: "项目链接";
+            font-size: 13px;
+            font-weight: 500;
+            color: Theme.palette.foreground;
+        }
+
+        ActionButton {
+            x: 20px;
+            y: 136px;
+            width: 132px;
+            height: 32px;
+            button-label: "GitHub 仓库";
+
+            pressed => {
+                root.open-link("https://github.com/kizemo/FluxFile");
+            }
+        }
+
+        ActionButton {
+            x: 164px;
+            y: 136px;
+            width: 132px;
+            height: 32px;
+            button-label: "更新日志";
+
+            pressed => {
+                root.open-link("https://github.com/kizemo/FluxFile/blob/main/CHANGELOG.md");
+            }
+        }
+
+        ActionButton {
+            x: 308px;
+            y: 136px;
+            width: 132px;
+            height: 32px;
+            button-label: "问题反馈";
+
+            pressed => {
+                root.open-link("https://github.com/kizemo/FluxFile/issues/");
+            }
+        }
+
+        Rectangle {
+            x: 20px;
+            y: 184px;
+            width: parent.width - 40px;
+            height: 1px;
+            background: Theme.palette.border-subtle;
+        }
+
+        Text {
+            x: 20px;
+            y: 196px;
+            text: "作者";
+            font-size: 13px;
+            font-weight: 500;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 222px;
+            text: "开发者：段燚 · Copyright © 2021 - present Aleksey Hoffman";
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        ActionButton {
+            x: 20px;
+            y: 252px;
+            width: 132px;
+            height: 32px;
+            button-label: "复制版本信息";
+
+            pressed => {
+                root.copy-version-info();
+            }
+        }
+    }
+
     // ---- categories that are not wired yet ----
     Rectangle {
         x: 224px;
         y: 77px;
         width: root.width - 248px;
         height: 120px;
-        visible: root.category != "general" && root.category != "appearance" && root.category != "shortcuts";
+        visible: root.category != "general" && root.category != "appearance" && root.category != "shortcuts" && root.category != "stats" && root.category != "about";
         border-radius: Theme.radius;
         background: Theme.palette.surface-settings-card;
         border-width: 1px;

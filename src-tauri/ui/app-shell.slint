@@ -135,6 +135,10 @@ export component AppShell inherits Window {
     in-out property <bool> kb-select-all-enabled: true;
     in-out property <bool> kb-clear-selection-enabled: true;
 
+    // ---- settings page: about and user data cards (batch 124) ----
+    in property <string> app-version-label: "";
+    in property <string> user-data-dir: "";
+
     animate sidebar-width {
         duration: Motion.sidebar-width;
         easing: ease-out-quint;
@@ -183,6 +187,10 @@ export component AppShell inherits Window {
     // The key scope reports a pressed shortcut; the Rust side checks the
     // switch again and runs the action.
     callback shortcut-triggered(string);
+    // The stats and about cards of the settings page (batch 124).
+    callback open-user-data();
+    callback open-link(string);
+    callback copy-version-info();
 
     callback drag-window();
     callback minimize();
@@ -286,6 +294,8 @@ export component AppShell inherits Window {
                 shortcut-refresh-enabled <=> root.kb-refresh-enabled;
                 shortcut-select-all-enabled <=> root.kb-select-all-enabled;
                 shortcut-clear-selection-enabled <=> root.kb-clear-selection-enabled;
+                app-version-label: root.app-version-label;
+                user-data-dir: root.user-data-dir;
 
                 category-selected(cat) => {
                     root.settings-category = cat;
@@ -298,6 +308,15 @@ export component AppShell inherits Window {
                 }
                 shortcut-toggled(id, value) => {
                     root.shortcut-toggled(id, value);
+                }
+                open-user-data() => {
+                    root.open-user-data();
+                }
+                open-link(target) => {
+                    root.open-link(target);
+                }
+                copy-version-info() => {
+                    root.copy-version-info();
                 }
             }
 
