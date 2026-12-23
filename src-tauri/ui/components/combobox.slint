@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Combobox control (batch 121): an editable text field with a list of
+// suggestions. The user types a path, the owner of the control filters the
+// suggestions, and the user picks one of them or confirms the text with the
+// Enter key.
+//
+// The control is mounted in the window layer of the application shell for the
+// same reason as the dropdown: a popup inside a page would be painted below the
+// scrim that closes it.
+//
+// The field is always visible, so the user can click into it and type right
+// away; the suggestion list opens when the text changes or when the chevron
+// is clicked.
+//
+// The text input is the low level `TextInput` of Slint, not the styled
+// `LineEdit`: the styled widget draws its own frame and its own padding, while
+// the address bar wants the field to look like the rest of the native skin.
+
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Icon } from "./icon.slint";
+import { PopupList, PopupMetrics } from "./popup-list.slint";
+import { PopupItem } from "../models.slint";
+
+export component Combobox inherits Rectangle {
+    // The text of the field: the owner of the control keeps it in sync with
+    // the state of the application.
+    in-out property <string> text: "";
+    in property <[PopupItem]> items;
+    in property <int> item-count: 0;
+    in property <string> placeholder: "";
+    in property <bool> open: false;
+
+    in property <length> trigger-x: 0px;
+    in property <length> trigger-y: 0px;
+    in property <length> trigger-width: 200px;
+    in property <length> trigger-height: 26px;
+
+    callback toggled();
+    callback text-changed(string);
+    callback item-selected(string);
+    callback accepted(string);
+
+    property <length> popup-height: root.item-count * PopupMetrics.row-height
+        + PopupMetrics.padding * 2;
+
+    background: transparent;
+
+    // ---- text field ----
+    Rectangle {
+        x: root.trigger-x;
+        y: root.trigger-y;
+        width: root.trigger-width;
+        height: root.trigger-height;
+        border-radius: Theme.radius-sm;
+        border-width: 1px;
+        border-color: Theme.palette.border;
+        background: Theme.palette.input;
+
+        // The placeholder of an empty field.
+        Text {
+            x: 10px;
+            y: 0;
+            width: parent.width - 44px;
+            height: parent.height;
+            visible: root.text == "" && !field.has-focus;
+            text: root.placeholder;
+            font-size: 12px;
+            font-weight: 400;
+            color: Theme.palette.muted-foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        field := TextInput {
+            x: 10px;
+            y: 0;
+            width: parent.width - 10px - 24px;
+            height: parent.height;
+            text <=> root.text;
+            single-line: true;
+            font-size: 12px;
+            font-weight: 400;
+            color: Theme.palette.foreground;
+            vertical-alignment: center;
+
+            // Clicking into the field selects the whole path: the user types
+            // the new path instead of editing the tail of the old one.
+            changed has-focus => {
+                if (field.has-focus) {
+                    field.select-all();
+                }
+            }
+            edited => {
+                root.text-changed(field.text);
+            }
+            accepted => {
+                root.accepted(field.text);
+            }
+        }
+
+        Icon {
+            x: parent.width - 20px;
+            y: 5px;
+            width: 14px;
+            height: 14px;
+            commands: Icons.chevron-down;
+            icon-color: Theme.palette.toolbar-action-foreground;
+            stroke-width: 1.5px;
+        }
+
+        // The chevron toggles the suggestion list. It is declared after the
+        // field, so it owns the clicks over the arrow.
+        chevron-area := TouchArea {
+            x: parent.width - 24px;
+            y: 0;
+            width: 24px;
+            height: parent.height;
+            mouse-cursor: pointer;
+            clicked => {
+                root.toggled();
+            }
+        }
+    }
+
+    // ---- suggestion list ----
+    PopupList {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        visible: root.open;
+        items: root.items;
+        item-count: root.item-count;
+        title: "";
+        show-title: false;
+        // The bubble is as wide as the field: the suggestions are paths.
+        popup-width: root.trigger-width;
+        popup-x: root.trigger-x;
+        popup-y: root.trigger-y + root.trigger-height + 4px;
+
+        item-activated(id) => {
+            root.item-selected(id);
+        }
+    }
+}

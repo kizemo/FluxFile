@@ -9,6 +9,10 @@
 // Batch 120 adds the sort dropdown: the trigger is drawn in the window layer
 // (the status bar leaves the space free) and the popup list is mounted here as
 // well, above the scrim that closes it when the user clicks outside.
+//
+// Batch 121 adds the two generic controls of the dropdown family: the density
+// select of the status bar and the path combobox of the address bar. Both are
+// mounted in the window layer as well, so their popups float above the scrim.
 
 import { Theme } from "theme.slint";
 import { Metrics } from "metrics.slint";
@@ -21,6 +25,8 @@ import { ContextMenu } from "components/context-menu.slint";
 import { ModalDialog } from "components/modal-dialog.slint";
 import { PopupList, PopupMetrics } from "components/popup-list.slint";
 import { Dropdown } from "components/dropdown.slint";
+import { Select } from "components/select.slint";
+import { Combobox } from "components/combobox.slint";
 import { FileEntry, TreeNode, ToastItem, MenuItem, PopupItem } from "models.slint";
 
 export component AppShell inherits Window {
@@ -42,7 +48,6 @@ export component AppShell inherits Window {
     in-out property <[FileEntry]> video-entries;
     in-out property <[FileEntry]> other-entries;
     in-out property <[TreeNode]> tree-nodes;
-    in-out property <string> current-path: "";
     in-out property <string> summary-text: "";
     in-out property <string> selected-text: "";
     in-out property <int> total-count: 0;
@@ -53,6 +58,12 @@ export component AppShell inherits Window {
     // The info panel toggle lives on the page, but the shell needs it to
     // anchor the display options popup.
     in-out property <bool> info-panel-visible: true;
+    // The folder tree of the navigator page: the shell needs it to anchor the
+    // path combobox of the address bar.
+    in-out property <bool> tree-visible: true;
+    // The space the dropdowns of the status bar need on the right hand side
+    // of the summary of the status bar.
+    in property <length> status-right-reserve: 456px;
 
     // ---- overlay state (toast / context menu / modal dialog) ----
     // The counts are carried next to the models because Slint does not expose
@@ -78,6 +89,20 @@ export component AppShell inherits Window {
     in property <int> sort-item-count: 0;
     in property <string> sort-label: "";
     in-out property <bool> sort-menu-visible: false;
+
+    // ---- density select (batch 121) ----
+    in property <[PopupItem]> density-items;
+    in property <int> density-item-count: 0;
+    in property <string> density-label: "";
+    in-out property <bool> density-menu-visible: false;
+
+    // ---- path combobox (batch 121) ----
+    in property <[PopupItem]> combo-items;
+    in property <int> combo-item-count: 0;
+    in-out property <bool> combo-menu-visible: false;
+    // The text of the path field: the Rust side writes the current directory
+    // into it after every navigation.
+    in-out property <string> combo-text: "";
 
     animate sidebar-width {
         duration: Motion.sidebar-width;
@@ -108,6 +133,14 @@ export component AppShell inherits Window {
     // The sort dropdown of the status bar (batch 120).
     callback sort-menu-toggled();
     callback sort-selected(string);
+    // The density select of the status bar (batch 121).
+    callback density-menu-toggled();
+    callback density-selected(string);
+    // The path combobox of the address bar (batch 121).
+    callback combo-toggled();
+    callback combo-text-changed(string);
+    callback combo-item-selected(string);
+    callback combo-accepted(string);
 
     callback drag-window();
     callback minimize();
@@ -140,7 +173,6 @@ export component AppShell inherits Window {
                 video-entries: root.video-entries;
                 other-entries: root.other-entries;
                 tree-nodes: root.tree-nodes;
-                current-path: root.current-path;
                 summary-text: root.summary-text;
                 selected-text: root.selected-text;
                 total-count: root.total-count;
@@ -149,6 +181,8 @@ export component AppShell inherits Window {
                 density-tier: root.density-tier;
                 view-mode: root.view-mode;
                 info-panel-visible <=> root.info-panel-visible;
+                tree-visible <=> root.tree-visible;
+                status-right-reserve: root.status-right-reserve;
 
                 path-activated(path) => {
                     root.path-activated(path);
@@ -258,7 +292,8 @@ export component AppShell inherits Window {
             y: 0;
             width: parent.width;
             height: parent.height;
-            visible: root.menu-visible || root.display-menu-visible || root.sort-menu-visible;
+            visible: root.menu-visible || root.display-menu-visible || root.sort-menu-visible
+                || root.density-menu-visible || root.combo-menu-visible;
             background: transparent;
 
             TouchArea {
@@ -266,6 +301,8 @@ export component AppShell inherits Window {
                     root.menu-visible = false;
                     root.display-menu-visible = false;
                     root.sort-menu-visible = false;
+                    root.density-menu-visible = false;
+                    root.combo-menu-visible = false;
                 }
             }
         }
@@ -351,6 +388,77 @@ export component AppShell inherits Window {
             item-selected(id) => {
                 root.sort-menu-visible = false;
                 root.sort-selected(id);
+            }
+        }
+
+        // The density select (batch 121). It sits in the status bar row, left
+        // of the sort dropdown: the status bar leaves that space free and the
+        // summary of the status bar keeps a reserve for the two dropdowns.
+        Select {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            visible: root.active-page == "navigator";
+            selected-label: root.density-label;
+            title: "密度";
+            items: root.density-items;
+            item-count: root.density-item-count;
+            open: root.density-menu-visible;
+            trigger-x: parent.width
+                - (root.info-panel-visible ? Metrics.info-panel-width : 0px)
+                - 456px;
+            trigger-y: parent.height - Metrics.status-bar-height + 3px;
+            trigger-width: 96px;
+            trigger-height: 22px;
+            popup-width: 120px;
+
+            toggled() => {
+                root.density-menu-toggled();
+            }
+            item-selected(id) => {
+                root.density-menu-visible = false;
+                root.density-selected(id);
+            }
+        }
+
+        // The path combobox (batch 121). The field is drawn over the path
+        // field of the address bar, so the address bar leaves that space
+        // free; the popup opens downwards because the address bar is at the
+        // top of the window.
+        Combobox {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            visible: root.active-page == "navigator";
+            text <=> root.combo-text;
+            items: root.combo-items;
+            item-count: root.combo-item-count;
+            open: root.combo-menu-visible;
+            placeholder: "输入路径";
+            trigger-x: root.sidebar-width
+                + (root.tree-visible ? Metrics.folder-tree-panel-width : 0px)
+                + 124px;
+            trigger-y: Metrics.window-toolbar-height + 8px;
+            trigger-width: parent.width
+                - root.sidebar-width
+                - (root.tree-visible ? Metrics.folder-tree-panel-width : 0px)
+                - (root.info-panel-visible ? Metrics.info-panel-width : 0px)
+                - 264px;
+            trigger-height: 26px;
+
+            toggled() => {
+                root.combo-toggled();
+            }
+            text-changed(text) => {
+                root.combo-text-changed(text);
+            }
+            item-selected(path) => {
+                root.combo-item-selected(path);
+            }
+            accepted(text) => {
+                root.combo-accepted(text);
             }
         }
 

@@ -47,6 +47,9 @@ struct NavState {
     expanded: std::collections::HashSet<String>,
     /// The sort order of the file list (batch 120).
     sort_mode: SortMode,
+    /// The density of the file list (batch 121): the tier the user picked in
+    /// the density select of the status bar.
+    density: String,
 }
 
 /// The sort orders of the file list (batch 120). The folders always come
@@ -673,6 +676,165 @@ fn sort_items(state: &NavState) -> Vec<PopupItem> {
 }
 
 // ---------------------------------------------------------------------------
+// Density select and path combobox (batch 121).
+// ---------------------------------------------------------------------------
+
+/// The density tiers of the file list. The identifiers are the ones the
+/// command line flag `--native-ui-density` uses.
+const DENSITY_OPTIONS: [(&str, &str); 4] = [
+    ("small", "紧凑"),
+    ("medium", "标准"),
+    ("large", "宽松"),
+    ("xlarge", "超宽松"),
+];
+
+/// The label of the density trigger.
+fn density_label(tier: &str) -> &'static str {
+    match tier {
+        "small" => "密度：紧凑",
+        "large" => "密度：宽松",
+        "xlarge" => "密度：超宽松",
+        _ => "密度：标准",
+    }
+}
+
+/// The rows of the density select. The check mark marks the tier in use.
+fn density_items(state: &NavState) -> Vec<PopupItem> {
+    DENSITY_OPTIONS
+        .iter()
+        .map(|(id, label)| PopupItem {
+            id: (*id).to_string().into(),
+            label: (*label).to_string().into(),
+            checked: state.density == *id,
+            toggleable: true,
+        })
+        .collect()
+}
+
+/// The drive roots of the system. The list is read once: the drives of a
+/// machine rarely change while the window lives.
+fn drive_roots() -> &'static Vec<String> {
+    static ROOTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    ROOTS.get_or_init(|| {
+        (b'A'..=b'Z')
+            .filter_map(|letter| {
+                let root = format!("{}:\\", letter as char);
+                if std::path::Path::new(&root).exists() {
+                    Some(root)
+                }
+                else {
+                    None
+                }
+            })
+            .collect()
+    })
+}
+
+/// Adds one suggestion to the list of the path combobox. The suggestion is
+/// skipped when it does not match the filter or when it is already listed.
+fn push_suggestion(
+    items: &mut Vec<PopupItem>,
+    seen: &mut std::collections::HashSet<String>,
+    path: String,
+    label: String,
+    filter: &str,
+) {
+    if !filter.is_empty()
+        && !path.to_lowercase().contains(filter)
+        && !label.to_lowercase().contains(filter)
+    {
+        return;
+    }
+    if !seen.insert(path.to_lowercase()) {
+        return;
+    }
+    items.push(PopupItem {
+        id: path.into(),
+        label: label.into(),
+        checked: false,
+        toggleable: false,
+    });
+}
+
+/// The suggestions of the path combobox: the sub folders of the current
+/// directory, the drive roots of the system and the history of the
+/// navigator.
+///
+/// The filter is the text the user typed. Only the last segment of that text
+/// matters ("C:\Us" filters on "Us"), and the text of the current directory
+/// filters nothing: the field starts with that text, and every suggestion
+/// would be dropped otherwise.
+fn path_suggestions(state: &NavState, text: &str) -> Vec<PopupItem> {
+    const MAX_SUGGESTIONS: usize = 12;
+    const MAX_FOLDERS: usize = 8;
+
+    let current = state.directory.display().to_string();
+    let trimmed = text.trim();
+    let filter = if trimmed.is_empty() || trimmed.eq_ignore_ascii_case(&current) {
+        String::new()
+    }
+    else {
+        trimmed
+            .rsplit(|character| character == '\\' || character == '/')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_lowercase()
+    };
+
+    let mut items: Vec<PopupItem> = Vec::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+    // the sub folders of the current directory
+    let mut folders: Vec<std::path::PathBuf> = Vec::new();
+    if let Ok(reader) = std::fs::read_dir(&state.directory) {
+        for entry in reader.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                folders.push(path);
+            }
+        }
+    }
+    folders.sort();
+    // The filter is applied before the list is cut: a folder that matches must
+    // not be dropped because of its position in the alphabet.
+    let mut matched: Vec<(String, String)> = Vec::new();
+    for path in folders {
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_default();
+        if !filter.is_empty()
+            && !path.display().to_string().to_lowercase().contains(&filter)
+            && !name.to_lowercase().contains(&filter)
+        {
+            continue;
+        }
+        matched.push((path.display().to_string(), name));
+        if matched.len() >= MAX_FOLDERS {
+            break;
+        }
+    }
+    for (path, name) in matched {
+        push_suggestion(&mut items, &mut seen, path, name, &filter);
+    }
+
+    // the drive roots of the system
+    for root in drive_roots() {
+        push_suggestion(&mut items, &mut seen, root.clone(), root.clone(), &filter);
+    }
+
+    // the history of the navigator
+    for path in state.back.iter().chain(state.forward.iter()) {
+        let text = path.display().to_string();
+        push_suggestion(&mut items, &mut seen, text.clone(), text, &filter);
+    }
+
+    items.truncate(MAX_SUGGESTIONS);
+    items
+}
+
+// ---------------------------------------------------------------------------
 // Overlays (batch 118): toast stack, context menu and modal dialog.
 // ---------------------------------------------------------------------------
 
@@ -910,7 +1072,8 @@ fn refresh_view(ui: &AppShell, state: &Arc<Mutex<NavState>>) {
         .collect();
     ui.set_tree_nodes(slint::ModelRc::new(slint::VecModel::<TreeNode>::from(tree)));
 
-    ui.set_current_path(directory.display().to_string().into());
+    // The path field of the address bar shows the current directory.
+    ui.set_combo_text(directory.display().to_string().into());
     ui.set_total_count(count as i32);
     ui.set_summary_text(format!("共 {} 项 · {}", count, format_size(bytes)).into());
     ui.set_selected_index(-1);
@@ -1045,6 +1208,7 @@ fn run_native_ui(
         next_toast_id: 0,
         expanded: std::collections::HashSet::new(),
         sort_mode: SortMode::Name,
+        density: density.to_string(),
     };
     // The tree opens the chain of the starting folder so the folder is visible.
     for path in tree_chain(directory) {
@@ -1065,6 +1229,12 @@ fn run_native_ui(
     ui.set_sort_item_count(sorts.len() as i32);
     ui.set_sort_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(sorts)));
     ui.set_sort_label(slint::SharedString::from(SortMode::Name.label()));
+
+    // The density select carries a snapshot of the density in use.
+    let densities = density_items(&state.lock().unwrap());
+    ui.set_density_item_count(densities.len() as i32);
+    ui.set_density_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(densities)));
+    ui.set_density_label(slint::SharedString::from(density_label(density)));
 
     // The context menu is a fixed action set of the native shell; it is pushed
     // once because the entries never change while the window lives.
@@ -1332,6 +1502,132 @@ fn run_native_ui(
         });
     }
 
+    // ---- density select and path combobox wiring (batch 121) ----
+    {
+        let weak = ui.as_weak();
+        ui.on_density_menu_toggled(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let open = !app.get_density_menu_visible();
+            app.set_density_menu_visible(open);
+            if open {
+                // Only one popup is open at a time.
+                app.set_sort_menu_visible(false);
+                app.set_display_menu_visible(false);
+                app.set_combo_menu_visible(false);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_density_selected(move |id| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let tier = id.as_str().to_string();
+            if !DENSITY_TIERS.contains(&tier.as_str()) {
+                return;
+            }
+            {
+                let mut guard = state.lock().unwrap();
+                guard.density = tier.clone();
+            }
+            // The row height of the list follows the tier, so the list needs
+            // no rebuild.
+            app.set_density_tier(tier.as_str().into());
+            app.set_density_label(slint::SharedString::from(density_label(&tier)));
+            app.set_density_menu_visible(false);
+            let densities = density_items(&state.lock().unwrap());
+            app.set_density_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(densities)));
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_combo_toggled(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let open = !app.get_combo_menu_visible();
+            let text = app.get_combo_text();
+            let suggestions = path_suggestions(&state.lock().unwrap(), text.as_str());
+            let has_items = !suggestions.is_empty();
+            app.set_combo_item_count(suggestions.len() as i32);
+            app.set_combo_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(suggestions)));
+            // A list without a row is not opened: the bubble would be empty.
+            app.set_combo_menu_visible(open && has_items);
+            if open && has_items {
+                app.set_sort_menu_visible(false);
+                app.set_display_menu_visible(false);
+                app.set_density_menu_visible(false);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_combo_text_changed(move |text| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let suggestions = path_suggestions(&state.lock().unwrap(), text.as_str());
+            let has_items = !suggestions.is_empty();
+            app.set_combo_item_count(suggestions.len() as i32);
+            app.set_combo_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(suggestions)));
+            // The list of the suggestions follows the typing. A list without a
+            // row is not opened: the bubble would be empty.
+            app.set_combo_menu_visible(has_items);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_combo_item_selected(move |path| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            app.set_combo_menu_visible(false);
+            navigate_to(&app, &state, std::path::Path::new(path.as_str()));
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_combo_accepted(move |text| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let trimmed = text.trim();
+            if trimmed.is_empty() {
+                return;
+            }
+            // A relative name is resolved against the directory the browser
+            // shows, so typing "zeta" opens the child "zeta" of that folder.
+            // A path that carries a drive prefix is left to Windows: it means
+            // "the current folder of that drive".
+            let raw = std::path::PathBuf::from(trimmed);
+            let has_drive_prefix = matches!(
+                raw.components().next(),
+                Some(std::path::Component::Prefix(_))
+            );
+            let target = if raw.is_absolute() || has_drive_prefix {
+                raw
+            } else {
+                let base = { state.lock().unwrap().directory.clone() };
+                base.join(raw)
+            };
+            if target.is_dir() {
+                app.set_combo_menu_visible(false);
+                navigate_to(&app, &state, &target);
+            }
+            else {
+                push_toast(&app, &state, "打开失败", "目录不存在", "error");
+            }
+        });
+    }
+
     // ---- overlay wiring (batch 118) ----
     {
         let weak = ui.as_weak();
@@ -1375,7 +1671,19 @@ fn run_native_ui(
             if trimmed.is_empty() {
                 return;
             }
-            let target = std::path::PathBuf::from(trimmed);
+            // The same rule as the address box: a relative name is resolved
+            // against the directory the browser shows.
+            let raw = std::path::PathBuf::from(trimmed);
+            let has_drive_prefix = matches!(
+                raw.components().next(),
+                Some(std::path::Component::Prefix(_))
+            );
+            let target = if raw.is_absolute() || has_drive_prefix {
+                raw
+            } else {
+                let base = { state.lock().unwrap().directory.clone() };
+                base.join(raw)
+            };
             if target.is_dir() {
                 navigate_to(&app, &state, &target);
                 push_toast(&app, &state, "已打开文件夹", trimmed, "success");

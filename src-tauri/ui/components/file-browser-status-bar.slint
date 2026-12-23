@@ -22,6 +22,9 @@ export component FileBrowserStatusBar inherits Rectangle {
     in property <string> summary-text: "";
     in property <string> selected-text: "";
     in property <int> total-count: 0;
+    // The space the dropdowns of the status bar (the density select and the
+    // sort dropdown) need on the right hand side of the summary.
+    in property <length> right-reserve: 0px;
 
     callback select-all();
     callback clear-selection();
@@ -42,7 +45,7 @@ export component FileBrowserStatusBar inherits Rectangle {
     Text {
         x: 12px;
         y: 0;
-        width: parent.width / 2 - 12px;
+        width: max(120px, parent.width - 24px - root.right-reserve);
         height: parent.height;
         text: root.selected-text != "" ? root.selected-text : root.summary-text;
         font-size: 11px;

@@ -29,7 +29,6 @@ export component NavigatorPage inherits Rectangle {
     in property <[FileEntry]> video-entries;
     in property <[FileEntry]> other-entries;
     in property <[TreeNode]> tree-nodes;
-    in property <string> current-path: "";
     in property <string> summary-text: "";
     in property <string> selected-text: "";
     in property <int> total-count: 0;
@@ -40,6 +39,9 @@ export component NavigatorPage inherits Rectangle {
 
     in-out property <bool> info-panel-visible: true;
     in-out property <bool> tree-visible: true;
+    // The space the dropdowns of the status bar need on the right hand side
+    // of the summary.
+    in property <length> status-right-reserve: 456px;
 
     callback path-activated(string);
     // The tree chevron expands or collapses a node (batch 120).
@@ -158,6 +160,7 @@ export component NavigatorPage inherits Rectangle {
             summary-text: root.summary-text;
             selected-text: root.selected-text;
             total-count: root.total-count;
+            right-reserve: root.status-right-reserve;
 
             select-all() => {
                 root.select-all();
@@ -177,7 +180,6 @@ export component NavigatorPage inherits Rectangle {
             y: 0;
             width: parent.width;
             height: Metrics.address-bar-height;
-            current-path: root.current-path;
             view-mode: root.view-mode;
             info-panel-visible: root.info-panel-visible;
 

@@ -8,6 +8,10 @@
 //
 // Batch 119 added the tooltips of the navigation buttons and the view switch
 // that picks the list view or the grid view.
+//
+// Batch 121 replaced the path field with the path combobox of the application
+// shell: the field is an editable control with a suggestion list, and such a
+// control has to live in the window layer.
 
 import { Theme } from "../theme.slint";
 import { Metrics } from "../metrics.slint";
@@ -17,7 +21,6 @@ import { Tooltip } from "./tooltip.slint";
 import { ViewModeSwitch } from "./view-mode-switch.slint";
 
 export component FileBrowserAddressBar inherits Rectangle {
-    in property <string> current-path: "";
     in property <string> view-mode: "list";
     in-out property <bool> info-panel-visible: true;
 
@@ -145,29 +148,11 @@ export component FileBrowserAddressBar inherits Rectangle {
     }
 
     // ---- path field ----
-    Rectangle {
-        x: 124px;
-        y: (parent.height - 26px) / 2;
-        width: parent.width - 264px;
-        height: 26px;
-        border-radius: Theme.radius-sm;
-        border-width: 1px;
-        border-color: Theme.palette.border;
-        background: Theme.palette.input;
-
-        Text {
-            x: 10px;
-            y: 0;
-            width: parent.width - 20px;
-            height: parent.height;
-            text: root.current-path;
-            font-size: 12px;
-            font-weight: 400;
-            color: Theme.palette.foreground;
-            vertical-alignment: center;
-            overflow: elide;
-        }
-    }
+    // The path field itself is drawn by the path combobox of the application
+    // shell (batch 121): the combobox is a popup control, so it has to live
+    // in the window layer, above the scrim that closes the popups. The space
+    // is reserved here: the address bar leaves the room between the
+    // navigation buttons and the view switch empty.
 
     // ---- view switch (list / grid) ----
     ViewModeSwitch {

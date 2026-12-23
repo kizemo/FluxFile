@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Shared trigger of the dropdown family (batch 121). The dropdown, the select
+// and the sort menu draw their button through this component, so the padding,
+// the font size and the hover paint live in one place.
+//
+// The trigger is placed in window coordinates: the owner of the control decides
+// where the button sits, the popup is anchored to it.
+
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Icon } from "./icon.slint";
+
+export component DropdownTrigger inherits Rectangle {
+    in property <string> label: "";
+    // The placeholder is shown while nothing is selected.
+    in property <string> placeholder: "";
+    in property <bool> open: false;
+    in property <length> trigger-x: 0px;
+    in property <length> trigger-y: 0px;
+    in property <length> trigger-width: 70px;
+    in property <length> trigger-height: 22px;
+    // A control with its own text field (the combobox) hides the chevron.
+    in property <bool> show-chevron: true;
+
+    callback clicked();
+
+    background: transparent;
+
+    Rectangle {
+        x: root.trigger-x;
+        y: root.trigger-y;
+        width: root.trigger-width;
+        height: root.trigger-height;
+        border-radius: Theme.radius-sm;
+        background: trigger-area.has-hover ? Theme.palette.state-hover : transparent;
+
+        Text {
+            x: 4px;
+            y: 0;
+            width: parent.width - (root.show-chevron ? 22px : 8px);
+            height: parent.height;
+            text: root.label != "" ? root.label : root.placeholder;
+            font-size: 11px;
+            font-weight: 400;
+            color: root.label != "" ? Theme.palette.toolbar-action-foreground : Theme.palette.muted-foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Icon {
+            x: parent.width - 18px;
+            y: 4px;
+            width: 14px;
+            height: 14px;
+            visible: root.show-chevron;
+            commands: Icons.chevron-down;
+            icon-color: Theme.palette.toolbar-action-foreground;
+            stroke-width: 1.5px;
+        }
+
+        trigger-area := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.clicked();
+            }
+        }
+    }
+}

@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Select control (batch 121): the single select of the native UI. The trigger
+// shows the label of the selected entry and the popup marks it with a check
+// mark.
+//
+// The owner of the control builds the model: `checked` carries the state of
+// the mark and `toggleable` tells the kernel to draw the check box. The
+// control owns the selected id and updates it when the user picks another
+// entry; the owner rebuilds the model afterwards, so the check mark follows.
+//
+// Like the dropdown the select is mounted in the window layer of the
+// application shell: a popup nested in a page would be painted below the
+// scrim that closes it.
+
+import { PopupList, PopupMetrics } from "./popup-list.slint";
+import { PopupItem } from "../models.slint";
+import { DropdownTrigger } from "./dropdown-trigger.slint";
+import { Theme } from "../theme.slint";
+
+export component Select inherits Rectangle {
+    in property <[PopupItem]> items;
+    in property <int> item-count: 0;
+    // The id of the selected entry. The control keeps it up to date; the
+    // owner of the control owns the truth and rebuilds the model.
+    in-out property <string> selected-id: "";
+    // The label of the selected entry: the owner formats it.
+    in property <string> selected-label: "";
+    // Shown while nothing is selected.
+    in property <string> placeholder: "";
+    in property <string> title: "";
+    in property <bool> open: false;
+
+    in property <length> trigger-x: 0px;
+    in property <length> trigger-y: 0px;
+    in property <length> trigger-width: 70px;
+    in property <length> trigger-height: 22px;
+    // The width of the bubble: the shared default, or a narrower one for a
+    // select with short labels.
+    in property <length> popup-width: PopupMetrics.width;
+    // The selects of this batch sit in the bottom row, so the popup opens
+    // upwards.
+    in property <bool> open-upwards: true;
+
+    callback toggled();
+    callback item-selected(string);
+
+    property <length> popup-height: PopupMetrics.title-height
+        + root.item-count * PopupMetrics.row-height
+        + PopupMetrics.padding * 2;
+
+    background: transparent;
+
+    // ---- trigger button ----
+    DropdownTrigger {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        label: root.selected-label;
+        placeholder: root.placeholder;
+        open: root.open;
+        trigger-x: root.trigger-x;
+        trigger-y: root.trigger-y;
+        trigger-width: root.trigger-width;
+        trigger-height: root.trigger-height;
+
+        clicked() => {
+            root.toggled();
+        }
+    }
+
+    // The trigger gets an accent frame while its popup is open, so the user
+    // sees which control the list belongs to.
+    Rectangle {
+        x: root.trigger-x;
+        y: root.trigger-y;
+        width: root.trigger-width;
+        height: root.trigger-height;
+        visible: root.open;
+        border-radius: Theme.radius-sm;
+        border-width: 1px;
+        border-color: Theme.palette.primary;
+        background: transparent;
+    }
+
+    // ---- popup list ----
+    PopupList {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        visible: root.open;
+        items: root.items;
+        item-count: root.item-count;
+        title: root.title;
+        popup-width: root.popup-width;
+        popup-x: root.trigger-x;
+        popup-y: root.open-upwards
+            ? root.trigger-y - root.popup-height - 4px
+            : root.trigger-y + root.trigger-height + 4px;
+
+        item-activated(id) => {
+            root.selected-id = id;
+            root.item-selected(id);
+        }
+        item-toggled(id, checked) => {
+            root.selected-id = id;
+            root.item-selected(id);
+        }
+    }
+}

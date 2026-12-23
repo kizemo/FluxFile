@@ -10,6 +10,9 @@
 // and the popup never leaves the window frame.  `PopupMetrics` is exported so
 // the owner of the popup can compute the anchor point before the kernel is
 // placed.
+//
+// Batch 121 added `popup-width` (the path combobox needs a wide bubble) and
+// `show-title` (the combobox drops the title row).
 
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
@@ -30,11 +33,17 @@ export component PopupList inherits Rectangle {
     // Top left corner of the bubble inside the component root.
     in property <length> popup-x: 0px;
     in property <length> popup-y: 0px;
+    // The width of the bubble: the shared default, or the width of the field
+    // the popup is anchored to.
+    in property <length> popup-width: PopupMetrics.width;
+    // The title row takes 28px; a popup without a title drops the row.
+    in property <bool> show-title: true;
 
     callback item-activated(string);
     callback item-toggled(string, bool);
 
-    property <length> popup-height: PopupMetrics.title-height
+    property <length> title-height: root.show-title ? PopupMetrics.title-height : 0px;
+    property <length> popup-height: root.title-height
         + root.item-count * PopupMetrics.row-height
         + PopupMetrics.padding * 2;
 
@@ -42,9 +51,9 @@ export component PopupList inherits Rectangle {
 
     Rectangle {
         // Keep the bubble inside the window: the padding is the margin.
-        x: max(PopupMetrics.padding, min(root.popup-x, parent.width - PopupMetrics.width - PopupMetrics.padding));
+        x: max(PopupMetrics.padding, min(root.popup-x, parent.width - root.popup-width - PopupMetrics.padding));
         y: max(PopupMetrics.padding, min(root.popup-y, parent.height - root.popup-height - PopupMetrics.padding));
-        width: PopupMetrics.width;
+        width: root.popup-width;
         height: root.popup-height;
         background: Theme.palette.overlay-surface;
         border-width: 1px;
@@ -56,7 +65,8 @@ export component PopupList inherits Rectangle {
             x: PopupMetrics.padding + 4px;
             y: 0;
             width: parent.width - PopupMetrics.padding * 2 - 8px;
-            height: PopupMetrics.title-height;
+            height: root.title-height;
+            visible: root.show-title;
             text: root.title;
             font-size: 11px;
             font-weight: 600;
@@ -68,7 +78,7 @@ export component PopupList inherits Rectangle {
         // ---- item rows ----
         for item[i] in root.items : Rectangle {
             x: PopupMetrics.padding;
-            y: PopupMetrics.title-height + i * PopupMetrics.row-height;
+            y: root.title-height + i * PopupMetrics.row-height;
             width: parent.width - PopupMetrics.padding * 2;
             height: PopupMetrics.row-height;
             background: row-hover.has-hover ? Theme.palette.state-hover : transparent;
