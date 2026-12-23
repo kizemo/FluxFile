@@ -55,7 +55,21 @@ struct NavState {
     view_mode: String,
     /// The color theme the settings page select shows (batch 122).
     theme: String,
+    /// Which keyboard shortcuts of the shell are active (batch 123). The order
+    /// follows SHORTCUT_IDS.
+    shortcuts: [bool; 6],
 }
+
+/// The keyboard shortcuts of the native shell (batch 123). The settings page
+/// shows one switch per entry, in this order.
+const SHORTCUT_IDS: [&str; 6] = [
+    "back",
+    "forward",
+    "up",
+    "refresh",
+    "select_all",
+    "clear_selection",
+];
 
 /// The sort orders of the file list (batch 120). The folders always come
 /// first, the order applies inside the group.
@@ -1281,6 +1295,7 @@ fn run_native_ui(
         density: density.to_string(),
         view_mode: view_mode.to_string(),
         theme: theme_id.to_string(),
+        shortcuts: [true; 6],
     };
     // The tree opens the chain of the starting folder so the folder is visible.
     for path in tree_chain(directory) {
@@ -1312,6 +1327,14 @@ fn run_native_ui(
     // the state of the display options popup (batch 122).
     ui.set_settings_category("general".into());
     ui.set_show_hidden_setting(false);
+
+    // The shortcut switches of the settings page start enabled (batch 123).
+    ui.set_kb_back_enabled(true);
+    ui.set_kb_forward_enabled(true);
+    ui.set_kb_up_enabled(true);
+    ui.set_kb_refresh_enabled(true);
+    ui.set_kb_select_all_enabled(true);
+    ui.set_kb_clear_selection_enabled(true);
 
     // The theme select of the settings page carries a snapshot of the theme
     // in use.
@@ -1854,6 +1877,64 @@ fn run_native_ui(
             let options = display_items(&state.lock().unwrap());
             app.set_display_items(slint::ModelRc::new(slint::VecModel::<PopupItem>::from(options)));
             refresh_view(&app, &state);
+        });
+    }
+
+    // ---- keyboard shortcuts (batch 123) ----
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_shortcut_toggled(move |id, checked| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let Some(index) = SHORTCUT_IDS.iter().position(|entry| *entry == id.as_str()) else {
+                return;
+            };
+            {
+                let mut guard = state.lock().unwrap();
+                guard.shortcuts[index] = checked;
+            }
+            match index {
+                0 => app.set_kb_back_enabled(checked),
+                1 => app.set_kb_forward_enabled(checked),
+                2 => app.set_kb_up_enabled(checked),
+                3 => app.set_kb_refresh_enabled(checked),
+                4 => app.set_kb_select_all_enabled(checked),
+                5 => app.set_kb_clear_selection_enabled(checked),
+                _ => {}
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_shortcut_triggered(move |id| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            // A switch that is off makes the key scope reject the key, but the
+            // state is checked again so a stale key event cannot fire it.
+            let active = {
+                let guard = state.lock().unwrap();
+                SHORTCUT_IDS
+                    .iter()
+                    .position(|entry| *entry == id.as_str())
+                    .map(|index| guard.shortcuts[index])
+                    .unwrap_or(false)
+            };
+            if !active {
+                return;
+            }
+            match id.as_str() {
+                "back" => go_back(&app, &state),
+                "forward" => go_forward(&app, &state),
+                "up" => go_up(&app, &state),
+                "refresh" => refresh_view(&app, &state),
+                "select_all" => app.invoke_select_all(),
+                "clear_selection" => app.invoke_clear_selection(),
+                _ => {}
+            }
         });
     }
 

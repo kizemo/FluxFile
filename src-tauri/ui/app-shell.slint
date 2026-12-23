@@ -35,6 +35,9 @@ import { FileEntry, TreeNode, ToastItem, MenuItem, PopupItem } from "models.slin
 
 export component AppShell inherits Window {
     title: "FluxFile";
+    // The key scope below receives the initial focus so the shortcuts work
+    // right after the window opens (batch 123).
+    forward-focus: shortcut-scope;
     icon: @image-url("../../src/assets/icons/logo-1024x1024-dark.png");
     no-frame: true;
     background: Theme.palette.background-3;
@@ -122,6 +125,16 @@ export component AppShell inherits Window {
     in property <string> view-label: "";
     in-out property <bool> view-menu-visible: false;
 
+    // ---- keyboard shortcuts (batch 123) ----
+    // One switch per shortcut; the settings page mirrors these and the key
+    // scope below only consumes a key while its switch is on.
+    in-out property <bool> kb-back-enabled: true;
+    in-out property <bool> kb-forward-enabled: true;
+    in-out property <bool> kb-up-enabled: true;
+    in-out property <bool> kb-refresh-enabled: true;
+    in-out property <bool> kb-select-all-enabled: true;
+    in-out property <bool> kb-clear-selection-enabled: true;
+
     animate sidebar-width {
         duration: Motion.sidebar-width;
         easing: ease-out-quint;
@@ -165,6 +178,11 @@ export component AppShell inherits Window {
     callback view-menu-toggled();
     callback view-selected(string);
     callback hidden-setting-toggled(bool);
+    // The shortcuts card turns one shortcut on or off (batch 123).
+    callback shortcut-toggled(string, bool);
+    // The key scope reports a pressed shortcut; the Rust side checks the
+    // switch again and runs the action.
+    callback shortcut-triggered(string);
 
     callback drag-window();
     callback minimize();
@@ -262,6 +280,12 @@ export component AppShell inherits Window {
                 view-label: root.view-label;
                 theme-open: root.theme-menu-visible;
                 view-open: root.view-menu-visible;
+                shortcut-back-enabled <=> root.kb-back-enabled;
+                shortcut-forward-enabled <=> root.kb-forward-enabled;
+                shortcut-up-enabled <=> root.kb-up-enabled;
+                shortcut-refresh-enabled <=> root.kb-refresh-enabled;
+                shortcut-select-all-enabled <=> root.kb-select-all-enabled;
+                shortcut-clear-selection-enabled <=> root.kb-clear-selection-enabled;
 
                 category-selected(cat) => {
                     root.settings-category = cat;
@@ -271,6 +295,9 @@ export component AppShell inherits Window {
                 }
                 hidden-toggled(value) => {
                     root.hidden-setting-toggled(value);
+                }
+                shortcut-toggled(id, value) => {
+                    root.shortcut-toggled(id, value);
                 }
             }
 
@@ -603,6 +630,50 @@ export component AppShell inherits Window {
             dialog-cancel() => {
                 root.dialog-visible = false;
             }
+        }
+    }
+
+    // ---- keyboard shortcuts (batch 123) ----
+    // The window has no other focusable element on the navigator page, so the
+    // key scope keeps the initial focus. A shortcut that is switched off is
+    // rejected, which leaves the key to the rest of the window.
+    shortcut-scope := FocusScope {
+        x: 0;
+        y: 0;
+        width: 1px;
+        height: 1px;
+        focus-on-click: false;
+
+        key-pressed(event) => {
+            if (event.text == Key.Escape && root.kb-clear-selection-enabled) {
+                root.shortcut-triggered("clear_selection");
+                return accept;
+            }
+            if (event.text == Key.F5 && root.kb-refresh-enabled) {
+                root.shortcut-triggered("refresh");
+                return accept;
+            }
+            if (event.text == Key.Backspace && root.kb-up-enabled) {
+                root.shortcut-triggered("up");
+                return accept;
+            }
+            if (event.modifiers.alt && event.text == Key.LeftArrow && root.kb-back-enabled) {
+                root.shortcut-triggered("back");
+                return accept;
+            }
+            if (event.modifiers.alt && event.text == Key.RightArrow && root.kb-forward-enabled) {
+                root.shortcut-triggered("forward");
+                return accept;
+            }
+            if (event.modifiers.alt && event.text == Key.UpArrow && root.kb-up-enabled) {
+                root.shortcut-triggered("up");
+                return accept;
+            }
+            if (event.modifiers.control && (event.text == Key.A || event.text == "\u{1}") && root.kb-select-all-enabled) {
+                root.shortcut-triggered("select_all");
+                return accept;
+            }
+            return reject;
         }
     }
 }

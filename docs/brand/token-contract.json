@@ -71,13 +71,8 @@
     "--family-split",
     "--family-tree",
     "--icon-stroke",
-    "--list-header-bg",
-    "--list-header-border",
-    "--list-header-foreground",
     "--moss",
     "--moss-soft",
-    "--tab-idle-bg",
-    "--tab-idle-border",
     "--terra",
     "--terra-soft"
   ],

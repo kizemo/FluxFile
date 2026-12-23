@@ -138,4 +138,10 @@
   --toolbar-action-foreground: 12 40% 62%;
   --switch-checked-background: 32 28% 62%;
   --row-file-bg: 225 10% 16%;
+  --tab-idle-bg: 223.64 11.34% 19.02%;
+  --tab-idle-border: 221.54 10.08% 25.29%;
+  --list-header-bg: 222.86 10.14% 13.53%;
+  --list-header-border: 218.2 9.57% 22.55%;
+  --list-header-foreground: 220 11.63% 74.71%;
+  --tab-idle-foreground: 217.5 11.27% 72.16%;
 }

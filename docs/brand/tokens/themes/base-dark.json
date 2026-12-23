@@ -555,6 +555,72 @@
             16
           ]
         }
+      },
+      "tab-idle-bg": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            223.64,
+            11.34,
+            19.02
+          ]
+        }
+      },
+      "tab-idle-border": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            221.54,
+            10.08,
+            25.29
+          ]
+        }
+      },
+      "list-header-bg": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            222.86,
+            10.14,
+            13.53
+          ]
+        }
+      },
+      "list-header-border": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            218.2,
+            9.57,
+            22.55
+          ]
+        }
+      },
+      "list-header-foreground": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            220,
+            11.63,
+            74.71
+          ]
+        }
+      },
+      "tab-idle-foreground": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "hsl",
+          "components": [
+            217.5,
+            11.27,
+            72.16
+          ]
+        }
       }
     }
   }
