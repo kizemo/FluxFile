@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Native grid / card view of the navigator page (batch 117). Mirrors
+// src/modules/navigator/components/file-browser/file-browser-grid-view.vue:
+// sections dirs -> images -> videos -> others, each with a 42px header row
+// followed by card rows; 12px gap between columns and rows; column count is
+// `max(1, floor((width + gap) / (minColWidth + gap)))` where minColWidth follows
+// the locked density tiers 170/225/300/420.
+//
+// The Rust side partitions the listing into the four section models, so this
+// component only positions cards and reports selection / activation. Row
+// index math stays inside each repeated block (never `root.height`).
+
+import { Theme } from "../theme.slint";
+import { Metrics } from "../metrics.slint";
+import { FileEntry } from "../models.slint";
+import { FileBrowserGridSectionBar } from "./file-browser-grid-section-bar.slint";
+import { FileBrowserGridCard } from "./file-browser-grid-card.slint";
+
+export component FileBrowserGridView inherits Rectangle {
+    in property <[FileEntry]> dir-entries;
+    in property <[FileEntry]> image-entries;
+    in property <[FileEntry]> video-entries;
+    in property <[FileEntry]> other-entries;
+    in property <int> total-count: 0;
+    in property <int> selected-index: -1;
+    in property <int> selected-count: 0;
+    in property <string> density-tier: "medium";
+
+    callback row-selected(int);
+    callback entry-activated(string);
+
+    property <length> gap: 12px;
+    property <length> pad: 12px;
+    property <length> content-width: root.width - 24px;
+    property <length> min-col: root.density-tier == "small" ? Metrics.grid-min-column-small
+        : root.density-tier == "large" ? Metrics.grid-min-column-large
+        : root.density-tier == "xlarge" ? Metrics.grid-min-column-xlarge
+        : Metrics.grid-min-column-medium;
+    property <length> media-height: root.density-tier == "small" ? Metrics.grid-card-height-small
+        : root.density-tier == "large" ? Metrics.grid-card-height-large
+        : root.density-tier == "xlarge" ? Metrics.grid-card-height-xlarge
+        : Metrics.grid-card-height-medium;
+    property <int> cols: Math.max(1, Math.floor((root.content-width + root.gap) / (root.min-col + root.gap)));
+    property <length> card-width: (root.content-width - (root.cols - 1) * root.gap) / root.cols;
+
+    property <int> dir-count: root.dir-entries.length;
+    property <int> image-count: root.image-entries.length;
+    property <int> video-count: root.video-entries.length;
+    property <int> other-count: root.other-entries.length;
+
+    property <int> dir-rows: root.dir-count == 0 ? 0 : Math.floor((root.dir-count + root.cols - 1) / root.cols);
+    property <int> image-rows: root.image-count == 0 ? 0 : Math.floor((root.image-count + root.cols - 1) / root.cols);
+    property <int> video-rows: root.video-count == 0 ? 0 : Math.floor((root.video-count + root.cols - 1) / root.cols);
+    property <int> other-rows: root.other-count == 0 ? 0 : Math.floor((root.other-count + root.cols - 1) / root.cols);
+
+    property <length> header-slot: 42px + root.gap;
+
+    property <length> dirs-header-y: 8px;
+    property <length> dirs-cards-y: root.dirs-header-y + root.header-slot;
+    property <length> dirs-height: root.dir-count == 0 ? 0px
+        : root.header-slot + root.dir-rows * (Metrics.grid-dir-card-height + root.gap);
+
+    property <length> images-header-y: root.dirs-header-y + root.dirs-height;
+    property <length> images-cards-y: root.images-header-y + root.header-slot;
+    property <length> images-height: root.image-count == 0 ? 0px
+        : root.header-slot + root.image-rows * (root.media-height + root.gap);
+
+    property <length> videos-header-y: root.images-header-y + root.images-height;
+    property <length> videos-cards-y: root.videos-header-y + root.header-slot;
+    property <length> videos-height: root.video-count == 0 ? 0px
+        : root.header-slot + root.video-rows * (root.media-height + root.gap);
+
+    property <length> others-header-y: root.videos-header-y + root.videos-height;
+    property <length> others-cards-y: root.others-header-y + root.header-slot;
+    property <length> others-height: root.other-count == 0 ? 0px
+        : root.header-slot + root.other-rows * (Metrics.grid-file-card-height + root.gap);
+
+    property <length> content-height: root.others-header-y + root.others-height + 8px;
+
+    property <bool> all-selected: root.selected-count > 0 && root.selected-count == root.total-count;
+
+    background: Theme.palette.background;
+    clip: true;
+
+    Flickable {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        viewport-width: root.width;
+        viewport-height: root.content-height;
+        interactive: true;
+
+        // ---- dirs section ----
+        FileBrowserGridSectionBar {
+            x: root.pad;
+            y: root.dirs-header-y;
+            width: root.content-width;
+            height: 42px;
+            label: "文件夹";
+            count: root.dir-count;
+            visible: root.dir-count > 0;
+        }
+
+        for entry[i] in root.dir-entries : FileBrowserGridCard {
+            x: root.pad + (i - Math.floor(i / root.cols) * root.cols) * (root.card-width + root.gap);
+            y: root.dirs-cards-y + Math.floor(i / root.cols) * (Metrics.grid-dir-card-height + root.gap);
+            width: root.card-width;
+            height: Metrics.grid-dir-card-height;
+            entry: entry;
+            variant: "dir";
+            selected: (root.selected-index == entry.source_index) || root.all-selected;
+
+            card-selected() => {
+                root.row-selected(entry.source_index);
+            }
+            card-activated() => {
+                root.entry-activated(entry.path);
+            }
+        }
+
+        // ---- images section ----
+        FileBrowserGridSectionBar {
+            x: root.pad;
+            y: root.images-header-y;
+            width: root.content-width;
+            height: 42px;
+            label: "图片";
+            count: root.image-count;
+            visible: root.image-count > 0;
+        }
+
+        for entry[i] in root.image-entries : FileBrowserGridCard {
+            x: root.pad + (i - Math.floor(i / root.cols) * root.cols) * (root.card-width + root.gap);
+            y: root.images-cards-y + Math.floor(i / root.cols) * (root.media-height + root.gap);
+            width: root.card-width;
+            height: root.media-height;
+            entry: entry;
+            variant: "image";
+            selected: (root.selected-index == entry.source_index) || root.all-selected;
+
+            card-selected() => {
+                root.row-selected(entry.source_index);
+            }
+            card-activated() => {
+                root.entry-activated(entry.path);
+            }
+        }
+
+        // ---- videos section ----
+        FileBrowserGridSectionBar {
+            x: root.pad;
+            y: root.videos-header-y;
+            width: root.content-width;
+            height: 42px;
+            label: "视频";
+            count: root.video-count;
+            visible: root.video-count > 0;
+        }
+
+        for entry[i] in root.video-entries : FileBrowserGridCard {
+            x: root.pad + (i - Math.floor(i / root.cols) * root.cols) * (root.card-width + root.gap);
+            y: root.videos-cards-y + Math.floor(i / root.cols) * (root.media-height + root.gap);
+            width: root.card-width;
+            height: root.media-height;
+            entry: entry;
+            variant: "video";
+            selected: (root.selected-index == entry.source_index) || root.all-selected;
+
+            card-selected() => {
+                root.row-selected(entry.source_index);
+            }
+            card-activated() => {
+                root.entry-activated(entry.path);
+            }
+        }
+
+        // ---- others section ----
+        FileBrowserGridSectionBar {
+            x: root.pad;
+            y: root.others-header-y;
+            width: root.content-width;
+            height: 42px;
+            label: "其他文件";
+            count: root.other-count;
+            visible: root.other-count > 0;
+        }
+
+        for entry[i] in root.other-entries : FileBrowserGridCard {
+            x: root.pad + (i - Math.floor(i / root.cols) * root.cols) * (root.card-width + root.gap);
+            y: root.others-cards-y + Math.floor(i / root.cols) * (Metrics.grid-file-card-height + root.gap);
+            width: root.card-width;
+            height: Metrics.grid-file-card-height;
+            entry: entry;
+            variant: "other";
+            selected: (root.selected-index == entry.source_index) || root.all-selected;
+
+            card-selected() => {
+                root.row-selected(entry.source_index);
+            }
+            card-activated() => {
+                root.entry-activated(entry.path);
+            }
+        }
+    }
+}

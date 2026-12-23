@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Grid card (batch 117). Mirrors
+// src/modules/navigator/components/file-browser/file-browser-grid-card.vue:
+//   dir   -> 52px row card, row-dir-bg, 24px primary folder icon, name + meta
+//   other -> 86px card, 24px muted file icon top-left, name + meta at bottom
+//   image / video -> media-height card; without thumbnails falls back to the
+//            48px muted icon top-left and a bottom black gradient with white
+//            name + meta (the `--icon-full` fallback in the Vue source)
+// Selection paints primary/20% fill + 2px primary/60% inset ring; hover paints
+// foreground/5%. Sizes come from metrics.slint (locked density tiers).
+
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Icon } from "./icon.slint";
+import { FileEntry } from "../models.slint";
+
+export component FileBrowserGridCard inherits Rectangle {
+    in property <FileEntry> entry;
+    in property <string> variant: "other";
+    in property <bool> selected: false;
+
+    callback card-selected();
+    callback card-activated();
+
+    property <bool> hovered: ta.has-hover;
+    property <bool> is-dir: root.variant == "dir";
+    property <bool> is-media: root.variant == "image" || root.variant == "video";
+    property <string> meta-text: root.entry.size == "" ? root.entry.ext : root.entry.ext + " · " + root.entry.size;
+
+    background: root.is-dir ? Theme.palette.row-dir-bg : Theme.palette.background-2;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.palette.border;
+    clip: true;
+
+    // hover tint (painted under the card content)
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: Theme.palette.grid-hover-fill;
+        visible: root.hovered && !root.selected;
+        border-radius: Theme.radius-md;
+    }
+
+    // selection fill (under the card content)
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: Theme.palette.grid-selected-fill;
+        visible: root.selected;
+        border-radius: Theme.radius-md;
+    }
+
+    // ---- directory card: 52px row ----
+    if root.is-dir : Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: transparent;
+
+        Icon {
+            x: 12px;
+            y: (root.height - 24px) / 2;
+            width: 24px;
+            height: 24px;
+            commands: Icons.folder;
+            icon-color: Theme.palette.primary;
+            stroke-width: 1.5px;
+        }
+
+        Text {
+            x: 46px;
+            y: 7px;
+            width: root.width - 58px;
+            height: 19px;
+            text: root.entry.name;
+            font-size: 13px;
+            font-weight: 500;
+            color: Theme.palette.foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Text {
+            x: 46px;
+            y: 26px;
+            width: root.width - 58px;
+            height: 16px;
+            text: root.entry.size == "" ? "文件夹" : root.entry.size;
+            font-size: 11px;
+            font-weight: 400;
+            color: Theme.palette.muted-foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    // ---- non-media file card: 86px card ----
+    if !root.is-dir && !root.is-media : Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: transparent;
+
+        Icon {
+            x: 8px;
+            y: 8px;
+            width: 24px;
+            height: 24px;
+            commands: Icons.file;
+            icon-color: Theme.palette.muted-foreground;
+            stroke-width: 1.5px;
+        }
+
+        Text {
+            x: 10px;
+            y: root.height - 42px;
+            width: root.width - 20px;
+            height: 18px;
+            text: root.entry.name;
+            font-size: 13px;
+            font-weight: 500;
+            color: Theme.palette.foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Text {
+            x: 10px;
+            y: root.height - 22px;
+            width: root.width - 20px;
+            height: 14px;
+            text: root.meta-text;
+            font-size: 11px;
+            font-weight: 400;
+            color: Theme.palette.muted-foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    // ---- image / video card (no thumbnail yet: --icon-full fallback) ----
+    if root.is-media : Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: transparent;
+
+        Icon {
+            x: 8px;
+            y: 8px;
+            width: 48px;
+            height: 48px;
+            commands: Icons.file;
+            icon-color: Theme.palette.muted-foreground;
+            stroke-width: 1.25px;
+        }
+
+        // bottom gradient: transparent at the top -> black 80% at the bottom
+        Rectangle {
+            x: 0;
+            y: root.height - 48px;
+            width: root.width;
+            height: 48px;
+            background: @linear-gradient(180deg,
+                Theme.palette.grid-media-overlay-end 0%,
+                Theme.palette.grid-media-overlay-start 100%);
+        }
+
+        Text {
+            x: 10px;
+            y: root.height - 40px;
+            width: root.width - 20px;
+            height: 18px;
+            text: root.entry.name;
+            font-size: 13px;
+            font-weight: 500;
+            color: Theme.palette.light;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Text {
+            x: 10px;
+            y: root.height - 21px;
+            width: root.width - 20px;
+            height: 14px;
+            text: root.meta-text;
+            font-size: 11px;
+            font-weight: 400;
+            color: Theme.palette.light;
+            opacity: 0.8;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    // selection ring (painted over the content)
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: transparent;
+        visible: root.selected;
+        border-width: 2px;
+        border-color: Theme.palette.grid-selected-outline;
+        border-radius: Theme.radius-md;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.card-selected();
+        }
+        double-clicked => {
+            root.card-activated();
+        }
+    }
+}

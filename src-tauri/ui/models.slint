@@ -14,6 +14,14 @@ export struct FileEntry {
     is_dir: bool,
     size: string,
     modified: string,
+    // Upper-case extension label shown on grid cards ("JPG", "视频", "文件").
+    ext: string,
+    // Grid section variant: "dir" | "image" | "video" | "other".
+    variant: string,
+    // Index of this entry in the flat `entries` model (folders first, then
+    // files sorted by name). Grid sections keep the original index so the
+    // selection callback matches the list view semantics.
+    source_index: int,
 }
 
 export struct TreeNode {

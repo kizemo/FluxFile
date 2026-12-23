@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Grid section header (batch 117). Mirrors
+// src/modules/navigator/components/file-browser/file-browser-grid-section-bar.vue:
+// a 32px rounded bar inside a 42px row (8px top inset), muted 12px/600 label on
+// the left and an 11px count badge on the right.
+
+import { Theme } from "../theme.slint";
+
+export component FileBrowserGridSectionBar inherits Rectangle {
+    in property <string> label;
+    in property <int> count: 0;
+
+    background: transparent;
+    height: 42px;
+
+    Rectangle {
+        x: 0;
+        y: 8px;
+        width: root.width;
+        height: 32px;
+        background: Theme.palette.grid-section-bar;
+        border-radius: Theme.radius-sm;
+
+        Text {
+            x: 12px;
+            y: 0;
+            width: parent.width - 68px;
+            height: parent.height;
+            text: root.label;
+            font-size: 12px;
+            font-weight: 600;
+            color: Theme.palette.muted-foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Rectangle {
+            x: parent.width - 52px;
+            y: (parent.height - 20px) / 2;
+            width: 40px;
+            height: 20px;
+            background: Theme.palette.background-3;
+            border-radius: 10px;
+
+            Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: "\{root.count}";
+                font-size: 11px;
+                font-weight: 500;
+                color: Theme.palette.muted-foreground;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

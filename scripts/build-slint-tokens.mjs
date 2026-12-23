@@ -185,6 +185,17 @@ for (const id of themeIds) {
 const DERIVED_ALPHA = [
   ['state-selected-fill', 'primary', 0.12],
   ['state-selected-outline', 'primary', 0.4],
+  // Grid cards (src/modules/navigator/components/file-browser/
+  // file-browser-grid-card.vue): selected fill `primary / 20%` + 2px inset
+  // ring `primary / 60%`, hover tint `foreground / 5%`.
+  ['grid-selected-fill', 'primary', 0.2],
+  ['grid-selected-outline', 'primary', 0.6],
+  ['grid-hover-fill', 'foreground', 0.05],
+  // Grid section bar background `secondary / 50%`.
+  ['grid-section-bar', 'secondary', 0.5],
+  // Media card bottom overlay: linear-gradient(to top, black / 80%, transparent).
+  ['grid-media-overlay-start', 'dark', 0.8],
+  ['grid-media-overlay-end', 'dark', 0],
 ];
 for (const id of themeIds) {
   for (const [name, src, alpha] of DERIVED_ALPHA) {

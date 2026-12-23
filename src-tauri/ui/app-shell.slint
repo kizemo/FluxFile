@@ -28,6 +28,10 @@ export component AppShell inherits Window {
 
     // navigator page data (filled by the Rust side)
     in-out property <[FileEntry]> entries;
+    in-out property <[FileEntry]> dir-entries;
+    in-out property <[FileEntry]> image-entries;
+    in-out property <[FileEntry]> video-entries;
+    in-out property <[FileEntry]> other-entries;
     in-out property <[TreeNode]> tree-nodes;
     in-out property <string> current-path: "";
     in-out property <string> summary-text: "";
@@ -36,6 +40,7 @@ export component AppShell inherits Window {
     in-out property <int> selected-index: -1;
     in-out property <int> selected-count: 0;
     in-out property <string> density-tier: "medium";
+    in-out property <string> view-mode: "list";
 
     animate sidebar-width {
         duration: Motion.sidebar-width;
@@ -80,6 +85,10 @@ export component AppShell inherits Window {
                 height: parent.height;
                 visible: root.active-page == "navigator";
                 entries: root.entries;
+                dir-entries: root.dir-entries;
+                image-entries: root.image-entries;
+                video-entries: root.video-entries;
+                other-entries: root.other-entries;
                 tree-nodes: root.tree-nodes;
                 current-path: root.current-path;
                 summary-text: root.summary-text;
@@ -88,6 +97,7 @@ export component AppShell inherits Window {
                 selected-index: root.selected-index;
                 selected-count: root.selected-count;
                 density-tier: root.density-tier;
+                view-mode: root.view-mode;
 
                 path-activated(path) => {
                     root.path-activated(path);

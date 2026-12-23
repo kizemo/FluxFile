@@ -16,10 +16,15 @@ import { FileEntry, TreeNode } from "../models.slint";
 import { FileBrowserTreeView } from "./file-browser-tree-view.slint";
 import { FileBrowserAddressBar } from "./file-browser-address-bar.slint";
 import { FileBrowserListView } from "./file-browser-list-view.slint";
+import { FileBrowserGridView } from "./file-browser-grid-view.slint";
 import { FileBrowserStatusBar } from "./file-browser-status-bar.slint";
 
 export component NavigatorPage inherits Rectangle {
     in property <[FileEntry]> entries;
+    in property <[FileEntry]> dir-entries;
+    in property <[FileEntry]> image-entries;
+    in property <[FileEntry]> video-entries;
+    in property <[FileEntry]> other-entries;
     in property <[TreeNode]> tree-nodes;
     in property <string> current-path: "";
     in property <string> summary-text: "";
@@ -28,6 +33,7 @@ export component NavigatorPage inherits Rectangle {
     in property <int> selected-index: -1;
     in property <int> selected-count: 0;
     in property <string> density-tier: "medium";
+    in property <string> view-mode: "list";
 
     in-out property <bool> info-panel-visible: true;
     in-out property <bool> tree-visible: true;
@@ -117,7 +123,31 @@ export component NavigatorPage inherits Rectangle {
             y: Metrics.address-bar-height;
             width: parent.width;
             height: parent.height - Metrics.address-bar-height - Metrics.status-bar-height;
+            visible: root.view-mode != "grid";
             entries: root.entries;
+            total-count: root.total-count;
+            selected-index: root.selected-index;
+            selected-count: root.selected-count;
+            density-tier: root.density-tier;
+
+            row-selected(index) => {
+                root.row-selected(index);
+            }
+            entry-activated(path) => {
+                root.entry-activated(path);
+            }
+        }
+
+        FileBrowserGridView {
+            x: 0;
+            y: Metrics.address-bar-height;
+            width: parent.width;
+            height: parent.height - Metrics.address-bar-height - Metrics.status-bar-height;
+            visible: root.view-mode == "grid";
+            dir-entries: root.dir-entries;
+            image-entries: root.image-entries;
+            video-entries: root.video-entries;
+            other-entries: root.other-entries;
             total-count: root.total-count;
             selected-index: root.selected-index;
             selected-count: root.selected-count;

@@ -13,6 +13,7 @@
 //   --native-ui-active=<page>       navigator | dashboard | personal | remote | drives | settings
 //   --native-ui-dir=<path>          directory the navigator page opens (default: user home)
 //   --native-ui-density=<tier>      small | medium | large | xlarge (default medium)
+//   --native-ui-view=<mode>         list | grid (default list)
 //
 // The `slint!` proc-macro compiles the `.slint` files in-process (it pulls in
 // `i-slint-compiler` via `slint-macros`), so no `slint-build` build-dependency
@@ -59,12 +60,53 @@ const ACTIVE_PAGES: &[&str] = &[
 const MAX_ENTRIES: usize = 1000;
 const MAX_TREE_NODES: usize = 120;
 
+#[derive(Clone)]
 struct EntryRow {
     name: String,
     path: String,
     is_dir: bool,
     size: String,
     modified: String,
+    ext: String,
+    variant: &'static str,
+    source_index: i32,
+}
+
+/// File extensions grouped into grid sections. Mirrors
+/// `FILE_EXTENSIONS.IMAGE` / `FILE_EXTENSIONS.VIDEO` in src/constants/index.ts.
+const IMAGE_EXTENSIONS: &[&str] = &[
+    "jpg", "jpeg", "png", "gif", "bmp", "webp", "svg", "ico", "tiff", "tif", "psd",
+];
+const VIDEO_EXTENSIONS: &[&str] = &[
+    "mp4", "mkv", "avi", "mov", "wmv", "flv", "webm", "m4v", "mpeg", "mpg",
+];
+
+/// Returns the grid card label (upper-case extension, or "视频" / "文件") and the
+/// section variant ("dir" | "image" | "video" | "other").
+fn classify_entry(name: &str, is_dir: bool) -> (String, &'static str) {
+    if is_dir {
+        return (String::new(), "dir");
+    }
+    let extension = std::path::Path::new(name)
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if VIDEO_EXTENSIONS.contains(&extension.as_str()) {
+        return ("视频".to_string(), "video");
+    }
+    let label = if extension.is_empty() {
+        "文件".to_string()
+    }
+    else {
+        extension.to_ascii_uppercase()
+    };
+    if IMAGE_EXTENSIONS.contains(&extension.as_str()) {
+        (label, "image")
+    }
+    else {
+        (label, "other")
+    }
 }
 
 struct TreeRow {
@@ -82,6 +124,7 @@ pub fn try_run_from_args() -> bool {
     let mut expanded = false;
     let mut active_page = "navigator".to_string();
     let mut density = "medium".to_string();
+    let mut view_mode = "list".to_string();
     let mut directory: Option<String> = None;
 
     for arg in std::env::args().skip(1) {
@@ -123,6 +166,14 @@ pub fn try_run_from_args() -> bool {
                 eprintln!("[native-ui] unknown density tier '{value}', falling back to medium");
             }
         }
+        else if let Some(value) = arg.strip_prefix("--native-ui-view=") {
+            if value == "grid" || value == "list" {
+                view_mode = value.to_string();
+            }
+            else {
+                eprintln!("[native-ui] unknown view mode '{value}', falling back to list");
+            }
+        }
         else if let Some(value) = arg.strip_prefix("--native-ui-dir=") {
             directory = Some(value.to_string());
         }
@@ -133,7 +184,7 @@ pub fn try_run_from_args() -> bool {
     }
 
     let directory = resolve_directory(directory.as_deref());
-    run_native_ui(&theme_id, &renderer, expanded, &active_page, &directory, &density);
+    run_native_ui(&theme_id, &renderer, expanded, &active_page, &directory, &density, &view_mode);
     true
 }
 
@@ -198,6 +249,7 @@ fn collect_entries(
             .ok()
             .map(format_local_time)
             .unwrap_or_default();
+        let (ext, variant) = classify_entry(&name, is_dir);
         let row = EntryRow {
             name,
             path: item.path().to_string_lossy().to_string(),
@@ -209,6 +261,9 @@ fn collect_entries(
                 format_size(size)
             },
             modified,
+            ext,
+            variant,
+            source_index: 0,
         };
         if is_dir {
             folders.push(row);
@@ -394,6 +449,24 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     (year, month, day)
 }
 
+fn to_file_entry(entry: EntryRow) -> FileEntry {
+    FileEntry {
+        name: entry.name.into(),
+        path: entry.path.into(),
+        is_dir: entry.is_dir,
+        size: entry.size.into(),
+        modified: entry.modified.into(),
+        ext: entry.ext.into(),
+        variant: entry.variant.into(),
+        source_index: entry.source_index,
+    }
+}
+
+fn push_model(entries: Vec<EntryRow>) -> slint::ModelRc<FileEntry> {
+    let rows: Vec<FileEntry> = entries.into_iter().map(to_file_entry).collect();
+    slint::ModelRc::new(slint::VecModel::<FileEntry>::from(rows))
+}
+
 /// Rebuilds the list view and the folder tree from the current directory and
 /// pushes the result into the Slint models. The selection is cleared because
 /// the row indexes no longer match.
@@ -403,18 +476,36 @@ fn refresh_view(ui: &AppShell, state: &Arc<Mutex<NavState>>) {
         (guard.directory.clone(), guard.show_hidden)
     };
 
-    let (entries, count, bytes) = collect_entries(&directory, show_hidden);
-    let entries: Vec<FileEntry> = entries
-        .into_iter()
-        .map(|entry| FileEntry {
-            name: entry.name.into(),
-            path: entry.path.into(),
-            is_dir: entry.is_dir,
-            size: entry.size.into(),
-            modified: entry.modified.into(),
-        })
+    let (mut entries, count, bytes) = collect_entries(&directory, show_hidden);
+    for (index, entry) in entries.iter_mut().enumerate() {
+        entry.source_index = index as i32;
+    }
+    let dir_entries: Vec<EntryRow> = entries
+        .iter()
+        .filter(|entry| entry.variant == "dir")
+        .cloned()
         .collect();
+    let image_entries: Vec<EntryRow> = entries
+        .iter()
+        .filter(|entry| entry.variant == "image")
+        .cloned()
+        .collect();
+    let video_entries: Vec<EntryRow> = entries
+        .iter()
+        .filter(|entry| entry.variant == "video")
+        .cloned()
+        .collect();
+    let other_entries: Vec<EntryRow> = entries
+        .iter()
+        .filter(|entry| entry.variant == "other")
+        .cloned()
+        .collect();
+    let entries: Vec<FileEntry> = entries.into_iter().map(to_file_entry).collect();
     ui.set_entries(slint::ModelRc::new(slint::VecModel::<FileEntry>::from(entries)));
+    ui.set_dir_entries(push_model(dir_entries));
+    ui.set_image_entries(push_model(image_entries));
+    ui.set_video_entries(push_model(video_entries));
+    ui.set_other_entries(push_model(other_entries));
 
     let tree: Vec<TreeNode> = collect_tree(&directory, show_hidden)
         .into_iter()
@@ -515,6 +606,7 @@ fn run_native_ui(
     active_page: &str,
     directory: &std::path::Path,
     density: &str,
+    view_mode: &str,
 ) {
     crate::app_user_model_id::apply();
 
@@ -541,6 +633,7 @@ fn run_native_ui(
     ui.set_sidebar_expanded(expanded);
     ui.set_active_page(active_page.into());
     ui.set_density_tier(density.into());
+    ui.set_view_mode(view_mode.into());
 
     let state = Arc::new(Mutex::new(NavState {
         directory: directory.to_path_buf(),
