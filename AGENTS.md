@@ -76,13 +76,14 @@
 | `npm run lint:eslint:check`（`eslint . --max-warnings 0`） | JS / TS / Vue 规范 | 0 warning；**error 数基线随提交漂移**，要比基线必须在 HEAD 上量（`git stash` → 跑 → `git stash pop`） | 终端 |
 | `npm run lint:stylelint:check` | `src/**/*.{css,vue}` | 0 warning | 终端 |
 | `npm run test:unit:run`（`node ./scripts/vitest-run.mjs run`） | Vitest 单元测试 | 全绿；脚本自动加 `--maxWorkers` 上限（`max(2, min(cpus-1, 8))`），防并行抢资源时 worker 崩溃 | 终端 |
-| `npm run check` | `ts` + `lint:check` + `test:unit:run` + `verify-changelog` + `verify:readme` + `verify:changelog-language` + `verify:commit-subject-language` + `verify:sandbox` | 全绿（本仓库默认提交前闸门） | 终端 |
+| `npm run check` | `ts` + `lint:check` + `test:unit:run` + `verify-changelog` + `verify:readme` + `verify:changelog-language` + `verify:commit-subject-language` + `verify:sandbox` + `verify:tokens` + `verify:icons` + `verify:sliders` + `verify:slint-ui` + `verify:scrim` | 全绿（本仓库默认提交前闸门） | 终端 |
 | `npm run check:win` | `check` 的真机 E2E 版（多跑 `test:e2e:webdriver`） | 全绿；首次需 `npm run test:e2e:webdriver:install-edge-driver` | 终端 |
 | `node scripts/build-e2e-binary.mjs` | 生成 e2e 专用 debug 二进制（内嵌前端资源 + `custom-protocol`），自带工具链解析 | 打印 `E2E_BINARY=` / `E2E_BINARY_BYTES=`；日志 `.superpowers/sdd/build-e2e-binary.log`（**不挂 stdout 管道**） | 终端 |
 | `npm run verify-changelog` | CHANGELOG 与版本一致性 | 无差异 | 终端 |
 | `npm run verify:readme` | 英文版 README 正文里的 CJK | 语言切换条以外 0 个 CJK | 终端 |
 | `npm run verify:changelog-language` | 根 `CHANGELOG.md` 里的 CJK（无豁免） | 0 个 CJK | 终端 |
 | `npm run verify:commit-subject-language` | `HEAD` 全历史提交标题 + 暂存区待提交标题里的 CJK（GitHub 仓库页「文件列表」第二列） | 0 个 CJK | 终端 |
+| `npm run verify:scrim` | §6.12 遮罩覆盖全表 ↔ `src-tauri/ui/**/*.slint` 的 `TouchArea` 声明清单对账（门禁脚本 `scripts/verify-scrim-coverage.mjs`） | 无差异（打印 `SCRIM_OK`） | 终端 |
 | `npm run check:winget` | winget manifest 合法性 | 无报错 | 终端 |
 | `npm run tauri:build` | **真机验收的唯一合法产物** | 构建成功，安装包落到 `release/`（末尾脚本只复制、**不上传**） | `release/` |
 | `npm run release:verify` / `npm run verify:publish-quarantine` | 发布物完整性 / 隔离校验 | 无异常 | 终端 |

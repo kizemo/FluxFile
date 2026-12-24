@@ -1018,18 +1018,19 @@ Vue 端数字框是「输入即存」模型、没有草稿态 ⇒ **不打算在
 
 | 遮罩段 | 绝对 x 范围 | 绝对 y 范围 | 命中后的动作 | 代码位置 |
 | --- | --- | --- | --- | --- |
-| 左轨段 | `[0, 42]` | `[0, H]`（全高） | `combo-cancel()` ＋ 关气泡 | `app-shell.slint:516-525` |
-| 标题栏段 | `[42, W − 138]` | `[0, 48]` | `combo-cancel()` ＋ 关气泡 | `app-shell.slint:533-542` |
+| 左轨段 | `[0, 54]`（折叠态）／`[0, 196]`（展开态） | `[0, H]`（全高） | `combo-cancel()` ＋ 关气泡 | `app-shell.slint:516-525`（宽度写的是 `root.sidebar-width`） |
+| 标题栏段 | `[54, W − 138]`（折叠态）／`[196, W − 138]`（展开态） | `[0, 48]` | `combo-cancel()` ＋ 关气泡 | `app-shell.slint:533-542`（起点同样写 `root.sidebar-width`） |
 | 窗口动作按钮段 | `[W − 138, W]` | `[0, 48]` | **不在遮罩内** | `app-shell.slint:536`（宽度里减去了 3 × `Metrics.control-button-width`） |
 
 ⇒ 遮罩右边界 = `W − 3 × Metrics.control-button-width` = `W − 138`。**整个窗口里唯一不被遮罩覆盖的壳层区域，就是标题栏最右这 138px。**
+⇒ **左轨带是 `root.sidebar-width`（折叠态 54px / 展开态 196px），不是 42px**：`app-shell.slint:49` 的 `sidebar-width: sidebar-expanded ? 196px : 54px`，遮罩左段的 `width` 写的就是 `root.sidebar-width`。`42px` 是 `Metrics.nav-sidebar-width`，那是**左轨面板的内容宽**（54 − 2 × `Metrics.nav-sidebar-margin` 6px），**不是遮罩带的宽度**。批次 141 写的「左轨带 `[0, 42]`」是按面板内容宽写的，与代码不符，本批已按代码改正。
 
 #### 6.12.2 判定规则（这张表为什么是完整的）
 
 遮罩只有上面两段，所以「是否被覆盖」只需两条规则：
 
-1. **规则 A —— 在左轨带内**（`x < 42`）或**在标题栏带内**（`y < 48` 且 `x < W − 138`）⇒ **被覆盖**：点击被遮罩吃掉，只关气泡 ＋ 作废地址栏草稿，**目标本身不执行**。
-2. **规则 B —— 在内容区**（`x ≥ 42` 且 `y ≥ 48`）⇒ **不被覆盖**：点击直接落到目标本身；气泡的关闭由页面自己的「点空白 / 点行 / 点树项」通道完成（§6.10），**两者同时发生**。
+1. **规则 A —— 在左轨带内**（`x < root.sidebar-width`，即折叠态 `x < 54`、展开态 `x < 196`）或**在标题栏带内**（`y < 48` 且 `x < W − 138`）⇒ **被覆盖**：点击被遮罩吃掉，只关气泡 ＋ 作废地址栏草稿，**目标本身不执行**。
+2. **规则 B —— 在内容区**（`x ≥ root.sidebar-width`（折叠态 `≥ 54`）且 `y ≥ 48`）⇒ **不被覆盖**：点击直接落到目标本身；气泡的关闭由页面自己的「点空白 / 点行 / 点树项」通道完成（§6.10），**两者同时发生**。
 
 ⇒ 这两条规则覆盖了原生壳的全部可点元素：壳层（左轨 ＋ 标题栏）逐元素列在 §6.12.3，内容区按类别归并在 §6.12.4。
 
@@ -1068,6 +1069,9 @@ Vue 端数字框是「输入即存」模型、没有草稿态 ⇒ **不打算在
 | 目录树项 / 展开箭头 | 内容区左侧 | 否 | 关气泡 ＋ **进入该目录** | 批次 139 t4 |
 | 列表 / 网格末行（末卡）以下空白 | 内容区 | 否 | 关气泡 ＋ **草稿回退** | 批次 140 g1 / g3 |
 | 状态栏 · 排序 / 显示项目 / 密度 / 主题 | 底部 | 否 | 正常弹出菜单 | 几何 |
+| 弹出菜单 / 下拉列表项 | 菜单与下拉浮层 | 否 | 正常选中 / 展开 | 几何 |
+| 模态对话框 | 遮罩层上的对话框 | 否 | 正常交互（建议气泡不在模态态出现） | 几何 |
+| 提示 toast | 右上角浮层 | 否 | 正常关闭（建议气泡不在 toast 态出现） | 几何 |
 | 设置页内的一切控件 | 独立路由 | 否（气泡只存在于导航器页） | 正常生效 | 几何 |
 
 #### 6.12.5 实现约束（改这块代码前必读）
@@ -1075,7 +1079,7 @@ Vue 端数字框是「输入即存」模型、没有草稿态 ⇒ **不打算在
 1. **遮罩只允许两段**（左轨 ＋ 标题栏）。新增第三段前必须先在本表补一行，说明新段的元素清单与「关气泡 ＋ 不激活」的结论。
 2. **改 `Metrics.control-button-width` 或窗口动作按钮数量时**，必须同步改 `app-shell.slint:536` 的 `Metrics.control-button-width * 3`，否则 §6.12.1 的右边界与实际不符（要么按钮又被盖住，要么多出一条无效空隙）。
 3. **「被覆盖 ⇒ 只关气泡 ＋ 不激活」是刻意保留的行为**（§6.11.3 第 3 条），本表只是把它展开成全量清单；不要顺手改成「关气泡 ＋ 触发」。
-4. **新增任何可点元素时**，必须在 §6.12.3 / §6.12.4 补一行；本表是「遮罩覆盖」的唯一权威清单，不要另起一份。
+4. **新增任何可点元素时**，必须在 §6.12.3 / §6.12.4 补一行，**并同步 §6.12.7 的机器清单**（`TouchArea` 声明数与「对应条目」引用）；本表是「遮罩覆盖」的唯一权威清单，不要另起一份。`npm run verify:scrim` 每次提交前把 §6.12 与 `src-tauri/ui/**/*.slint` 对账：改了 `.slint` 忘了改规格 ⇒ 门禁直接红。
 5. **改左轨结构（页数 / 顺序 / 高度）时**，§6.12.3 第 7–13 行的 y 坐标（`76 + 40×(i−1)`）会变，需要同步。
 
 **真机证据（批次 141，release 5.1.3 打包产物）**：`release/local-builds/FluxFile_5.1.3_x64-setup.exe`（51,407,340 B，SHA256 `33AE88788817E99B1658EE919CDCBBE243C475886898B44C8B9E9D9A874286F9`）静默 `/S` 安装后，用原生壳取证。本机 DPI 168 / 缩放 ×1.75，客户区 **2240×1260 物理像素**（= 1280×720 逻辑像素），桌面 `Default`，五轮 `app.err` 均 **0 B**。夹具 `C:\Users\Duanyi\zzz-b141-bubble` 含**子目录** `s01`–`s06` ＋ `sub`。
@@ -1098,6 +1102,36 @@ Vue 端数字框是「输入即存」模型、没有草稿态 ⇒ **不打算在
 | 次级工具栏「分享」「状态中心」 | 与「搜索」同段同宽，未逐个单独上真机 |
 | 其它 DPI | 仍是本机 DPI（缩放 ×1.75） |
 | Vue 端 | 不涉及：Vue 端没有「页内可编辑地址栏 ＋ 建议气泡」这套结构 |
+
+#### 6.12.7 可点元素机器清单（`npm run verify:scrim` 对账用）
+
+> 这一张表是 §6.12 的**机器对账面**，不是第二份清单：它是 §6.12.3 / §6.12.4 的索引，数字必须与 `src-tauri/ui/**/*.slint` 里的 `TouchArea` 声明数一致。门禁 `npm run verify:scrim`（脚本 `scripts/verify-scrim-coverage.mjs`）每次提交前重算一次：① 遮罩仍只有两段；② 左轨段宽仍是 `root.sidebar-width`；③ 标题栏段仍在窗口动作按钮之前收口；④ §6.12.1 的几何数字与代码一致；⑤ §6.12.2 的两条规则与 §6.12.1 同边；⑥ §6.12.3 的元素数与源码一致；⑦ 本表的声明数与源码一致；⑧ 本表每一行的「对应条目」引用都能在 §6.12.3 / §6.12.4 里找到。
+> **「TouchArea 声明数」是声明级口径**：`for` 循环里的 `TouchArea` 只算 1 条声明（但代表 5 个元素），组件模板里的 `TouchArea` 也只算 1 条声明（但会被实例化多次）⇒ 元素级口径见 §6.12.3，声明级口径见本表，两者由门禁 C6 交叉验证。
+
+<!-- scrim-inventory:start -->
+| 文件 | TouchArea 声明数 | 覆盖类别 | 对应条目 |
+| --- | --- | --- | --- |
+| `src-tauri/ui/app-shell.slint` | 3 | 遮罩两段 ＋ 菜单底板 | §6.12.1 |
+| `src-tauri/ui/components/combobox.slint` | 1 | 内容区 | §6.12.4 地址栏字段 |
+| `src-tauri/ui/components/context-menu.slint` | 1 | 内容区 | §6.12.4 弹出菜单 |
+| `src-tauri/ui/components/dropdown-trigger.slint` | 1 | 内容区 | §6.12.4 弹出菜单 |
+| `src-tauri/ui/components/file-browser-address-bar.slint` | 5 | 内容区 | §6.12.4 地址栏字段 |
+| `src-tauri/ui/components/file-browser-grid-card.slint` | 1 | 内容区 | §6.12.4 文件行 |
+| `src-tauri/ui/components/file-browser-grid-view.slint` | 1 | 内容区 | §6.12.4 空白 |
+| `src-tauri/ui/components/file-browser-list-view.slint` | 2 | 内容区 | §6.12.4 文件行 |
+| `src-tauri/ui/components/file-browser-tree-view.slint` | 2 | 内容区 | §6.12.4 目录树项 |
+| `src-tauri/ui/components/file-browser-status-bar.slint` | 3 | 内容区 | §6.12.4 状态栏 |
+| `src-tauri/ui/components/modal-dialog.slint` | 5 | 内容区 | §6.12.4 模态对话框 |
+| `src-tauri/ui/components/nav-sidebar.slint` | 3 | 左轨壳层 | §6.12.3 #7-#13 |
+| `src-tauri/ui/components/navigator-page.slint` | 1 | 内容区 | §6.12.4 空白 |
+| `src-tauri/ui/components/number-stepper.slint` | 2 | 内容区 | §6.12.4 设置页 |
+| `src-tauri/ui/components/popup-list.slint` | 1 | 内容区 | §6.12.4 弹出菜单 |
+| `src-tauri/ui/components/settings-page.slint` | 4 | 内容区 | §6.12.4 设置页 |
+| `src-tauri/ui/components/toast-card.slint` | 1 | 内容区 | §6.12.4 提示 toast |
+| `src-tauri/ui/components/toggle-switch.slint` | 1 | 内容区 | §6.12.4 设置页 |
+| `src-tauri/ui/components/view-mode-switch.slint` | 2 | 内容区 | §6.12.4 视图模式切换 |
+| `src-tauri/ui/components/window-toolbar.slint` | 3 | 标题栏壳层 | §6.12.3 #1-#6 |
+<!-- scrim-inventory:end -->
 
 ---
 
