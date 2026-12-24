@@ -16,8 +16,10 @@
 // the default directory row edits the startup folder through the shared path
 // dialog and stores it in nativeShell.defaultDirectory. Batch 130 wires
 // "search" switches (parallel scan, idle reindex); batch 131 adds the numeric
-// rows (scan depth, result limit) and batch 132 the auto reindex period on the
-// same card. The remaining categories show an honest placeholder.
+// rows (scan depth, result limit), batch 132 the auto reindex period, and
+// batch 133 hides that period row (and shrinks the card) while the idle
+// reindex switch is off, matching the Vue settings page. The remaining
+// categories show an honest placeholder.
 //
 // The two selects are mounted in the window layer of the shell (same reason
 // as the density select and the path combobox: a popup nested in the page
@@ -650,7 +652,10 @@ export component SettingsPage inherits Rectangle {
         x: 224px;
         y: 77px;
         width: root.width - 248px;
-        height: 428px;
+        // Batch 133: the auto reindex period row belongs to the idle reindex
+        // switch (as in the Vue settings page); without it the card ends
+        // after the result limit row.
+        height: root.auto-reindex-enabled ? 428px : 342px;
         visible: root.category == "search";
         border-radius: Theme.radius;
         background: Theme.palette.surface-settings-card;
@@ -838,6 +843,7 @@ export component SettingsPage inherits Rectangle {
             width: parent.width - 40px;
             height: 1px;
             background: Theme.palette.border-subtle;
+            visible: root.auto-reindex-enabled;
         }
 
         Text {
@@ -847,6 +853,7 @@ export component SettingsPage inherits Rectangle {
             font-size: 13px;
             font-weight: 500;
             color: Theme.palette.foreground;
+            visible: root.auto-reindex-enabled;
         }
 
         Text {
@@ -857,6 +864,7 @@ export component SettingsPage inherits Rectangle {
             font-size: 11px;
             color: Theme.palette.muted-foreground;
             overflow: elide;
+            visible: root.auto-reindex-enabled;
         }
 
         Text {
@@ -869,6 +877,7 @@ export component SettingsPage inherits Rectangle {
             color: Theme.palette.muted-foreground;
             horizontal-alignment: right;
             vertical-alignment: center;
+            visible: root.auto-reindex-enabled;
         }
 
         NumberStepper {
@@ -880,6 +889,7 @@ export component SettingsPage inherits Rectangle {
             minimum: 15;
             maximum: 43200;
             step: 15;
+            visible: root.auto-reindex-enabled;
 
             value-changed(value) => {
                 root.auto-scan-period-changed(value);
