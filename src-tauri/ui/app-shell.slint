@@ -310,6 +310,12 @@ export component AppShell inherits Window {
                 context-menu-requested(path, x, y) => {
                     root.context-menu-requested(path, x, y);
                 }
+                background-clicked() => {
+                    // Batch 139: the page was clicked on its empty space, so a
+                    // path that was typed into the address bar but never
+                    // confirmed is dropped.
+                    root.combo-cancel();
+                }
             }
 
             // Settings page (batch 122).
@@ -464,8 +470,12 @@ export component AppShell inherits Window {
             y: 0;
             width: parent.width;
             height: parent.height;
+            // Batch 139: the suggestion bubble of the address bar is not part
+            // of this list, it has its own scrim below. That scrim leaves the
+            // page alone, so a click on a row closes the bubble and selects
+            // the row at the same time.
             visible: root.menu-visible || root.display-menu-visible || root.sort-menu-visible
-                || root.density-menu-visible || root.combo-menu-visible
+                || root.density-menu-visible
                 || root.theme-menu-visible || root.view-menu-visible;
             background: transparent;
 
@@ -484,6 +494,45 @@ export component AppShell inherits Window {
                     root.combo-menu-visible = false;
                     root.theme-menu-visible = false;
                     root.view-menu-visible = false;
+                }
+            }
+        }
+
+        // Batch 139: the scrim of the suggestion bubble. It covers only the
+        // parts of the window that the page does not own: the left hand rail
+        // and the window toolbar. The page owns the clicks of its own empty
+        // space (the page background) and of its rows and tree items, so a
+        // click on a row or on a tree item closes the bubble and hits the
+        // target at the same time.
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            visible: root.combo-menu-visible;
+            background: transparent;
+
+            // The left hand rail (the sidebar), the full height of the window.
+            TouchArea {
+                x: 0;
+                y: 0;
+                width: root.sidebar-width;
+                height: parent.height;
+                clicked => {
+                    root.combo-cancel();
+                    root.combo-menu-visible = false;
+                }
+            }
+
+            // The window toolbar, next to the rail.
+            TouchArea {
+                x: root.sidebar-width;
+                y: 0;
+                width: parent.width - root.sidebar-width;
+                height: Metrics.window-toolbar-height;
+                clicked => {
+                    root.combo-cancel();
+                    root.combo-menu-visible = false;
                 }
             }
         }

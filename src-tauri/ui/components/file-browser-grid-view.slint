@@ -31,6 +31,9 @@ export component FileBrowserGridView inherits Rectangle {
 
     callback row-selected(int);
     callback entry-activated(string);
+    // Batch 139: the empty space below the last card drops a path that was
+    // typed into the address bar but never confirmed.
+    callback background-clicked();
 
     property <length> gap: 12px;
     property <length> pad: 12px;
@@ -79,6 +82,8 @@ export component FileBrowserGridView inherits Rectangle {
         : root.header-slot + root.other-rows * (Metrics.grid-file-card-height + root.gap);
 
     property <length> content-height: root.others-header-y + root.others-height + 8px;
+    // Batch 139: the height of the empty space below the last card.
+    property <length> blank-height: Math.max(0px, root.height - root.content-height);
 
     property <bool> all-selected: root.selected-count > 0 && root.selected-count == root.total-count;
 
@@ -204,6 +209,20 @@ export component FileBrowserGridView inherits Rectangle {
             card-activated() => {
                 root.entry-activated(entry.path);
             }
+        }
+    }
+
+    // Batch 139: the empty space below the last card. The area is declared
+    // after the flickable, so it owns the clicks of that strip. It never
+    // overlaps a card, because it starts where the content ends.
+    blank-area := TouchArea {
+        x: 0;
+        y: root.height - root.blank-height;
+        width: root.width;
+        height: root.blank-height;
+        visible: root.blank-height > 0px;
+        clicked => {
+            root.background-clicked();
         }
     }
 }

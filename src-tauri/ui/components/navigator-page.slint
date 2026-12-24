@@ -60,8 +60,26 @@ export component NavigatorPage inherits Rectangle {
     callback display-options-requested();
     // Right click inside the list: forwarded with window absolute coordinates.
     callback context-menu-requested(string, length, length);
+    // Batch 139: the empty space of the page (the background, the space below
+    // the last row) drops a path that was typed into the address bar but never
+    // confirmed.
+    callback background-clicked();
 
     background: Theme.palette.background-3;
+
+    // Batch 139: the background of the page. It is the first child, so it is
+    // painted at the bottom: every control of the page is above it and owns
+    // its own clicks, only the real empty space of the page falls through to
+    // it.
+    background-area := TouchArea {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        clicked => {
+            root.background-clicked();
+        }
+    }
 
     // ---- left: folder tree panel ----
     Rectangle {
@@ -129,6 +147,9 @@ export component NavigatorPage inherits Rectangle {
             context-menu-requested(path, x, y) => {
                 root.context-menu-requested(path, x, y);
             }
+            background-clicked() => {
+                root.background-clicked();
+            }
         }
 
         FileBrowserGridView {
@@ -151,6 +172,9 @@ export component NavigatorPage inherits Rectangle {
             }
             entry-activated(path) => {
                 root.entry-activated(path);
+            }
+            background-clicked() => {
+                root.background-clicked();
             }
         }
 
