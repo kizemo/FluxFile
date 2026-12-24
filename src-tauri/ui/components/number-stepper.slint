@@ -19,6 +19,12 @@
 // owner persists every reported value, so a hold used to write the
 // settings file once per step.
 //
+// Batch 136 closes the focus model of the control: the owner can ask for
+// a pending keyboard entry to be committed (`commit-draft`). The settings
+// page uses it when the user clicks an empty area of the page, flips a
+// switch or leaves the settings, so a typed value is never left behind
+// in a draft that nobody commits.
+//
 // Slint has no local variables, so every intermediate result of a step is
 // either computed inline or kept in a property of the component.
 
@@ -46,6 +52,11 @@ export component NumberStepper inherits Rectangle {
     // reports it once.
     property <bool> repeat-deferred: false;
     property <int> repeat-start-value: 0;
+
+    // Batch 136: the owner asks for a pending keyboard entry to be
+    // committed. The value is a counter, so every request is a new value
+    // and every request reaches the control.
+    in property <int> commit-request: 0;
 
     width: 104px;
     height: 32px;
@@ -180,6 +191,22 @@ export component NumberStepper inherits Rectangle {
         root.editing = false;
         root.replacing = false;
         root.commit-value(Math.max(root.minimum, Math.min(root.maximum, root.draft-value)));
+    }
+
+    // Batch 136: commit a pending keyboard entry on behalf of the owner.
+    // The owner (the settings page) calls this when the user does
+    // something that ends the entry without moving the focus, for example
+    // a click on an empty area of the page. The entry is committed and
+    // clamped like a normal commit, so the value is reported to the owner
+    // and the owner persists it.
+    public function commit-draft() {
+        root.commit-edit();
+    }
+
+    // Batch 136: the request of the owner. The pending entry is committed
+    // exactly like a commit on Enter or on the focus loss.
+    changed commit-request => {
+        root.commit-edit();
     }
 
     // ---- the three parts of the control ----------------------------------

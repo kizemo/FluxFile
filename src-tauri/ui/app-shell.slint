@@ -768,4 +768,13 @@ export component AppShell inherits Window {
             return reject;
         }
     }
+
+    // Batch 136: leaving the settings page ends a pending keyboard entry
+    // of a stepper: the card with the open entry goes away, the typed
+    // value would be lost.
+    changed active-page => {
+        if (root.active-page != "settings") {
+            settings-page.commit-drafts();
+        }
+    }
 }

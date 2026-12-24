@@ -21,6 +21,12 @@
 // reindex switch is off, matching the Vue settings page. The remaining
 // categories show an honest placeholder.
 //
+// Batch 136 closes the focus model of the numeric rows: a keyboard entry
+// of a stepper ends when the user clicks an empty area of the page, flips
+// a switch, switches to another category or leaves the settings. Every
+// one of them commits the typed value (clamped) and the shell persists it,
+// so a typed value never stays behind in a draft that nobody commits.
+//
 // The two selects are mounted in the window layer of the shell (same reason
 // as the density select and the path combobox: a popup nested in the page
 // would be painted below the scrim). The page therefore exposes the trigger
@@ -147,6 +153,12 @@ export component SettingsPage inherits Rectangle {
     in-out property <int> result-limit: 50;
     in-out property <int> auto-scan-period-minutes: 1440;
 
+    // Batch 136: the commit request for the steppers of the open card. It
+    // is a counter, so every request is a new value and every stepper
+    // sees it. The steppers commit their pending keyboard entry when it
+    // changes.
+    in-out property <int> commit-request: 0;
+
     // Trigger rectangles of the selects that live in the shell window layer,
     // relative to this page. Both cards put their row at the same height, so
     // the two triggers share x / y.
@@ -176,6 +188,21 @@ export component SettingsPage inherits Rectangle {
     callback result-limit-changed(int);
     callback auto-scan-period-changed(int);
 
+    // ---- the commit of a pending keyboard entry (batch 136) ----
+
+    // Ask the steppers of the open card to commit a pending keyboard
+    // entry. The page does it when the user clicks an empty area, flips a
+    // switch, switches to another category or leaves the settings.
+    public function commit-drafts() {
+        root.commit-request = root.commit-request + 1;
+    }
+
+    // Switching the category hides the card with the open entry, so the
+    // entry is committed before the card goes away.
+    changed category => {
+        root.commit-drafts();
+    }
+
     property <[SettingsCategory]> categories: [
         { id: "general", label: "常规" },
         { id: "appearance", label: "UI 外观" },
@@ -191,6 +218,24 @@ export component SettingsPage inherits Rectangle {
     ];
 
     background: Theme.palette.background-3;
+
+    // ---- the empty area of the page (batch 136) ----
+
+    // A click on an empty area of the page ends a pending keyboard entry
+    // of a stepper: the typed value is committed (clamped) and the shell
+    // persists it. The area is the first child of the page, so every
+    // control of the page is above it and takes the click first; only the
+    // empty areas reach it.
+    page-background := TouchArea {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+
+        clicked => {
+            root.commit-drafts();
+        }
+    }
 
     // ---- header ----
     Rectangle {
@@ -648,7 +693,7 @@ export component SettingsPage inherits Rectangle {
     }
 
     // ---- search: global search switches (batch 130) ----
-    Rectangle {
+    search-card := Rectangle {
         x: 224px;
         y: 77px;
         width: root.width - 248px;
@@ -661,6 +706,20 @@ export component SettingsPage inherits Rectangle {
         background: Theme.palette.surface-settings-card;
         border-width: 1px;
         border-color: Theme.palette.border-subtle;
+
+        // Batch 136: the empty area of the card ends a pending keyboard
+        // entry as well. The area is the first child of the card, so the
+        // rows and the controls of the card are above it.
+        card-background := TouchArea {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+
+            clicked => {
+                root.commit-drafts();
+            }
+        }
 
         Text {
             x: 20px;
@@ -712,6 +771,9 @@ export component SettingsPage inherits Rectangle {
             checked <=> root.parallel-scan-enabled;
 
             toggled(value) => {
+                // Batch 136: flipping the switch ends a pending keyboard
+                // entry of a stepper.
+                root.commit-drafts();
                 root.parallel-scan-toggled(value);
             }
         }
@@ -749,6 +811,10 @@ export component SettingsPage inherits Rectangle {
             checked <=> root.auto-reindex-enabled;
 
             toggled(value) => {
+                // Batch 136: flipping the switch ends a pending keyboard
+                // entry of a stepper. The switch also hides the period
+                // row, so the entry is committed before the row goes away.
+                root.commit-drafts();
                 root.auto-reindex-toggled(value);
             }
         }
@@ -789,6 +855,7 @@ export component SettingsPage inherits Rectangle {
             minimum: 1;
             maximum: 999;
             step: 1;
+            commit-request: root.commit-request;
 
             value-changed(value) => {
                 root.scan-depth-changed(value);
@@ -831,6 +898,7 @@ export component SettingsPage inherits Rectangle {
             minimum: 10;
             maximum: 500;
             step: 10;
+            commit-request: root.commit-request;
 
             value-changed(value) => {
                 root.result-limit-changed(value);
@@ -890,6 +958,7 @@ export component SettingsPage inherits Rectangle {
             maximum: 43200;
             step: 15;
             visible: root.auto-reindex-enabled;
+            commit-request: root.commit-request;
 
             value-changed(value) => {
                 root.auto-scan-period-changed(value);
