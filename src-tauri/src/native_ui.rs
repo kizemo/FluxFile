@@ -927,38 +927,43 @@ fn push_suggestion(
     });
 }
 
-/// The suggestions of the path combobox: the sub folders of the current
-/// directory, the drive roots of the system and the history of the
-/// navigator.
+/// The filter of the path combobox: the last segment of the text the user
+/// typed, in lower case.
 ///
-/// The filter is the text the user typed. Only the last segment of that text
-/// matters ("C:\Us" filters on "Us"), and the text of the current directory
-/// filters nothing: the field starts with that text, and every suggestion
-/// would be dropped otherwise.
-fn path_suggestions(state: &NavState, text: &str) -> Vec<PopupItem> {
-    const MAX_SUGGESTIONS: usize = 12;
+/// Only the last segment of that text matters ("C:\Us" filters on "Us"),
+/// and the text of the current directory filters nothing: the field starts
+/// with that text, and every suggestion would be dropped otherwise.
+fn suggestion_filter(text: &str, current: &str) -> String {
+    let trimmed = text.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case(current) {
+        return String::new();
+    }
+    trimmed
+        .rsplit(|character| character == '\\' || character == '/')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_lowercase()
+}
+
+/// The sub folders of `directory` whose path or name matches `filter`, as
+/// (path, name) pairs.
+///
+/// **Only folders are listed, never files** (batch 141): the address bar
+/// suggests the sub folders of the current directory, so a file with a
+/// matching name must never show up. Batch 140 lost a whole acceptance round
+/// because its fixture held files instead of folders.
+///
+/// The filter is applied before the list is cut: a folder that matches must
+/// not be dropped because of its position in the alphabet.
+fn matching_sub_folders(
+    directory: &std::path::Path,
+    filter: &str,
+) -> Vec<(String, String)> {
     const MAX_FOLDERS: usize = 8;
 
-    let current = state.directory.display().to_string();
-    let trimmed = text.trim();
-    let filter = if trimmed.is_empty() || trimmed.eq_ignore_ascii_case(&current) {
-        String::new()
-    }
-    else {
-        trimmed
-            .rsplit(|character| character == '\\' || character == '/')
-            .next()
-            .unwrap_or("")
-            .trim()
-            .to_lowercase()
-    };
-
-    let mut items: Vec<PopupItem> = Vec::new();
-    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
-
-    // the sub folders of the current directory
     let mut folders: Vec<std::path::PathBuf> = Vec::new();
-    if let Ok(reader) = std::fs::read_dir(&state.directory) {
+    if let Ok(reader) = std::fs::read_dir(directory) {
         for entry in reader.flatten() {
             let path = entry.path();
             if path.is_dir() {
@@ -967,8 +972,6 @@ fn path_suggestions(state: &NavState, text: &str) -> Vec<PopupItem> {
         }
     }
     folders.sort();
-    // The filter is applied before the list is cut: a folder that matches must
-    // not be dropped because of its position in the alphabet.
     let mut matched: Vec<(String, String)> = Vec::new();
     for path in folders {
         let name = path
@@ -976,8 +979,8 @@ fn path_suggestions(state: &NavState, text: &str) -> Vec<PopupItem> {
             .map(|name| name.to_string_lossy().to_string())
             .unwrap_or_default();
         if !filter.is_empty()
-            && !path.display().to_string().to_lowercase().contains(&filter)
-            && !name.to_lowercase().contains(&filter)
+            && !path.display().to_string().to_lowercase().contains(filter)
+            && !name.to_lowercase().contains(filter)
         {
             continue;
         }
@@ -986,7 +989,23 @@ fn path_suggestions(state: &NavState, text: &str) -> Vec<PopupItem> {
             break;
         }
     }
-    for (path, name) in matched {
+    matched
+}
+
+/// The suggestions of the path combobox: the sub folders of the current
+/// directory, the drive roots of the system and the history of the
+/// navigator.
+fn path_suggestions(state: &NavState, text: &str) -> Vec<PopupItem> {
+    const MAX_SUGGESTIONS: usize = 12;
+
+    let current = state.directory.display().to_string();
+    let filter = suggestion_filter(text, &current);
+
+    let mut items: Vec<PopupItem> = Vec::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+    // the sub folders of the current directory
+    for (path, name) in matching_sub_folders(&state.directory, &filter) {
         push_suggestion(&mut items, &mut seen, path, name, &filter);
     }
 
@@ -3255,6 +3274,70 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
+
+    // Batch 141: the address bar suggests the sub folders of the current
+    // directory. These tests lock that behaviour down, because a fixture made
+    // of files instead of folders kept the suggestion bubble closed in batch
+    // 140 and cost a whole acceptance round.
+
+    #[test]
+    fn suggestion_filter_uses_the_last_segment_of_the_typed_text() {
+        assert_eq!(suggestion_filter("", "C:\\Users"), "");
+        assert_eq!(suggestion_filter("C:\\Users", "C:\\Users"), "");
+        assert_eq!(suggestion_filter("C:\\Us", "C:\\Users"), "us");
+        assert_eq!(
+            suggestion_filter("  C:\\Users\\Duanyi\\zz  ", "C:\\Users"),
+            "zz"
+        );
+    }
+
+    #[test]
+    fn matching_sub_folders_lists_folders_and_never_files() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        std::fs::create_dir(temp.path().join("b141-sub")).expect("folder");
+        std::fs::write(temp.path().join("b141-file.txt"), b"x").expect("file");
+
+        let matched = matching_sub_folders(temp.path(), "b141");
+
+        assert_eq!(matched.len(), 1);
+        assert_eq!(matched[0].1, "b141-sub");
+        assert!(matched[0].0.to_lowercase().contains("b141-sub"));
+    }
+
+    #[test]
+    fn matching_sub_folders_returns_nothing_for_a_file_only_match() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        std::fs::write(temp.path().join("b141-file.txt"), b"x").expect("file");
+
+        assert!(matching_sub_folders(temp.path(), "b141").is_empty());
+    }
+
+    #[test]
+    fn matching_sub_folders_matches_the_filter_case_insensitively() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        std::fs::create_dir(temp.path().join("B141-Mixed")).expect("folder");
+        std::fs::write(temp.path().join("b141-file.txt"), b"x").expect("file");
+
+        let matched = matching_sub_folders(temp.path(), "b141");
+
+        assert_eq!(matched.len(), 1);
+        assert_eq!(matched[0].1, "B141-Mixed");
+    }
+
+    #[test]
+    fn matching_sub_folders_cuts_the_list_at_eight_entries() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        for index in 0..10 {
+            std::fs::create_dir(temp.path().join(format!("b141-{index:02}")))
+                .expect("folder");
+        }
+
+        let matched = matching_sub_folders(temp.path(), "b141");
+
+        assert_eq!(matched.len(), 8);
+        assert_eq!(matched[0].1, "b141-00");
+        assert_eq!(matched[7].1, "b141-07");
+    }
     #[test]
     fn normalize_default_directory_trims_and_unquotes() {
         assert_eq!(normalize_default_directory("  C:\\Files  "), "C:\\Files");
