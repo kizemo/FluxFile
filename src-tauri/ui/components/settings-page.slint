@@ -14,8 +14,10 @@
 // shared settings file, the shell polls for new drive roots) and the autoplay
 // row (opens the Windows autoplay settings page). Batch 129 wires "tabs":
 // the default directory row edits the startup folder through the shared path
-// dialog and stores it in nativeShell.defaultDirectory. The remaining
-// categories show an honest placeholder.
+// dialog and stores it in nativeShell.defaultDirectory. Batch 130 wires
+// "search" switches (parallel scan, idle reindex); batch 131 adds the numeric
+// rows (scan depth, result limit) on the same card. The remaining categories
+// show an honest placeholder.
 //
 // The two selects are mounted in the window layer of the shell (same reason
 // as the density select and the path combobox: a popup nested in the page
@@ -25,6 +27,7 @@
 
 import { Theme } from "../theme.slint";
 import { ToggleSwitch } from "toggle-switch.slint";
+import { NumberStepper } from "number-stepper.slint";
 
 struct SettingsCategory {
     id: string,
@@ -137,6 +140,9 @@ export component SettingsPage inherits Rectangle {
     // Search card (batch 130): the shell owns the switch states.
     in-out property <bool> parallel-scan-enabled: false;
     in-out property <bool> auto-reindex-enabled: true;
+    // Search card numeric rows (batch 131): the shell owns the values.
+    in-out property <int> scan-depth: 9;
+    in-out property <int> result-limit: 50;
 
     // Trigger rectangles of the selects that live in the shell window layer,
     // relative to this page. Both cards put their row at the same height, so
@@ -163,6 +169,8 @@ export component SettingsPage inherits Rectangle {
     callback reset-default-directory();
     callback parallel-scan-toggled(bool);
     callback auto-reindex-toggled(bool);
+    callback scan-depth-changed(int);
+    callback result-limit-changed(int);
 
     property <[SettingsCategory]> categories: [
         { id: "general", label: "常规" },
@@ -640,7 +648,7 @@ export component SettingsPage inherits Rectangle {
         x: 224px;
         y: 77px;
         width: root.width - 248px;
-        height: 216px;
+        height: 356px;
         visible: root.category == "search";
         border-radius: Theme.radius;
         background: Theme.palette.surface-settings-card;
@@ -735,6 +743,90 @@ export component SettingsPage inherits Rectangle {
 
             toggled(value) => {
                 root.auto-reindex-toggled(value);
+            }
+        }
+
+        Rectangle {
+            x: 20px;
+            y: 198px;
+            width: parent.width - 40px;
+            height: 1px;
+            background: Theme.palette.border-subtle;
+        }
+
+        Text {
+            x: 20px;
+            y: 212px;
+            text: "扫描深度";
+            font-size: 13px;
+            font-weight: 500;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 233px;
+            width: parent.width - 164px;
+            text: "更高深度的扫描会增加扫描和搜索时间，但可以让您找到位于更深嵌套目录中的文件。";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+            overflow: elide;
+        }
+
+        NumberStepper {
+            x: parent.width - 124px;
+            y: 219px;
+            width: 104px;
+            height: 32px;
+            value <=> root.scan-depth;
+            minimum: 1;
+            maximum: 999;
+            step: 1;
+
+            value-changed(value) => {
+                root.scan-depth-changed(value);
+            }
+        }
+
+        Rectangle {
+            x: 20px;
+            y: 270px;
+            width: parent.width - 40px;
+            height: 1px;
+            background: Theme.palette.border-subtle;
+        }
+
+        Text {
+            x: 20px;
+            y: 284px;
+            text: "结果限制";
+            font-size: 13px;
+            font-weight: 500;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 305px;
+            width: parent.width - 164px;
+            text: "显示的最佳匹配结果的最大数量。";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+            overflow: elide;
+        }
+
+        NumberStepper {
+            x: parent.width - 124px;
+            y: 291px;
+            width: 104px;
+            height: 32px;
+            value <=> root.result-limit;
+            minimum: 10;
+            maximum: 500;
+            step: 10;
+
+            value-changed(value) => {
+                root.result-limit-changed(value);
             }
         }
     }

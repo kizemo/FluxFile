@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Number stepper (batch 131): the decrement / value / increment control of
+// the settings page. It keeps the value inside [minimum, maximum] and reports
+// every committed change through `value-changed`; the owner persists it.
+
+import { Theme } from "../theme.slint";
+
+export component NumberStepper inherits Rectangle {
+    in-out property <int> value: 0;
+    in property <int> minimum: 0;
+    in property <int> maximum: 100;
+    in property <int> step: 1;
+    callback value-changed(int);
+
+    width: 104px;
+    height: 32px;
+    border-radius: Theme.radius-sm;
+    background: Theme.palette.input;
+    border-width: 1px;
+    border-color: Theme.palette.border-subtle;
+
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: 30px;
+        height: parent.height;
+        border-radius: Theme.radius-sm;
+        background: decrement-touch.has-hover && root.value > root.minimum
+            ? Theme.palette.state-hover
+            : transparent;
+
+        Text {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            text: "−";
+            font-size: 16px;
+            font-weight: 500;
+            color: root.value > root.minimum
+                ? Theme.palette.foreground
+                : Theme.palette.muted-foreground;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    Text {
+        x: 30px;
+        y: 0;
+        width: parent.width - 60px;
+        height: parent.height;
+        text: "\{root.value}";
+        font-size: 12px;
+        font-weight: 500;
+        color: Theme.palette.foreground;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    Rectangle {
+        x: parent.width - 30px;
+        y: 0;
+        width: 30px;
+        height: parent.height;
+        border-radius: Theme.radius-sm;
+        background: increment-touch.has-hover && root.value < root.maximum
+            ? Theme.palette.state-hover
+            : transparent;
+
+        Text {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            text: "+";
+            font-size: 15px;
+            font-weight: 500;
+            color: root.value < root.maximum
+                ? Theme.palette.foreground
+                : Theme.palette.muted-foreground;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    decrement-touch := TouchArea {
+        x: 0;
+        y: 0;
+        width: 30px;
+        height: parent.height;
+        mouse-cursor: pointer;
+
+        clicked => {
+            if (root.value > root.minimum) {
+                root.value = Math.max(root.minimum, root.value - root.step);
+                root.value-changed(root.value);
+            }
+        }
+    }
+
+    increment-touch := TouchArea {
+        x: parent.width - 30px;
+        y: 0;
+        width: 30px;
+        height: parent.height;
+        mouse-cursor: pointer;
+
+        clicked => {
+            if (root.value < root.maximum) {
+                root.value = Math.min(root.maximum, root.value + root.step);
+                root.value-changed(root.value);
+            }
+        }
+    }
+}

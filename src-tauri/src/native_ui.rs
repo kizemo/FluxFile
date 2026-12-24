@@ -70,6 +70,12 @@ struct NavState {
     /// Whether the global search rebuilds its index while the app is idle
     /// (batch 130). Mirrors globalSearch.autoReindexWhenIdle.
     auto_reindex_when_idle: bool,
+    /// Maximum folder depth of the global search index (batch 131).
+    /// Mirrors globalSearch.scanDepth.
+    scan_depth: i32,
+    /// Maximum result count of a global search query (batch 131).
+    /// Mirrors globalSearch.resultLimit.
+    result_limit: i32,
     /// What the shared path dialog is used for right now (batch 129).
     dialog_purpose: DialogPurpose,
 }
@@ -1341,7 +1347,7 @@ const THUMBNAIL_CACHE_UNAVAILABLE: &str = "无法读取缩略图缓存";
 /// key listed here must also exist there (see the contract test).
 // Read by the TypeScript contract test (`native-shell-settings-contract.test.ts`).
 #[allow(dead_code)]
-pub(crate) const NATIVE_SHELL_SETTING_KEYS: [&str; 20] = [
+pub(crate) const NATIVE_SHELL_SETTING_KEYS: [&str; 22] = [
     KEY_THEME,
     KEY_NATIVE_THEME,
     KEY_VIEW_TYPE,
@@ -1362,6 +1368,8 @@ pub(crate) const NATIVE_SHELL_SETTING_KEYS: [&str; 20] = [
     KEY_DEFAULT_DIRECTORY,
     KEY_GLOBAL_SEARCH_PARALLEL_SCAN,
     KEY_GLOBAL_SEARCH_AUTO_REINDEX,
+    KEY_GLOBAL_SEARCH_SCAN_DEPTH,
+    KEY_GLOBAL_SEARCH_RESULT_LIMIT,
 ];
 
 const KEY_THEME: &str = "theme";
@@ -1395,6 +1403,30 @@ const KEY_DEFAULT_DIRECTORY: &str = "nativeShell.defaultDirectory";
 const KEY_GLOBAL_SEARCH_PARALLEL_SCAN: &str = "globalSearch.parallelScan";
 /// Shared with the Vue search category (globalSearch.autoReindexWhenIdle).
 const KEY_GLOBAL_SEARCH_AUTO_REINDEX: &str = "globalSearch.autoReindexWhenIdle";
+/// Shared with the Vue search category (globalSearch.scanDepth) (batch 131).
+const KEY_GLOBAL_SEARCH_SCAN_DEPTH: &str = "globalSearch.scanDepth";
+/// Shared with the Vue search category (globalSearch.resultLimit) (batch 131).
+const KEY_GLOBAL_SEARCH_RESULT_LIMIT: &str = "globalSearch.resultLimit";
+
+/// Default and bounds of the scan depth row (batch 131). The Vue field only
+/// enforces the lower bound; the native stepper additionally stops at 999 so
+/// repeated clicks cannot run away, and stored values are clamped to match.
+const DEFAULT_SCAN_DEPTH: i32 = 9;
+const MIN_SCAN_DEPTH: i32 = 1;
+const MAX_SCAN_DEPTH: i32 = 999;
+/// Default and bounds of the result limit row (batch 131), mirroring
+/// SEARCH_CONSTANTS of the Vue build.
+const DEFAULT_RESULT_LIMIT: i32 = 50;
+const MIN_RESULT_LIMIT: i32 = 10;
+const MAX_RESULT_LIMIT: i32 = 500;
+
+fn clamp_scan_depth(value: i32) -> i32 {
+    value.clamp(MIN_SCAN_DEPTH, MAX_SCAN_DEPTH)
+}
+
+fn clamp_result_limit(value: i32) -> i32 {
+    value.clamp(MIN_RESULT_LIMIT, MAX_RESULT_LIMIT)
+}
 
 /// One storage key per entry of `SHORTCUT_IDS`, in the same order.
 const SHORTCUT_SETTING_KEYS: [&str; 6] = [
@@ -1458,6 +1490,8 @@ struct PersistedSettings {
     default_directory: String,
     parallel_scan: bool,
     auto_reindex_when_idle: bool,
+    scan_depth: i32,
+    result_limit: i32,
 }
 
 impl Default for PersistedSettings {
@@ -1474,6 +1508,8 @@ impl Default for PersistedSettings {
             default_directory: String::new(),
             parallel_scan: false,
             auto_reindex_when_idle: true,
+            scan_depth: DEFAULT_SCAN_DEPTH,
+            result_limit: DEFAULT_RESULT_LIMIT,
         }
     }
 }
@@ -1590,6 +1626,24 @@ fn settings_from_map(map: &serde_json::Map<String, serde_json::Value>) -> Persis
         .and_then(|value| value.as_bool())
     {
         settings.auto_reindex_when_idle = value;
+    }
+
+    if let Some(value) = map
+        .get(KEY_GLOBAL_SEARCH_SCAN_DEPTH)
+        .and_then(|value| value.as_i64())
+    {
+        settings.scan_depth = clamp_scan_depth(
+            value.clamp(i64::from(MIN_SCAN_DEPTH), i64::from(MAX_SCAN_DEPTH)) as i32,
+        );
+    }
+
+    if let Some(value) = map
+        .get(KEY_GLOBAL_SEARCH_RESULT_LIMIT)
+        .and_then(|value| value.as_i64())
+    {
+        settings.result_limit = clamp_result_limit(
+            value.clamp(i64::from(MIN_RESULT_LIMIT), i64::from(MAX_RESULT_LIMIT)) as i32,
+        );
     }
 
     for (index, key) in SHORTCUT_SETTING_KEYS.iter().enumerate() {
@@ -1889,6 +1943,9 @@ fn run_native_ui(
     // Search card (batch 130): the two global search switches.
     ui.set_parallel_scan_enabled(stored.parallel_scan);
     ui.set_auto_reindex_enabled(stored.auto_reindex_when_idle);
+    // Search card numeric rows (batch 131): scan depth and result limit.
+    ui.set_scan_depth(stored.scan_depth);
+    ui.set_result_limit(stored.result_limit);
     // Tabs card (batch 129): the default directory row shows the stored
     // startup folder, or the fallback note when that folder is gone.
     ui.set_default_directory_label(slint::SharedString::from(default_directory_label(
@@ -1921,6 +1978,8 @@ fn run_native_ui(
         default_directory: stored.default_directory.clone(),
         parallel_scan: stored.parallel_scan,
         auto_reindex_when_idle: stored.auto_reindex_when_idle,
+        scan_depth: stored.scan_depth,
+        result_limit: stored.result_limit,
         dialog_purpose: DialogPurpose::OpenPath,
     };
     // The tree opens the chain of the starting folder so the folder is visible.
@@ -2642,6 +2701,48 @@ fn run_native_ui(
         });
     }
 
+    // ---- search: global search numeric rows (batch 131) ----
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_scan_depth_changed(move |value| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let clamped = clamp_scan_depth(value);
+            {
+                let mut guard = state.lock().unwrap();
+                guard.scan_depth = clamped;
+            }
+            app.set_scan_depth(clamped);
+            persist_settings(
+                &app,
+                &state,
+                vec![(KEY_GLOBAL_SEARCH_SCAN_DEPTH, serde_json::json!(clamped))],
+            );
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_result_limit_changed(move |value| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let clamped = clamp_result_limit(value);
+            {
+                let mut guard = state.lock().unwrap();
+                guard.result_limit = clamped;
+            }
+            app.set_result_limit(clamped);
+            persist_settings(
+                &app,
+                &state,
+                vec![(KEY_GLOBAL_SEARCH_RESULT_LIMIT, serde_json::json!(clamped))],
+            );
+        });
+    }
+
     // ---- storage: drive detection and autoplay (batch 127) ----
     {
         let weak = ui.as_weak();
@@ -3144,5 +3245,54 @@ mod tests {
         let settings = settings_from_map(&serde_json::Map::new());
         assert!(!settings.parallel_scan);
         assert!(settings.auto_reindex_when_idle);
+    }
+
+    #[test]
+    fn settings_from_map_reads_and_clamps_global_search_numbers() {
+        let mut map = serde_json::Map::new();
+        map.insert(
+            KEY_GLOBAL_SEARCH_SCAN_DEPTH.to_string(),
+            serde_json::json!(12),
+        );
+        map.insert(
+            KEY_GLOBAL_SEARCH_RESULT_LIMIT.to_string(),
+            serde_json::json!(120),
+        );
+        let settings = settings_from_map(&map);
+        assert_eq!(settings.scan_depth, 12);
+        assert_eq!(settings.result_limit, 120);
+        assert!(NATIVE_SHELL_SETTING_KEYS.contains(&KEY_GLOBAL_SEARCH_SCAN_DEPTH));
+        assert!(NATIVE_SHELL_SETTING_KEYS.contains(&KEY_GLOBAL_SEARCH_RESULT_LIMIT));
+
+        map.insert(
+            KEY_GLOBAL_SEARCH_SCAN_DEPTH.to_string(),
+            serde_json::json!(0),
+        );
+        map.insert(
+            KEY_GLOBAL_SEARCH_RESULT_LIMIT.to_string(),
+            serde_json::json!(9999),
+        );
+        let settings = settings_from_map(&map);
+        assert_eq!(settings.scan_depth, MIN_SCAN_DEPTH);
+        assert_eq!(settings.result_limit, MAX_RESULT_LIMIT);
+
+        map.insert(
+            KEY_GLOBAL_SEARCH_SCAN_DEPTH.to_string(),
+            serde_json::json!(10000),
+        );
+        map.insert(
+            KEY_GLOBAL_SEARCH_RESULT_LIMIT.to_string(),
+            serde_json::json!(1),
+        );
+        let settings = settings_from_map(&map);
+        assert_eq!(settings.scan_depth, MAX_SCAN_DEPTH);
+        assert_eq!(settings.result_limit, MIN_RESULT_LIMIT);
+    }
+
+    #[test]
+    fn global_search_numbers_keep_vue_defaults() {
+        let settings = settings_from_map(&serde_json::Map::new());
+        assert_eq!(settings.scan_depth, 9);
+        assert_eq!(settings.result_limit, 50);
     }
 }

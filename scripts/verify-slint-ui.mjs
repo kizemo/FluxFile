@@ -51,6 +51,7 @@ const REQUIRED_FILES = [
   'src-tauri/ui/components/combobox.slint',
   'src-tauri/ui/components/settings-page.slint',
   'src-tauri/ui/components/toggle-switch.slint',
+  'src-tauri/ui/components/number-stepper.slint',
 ];
 
 const LOCKED_METRICS = [

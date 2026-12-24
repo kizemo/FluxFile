@@ -151,6 +151,9 @@ export component AppShell inherits Window {
     // Search card (batch 130): global search switches.
     in-out property <bool> parallel-scan-enabled: false;
     in-out property <bool> auto-reindex-enabled: true;
+    // Search card numeric rows (batch 131).
+    in-out property <int> scan-depth: 9;
+    in-out property <int> result-limit: 50;
 
     animate sidebar-width {
         duration: Motion.sidebar-width;
@@ -215,6 +218,8 @@ export component AppShell inherits Window {
     callback reset-default-directory();
     callback parallel-scan-toggled(bool);
     callback auto-reindex-toggled(bool);
+    callback scan-depth-changed(int);
+    callback result-limit-changed(int);
 
     callback drag-window();
     callback minimize();
@@ -328,6 +333,8 @@ export component AppShell inherits Window {
                 default-directory-label: root.default-directory-label;
                 parallel-scan-enabled <=> root.parallel-scan-enabled;
                 auto-reindex-enabled <=> root.auto-reindex-enabled;
+                scan-depth <=> root.scan-depth;
+                result-limit <=> root.result-limit;
 
                 category-selected(cat) => {
                     root.settings-category = cat;
@@ -370,6 +377,12 @@ export component AppShell inherits Window {
                 }
                 auto-reindex-toggled(value) => {
                     root.auto-reindex-toggled(value);
+                }
+                scan-depth-changed(value) => {
+                    root.scan-depth-changed(value);
+                }
+                result-limit-changed(value) => {
+                    root.result-limit-changed(value);
                 }
             }
 

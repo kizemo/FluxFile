@@ -7,7 +7,7 @@
 // 原生壳直接把扁平点号键写进 user-settings.json，而 Vue 侧的允许键集合
 // （buildAllowedUserSettingsStorageKeys）是从默认对象自动派生的。
 // 两边任何一边漂移，磁盘上的设置就会被 Vue 静默丢弃或读侧不认：
-//   1. Rust 写入的 18 个键必须全部出现在允许键集合里；
+//   1. Rust 写入的 22 个键必须全部出现在允许键集合里；
 //   2. 6 个快捷键键的默认值与 TS 默认对象一致（全部 true）；
 //   3. Rust 映射到 `theme` 的值必须是 Vue 能识别的主题 id
 //      （`base-light` / `base-dark` 不在 Vue 可选主题里，必须映射成合法值）；
@@ -178,6 +178,8 @@ const EXPECTED_NATIVE_SHELL_KEYS = [
   'nativeShell.defaultDirectory',
   'globalSearch.parallelScan',
   'globalSearch.autoReindexWhenIdle',
+  'globalSearch.scanDepth',
+  'globalSearch.resultLimit',
 ];
 
 const SHORTCUT_KEYS = EXPECTED_NATIVE_SHELL_KEYS.slice(9, 15);
@@ -225,7 +227,7 @@ describe('原生壳设置持久化契约（批次 125）', () => {
     });
   });
 
-  it('Rust 写入的 20 个键全部落在 Vue 允许键集合内', async () => {
+  it('Rust 写入的 22 个键全部落在 Vue 允许键集合内', async () => {
     const userSettingsStore = useUserSettingsStore();
 
     await userSettingsStore.init(createBootstrap({}));
@@ -305,6 +307,8 @@ describe('原生壳设置持久化契约（批次 125）', () => {
       'nativeShell.defaultDirectory': 'D:\\Files',
       'globalSearch.parallelScan': true,
       'globalSearch.autoReindexWhenIdle': false,
+      'globalSearch.scanDepth': 12,
+      'globalSearch.resultLimit': 120,
     }));
 
     expect(userSettingsStore.userSettings.nativeShell.theme).toBe('base-light');
@@ -318,5 +322,7 @@ describe('原生壳设置持久化契约（批次 125）', () => {
     expect(userSettingsStore.userSettings.navigator.showHiddenFiles).toBe(true);
     expect(userSettingsStore.userSettings.globalSearch.parallelScan).toBe(true);
     expect(userSettingsStore.userSettings.globalSearch.autoReindexWhenIdle).toBe(false);
+    expect(userSettingsStore.userSettings.globalSearch.scanDepth).toBe(12);
+    expect(userSettingsStore.userSettings.globalSearch.resultLimit).toBe(120);
   });
 });
