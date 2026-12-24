@@ -14,6 +14,11 @@
 //     still exactly one step, a long press walks the value up or down
 //     (after a delay, then every 150ms).
 //
+// Batch 135 makes a press and hold one transaction: the value follows the
+// pointer, but the owner is told once, when the button is released. The
+// owner persists every reported value, so a hold used to write the
+// settings file once per step.
+//
 // Slint has no local variables, so every intermediate result of a step is
 // either computed inline or kept in a property of the component.
 
@@ -35,6 +40,12 @@ export component NumberStepper inherits Rectangle {
     property <int> repeat-direction: 0;
     property <bool> repeat-armed: false;
     property <bool> repeat-running: false;
+
+    // Batch 135: the state of the press and hold transaction. While the
+    // transaction runs the value is shown but not reported; the release
+    // reports it once.
+    property <bool> repeat-deferred: false;
+    property <int> repeat-start-value: 0;
 
     width: 104px;
     height: 32px;
@@ -77,11 +88,14 @@ export component NumberStepper inherits Rectangle {
         return -1;
     }
 
-    // Write a new value and report it to the owner.
+    // Write a new value and report it to the owner. During a press and hold
+    // the value is only shown, the owner is told when the button is released.
     function commit-value(v: int) {
         if (v != root.value) {
             root.value = v;
-            root.value-changed(v);
+            if (!root.repeat-deferred) {
+                root.value-changed(v);
+            }
         }
     }
 
@@ -92,6 +106,41 @@ export component NumberStepper inherits Rectangle {
             root.commit-edit();
         }
         root.commit-value(Math.max(root.minimum, Math.min(root.maximum, root.value + direction * root.step)));
+    }
+
+    // The press starts one transaction (batch 135): the value follows the
+    // pointer, but the owner is not told yet.
+    //
+    // A pending keyboard entry is folded into the value here, before the
+    // first step. Otherwise the order of the focus change and the press
+    // decides the result: when the focus is lost after the press, the
+    // entry overwrites the first step and the step is lost.
+    function start-repeat(direction: int) {
+        // The value before the transaction: the release reports a change
+        // of this value, so a folded in entry is reported as well.
+        root.repeat-start-value = root.value;
+        if (root.editing) {
+            root.editing = false;
+            root.replacing = false;
+            root.draft-value = Math.max(root.minimum, Math.min(root.maximum, root.draft-value));
+            root.value = root.draft-value;
+        }
+        root.repeat-deferred = true;
+        root.repeat-direction = direction;
+        root.apply-step(direction);
+        root.repeat-armed = true;
+    }
+
+    // The button is released: the transaction ends and the owner is told the
+    // value once, with the value the pointer reached.
+    function finish-repeat() {
+        root.repeat-armed = false;
+        root.repeat-running = false;
+        root.repeat-direction = 0;
+        root.repeat-deferred = false;
+        if (root.value != root.repeat-start-value) {
+            root.value-changed(root.value);
+        }
     }
 
     // The draft after a step of `direction`, inside the bounds of the control.
@@ -277,16 +326,13 @@ export component NumberStepper inherits Rectangle {
         mouse-cursor: pointer;
 
         // The step happens on the press, so a held button walks the value
-        // and a short press is still exactly one step.
+        // and a short press is still exactly one step. The owner is told
+        // once, when the button is released (batch 135).
         changed pressed => {
             if (self.pressed) {
-                root.apply-step(-1);
-                root.repeat-direction = -1;
-                root.repeat-armed = true;
+                root.start-repeat(-1);
             } else {
-                root.repeat-direction = 0;
-                root.repeat-armed = false;
-                root.repeat-running = false;
+                root.finish-repeat();
             }
         }
     }
@@ -300,13 +346,9 @@ export component NumberStepper inherits Rectangle {
 
         changed pressed => {
             if (self.pressed) {
-                root.apply-step(1);
-                root.repeat-direction = 1;
-                root.repeat-armed = true;
+                root.start-repeat(1);
             } else {
-                root.repeat-direction = 0;
-                root.repeat-armed = false;
-                root.repeat-running = false;
+                root.finish-repeat();
             }
         }
     }
