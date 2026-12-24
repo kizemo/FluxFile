@@ -1133,6 +1133,9 @@ fn handle_menu_action(
                 "输入要打开的文件夹路径，按 Enter 确认。",
             ));
             ui.set_dialog_confirm_label(slint::SharedString::from("打开"));
+            // The dialog takes over the window: a path that was typed into the
+            // address bar but never confirmed is dropped.
+            cancel_combo_draft(ui, state);
             ui.set_dialog_path(current.into());
             ui.set_dialog_visible(true);
         }
@@ -1853,6 +1856,20 @@ fn refresh_view(ui: &AppShell, state: &Arc<Mutex<NavState>>) {
     guard.selected_count = 0;
 }
 
+/// Drops a pending path entry in the address bar and puts the directory the
+/// browser is in back into the field.
+///
+/// The address bar of the native shell is edited in place, so a path that was
+/// typed but never confirmed stays on screen and pretends to be the current
+/// directory (batch 138). The Rust side owns the directory, so it is the only
+/// place that knows what the field has to fall back to. The suggestion bubble
+/// is closed with it: it belongs to the dropped entry.
+fn cancel_combo_draft(ui: &AppShell, state: &Arc<Mutex<NavState>>) {
+    let directory = { state.lock().unwrap().directory.clone() };
+    ui.set_combo_text(directory.display().to_string().into());
+    ui.set_combo_menu_visible(false);
+}
+
 /// Opens a directory and records it in the history.
 fn navigate_to(ui: &AppShell, state: &Arc<Mutex<NavState>>, target: &std::path::Path) {
     let target = target.to_path_buf();
@@ -2135,6 +2152,9 @@ fn run_native_ui(
             let Some(app) = weak.upgrade() else {
                 return;
             };
+            // The tree is the new context: a path that was typed into the
+            // address bar but never confirmed is dropped.
+            cancel_combo_draft(&app, &state);
             navigate_to(&app, &state, std::path::Path::new(path.as_str()));
         });
     }
@@ -2145,6 +2165,9 @@ fn run_native_ui(
             let Some(app) = weak.upgrade() else {
                 return;
             };
+            // The user works on the file list now: a path that was typed into
+            // the address bar but never confirmed is dropped.
+            cancel_combo_draft(&app, &state);
             let target = std::path::PathBuf::from(path.as_str());
             if target.is_dir() {
                 navigate_to(&app, &state, &target);
@@ -2158,6 +2181,9 @@ fn run_native_ui(
             let Some(app) = weak.upgrade() else {
                 return;
             };
+            // The user works on the file list now: a path that was typed into
+            // the address bar but never confirmed is dropped.
+            cancel_combo_draft(&app, &state);
             {
                 let mut guard = state.lock().unwrap();
                 guard.selected_index = index;
@@ -2211,6 +2237,7 @@ fn run_native_ui(
         let state = state.clone();
         ui.on_navigate_back(move || {
             if let Some(app) = weak.upgrade() {
+                cancel_combo_draft(&app, &state);
                 go_back(&app, &state);
             }
         });
@@ -2220,6 +2247,7 @@ fn run_native_ui(
         let state = state.clone();
         ui.on_navigate_forward(move || {
             if let Some(app) = weak.upgrade() {
+                cancel_combo_draft(&app, &state);
                 go_forward(&app, &state);
             }
         });
@@ -2229,6 +2257,7 @@ fn run_native_ui(
         let state = state.clone();
         ui.on_navigate_up(move || {
             if let Some(app) = weak.upgrade() {
+                cancel_combo_draft(&app, &state);
                 go_up(&app, &state);
             }
         });
@@ -2238,6 +2267,7 @@ fn run_native_ui(
         let state = state.clone();
         ui.on_refresh(move || {
             if let Some(app) = weak.upgrade() {
+                cancel_combo_draft(&app, &state);
                 refresh_view(&app, &state);
             }
         });
@@ -2249,6 +2279,9 @@ fn run_native_ui(
             let Some(app) = weak.upgrade() else {
                 return;
             };
+            // The view changes, the directory does not: a path that was typed
+            // into the address bar but never confirmed is dropped.
+            cancel_combo_draft(&app, &state);
             let value = mode.as_str().to_string();
             {
                 let mut guard = state.lock().unwrap();
@@ -2527,6 +2560,9 @@ fn run_native_ui(
             };
             let trimmed = text.trim();
             if trimmed.is_empty() {
+                // An empty field is not a path: the address bar falls back to
+                // the directory the browser is in.
+                cancel_combo_draft(&app, &state);
                 return;
             }
             // A relative name is resolved against the directory the browser
@@ -2549,8 +2585,23 @@ fn run_native_ui(
                 navigate_to(&app, &state, &target);
             }
             else {
+                // The path was not accepted: the address bar falls back to the
+                // directory the browser is in instead of showing a path that
+                // is not the one in the window.
+                cancel_combo_draft(&app, &state);
                 push_toast(&app, &state, "打开失败", "目录不存在", "error");
             }
+        });
+    }
+
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_combo_cancel(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            cancel_combo_draft(&app, &state);
         });
     }
 
@@ -2906,6 +2957,9 @@ fn run_native_ui(
                 "输入原生界面启动时要打开的文件夹路径，按 Enter 保存；留空则恢复用户主目录。",
             ));
             app.set_dialog_confirm_label(slint::SharedString::from("保存"));
+            // The dialog takes over the window: a path that was typed into the
+            // address bar but never confirmed is dropped.
+            cancel_combo_draft(&app, &state);
             app.set_dialog_path(prefill.into());
             app.set_dialog_visible(true);
         });

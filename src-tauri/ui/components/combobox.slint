@@ -43,6 +43,9 @@ export component Combobox inherits Rectangle {
     callback text-changed(string);
     callback item-selected(string);
     callback accepted(string);
+    // Batch 138: the typed path was never confirmed, so it is dropped and the
+    // owner puts the current directory back into the field.
+    callback cancelled();
 
     property <length> popup-height: root.item-count * PopupMetrics.row-height
         + PopupMetrics.padding * 2;
@@ -75,30 +78,53 @@ export component Combobox inherits Rectangle {
             overflow: elide;
         }
 
-        field := TextInput {
+        // The text input sits in a focus scope: the scope takes the Escape
+        // key, which drops the typed path (batch 138). The scope itself never
+        // takes the focus, the text input does.
+        field-scope := FocusScope {
             x: 10px;
             y: 0;
             width: parent.width - 10px - 24px;
             height: parent.height;
-            text <=> root.text;
-            single-line: true;
-            font-size: 12px;
-            font-weight: 400;
-            color: Theme.palette.foreground;
-            vertical-alignment: center;
 
-            // Clicking into the field selects the whole path: the user types
-            // the new path instead of editing the tail of the old one.
-            changed has-focus => {
-                if (field.has-focus) {
-                    field.select-all();
+            field := TextInput {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text <=> root.text;
+                single-line: true;
+                font-size: 12px;
+                font-weight: 400;
+                color: Theme.palette.foreground;
+                vertical-alignment: center;
+
+                // Clicking into the field selects the whole path: the user types
+                // the new path instead of editing the tail of the old one.
+                changed has-focus => {
+                    if (field.has-focus) {
+                        field.select-all();
+                    }
+                    else {
+                        // The focus left the field: a path that was never
+                        // confirmed must not stay on screen.
+                        root.cancelled();
+                    }
+                }
+                edited => {
+                    root.text-changed(field.text);
+                }
+                accepted => {
+                    root.accepted(field.text);
                 }
             }
-            edited => {
-                root.text-changed(field.text);
-            }
-            accepted => {
-                root.accepted(field.text);
+
+            key-pressed(event) => {
+                if (event.text == Key.Escape) {
+                    root.cancelled();
+                    return accept;
+                }
+                return reject;
             }
         }
 

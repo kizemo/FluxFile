@@ -195,6 +195,9 @@ export component AppShell inherits Window {
     callback combo-text-changed(string);
     callback combo-item-selected(string);
     callback combo-accepted(string);
+    // Batch 138: the typed path is dropped, the field shows the directory the
+    // browser is in again.
+    callback combo-cancel();
     // The selects and the switch of the settings page (batch 122).
     callback theme-menu-toggled();
     callback theme-selected(string);
@@ -468,6 +471,12 @@ export component AppShell inherits Window {
 
             TouchArea {
                 clicked => {
+                    // Batch 138: the overlay swallows the clicks of the
+                    // window, so a path that was typed into the address bar
+                    // but never confirmed is dropped here as well. The overlay
+                    // belongs to the suggestion bubble, so the bubble and the
+                    // unconfirmed entry go away together.
+                    root.combo-cancel();
                     root.menu-visible = false;
                     root.display-menu-visible = false;
                     root.sort-menu-visible = false;
@@ -632,6 +641,9 @@ export component AppShell inherits Window {
             accepted(text) => {
                 root.combo-accepted(text);
             }
+            cancelled() => {
+                root.combo-cancel();
+            }
         }
 
         // The default view select of the settings page (batch 122). It is
@@ -775,6 +787,11 @@ export component AppShell inherits Window {
     changed active-page => {
         if (root.active-page != "settings") {
             settings-page.commit-drafts();
+        }
+        // Batch 138: leaving the navigator page drops a path that was typed
+        // into the address bar but never confirmed.
+        if (root.active-page != "navigator") {
+            root.combo-cancel();
         }
     }
 }
