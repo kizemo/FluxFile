@@ -16,8 +16,8 @@
 // the default directory row edits the startup folder through the shared path
 // dialog and stores it in nativeShell.defaultDirectory. Batch 130 wires
 // "search" switches (parallel scan, idle reindex); batch 131 adds the numeric
-// rows (scan depth, result limit) on the same card. The remaining categories
-// show an honest placeholder.
+// rows (scan depth, result limit) and batch 132 the auto reindex period on the
+// same card. The remaining categories show an honest placeholder.
 //
 // The two selects are mounted in the window layer of the shell (same reason
 // as the density select and the path combobox: a popup nested in the page
@@ -140,9 +140,10 @@ export component SettingsPage inherits Rectangle {
     // Search card (batch 130): the shell owns the switch states.
     in-out property <bool> parallel-scan-enabled: false;
     in-out property <bool> auto-reindex-enabled: true;
-    // Search card numeric rows (batch 131): the shell owns the values.
+    // Search card numeric rows (batch 131/132): the shell owns the values.
     in-out property <int> scan-depth: 9;
     in-out property <int> result-limit: 50;
+    in-out property <int> auto-scan-period-minutes: 1440;
 
     // Trigger rectangles of the selects that live in the shell window layer,
     // relative to this page. Both cards put their row at the same height, so
@@ -171,6 +172,7 @@ export component SettingsPage inherits Rectangle {
     callback auto-reindex-toggled(bool);
     callback scan-depth-changed(int);
     callback result-limit-changed(int);
+    callback auto-scan-period-changed(int);
 
     property <[SettingsCategory]> categories: [
         { id: "general", label: "常规" },
@@ -648,7 +650,7 @@ export component SettingsPage inherits Rectangle {
         x: 224px;
         y: 77px;
         width: root.width - 248px;
-        height: 356px;
+        height: 428px;
         visible: root.category == "search";
         border-radius: Theme.radius;
         background: Theme.palette.surface-settings-card;
@@ -827,6 +829,60 @@ export component SettingsPage inherits Rectangle {
 
             value-changed(value) => {
                 root.result-limit-changed(value);
+            }
+        }
+
+        Rectangle {
+            x: 20px;
+            y: 342px;
+            width: parent.width - 40px;
+            height: 1px;
+            background: Theme.palette.border-subtle;
+        }
+
+        Text {
+            x: 20px;
+            y: 356px;
+            text: "自动重建索引周期";
+            font-size: 13px;
+            font-weight: 500;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 377px;
+            width: parent.width - 252px;
+            text: "空闲时自动重新索引的间隔（分钟）。";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+            overflow: elide;
+        }
+
+        Text {
+            x: parent.width - 172px;
+            y: 363px;
+            width: 40px;
+            height: 32px;
+            text: "分钟";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+
+        NumberStepper {
+            x: parent.width - 124px;
+            y: 363px;
+            width: 104px;
+            height: 32px;
+            value <=> root.auto-scan-period-minutes;
+            minimum: 15;
+            maximum: 43200;
+            step: 15;
+
+            value-changed(value) => {
+                root.auto-scan-period-changed(value);
             }
         }
     }

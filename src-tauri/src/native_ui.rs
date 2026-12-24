@@ -76,6 +76,9 @@ struct NavState {
     /// Maximum result count of a global search query (batch 131).
     /// Mirrors globalSearch.resultLimit.
     result_limit: i32,
+    /// Interval between automatic index rebuilds in minutes (batch 132).
+    /// Mirrors globalSearch.autoScanPeriodMinutes.
+    auto_scan_period_minutes: i32,
     /// What the shared path dialog is used for right now (batch 129).
     dialog_purpose: DialogPurpose,
 }
@@ -1347,7 +1350,7 @@ const THUMBNAIL_CACHE_UNAVAILABLE: &str = "无法读取缩略图缓存";
 /// key listed here must also exist there (see the contract test).
 // Read by the TypeScript contract test (`native-shell-settings-contract.test.ts`).
 #[allow(dead_code)]
-pub(crate) const NATIVE_SHELL_SETTING_KEYS: [&str; 22] = [
+pub(crate) const NATIVE_SHELL_SETTING_KEYS: [&str; 23] = [
     KEY_THEME,
     KEY_NATIVE_THEME,
     KEY_VIEW_TYPE,
@@ -1370,6 +1373,7 @@ pub(crate) const NATIVE_SHELL_SETTING_KEYS: [&str; 22] = [
     KEY_GLOBAL_SEARCH_AUTO_REINDEX,
     KEY_GLOBAL_SEARCH_SCAN_DEPTH,
     KEY_GLOBAL_SEARCH_RESULT_LIMIT,
+    KEY_GLOBAL_SEARCH_AUTO_SCAN_PERIOD,
 ];
 
 const KEY_THEME: &str = "theme";
@@ -1407,6 +1411,9 @@ const KEY_GLOBAL_SEARCH_AUTO_REINDEX: &str = "globalSearch.autoReindexWhenIdle";
 const KEY_GLOBAL_SEARCH_SCAN_DEPTH: &str = "globalSearch.scanDepth";
 /// Shared with the Vue search category (globalSearch.resultLimit) (batch 131).
 const KEY_GLOBAL_SEARCH_RESULT_LIMIT: &str = "globalSearch.resultLimit";
+/// Shared with the Vue search category (globalSearch.autoScanPeriodMinutes)
+/// (batch 132).
+const KEY_GLOBAL_SEARCH_AUTO_SCAN_PERIOD: &str = "globalSearch.autoScanPeriodMinutes";
 
 /// Default and bounds of the scan depth row (batch 131). The Vue field only
 /// enforces the lower bound; the native stepper additionally stops at 999 so
@@ -1419,6 +1426,13 @@ const MAX_SCAN_DEPTH: i32 = 999;
 const DEFAULT_RESULT_LIMIT: i32 = 50;
 const MIN_RESULT_LIMIT: i32 = 10;
 const MAX_RESULT_LIMIT: i32 = 500;
+/// Default and bounds of the auto reindex period row (batch 132). The Vue
+/// field enforces a lower bound of 15 with a step of 15 and the default
+/// settings use 1440 (24 hours); the native stepper stops at 43200 (30 days)
+/// so repeated clicks cannot run away, and stored values are clamped to match.
+const DEFAULT_AUTO_SCAN_PERIOD_MINUTES: i32 = 1440;
+const MIN_AUTO_SCAN_PERIOD_MINUTES: i32 = 15;
+const MAX_AUTO_SCAN_PERIOD_MINUTES: i32 = 43200;
 
 fn clamp_scan_depth(value: i32) -> i32 {
     value.clamp(MIN_SCAN_DEPTH, MAX_SCAN_DEPTH)
@@ -1426,6 +1440,10 @@ fn clamp_scan_depth(value: i32) -> i32 {
 
 fn clamp_result_limit(value: i32) -> i32 {
     value.clamp(MIN_RESULT_LIMIT, MAX_RESULT_LIMIT)
+}
+
+fn clamp_auto_scan_period_minutes(value: i32) -> i32 {
+    value.clamp(MIN_AUTO_SCAN_PERIOD_MINUTES, MAX_AUTO_SCAN_PERIOD_MINUTES)
 }
 
 /// One storage key per entry of `SHORTCUT_IDS`, in the same order.
@@ -1492,6 +1510,7 @@ struct PersistedSettings {
     auto_reindex_when_idle: bool,
     scan_depth: i32,
     result_limit: i32,
+    auto_scan_period_minutes: i32,
 }
 
 impl Default for PersistedSettings {
@@ -1510,6 +1529,7 @@ impl Default for PersistedSettings {
             auto_reindex_when_idle: true,
             scan_depth: DEFAULT_SCAN_DEPTH,
             result_limit: DEFAULT_RESULT_LIMIT,
+            auto_scan_period_minutes: DEFAULT_AUTO_SCAN_PERIOD_MINUTES,
         }
     }
 }
@@ -1643,6 +1663,18 @@ fn settings_from_map(map: &serde_json::Map<String, serde_json::Value>) -> Persis
     {
         settings.result_limit = clamp_result_limit(
             value.clamp(i64::from(MIN_RESULT_LIMIT), i64::from(MAX_RESULT_LIMIT)) as i32,
+        );
+    }
+
+    if let Some(value) = map
+        .get(KEY_GLOBAL_SEARCH_AUTO_SCAN_PERIOD)
+        .and_then(|value| value.as_i64())
+    {
+        settings.auto_scan_period_minutes = clamp_auto_scan_period_minutes(
+            value.clamp(
+                i64::from(MIN_AUTO_SCAN_PERIOD_MINUTES),
+                i64::from(MAX_AUTO_SCAN_PERIOD_MINUTES),
+            ) as i32,
         );
     }
 
@@ -1943,9 +1975,11 @@ fn run_native_ui(
     // Search card (batch 130): the two global search switches.
     ui.set_parallel_scan_enabled(stored.parallel_scan);
     ui.set_auto_reindex_enabled(stored.auto_reindex_when_idle);
-    // Search card numeric rows (batch 131): scan depth and result limit.
+    // Search card numeric rows (batch 131/132): scan depth, result limit,
+    // and the auto reindex period.
     ui.set_scan_depth(stored.scan_depth);
     ui.set_result_limit(stored.result_limit);
+    ui.set_auto_scan_period_minutes(stored.auto_scan_period_minutes);
     // Tabs card (batch 129): the default directory row shows the stored
     // startup folder, or the fallback note when that folder is gone.
     ui.set_default_directory_label(slint::SharedString::from(default_directory_label(
@@ -1980,6 +2014,7 @@ fn run_native_ui(
         auto_reindex_when_idle: stored.auto_reindex_when_idle,
         scan_depth: stored.scan_depth,
         result_limit: stored.result_limit,
+        auto_scan_period_minutes: stored.auto_scan_period_minutes,
         dialog_purpose: DialogPurpose::OpenPath,
     };
     // The tree opens the chain of the starting folder so the folder is visible.
@@ -2742,6 +2777,26 @@ fn run_native_ui(
             );
         });
     }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_auto_scan_period_changed(move |value| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let clamped = clamp_auto_scan_period_minutes(value);
+            {
+                let mut guard = state.lock().unwrap();
+                guard.auto_scan_period_minutes = clamped;
+            }
+            app.set_auto_scan_period_minutes(clamped);
+            persist_settings(
+                &app,
+                &state,
+                vec![(KEY_GLOBAL_SEARCH_AUTO_SCAN_PERIOD, serde_json::json!(clamped))],
+            );
+        });
+    }
 
     // ---- storage: drive detection and autoplay (batch 127) ----
     {
@@ -3258,11 +3313,17 @@ mod tests {
             KEY_GLOBAL_SEARCH_RESULT_LIMIT.to_string(),
             serde_json::json!(120),
         );
+        map.insert(
+            KEY_GLOBAL_SEARCH_AUTO_SCAN_PERIOD.to_string(),
+            serde_json::json!(2880),
+        );
         let settings = settings_from_map(&map);
         assert_eq!(settings.scan_depth, 12);
         assert_eq!(settings.result_limit, 120);
+        assert_eq!(settings.auto_scan_period_minutes, 2880);
         assert!(NATIVE_SHELL_SETTING_KEYS.contains(&KEY_GLOBAL_SEARCH_SCAN_DEPTH));
         assert!(NATIVE_SHELL_SETTING_KEYS.contains(&KEY_GLOBAL_SEARCH_RESULT_LIMIT));
+        assert!(NATIVE_SHELL_SETTING_KEYS.contains(&KEY_GLOBAL_SEARCH_AUTO_SCAN_PERIOD));
 
         map.insert(
             KEY_GLOBAL_SEARCH_SCAN_DEPTH.to_string(),
@@ -3272,9 +3333,14 @@ mod tests {
             KEY_GLOBAL_SEARCH_RESULT_LIMIT.to_string(),
             serde_json::json!(9999),
         );
+        map.insert(
+            KEY_GLOBAL_SEARCH_AUTO_SCAN_PERIOD.to_string(),
+            serde_json::json!(0),
+        );
         let settings = settings_from_map(&map);
         assert_eq!(settings.scan_depth, MIN_SCAN_DEPTH);
         assert_eq!(settings.result_limit, MAX_RESULT_LIMIT);
+        assert_eq!(settings.auto_scan_period_minutes, MIN_AUTO_SCAN_PERIOD_MINUTES);
 
         map.insert(
             KEY_GLOBAL_SEARCH_SCAN_DEPTH.to_string(),
@@ -3284,9 +3350,14 @@ mod tests {
             KEY_GLOBAL_SEARCH_RESULT_LIMIT.to_string(),
             serde_json::json!(1),
         );
+        map.insert(
+            KEY_GLOBAL_SEARCH_AUTO_SCAN_PERIOD.to_string(),
+            serde_json::json!(999999),
+        );
         let settings = settings_from_map(&map);
         assert_eq!(settings.scan_depth, MAX_SCAN_DEPTH);
         assert_eq!(settings.result_limit, MIN_RESULT_LIMIT);
+        assert_eq!(settings.auto_scan_period_minutes, MAX_AUTO_SCAN_PERIOD_MINUTES);
     }
 
     #[test]
@@ -3294,5 +3365,6 @@ mod tests {
         let settings = settings_from_map(&serde_json::Map::new());
         assert_eq!(settings.scan_depth, 9);
         assert_eq!(settings.result_limit, 50);
+        assert_eq!(settings.auto_scan_period_minutes, 1440);
     }
 }
