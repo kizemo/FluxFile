@@ -28,6 +28,16 @@ export component ModalDialog inherits Rectangle {
 
     background: transparent;
 
+    // Batch 148: opening the dialog moves keyboard focus into the path field
+    // and selects the prefilled path, so Enter confirms right away and typing
+    // replaces the old path (batch 146 t4: Enter without a click did nothing).
+    changed visible => {
+        if (root.visible) {
+            path-input.focus();
+            path-input.select-all();
+        }
+    }
+
     // ---- scrim: covers the whole window, a click closes the dialog ----
     Rectangle {
         x: 0;
@@ -93,7 +103,7 @@ export component ModalDialog inherits Rectangle {
             border-color: Theme.palette.border;
             border-radius: Theme.radius-sm;
 
-            TextInput {
+            path-input := TextInput {
                 x: 8px;
                 y: 6px;
                 width: parent.width - 16px;
