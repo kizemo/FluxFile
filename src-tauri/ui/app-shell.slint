@@ -524,11 +524,16 @@ export component AppShell inherits Window {
                 }
             }
 
-            // The window toolbar, next to the rail.
+            // The window toolbar, next to the rail. Batch 140: the scrim stops
+            // before the window action buttons (3 x Metrics.control-button-width
+            // at the far right of the toolbar), so minimize / maximize / close
+            // stay clickable while the suggestion bubble is open. The tertiary
+            // toolbar buttons (share / status center / search) keep the batch 139
+            // behaviour: a click on them only closes the bubble.
             TouchArea {
                 x: root.sidebar-width;
                 y: 0;
-                width: parent.width - root.sidebar-width;
+                width: parent.width - root.sidebar-width - Metrics.control-button-width * 3;
                 height: Metrics.window-toolbar-height;
                 clicked => {
                     root.combo-cancel();
