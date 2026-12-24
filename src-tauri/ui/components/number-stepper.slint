@@ -5,6 +5,17 @@
 // Number stepper (batch 131): the decrement / value / increment control of
 // the settings page. It keeps the value inside [minimum, maximum] and reports
 // every committed change through `value-changed`; the owner persists it.
+//
+// Batch 134 adds the two interactions the control was still missing:
+//   * the value area is a focus scope: clicking it starts a keyboard entry
+//     (the first digit replaces the old value, Backspace deletes a digit,
+//     Enter commits, Escape cancels, the arrow keys step the value);
+//   * the two buttons repeat while they are held down: a short press is
+//     still exactly one step, a long press walks the value up or down
+//     (after a delay, then every 150ms).
+//
+// Slint has no local variables, so every intermediate result of a step is
+// either computed inline or kept in a property of the component.
 
 import { Theme } from "../theme.slint";
 
@@ -15,12 +26,114 @@ export component NumberStepper inherits Rectangle {
     in property <int> step: 1;
     callback value-changed(int);
 
+    // Batch 134: the state of the keyboard entry.
+    property <bool> editing: false;
+    property <bool> replacing: false;
+    property <int> draft-value: 0;
+
+    // Batch 134: the state of the press and hold repeat.
+    property <int> repeat-direction: 0;
+    property <bool> repeat-armed: false;
+    property <bool> repeat-running: false;
+
     width: 104px;
     height: 32px;
     border-radius: Theme.radius-sm;
     background: Theme.palette.input;
     border-width: 1px;
-    border-color: Theme.palette.border-subtle;
+    border-color: root.editing
+        ? Theme.palette.state-selected-outline
+        : Theme.palette.border-subtle;
+
+    // ---- helpers ---------------------------------------------------------
+
+    // The number of digits of a value. The comparison chain avoids a loop:
+    // the largest value the settings page uses is 43200, nine digits are
+    // more than the control ever needs.
+    function digit-count(v: int) -> int {
+        if (v >= 100000000) { return 9; }
+        if (v >= 10000000) { return 8; }
+        if (v >= 1000000) { return 7; }
+        if (v >= 100000) { return 6; }
+        if (v >= 10000) { return 5; }
+        if (v >= 1000) { return 4; }
+        if (v >= 100) { return 3; }
+        if (v >= 10) { return 2; }
+        return 1;
+    }
+
+    // The value of a typed digit, -1 when the key is not a digit.
+    function digit-value(ch: string) -> int {
+        if (ch == "0") { return 0; }
+        if (ch == "1") { return 1; }
+        if (ch == "2") { return 2; }
+        if (ch == "3") { return 3; }
+        if (ch == "4") { return 4; }
+        if (ch == "5") { return 5; }
+        if (ch == "6") { return 6; }
+        if (ch == "7") { return 7; }
+        if (ch == "8") { return 8; }
+        if (ch == "9") { return 9; }
+        return -1;
+    }
+
+    // Write a new value and report it to the owner.
+    function commit-value(v: int) {
+        if (v != root.value) {
+            root.value = v;
+            root.value-changed(v);
+        }
+    }
+
+    // One step of the value, reported to the owner. A keyboard entry that is
+    // still open is committed first, so a typed value is never lost.
+    function apply-step(direction: int) {
+        if (root.editing) {
+            root.commit-edit();
+        }
+        root.commit-value(Math.max(root.minimum, Math.min(root.maximum, root.value + direction * root.step)));
+    }
+
+    // The draft after a step of `direction`, inside the bounds of the control.
+    function stepped-draft(direction: int) -> int {
+        return Math.max(root.minimum, Math.min(root.maximum, root.draft-value + direction * root.step));
+    }
+
+    // One step while the keyboard entry is open: the draft follows, the
+    // committed value stays untouched until the entry is committed.
+    function step-draft(direction: int) {
+        if (!root.editing) {
+            root.apply-step(direction);
+            return;
+        }
+        root.draft-value = root.stepped-draft(direction);
+        root.replacing = false;
+    }
+
+    // Start the keyboard entry: the draft holds the current value, the first
+    // typed digit replaces it.
+    function begin-edit() {
+        root.editing = true;
+        root.replacing = true;
+        root.draft-value = root.value;
+    }
+
+    // Throw the keyboard entry away.
+    function cancel-edit() {
+        root.editing = false;
+        root.replacing = false;
+        root.draft-value = root.value;
+    }
+
+    // Write the keyboard entry back, clamped into [minimum, maximum].
+    function commit-edit() {
+        if (!root.editing) { return; }
+        root.editing = false;
+        root.replacing = false;
+        root.commit-value(Math.max(root.minimum, Math.min(root.maximum, root.draft-value)));
+    }
+
+    // ---- the three parts of the control ----------------------------------
 
     Rectangle {
         x: 0;
@@ -46,19 +159,6 @@ export component NumberStepper inherits Rectangle {
             horizontal-alignment: center;
             vertical-alignment: center;
         }
-    }
-
-    Text {
-        x: 30px;
-        y: 0;
-        width: parent.width - 60px;
-        height: parent.height;
-        text: "\{root.value}";
-        font-size: 12px;
-        font-weight: 500;
-        color: Theme.palette.foreground;
-        horizontal-alignment: center;
-        vertical-alignment: center;
     }
 
     Rectangle {
@@ -87,6 +187,88 @@ export component NumberStepper inherits Rectangle {
         }
     }
 
+    // The value area. It is a focus scope: the click on it gives it the
+    // keyboard focus, the keys are handled while it has it. The text is a
+    // child of the scope, so the click passes the text and reaches the
+    // scope itself.
+    value-scope := FocusScope {
+        x: 30px;
+        y: 0;
+        width: parent.width - 60px;
+        height: parent.height;
+        focus-on-click: true;
+
+        Text {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            text: root.editing ? "\{root.draft-value} |" : "\{root.value}";
+            font-size: 12px;
+            font-weight: 500;
+            color: Theme.palette.foreground;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        // The focus arrives with the click, the entry opens with it.
+        focus-gained(reason) => {
+            root.begin-edit();
+        }
+
+        // Leaving the field commits the entry.
+        focus-lost(reason) => {
+            root.commit-edit();
+        }
+
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.cancel-edit();
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                root.commit-edit();
+                return accept;
+            }
+            if (event.text == Key.Backspace) {
+                root.editing = true;
+                root.replacing = false;
+                if (root.digit-count(root.draft-value) > 1) {
+                    root.draft-value = root.draft-value / 10;
+                } else {
+                    root.draft-value = 0;
+                }
+                return accept;
+            }
+            if (event.text == Key.UpArrow) {
+                root.step-draft(1);
+                return accept;
+            }
+            if (event.text == Key.DownArrow) {
+                root.step-draft(-1);
+                return accept;
+            }
+            if (root.digit-value(event.text) >= 0) {
+                if (!root.editing) {
+                    // A digit typed after a committed entry starts a new one
+                    // instead of being appended to the committed value.
+                    root.editing = true;
+                    root.replacing = true;
+                }
+                if (root.replacing) {
+                    root.draft-value = root.digit-value(event.text);
+                    root.replacing = false;
+                } else {
+                    root.draft-value = Math.min(root.maximum, root.draft-value * 10 + root.digit-value(event.text));
+                }
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    // ---- the two buttons -------------------------------------------------
+
     decrement-touch := TouchArea {
         x: 0;
         y: 0;
@@ -94,10 +276,17 @@ export component NumberStepper inherits Rectangle {
         height: parent.height;
         mouse-cursor: pointer;
 
-        clicked => {
-            if (root.value > root.minimum) {
-                root.value = Math.max(root.minimum, root.value - root.step);
-                root.value-changed(root.value);
+        // The step happens on the press, so a held button walks the value
+        // and a short press is still exactly one step.
+        changed pressed => {
+            if (self.pressed) {
+                root.apply-step(-1);
+                root.repeat-direction = -1;
+                root.repeat-armed = true;
+            } else {
+                root.repeat-direction = 0;
+                root.repeat-armed = false;
+                root.repeat-running = false;
             }
         }
     }
@@ -109,10 +298,36 @@ export component NumberStepper inherits Rectangle {
         height: parent.height;
         mouse-cursor: pointer;
 
-        clicked => {
-            if (root.value < root.maximum) {
-                root.value = Math.min(root.maximum, root.value + root.step);
-                root.value-changed(root.value);
+        changed pressed => {
+            if (self.pressed) {
+                root.apply-step(1);
+                root.repeat-direction = 1;
+                root.repeat-armed = true;
+            } else {
+                root.repeat-direction = 0;
+                root.repeat-armed = false;
+                root.repeat-running = false;
+            }
+        }
+    }
+
+    // The repeat: the delay timer arms the repeat timer, the repeat timer
+    // steps the value until the button is released.
+    repeat-delay := Timer {
+        interval: 500ms;
+        running: root.repeat-armed;
+        triggered => {
+            root.repeat-armed = false;
+            root.repeat-running = true;
+        }
+    }
+
+    repeat-timer := Timer {
+        interval: 150ms;
+        running: root.repeat-running;
+        triggered => {
+            if (root.repeat-direction != 0) {
+                root.apply-step(root.repeat-direction);
             }
         }
     }
