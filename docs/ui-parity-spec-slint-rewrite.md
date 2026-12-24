@@ -7,6 +7,8 @@
 > **语言约定**：正文简体中文；文件路径、目录名、标识符、CSS 变量名、类名一律保留英文原名。
 >
 > **范围**：只描述「看起来是什么样」。功能逻辑、IPC 协议、后端命令不在本文件范围。
+>
+> **例外**：§6.8 记录原生壳（Slint 1.16.1）**已实现并真机验收过**的交互语义。原生壳是本规范的重写产物本身，必须与规范一致；但该节**不改写 Vue 端的要求**，也不构成对 Vue 端的补丁清单。
 
 ---
 
@@ -21,6 +23,7 @@
 | 路由入口 | `src/router/routes.ts` |
 | 样式入口 | `src/styles/index.css` → `preflight.css` / `tokens.css` / `vars.css` / `afm-themes.css` / `main.css` |
 | 语言包 | `src/localization/messages/*.json`，共 17 份，中文 locale code = `ch`（`src/localization/messages/ch.json`） |
+| 原生壳事实源 | `F:/soft/00selfmade/FluxFile/src-tauri/ui/`（Slint 1.16.1 原生壳）+ `src-tauri/src/native_ui.rs`；**§6.8 起**逐节登记原生壳已实现并验收过的交互事实 |
 
 ### 0.1 代码组织与本规范章节的对应
 
@@ -73,6 +76,7 @@
 | **允许近似** | 文本抗锯齿/字距/连字 | 排版引擎不同必然有差异；允许亚像素级字形偏差 |
 | **允许近似** | 动画曲线与时长 | 允许整体快慢偏差 ≤ 30%，允许换 easing（§2.9） |
 | **允许实现差异** | 内部实现结构（组件拆分、状态管理） | 只要求结果像素一致 |
+| **允许实现差异** | 原生壳数字行的「草稿 + 显式提交」模型，以及原生壳独有的两个上限（扫描深度 ≤ 999、自动重建周期 ≤ 43200，Vue 端无上限） | 批次 135/136 已结案为「原生壳专属增强」，**不回灌 Vue 端**；口径见 §6.8 |
 
 ### 1.3 验收样本矩阵
 
@@ -682,6 +686,7 @@
 | 全局 focus-visible 环 | 源码中**未定义全局 `:focus-visible` 样式**（由组件各自实现） | — |
 | 页面不可选中 | `page-layout { user-select: none }` | `src/layouts/page/default.vue:71` |
 | 拖拽不抢焦点 | 专门的 `src/utils/drag-no-activate.ts` | 文件存在 |
+| **数字行焦点模型** | 原生壳数字行是「草稿 + 显式提交」，焦点与提交语义与 Vue 端**不同** ⇒ 改这块之前先看 §6.8，不要按 Vue 端直觉改 | §6.8 |
 
 ### 6.3 键盘快捷键全表（默认键位）
 
@@ -780,6 +785,66 @@
 | 拖放目标注册 | `src/utils/page-drop-targets.ts` | 文件存在 |
 | 拖放浮层组件 | `file-browser-drag-overlay.vue`、`file-browser-inbound-drag-overlay.vue` | `src/modules/navigator/components/file-browser/` |
 | 拖放目标卡 | `src/components/drop-target-card/drop-target-card.vue` | 文件存在 |
+
+### 6.8 原生壳数字行的焦点与提交模型（批次 131–136 事实）
+
+> **为什么单独一节**：设置页的数字行是**原生壳与 Vue 端行为唯一已经分叉**的控件 —— 两边的落盘时机、钳制范围、结束动作都不一样。本节把原生壳**已实现并真机验收过**的行为钉死，避免后续按 Vue 端直觉改错（批次 135 发现的缺口就是「键入的值静默不落盘」）。
+>
+> **口径**：本节描述的是原生壳（Slint 1.16.1）自己的实现事实，出处为 `src-tauri/ui/` 与 `src-tauri/src/native_ui.rs`；它**不是**对 Vue 端的改写要求。
+
+#### 6.8.1 两套模型对照
+
+| 维度 | Vue 端（既有 UI） | 原生壳（Slint） |
+| --- | --- | --- |
+| 组件 | `number-field`（reka-ui `NumberFieldRoot` 封装） | `NumberStepper`（自绘 `Rectangle` + `FocusScope`） |
+| 状态模型 | **输入即存**：没有草稿态，`@update:model-value` 直接写盘 | **草稿 + 显式提交**：值区是 `FocusScope`，键入期间改的是 `draft-value` |
+| 落盘时机 | 每次改动写一次盘（每个键击都写） | 一次编辑写一次盘（提交时写一次） |
+| 键入期间的显示 | 组件自身的输入框显示 | 显示 `draft-value`，末尾跟一个竖线光标（`number-stepper.slint:282`），提交前不落盘 |
+| 结束键入的动作 | **没有**独立的「结束」动作（输入即存） | Enter / Tab 移焦 / 点页面空白 / 点卡片空白 / 翻开关 / 切分类 / 离开设置页 ⇒ **提交**；Escape ⇒ **取消**（回退草稿） |
+| 上下限 | 扫描深度只有下限 1、结果上限 10–500、自动重建周期只有下限 15 | 扫描深度 **1–999**、结果上限 **10–500**、自动重建周期 **15–43200**（原生壳多两个上限） |
+| 负号 | —— | **不支持**：三个字段最小值都是正数，设计上就是正数域（批次 136 结案） |
+| 步进按钮 | 点一下 = 一步 | 点一下 = 一步；**按住 = 连发**（500 ms 后每 150 ms 一步），且**一次按住只落盘一次** |
+
+出处：Vue 端 `src/components/ui/number-field/number-field.vue:7-13`、`src/modules/settings/ui/categories/search/global-search.vue:273-296`、`:880`、`:911-923`、`:938-951`；原生壳 `src-tauri/ui/components/number-stepper.slint:41-43`、`:104-111`、`:129-155`、`:189-194`、`:270-298`、`src-tauri/ui/components/settings-page.slint:855-856`、`:898-899`、`:957-958`、`src-tauri/src/native_ui.rs:1421-1428`。
+
+> ⚠️ **原生壳与 Vue 端共用同一个 `user-settings.json`**（键名相同）。原生壳多出的两个上限（999 / 43200）是原生壳自己加的，Vue 端没有 ⇒ 两端写同一个键时，取值范围并不相同。
+
+#### 6.8.2 原生壳的提交时机总表
+
+| 触发动作 | 行为 | 出处 |
+| --- | --- | --- |
+| Enter | 提交草稿（钳制后落盘） | `number-stepper.slint:305-308` |
+| Tab 移走焦点 | 提交草稿 | `number-stepper.slint:296-298`（`focus-lost`） |
+| Escape | **取消**草稿，值不变 | `number-stepper.slint:301-304`、`:182-186` |
+| 点步进按钮 | 先提交草稿，再步进 | `number-stepper.slint:115-120` |
+| 按住步进按钮 | 草稿先折进值里，随指针走；**释放时落盘一次** | `number-stepper.slint:129-155` |
+| 点页面空白处 | 提交草稿 | `settings-page.slint:229-236`（`page-background`） |
+| 点卡片空白处 | 提交草稿 | `settings-page.slint:696`、`:713-720`（`card-background`） |
+| 翻开关 | **先**提交草稿，再通知宿主 | `settings-page.slint:773-777`、`:813-818` |
+| 切分类 | 先提交草稿，再切 | `settings-page.slint:203` |
+| 离开设置页 | 提交草稿 | `app-shell.slint:775-778` |
+
+#### 6.8.3 实现约束（改这块代码前必读）
+
+1. **`FocusScope` 没有程序化移焦的 API**：Slint 1.16.1 的 `FocusScope` 只有 `enabled` / `focus-on-click` / `focus-on-tab-navigation` / `has-focus` 四个内建属性 ⇒「点空白处让控件失焦」这条路**不存在**，只能走**显式提交**。不要再去找移焦 API。
+2. **提交只有一条路径**：宿主请求提交 → `changed commit-request` → `commit-edit()` → `commit-value()` → `value-changed` 回调 → 宿主写盘。越界钳制、草稿清空、回调发出三件事都发生在这条路径上，**不存在第二套提交逻辑**。
+3. **提交请求是空操作**：`commit-edit()` 第一行是 `if (!root.editing) { return; }` ⇒ 没有待定键入时提交请求不会误写盘。**改这段代码时不要把这行去掉**。
+4. **跨作用域提交用「页面级计数器 + 属性绑定」**：`settings-page` 的 `commit-request` 计数器自增，三个 `NumberStepper` 绑定同一个计数器（`settings-page.slint:858`、`:901`、`:961`）⇒ 不依赖 Slint 的 id 在嵌套作用域里的可见性，编译风险最低。
+5. **已验证可用的 Slint 语法**（均通过编译）：`public function`（宿主可直接调用）、`changed <property>`（对 `in property` 同样触发）、元素块内 `TouchArea`。
+6. **两个兜底 `TouchArea` 必须放在各自容器的首位**：页面根下的 `page-background`、搜索卡下的 `card-background` 都是**首个子元素** ⇒ 绘制在最底层，页面上所有控件都在它上面、优先拿到点击，只有真正的空白处才会落到它。放到后面会被控件吃掉点击。
+7. **开关要「先提交再通知」**：自动重建索引开关会隐藏「自动重建索引周期」那一行，先提交再隐藏，行消失时键入值已经落盘。
+
+#### 6.8.4 落盘口径（验收用）
+
+- 原生壳写的键在 `NATIVE_SHELL_SETTING_KEYS`（23 键）白名单里，键名与 Vue 端相同（`globalSearch.scanDepth` / `globalSearch.resultLimit` / `globalSearch.autoReindexWhenIdle` …）。
+- 一次落盘 = **4 个文件事件**（tmp 创建 / tmp 变更 / 原文件删除 / tmp 改名）⇒ 计数时 4 个事件算 1 次。
+- 写盘走 `write_settings_keys()`（`native_ui.rs:1700`）；扫描深度在 Rust 侧还会再过一次 `clamp_scan_depth()`（`native_ui.rs:1437-1439`）。
+
+#### 6.8.5 已结案为「原生壳专属增强」的三条
+
+原生壳数字行比 Vue 端多三项能力：① **按住连发**；② **一次按住一次落盘**；③ **结束键入即提交**（点空白 / 点卡片空白 / 翻开关 / 切分类 / 离开设置页）。
+
+Vue 端数字框是「输入即存」模型、没有草稿态 ⇒ **不打算在 Vue 端补齐**这三项：补齐反而会把「每个键击写一次盘」的落盘量放大。若将来 Vue 端要换成草稿模型，再回头对齐。
 
 ---
 
@@ -987,6 +1052,10 @@
 | 图标加载 | `src/utils/lucide-icons.ts` |
 | 中文语言包 | `src/localization/messages/ch.json` |
 | Slint 胖原型实测数据 | `docs/open-items-2026-11-24.md:8` |
+| 原生壳外壳（Slint） | `src-tauri/ui/app-shell.slint` |
+| 原生壳设置页（Slint） | `src-tauri/ui/components/settings-page.slint` |
+| 原生壳数字行（Slint） | `src-tauri/ui/components/number-stepper.slint` |
+| 原生壳设置持久化（Rust） | `src-tauri/src/native_ui.rs` |
 
 ## 附录 B：Slint 实现侧令牌文件骨架建议（不属本文件交付范围，仅作接口参考）
 
