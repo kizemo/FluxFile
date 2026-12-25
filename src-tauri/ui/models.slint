@@ -63,3 +63,15 @@ export struct PopupItem {
     checked: bool,
     toggleable: bool,
 }
+
+// One row of the drive hover panel of the rail (batch 152). `short_label` is
+// the short badge ("C", the last segment of a network path) and `display_name`
+// the volume name without the trailing "(C:)" suffix; `icon_kind` is one of
+// "disk" | "network" | "removable" | "wsl" and picks the row icon.
+export struct DriveEntry {
+    path: string,
+    mount_point: string,
+    short_label: string,
+    display_name: string,
+    icon_kind: string,
+}

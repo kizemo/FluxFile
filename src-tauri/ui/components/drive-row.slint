@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// One row of the drive hover panel (batch 152). The row was moved out of
+// drives-nav-panel.slint into its own leaf component because Slint's `changed`
+// handler only accepts a plain property of its own component, not an element
+// path (`row-area.has-hover`). The hover state is therefore polled by a timer
+// inside this leaf and reported through a callback.
+
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Icon } from "icon.slint";
+import { DriveEntry } from "../models.slint";
+
+export component DriveRow inherits Rectangle {
+    // The drive this row shows.
+    in property <DriveEntry> entry;
+    // Position of the row in the panel; reported with the hover state.
+    in property <int> index: 0;
+
+    callback row-clicked(string);
+    callback row-middle-clicked(string);
+    // The pointer entered (true) or left (false) this row.
+    callback row-hover-changed(int, bool);
+
+    // Hover state of the row. It is polled by the timer below, because the
+    // `changed` handler cannot watch an element path.
+    out property <bool> hovered: row-area.has-hover;
+    property <bool> last-hovered: false;
+
+    border-radius: Theme.radius-sm;
+    background: root.hovered ? Theme.palette.foreground.with_alpha(0.05) : transparent;
+
+    Icon {
+        x: 8px;
+        y: (parent.height - 16px) / 2;
+        icon-size: 16px;
+        stroke-width: 1.5px;
+        icon-color: Theme.palette.muted-foreground;
+        commands: root.entry.icon-kind == "network"
+            ? Icons.network
+            : root.entry.icon-kind == "removable"
+                ? Icons.usb
+                : root.entry.icon-kind == "wsl"
+                    ? Icons.terminal
+                    : Icons.hard-drive;
+    }
+
+    Text {
+        x: 32px;
+        y: 0;
+        width: 44px;
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.entry.short-label;
+        font-size: 13px;
+        font-weight: 600;
+        color: Theme.palette.foreground;
+        overflow: elide;
+    }
+
+    Text {
+        x: 84px;
+        y: 0;
+        width: parent.width - 84px - 8px;
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.entry.display-name;
+        font-size: 12px;
+        color: Theme.palette.muted-foreground;
+        overflow: elide;
+    }
+
+    row-area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.row-clicked(root.entry.path);
+        }
+        pointer-event(pe) => {
+            if (pe.kind == PointerEventKind.down && pe.button == PointerEventButton.middle) {
+                root.row-middle-clicked(root.entry.path);
+            }
+        }
+    }
+
+    // The hover state is polled: Slint's `changed` handler does not accept an
+    // element path, so the leaf watches itself and reports the change. The
+    // interval is short (25ms): a pointer that jumps from the rail onto a
+    // row and clicks at once must not lose the click to the close countdown.
+    hover-timer := Timer {
+        interval: 25ms;
+        running: true;
+        triggered => {
+            if (root.hovered != root.last-hovered) {
+                root.last-hovered = root.hovered;
+                root.row-hover-changed(root.index, root.hovered);
+            }
+        }
+    }
+}

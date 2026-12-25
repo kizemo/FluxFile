@@ -16,6 +16,9 @@
 //
 // Batch 122 mounts the settings page and its two selects (theme and default
 // view); their popups are mounted in the window layer as well.
+//
+// Batch 152 turns the drive item of the rail into a hover panel next to the
+// rail, on the content side of the window.
 
 import { Theme } from "theme.slint";
 import { Metrics } from "metrics.slint";
@@ -31,7 +34,8 @@ import { PopupList, PopupMetrics } from "components/popup-list.slint";
 import { Dropdown } from "components/dropdown.slint";
 import { Select } from "components/select.slint";
 import { Combobox } from "components/combobox.slint";
-import { FileEntry, TreeNode, ToastItem, MenuItem, PopupItem } from "models.slint";
+import { DrivesNavPanel } from "components/drives-nav-panel.slint";
+import { FileEntry, TreeNode, ToastItem, MenuItem, PopupItem, DriveEntry } from "models.slint";
 
 export component AppShell inherits Window {
     title: "FluxFile";
@@ -156,6 +160,20 @@ export component AppShell inherits Window {
     in-out property <int> result-limit: 50;
     in-out property <int> auto-scan-period-minutes: 1440;
 
+    // ---- drive hover panel (batch 152) ----
+    // The drive list is read once at start-up; the panel only renders it. The
+    // count is carried next to the model because Slint does not expose the
+    // length of a model property.
+    in property <[DriveEntry]> drive-entries;
+    in property <int> drive-count: 0;
+    // Whether the hover panel of the drive item of the rail is open. Hovering
+    // the rail item opens it; leaving the panel and the rail closes it.
+    in-out property <bool> drives-panel-open: false;
+    property <bool> drives-rail-hovered: false;
+    // Leaving the rail or the panel starts a short grace period: the pointer
+    // has to cross the gap between the rail and the panel.
+    property <bool> drives-close-pending: false;
+
     animate sidebar-width {
         duration: Motion.sidebar-width;
         easing: ease-out-quint;
@@ -225,11 +243,31 @@ export component AppShell inherits Window {
     callback scan-depth-changed(int);
     callback result-limit-changed(int);
     callback auto-scan-period-changed(int);
+    // The drive hover panel (batch 152).
+    callback drive-clicked(string);
+    callback drive-middle-clicked(string);
+    // The panel asked to close (keyboard close); the Rust side keeps its own
+    // copy of the open state in sync.
+    callback drives-close-requested();
 
     callback drag-window();
     callback minimize();
     callback toggle-maximize();
     callback close();
+
+    // Batch 152: grace period for the pointer to cross the gap between the
+    // rail and the drive hover panel. Leaving the rail or the panel only
+    // starts the countdown; entering either of them stops it.
+    drives-close-timer := Timer {
+        interval: 400ms;
+        running: root.drives-close-pending;
+        triggered => {
+            root.drives-close-pending = false;
+            if (!root.drives-rail-hovered && !drives-panel.hovered) {
+                root.drives-panel-open = false;
+            }
+        }
+    }
 
     Rectangle {
         width: 100%;
@@ -407,7 +445,10 @@ export component AppShell inherits Window {
                 y: 0;
                 width: parent.width;
                 height: parent.height;
-                visible: root.active-page != "navigator" && root.active-page != "settings";
+                // Batch 152: the drive item no longer shows a placeholder
+                // page; it opens the hover panel next to the rail.
+                visible: root.active-page != "navigator" && root.active-page != "settings"
+                    && root.active-page != "drives";
                 background: Theme.palette.background-3;
 
                 Text {
@@ -454,12 +495,35 @@ export component AppShell inherits Window {
             active: root.active-page;
 
             select-page(page) => {
+                // Batch 152: the drive item of the rail opens a hover panel,
+                // it is not a page. Clicking it must not empty the content
+                // area (the placeholder page of "drives" is not shown).
+                if (page == "drives") {
+                    return;
+                }
                 root.active-page = page;
                 root.theme-menu-visible = false;
                 root.view-menu-visible = false;
             }
             toggle-expanded() => {
                 root.sidebar-expanded = !root.sidebar-expanded;
+            }
+            nav-item-hover-changed(page, hovered) => {
+                // Batch 152: only the drive item of the rail opens a panel.
+                if (page == "drives") {
+                    root.drives-rail-hovered = hovered;
+                    if (hovered) {
+                        root.drives-close-pending = false;
+                        // The suggestion bubble of the address bar and the
+                        // drive hover panel never show together.
+                        if (!root.combo-menu-visible) {
+                            root.drives-panel-open = true;
+                        }
+                    }
+                    else if (root.drives-panel-open) {
+                        root.drives-close-pending = true;
+                    }
+                }
             }
         }
 
@@ -538,6 +602,45 @@ export component AppShell inherits Window {
                 clicked => {
                     root.combo-cancel();
                     root.combo-menu-visible = false;
+                }
+            }
+        }
+
+        // Batch 152: the drive hover panel. It sits next to the rail, on the
+        // content side of the window, so the suggestion bubble scrim above
+        // does not cover it (§6.12.4: content area overlay). The drive item
+        // sits at y = 56 + 4 * 40 inside the sidebar panel, so the panel
+        // starts on the same line.
+        drives-panel := DrivesNavPanel {
+            x: root.sidebar-width + 4px;
+            y: 56px + 4 * 40px + Metrics.nav-sidebar-margin;
+            visible: root.drives-panel-open;
+            drives: root.drive-entries;
+            drive-count: root.drive-count;
+
+            drive-clicked(path) => {
+                root.drives-panel-open = false;
+                root.drives-close-pending = false;
+                root.drive-clicked(path);
+            }
+            drive-middle-clicked(path) => {
+                root.drives-panel-open = false;
+                root.drives-close-pending = false;
+                root.drive-middle-clicked(path);
+            }
+            close-requested() => {
+                root.drives-panel-open = false;
+                root.drives-close-pending = false;
+                root.drives-close-requested();
+            }
+            hover-changed(hovered) => {
+                // Entering the panel stops the close countdown; leaving it
+                // while the pointer is not over the rail starts one.
+                if (hovered) {
+                    root.drives-close-pending = false;
+                }
+                else if (root.drives-panel-open && !root.drives-rail-hovered) {
+                    root.drives-close-pending = true;
                 }
             }
         }
@@ -803,6 +906,15 @@ export component AppShell inherits Window {
         focus-on-click: false;
 
         key-pressed(event) => {
+            // Batch 152: Escape / LeftArrow closes the drive hover panel
+            // first, like the keyboard close of the Vue panel.
+            if (root.drives-panel-open
+                && (event.text == Key.Escape || event.text == Key.LeftArrow)) {
+                root.drives-panel-open = false;
+                root.drives-close-pending = false;
+                root.drives-close-requested();
+                return accept;
+            }
             if (event.text == Key.Escape && root.kb-clear-selection-enabled) {
                 root.shortcut-triggered("clear_selection");
                 return accept;
@@ -846,6 +958,15 @@ export component AppShell inherits Window {
         // into the address bar but never confirmed.
         if (root.active-page != "navigator") {
             root.combo-cancel();
+        }
+    }
+
+    // Batch 152: the suggestion bubble of the address bar and the drive hover
+    // panel never show together.
+    changed combo-menu-visible => {
+        if (root.combo-menu-visible) {
+            root.drives-panel-open = false;
+            root.drives-close-pending = false;
         }
     }
 }

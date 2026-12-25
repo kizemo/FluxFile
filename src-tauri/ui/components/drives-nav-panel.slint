@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Hover panel of the drive item of the navigation rail (batch 152). It mirrors
+// src/modules/nav-sidebar/components/drives-nav-panel.vue: a header with the
+// title and the drive count, one row per drive (icon, short label, display
+// name) and an empty state. The Rust side fills `drives`; the panel only
+// renders it and reports the row that was activated.
+
+import { Theme } from "../theme.slint";
+import { DriveEntry } from "../models.slint";
+import { DriveRow } from "drive-row.slint";
+
+export component DrivesNavPanel inherits Rectangle {
+    in property <[DriveEntry]> drives;
+    in property <int> drive-count: 0;
+    // True while the pointer is over the panel: either over a row or over the
+    // background between the rows. The shell keeps the panel open while true.
+    out property <bool> hovered: root.hovered-row >= 0 || panel-area.has-hover;
+
+    callback drive-clicked(string);
+    callback drive-middle-clicked(string);
+    callback close-requested();
+    // Batch 152: the pointer entered or left the panel. The `changed` handler
+    // cannot watch an element path, so the panel polls itself and reports.
+    callback hover-changed(bool);
+
+    // Index of the row under the pointer, -1 when none. A row takes the hover
+    // from the panel background, so both are tracked (see `hovered`).
+    property <int> hovered-row: -1;
+    property <bool> last-hovered: false;
+    property <length> header-height: 30px;
+    property <length> row-height: 32px;
+    property <length> row-gap: 2px;
+    property <length> panel-padding: 6px;
+    property <length> empty-height: 28px;
+
+    width: 260px;
+    height: root.panel-padding * 2 + root.header-height
+        + (root.drive-count > 0
+            ? root.drive-count * root.row-height + (root.drive-count - 1) * root.row-gap
+            : root.empty-height);
+    background: Theme.palette.surface-panel;
+    border-width: 1px;
+    border-color: Theme.palette.border;
+    border-radius: Theme.radius-sm;
+
+    // Hover tracking of the whole panel, and the click catcher: a click that
+    // misses a row must not reach the page below the panel.
+    panel-area := TouchArea {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+    }
+
+    // The panel polls its own hover state and reports the change: Slint's
+    // `changed` handler cannot watch an element path.
+    hover-timer := Timer {
+        interval: 40ms;
+        running: true;
+        triggered => {
+            if (root.hovered != root.last-hovered) {
+                root.last-hovered = root.hovered;
+                root.hover-changed(root.hovered);
+            }
+        }
+    }
+
+    // ---- header: title + count ----
+    Text {
+        x: root.panel-padding + 2px;
+        y: root.panel-padding;
+        width: parent.width - 2 * root.panel-padding - 4px;
+        height: root.header-height;
+        vertical-alignment: center;
+        text: "驱动";
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.4px;
+        color: Theme.palette.muted-foreground;
+    }
+
+    Text {
+        x: root.panel-padding + 2px;
+        y: root.panel-padding;
+        width: parent.width - 2 * root.panel-padding - 4px;
+        height: root.header-height;
+        vertical-alignment: center;
+        horizontal-alignment: right;
+        text: "\{root.drive-count}";
+        font-size: 11px;
+        font-weight: 600;
+        color: Theme.palette.muted-foreground;
+    }
+
+    // ---- drive rows ----
+    // Batch 152: the row rendering (icon + label + click) moved into the
+    // DriveRow leaf, which polls its own hover state.
+    for drive[i] in root.drives : DriveRow {
+        x: root.panel-padding;
+        y: root.panel-padding + root.header-height + i * (root.row-height + root.row-gap);
+        width: parent.width - 2 * root.panel-padding;
+        height: root.row-height;
+        entry: drive;
+        index: i;
+
+        row-clicked(path) => {
+            root.drive-clicked(path);
+        }
+        row-middle-clicked(path) => {
+            root.drive-middle-clicked(path);
+        }
+        row-hover-changed(index, hovered) => {
+            if (hovered) {
+                root.hovered-row = index;
+            }
+            else if (root.hovered-row == index) {
+                root.hovered-row = -1;
+            }
+        }
+    }
+
+    // ---- empty state ----
+    Text {
+        x: root.panel-padding;
+        y: root.panel-padding + root.header-height;
+        width: parent.width - 2 * root.panel-padding;
+        height: root.empty-height;
+        visible: root.drive-count == 0;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: "没有可用的驱动器";
+        font-size: 12px;
+        color: Theme.palette.muted-foreground;
+    }
+}

@@ -10,7 +10,9 @@
 //   --native-ui-theme=<id>          one of THEME_IDS (default afm-soft-light)
 //   --native-ui-renderer=software   software (default) or femtovg (OpenGL)
 //   --native-ui-expanded            start with the sidebar expanded
-//   --native-ui-active=<page>       navigator | dashboard | personal | remote | drives | settings
+//   --native-ui-active=<page>       navigator | dashboard | personal | remote | settings
+//                                 (batch 152: "drives" is a hover panel of the rail,
+//                                 not a page, so it is not a valid start page)
 //   --native-ui-dir=<path>          directory the navigator page opens (default: user home)
 //   --native-ui-density=<tier>      small | medium | large | xlarge (default medium)
 //   --native-ui-view=<mode>         list | grid (default list)
@@ -21,8 +23,8 @@
 slint::slint! {
     import { Theme } from "../ui/theme.slint";
     import { AppShell } from "../ui/app-shell.slint";
-    import { FileEntry, TreeNode, ToastItem, MenuItem, PopupItem } from "../ui/models.slint";
-    export { AppShell, Theme, FileEntry, TreeNode, ToastItem, MenuItem, PopupItem }
+    import { FileEntry, TreeNode, ToastItem, MenuItem, PopupItem, DriveEntry } from "../ui/models.slint";
+    export { AppShell, Theme, FileEntry, TreeNode, ToastItem, MenuItem, PopupItem, DriveEntry }
 }
 
 use std::sync::{Arc, Mutex};
@@ -157,7 +159,6 @@ const ACTIVE_PAGES: &[&str] = &[
     "dashboard",
     "personal",
     "remote",
-    "drives",
     "settings",
 ];
 const MAX_ENTRIES: usize = 1000;
@@ -1964,6 +1965,159 @@ fn go_up(ui: &AppShell, state: &Arc<Mutex<NavState>>) {
     }
 }
 
+// ---- drive hover panel (batch 152) ----
+//
+// The drive rows are built once at start-up from the drive list of the Rust
+// side. The label rules mirror the Vue build (src/utils/drive-short-label.ts)
+// so the same drive reads the same in both shells.
+
+/// Short badge of a drive row: `C:\` shows `C` (no colon), a UNC path and a
+/// mount point show their last segment, and a label longer than eight
+/// characters is cut to seven plus an ellipsis.
+fn drive_short_label(mount_point: &str) -> String {
+    if mount_point.is_empty() {
+        return String::new();
+    }
+    if mount_point.starts_with("\\\\") {
+        let trimmed = mount_point.trim_end_matches('\\');
+        let label = trimmed
+            .split('\\')
+            .filter(|segment| !segment.is_empty())
+            .last()
+            .unwrap_or("");
+        return truncate_drive_label(label);
+    }
+    let bytes = mount_point.as_bytes();
+    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        return ((bytes[0] as char).to_ascii_uppercase()).to_string();
+    }
+    let trimmed = mount_point.trim_end_matches(['/', '\\']);
+    let label = if trimmed.is_empty() {
+        mount_point
+    }
+    else {
+        trimmed
+            .split(['/', '\\'])
+            .filter(|segment| !segment.is_empty())
+            .last()
+            .unwrap_or("")
+    };
+    truncate_drive_label(label)
+}
+
+fn truncate_drive_label(label: &str) -> String {
+    const MAX_LABEL_LENGTH: usize = 8;
+    if label.chars().count() <= MAX_LABEL_LENGTH {
+        return label.to_string();
+    }
+    let mut out: String = label.chars().take(MAX_LABEL_LENGTH - 1).collect();
+    out.push('…');
+    out
+}
+
+/// Drops a trailing `(X:)` suffix of a volume name. The name the drive list
+/// reports is `Windows (C:)`; the panel already shows the letter in the short
+/// label column, so the suffix would repeat it. A name that is nothing but the
+/// suffix is kept as is.
+fn strip_drive_letter_suffix(name: &str) -> String {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let stripped = strip_trailing_drive_letter(trimmed).trim();
+    if stripped.is_empty() {
+        trimmed.to_string()
+    }
+    else {
+        stripped.to_string()
+    }
+}
+
+fn strip_trailing_drive_letter(value: &str) -> &str {
+    let bytes = value.as_bytes();
+    let len = bytes.len();
+    // The shortest suffix is `(C:)`: four bytes at the end.
+    if len < 4 || bytes[len - 1] != b')' {
+        return value;
+    }
+    if bytes[len - 4] != b'(' || !bytes[len - 3].is_ascii_alphabetic() || bytes[len - 2] != b':'
+    {
+        return value;
+    }
+    let mut end = len - 4;
+    while end > 0 && (bytes[end - 1] == b' ' || bytes[end - 1] == b'\t') {
+        end -= 1;
+    }
+    &value[..end]
+}
+
+/// Display name of a drive row: the volume name without the suffix, or the
+/// mount point when the name is empty.
+fn drive_display_name(name: &str, mount_point: &str) -> String {
+    let stripped = strip_drive_letter_suffix(name);
+    if stripped.is_empty() {
+        mount_point.to_string()
+    }
+    else {
+        stripped
+    }
+}
+
+/// Which icon a drive row shows. The order follows the Vue panel: a WSL
+/// distribution wins over a network share, a network share over a removable
+/// drive, everything else is a plain disk.
+fn drive_icon_kind(drive_type: &str, is_removable: bool) -> &'static str {
+    if drive_type == "WSL" {
+        return "wsl";
+    }
+    if drive_type == "Network" {
+        return "network";
+    }
+    if is_removable {
+        return "removable";
+    }
+    "disk"
+}
+
+/// Reads the drive list and maps it to the rows of the hover panel. A failure
+/// leaves the panel in its empty state.
+fn drive_entries() -> Vec<DriveEntry> {
+    match crate::dir_reader::get_system_drives_blocking() {
+        Ok(drives) => drives
+            .into_iter()
+            .map(|drive| {
+                let display_name = drive_display_name(&drive.name, &drive.mount_point);
+                DriveEntry {
+                    path: drive.path.as_str().into(),
+                    mount_point: drive.mount_point.as_str().into(),
+                    short_label: drive_short_label(&drive.mount_point).into(),
+                    display_name: display_name.into(),
+                    icon_kind: drive_icon_kind(&drive.drive_type, drive.is_removable).into(),
+                }
+            })
+            .collect(),
+        Err(error) => {
+            eprintln!("[native-ui] drives listing failed: {error}");
+            Vec::new()
+        }
+    }
+}
+
+/// Opens the drive picked in the hover panel. The navigator page takes the
+/// path through the same door as a folder entry: the address bar draft is
+/// dropped first, then the page switches and navigates.
+fn open_drive(ui: &AppShell, state: &Arc<Mutex<NavState>>, path: &str) {
+    cancel_combo_draft(ui, state);
+    ui.set_active_page("navigator".into());
+    ui.set_drives_panel_open(false);
+    let target = std::path::Path::new(path);
+    if !target.is_dir() {
+        push_toast(ui, state, "打开失败", "驱动器不可用", "error");
+        return;
+    }
+    navigate_to(ui, state, target);
+}
+
 fn run_native_ui(
     theme_id: Option<&str>,
     renderer: &str,
@@ -2061,6 +2215,12 @@ fn run_native_ui(
     }
     let state = Arc::new(Mutex::new(initial));
     refresh_view(&ui, &state);
+
+    // The drive hover panel (batch 152) shows the drives of the machine. The
+    // list is read once at start-up and stays as is while the window lives.
+    let drives = drive_entries();
+    ui.set_drive_count(drives.len() as i32);
+    ui.set_drive_entries(slint::ModelRc::new(slint::VecModel::<DriveEntry>::from(drives)));
 
     // The display options popup carries a snapshot of the current state.
     let options = display_items(&state.lock().unwrap());
@@ -3122,6 +3282,36 @@ fn run_native_ui(
         });
     }
 
+    // ---- drive hover panel (batch 152) ----
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_drive_clicked(move |path| {
+            if let Some(app) = weak.upgrade() {
+                open_drive(&app, &state, path.as_str());
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        // The native shell has no tab strip yet, so a middle click opens the
+        // drive in the navigator page, same as the left click.
+        ui.on_drive_middle_clicked(move |path| {
+            if let Some(app) = weak.upgrade() {
+                open_drive(&app, &state, path.as_str());
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_drives_close_requested(move || {
+            if let Some(app) = weak.upgrade() {
+                app.set_drives_panel_open(false);
+            }
+        });
+    }
+
     // ---- overlay wiring (batch 118) ----
     {
         let weak = ui.as_weak();
@@ -3503,5 +3693,44 @@ mod tests {
         assert_eq!(settings.scan_depth, 9);
         assert_eq!(settings.result_limit, 50);
         assert_eq!(settings.auto_scan_period_minutes, 1440);
+    }
+
+    // Batch 152: the drive hover panel builds its rows from the drive list of
+    // the Rust side. These tests lock the label rules of the Vue build
+    // (src/utils/drive-short-label.ts) and the icon selection down.
+
+    #[test]
+    fn drive_short_label_mirrors_the_vue_rules() {
+        assert_eq!(drive_short_label(""), "");
+        assert_eq!(drive_short_label("C:\\"), "C");
+        assert_eq!(drive_short_label("d:"), "D");
+        assert_eq!(drive_short_label("\\\\server\\share"), "share");
+        assert_eq!(drive_short_label("\\\\server\\share\\"), "share");
+        assert_eq!(drive_short_label("/"), "/");
+        assert_eq!(drive_short_label("/mnt/data/"), "data");
+    }
+
+    #[test]
+    fn drive_short_label_cuts_long_labels_with_an_ellipsis() {
+        assert_eq!(drive_short_label("\\\\server\\12345678"), "12345678");
+        assert_eq!(drive_short_label("\\\\server\\123456789"), "1234567…");
+    }
+
+    #[test]
+    fn drive_display_name_strips_the_letter_suffix_and_falls_back() {
+        assert_eq!(drive_display_name("Windows (C:)", "C:\\"), "Windows");
+        assert_eq!(drive_display_name("  Local Disk (D:)  ", "D:\\"), "Local Disk");
+        assert_eq!(drive_display_name("(C:)", "C:\\"), "(C:)");
+        assert_eq!(drive_display_name("", "C:\\"), "C:\\");
+        assert_eq!(drive_display_name("   ", "C:\\"), "C:\\");
+        assert_eq!(drive_display_name("Win (C:) (D:)", "D:\\"), "Win (C:)");
+    }
+
+    #[test]
+    fn drive_icon_kind_prefers_wsl_then_network_then_removable() {
+        assert_eq!(drive_icon_kind("WSL", true), "wsl");
+        assert_eq!(drive_icon_kind("Network", true), "network");
+        assert_eq!(drive_icon_kind("SSD", true), "removable");
+        assert_eq!(drive_icon_kind("SSD", false), "disk");
     }
 }

@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// One item of the navigation rail (batch 152). The item was moved out of
+// nav-sidebar.slint into its own leaf component because Slint's `changed`
+// handler only accepts a plain property of its own component, not an element
+// path (`ta.has-hover`). The hover state is therefore polled by a timer inside
+// this leaf and reported through a callback.
+
+import { Theme } from "../theme.slint";
+import { Metrics } from "../metrics.slint";
+import { Motion } from "../motion.slint";
+import { Icon } from "icon.slint";
+
+export component NavRailItem inherits Rectangle {
+    // The page this item switches to ("navigator", "drives", ...).
+    in property <string> page: "";
+    // The label of the item; visible while the rail is expanded.
+    in property <string> label: "";
+    // The path data of the icon.
+    in property <string> commands: "";
+    // True when this item is the active page of the shell.
+    in property <bool> active: false;
+    // True while the rail is expanded: the label shows and the item spans the
+    // whole panel.
+    in property <bool> expanded: false;
+    // Width of the rail panel. The expanded item spans it minus the margins.
+    in property <length> rail-width: 0px;
+
+    callback item-clicked(string);
+    // The pointer entered (true) or left (false) this item.
+    callback item-hover-changed(string, bool);
+
+    // Hover state of the item. It is polled by the timer below, because the
+    // `changed` handler cannot watch an element path.
+    out property <bool> hovered: item-area.has-hover;
+    property <bool> last-hovered: false;
+
+    x: root.expanded ? 4px : 7px;
+    width: root.expanded ? root.rail-width - 8px : 28px;
+    height: Metrics.nav-sidebar-item-height;
+    border-radius: Theme.radius-sm;
+    background: root.hovered && !root.active ? Theme.palette.foreground.with_alpha(0.05) : transparent;
+
+    animate x {
+        duration: Motion.sidebar-width;
+        easing: ease-out-quint;
+    }
+    animate width {
+        duration: Motion.sidebar-width;
+        easing: ease-out-quint;
+    }
+
+    Icon {
+        x: root.expanded ? 6px : 5px;
+        y: 5px;
+        icon-size: Metrics.nav-icon-size;
+        stroke-width: 1.5px;
+        commands: root.commands;
+        icon-color: root.active ? Theme.palette.primary : Theme.palette.nav-rail-foreground;
+
+        animate x {
+            duration: Motion.sidebar-width;
+            easing: ease-out-quint;
+        }
+    }
+
+    Text {
+        x: 34px;
+        y: 0;
+        width: root.expanded ? parent.width - 40px : 0px;
+        height: Metrics.nav-sidebar-item-height;
+        vertical-alignment: center;
+        opacity: root.expanded ? 1 : 0;
+        text: root.label;
+        font-size: 12px;
+        font-weight: 500;
+        color: root.active ? Theme.palette.primary : Theme.palette.nav-rail-foreground;
+        overflow: elide;
+
+        animate width {
+            duration: Motion.label-width;
+            easing: ease-out-quint;
+        }
+        animate opacity {
+            duration: Motion.label-opacity;
+        }
+    }
+
+    item-area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.item-clicked(root.page);
+        }
+    }
+
+    // The hover state is polled: Slint's `changed` handler does not accept an
+    // element path, so the leaf watches itself and reports the change.
+    hover-timer := Timer {
+        interval: 80ms;
+        running: true;
+        triggered => {
+            if (root.hovered != root.last-hovered) {
+                root.last-hovered = root.hovered;
+                root.item-hover-changed(root.page, root.hovered);
+            }
+        }
+    }
+}

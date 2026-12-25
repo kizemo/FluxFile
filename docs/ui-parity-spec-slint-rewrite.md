@@ -1072,6 +1072,7 @@ Vue 端数字框是「输入即存」模型、没有草稿态 ⇒ **不打算在
 | 状态栏 · 排序 / 显示项目 / 密度 | 底部 | 否 | 正常弹出菜单并选中 | 批次 144 t3 / t3b / t4 / t5 / t5b（显示浮层区 `780,440,1010,650` diff `changed=295 mean=33.86 max=634`；排序浮层区 `550,550,770,700` diff `changed=144 mean=17.4 max=634`，点「大小」标签区 `630,690,770,720` diff `changed=14 mean=13.06 max=463`；密度浮层区 `530,520,680,700` diff `changed=101 mean=24.79 max=634`，点当前档「紧凑」无变化，改点「标准」后内容区 diff `changed=61` / `changed=119`、密度标签区 `530,692,700,720` diff `changed=9 mean=8 max=444`；点击显示项目后菜单关闭且内容区 diff `changed=74` / `changed=78`（t3b step=4），再点一次复原 diff `0`） |
 | 弹出菜单 / 下拉列表项 | 菜单与下拉浮层 | 否 | 正常选中 / 切换复选 | 批次 144 t3 / t3b（显示项目复选切换与复原，见上）、t4（排序选择「大小」）、t5b（密度选择「标准」）、t6（右键菜单项 `(474,210)`「复制路径」生效并弹 toast）、t7（右键菜单项 `(474,242)`「打开路径」弹对话框）、t8 / t9（设置页主题 / 视图下拉行生效） |
 | 模态对话框 | 遮罩层上的对话框 | 否 | 正常交互（建议气泡不在模态态出现） | 批次 144 t7（「打开路径」对话框区 `380,240,900,480` diff `changed=1725 mean=82.21 max=634`；分别用 X `(W/2+226,H/2−86)`、取消 `(W/2+100,H/2+72)`、遮罩 `(150,150)`、确认 `(W/2+188,H/2+72)` 四种关法后同区 vs 基线均 `changed=0 mean=0 max=0`；确认键按预填当前目录导航并弹 toast，内容区不变、批次 145 t1r / t2：在「打开路径」对话框的路径输入里追加不存在路径 `zz-missing-dir` 与含非法字符路径 `zz*bad` 后点确认，对话框区 vs 基线 `changed=0`、toast 区 `890,620,1270,715` diff t1r `changed=167 mean=21.14 max=634` / t2 `changed=165 mean=20.68 max=634`，帧 `b145t1r-toast.png`、`b145t2-toast.png` 均显示红叉「打开失败 / 目录不存在」，点 toast 关闭后同区 `changed=0`）；**批次 148**（共享 `modal-dialog.slint` 打开即聚焦并全选预填路径）：默认目录对话框打开后**不点输入框**直接按 Enter ⇒ 对话框关闭 ＋ success toast「已保存默认目录」＋ 落盘 `nativeShell.defaultDirectory`（t1）；打开后直接键入 `typed` ⇒ 输入框内容为 `typed`（全选替换、非追加），Enter ⇒ error toast「保存失败 / 目录不存在或不是文件夹」且设置不变（t2）；点输入框再点「保存」按钮的既有路径回归通过（t3）；共享同一组件的「打开路径」对话框打开即整段高亮预填路径、Enter 直接确认导航 ＋ toast「已打开文件夹」（t4）；**批次 149**（复用 release 5.1.3 补测边界）：默认目录对话框弹框后**不点输入框**按 Esc ⇒ 对话框区 `380,240,900,480` 与 toast 区 `890,620,1270,715` vs 开框均 `changed=0 mean=0 max=0`（**Esc 不关闭**，t1）；启动目录含空格时预填值含空格，Enter ⇒ 保存成功并原样落盘 `nativeShell.defaultDirectory`（t3）；160 次退格清空输入后 Enter ⇒ 写回空串（恢复默认目录）且设置变更、toast 出现（t4）；手动 `Ctrl+A` 全选因当前会话锁屏 / 无输入桌面未验（t2，详见 §6.12.5 批次 149 证据段）；**批次 151**（复用 release 5.1.3，先最小化占用前台的窗口后重跑）：默认目录对话框点输入框后手动 Ctrl+A ⇒ 预填路径整段蓝底高亮（`b151t2-selected-crop.png`）；键入 `manual` ⇒ 输入框只显示 `manual`（替换非追加，`b151t2-typed-crop.png`），Enter ⇒ error toast 且设置不变（详见 §6.12.5 批次 151 证据段） |
+| 驱动悬停面板 | 左轨右侧浮层（逻辑 `x = root.sidebar-width + 4`，第 5 个导航项下方），面板内 `TouchArea` 仅用于 hover 追踪与行点击 | 否（内容区浮层，不属 §6.12.1 的遮罩两段） | 面板行点击打开对应驱动器；与地址栏建议气泡互斥（气泡打开时面板不展开、面板打开时点地址栏会关面板） **批次 152 真机通过**（重新打包的 release 5.1.3 产物）：面板区逻辑 `55,215,320,435` diff —— 基线 vs 悬停 `changed=52 mean=27.14 max=650`（面板展开）；悬停 vs 移开 `changed=52 mean=27.14 max=650`（与基线逐点相同 ⇒ 已关闭）；重开 vs 首次开 `changed=0 mean=0 max=0`（可复现）；t2 轮悬停到第 1 行后点该行 ⇒ 导航器切到 `C:/`（地址栏 `C:/`、树根 `C:/`、状态栏「共 53 项 · 29.6 GB」），面板同时关闭。实现要点：`drives-nav-panel.slint` 1 个 `TouchArea`（面板底板）、`drive-row.slint` 1 个 `TouchArea`（行）、`nav-rail-item.slint` 1 个 `TouchArea`（左轨单项）；左键 `drive-clicked`、中键 `drive-middle-clicked`；悬停态由叶子组件内 `Timer` 轮询 `TouchArea.has-hover` 后经回调上报（行 25ms / 面板 40ms / 左轨项 80ms，关闭宽限 400ms）——Slint 的 `changed` 处理器不接受 `元素.属性` 路径；驱动显示名去掉尾部 `(X:)`（`Win` / `Program` / `Office` / `数据` / `photos`，与旧版 `stripDriveLetterSuffix` 同口径），盘符在短标签列单独显示 |
 | 提示 toast | 右下角浮层（逻辑 `890,620,1270,715`） | 否 | 正常关闭（建议气泡不在 toast 态出现） | 批次 144 t6（复制路径后 toast 区 `890,620,1270,715` diff `changed=210 mean=26.07 max=634`；点关闭 `(W−40,H−64)` 后同区 vs 基线 diff `changed=0 mean=0 max=0`；批次 145 t1r / t2 error toast「打开失败 / 目录不存在」区 `changed=167 mean=21.14 max=634` / `changed=165 mean=20.68 max=634`，t5 success toast「已清除缩略图缓存」区 `changed=1605 mean=34.57 max=602`，t6 success toast「已恢复默认目录」区 `changed=1608 mean=36.37 max=599`，t7 success toast「已复制版本信息」区 `changed=1608 mean=31.5 max=599`；各轮点关闭后同区 `changed=0 mean=0 max=0`） |
 | 设置页内的一切控件 | 独立路由 | 否（气泡只存在于导航器页） | 正常生效 | 批次 144 t8 / t9（进设置页整窗 `54,48,1280,720` diff `changed=1900 mean=34.99`；切「外观」diff `changed=238 mean=4.15 max=634`；打开主题下拉 `1050,180,1270,480` diff `changed=731 mean=48.73 max=599`，选「深色」后同区 diff `changed=1064 mean=606.73 max=621`、整窗 diff `changed=3234 mean=607.66 max=622`；通用页打开视图下拉同区 diff `changed=392 mean=34.92 max=634`，选「网格」后同区 diff `changed=402 mean=35.99 max=634`）；批次 145 t3–t8（其余分类与控件逐项：通用页「显示隐藏文件」toggle 区 `1180,239,1250,283` diff `changed=52 mean=89.56 max=482`；快捷键页 6 个开关各在 `1180,195/251/307/363/419/475..519` 区 `changed=52 mean=89.56 max=482`；搜索页三组 stepper 各点「＋」三次：扫描深度区 `1128,344,1240,376` `changed=6 mean=14.09 max=623`、结果限制区 `1128,416,1240,448` `changed=1 mean=1.09 max=233`（偏移 2 px 复采 `changed=3`）、自动重建索引周期区 `1128,488,1240,520` `changed=4 mean=3 max=222`，帧 `b145t4r-period-plus.png` 显示 扫描深度 12 / 结果限制 80 / 自动重建索引周期 1485 分钟；并行扫描开关区 `1180,203,1250,247` `changed=52 mean=89.56 max=482`，关掉「空闲时自动重新索引」后卡片区 `260,120,1260,560` `changed=363 mean=9.57 max=599`；数据存储页「显示驱动器」开关区 `1180,184,1250,218` `changed=46 mean=95.67 max=482`，点「清除缩略图缓存」后 toast 区 `changed=1605` 且缓存标签区 `290,340,900,366` `changed=28 mean=10.61 max=634`；选项卡页「默认目录」卡片点「更改」弹对话框区 `380,240,900,480` `changed=910 mean=69.57 max=634`、点取消后同区 `changed=0`、点「重置」弹 toast 区 `changed=1608 mean=36.37 max=599`；关于页整页 `changed=1423 mean=29.73 max=650`，点「复制版本信息」弹 toast 区 `changed=1608 mean=31.5 max=599`；统计页整页 `changed=1969 mean=35.67 max=650`，切「远程」后占位卡 vs 统计卡 `260,120,1260,260` `changed=337 mean=16.67 max=634`，再切「实验性」/「拓展功能」左轨高亮区 `54,350,260,480` / `54,380,260,510` `changed=732 / 728` 而卡片区 `270,120,1260,260` 均 `changed=0`，三分类共用同一「尚未接入」占位卡）；**批次 146**（默认目录对话框「确认保存」路径）：「选项卡」页点「更改」弹对话框区 `380,240,900,480` `changed=910 mean=69.39 max=634`；点「保存」后 toast 区 `890,620,1270,715` `changed=1592 mean=33.65 max=599`（帧 `b146t5-after-save.png` 肉眼确认绿勾「已保存默认目录」＋路径）、标签行区 `292,233,1036,253` `changed=138 mean=57.87 max=634`（标签刷新为**键入后**的路径）；键入非法路径走 error 分支「保存失败 / 目录不存在」且**已存值不被覆盖**；**Enter 仅在路径输入框有焦点时生效**（未聚焦时对话框不关闭、无 toast、不落盘）；重启后标签回读所存路径；**批次 147**（外部拉起类按钮 ＋ 统计页「打开数据目录」）：自动播放「打开」⇒ 系统设置前台（`ApplicationFrameHost` / 标题「设置」，UIA 命中「自动播放」5 处，toast「已打开自动播放设置 / ms-settings:autoplay」）；关于页 GitHub 仓库 / 更新日志 / 问题反馈三链接 ⇒ 系统默认浏览器（Edge）新标签（标题 `kizemo/FluxFile: …` / `FluxFile/CHANGELOG.md at main · kizemo/FluxFile …` / `Issues · kizemo/FluxFile`），toast「已打开链接 / <url>」，标签已关闭并复位；统计页「打开数据目录」**实为应用内跳转导航器页**（地址栏指向 user-data 目录 ＋ toast「已打开数据目录」，无外部窗口新增，见 §6.12.6 更正）；**批次 148**（默认目录对话框 Enter 焦点）：打开即聚焦路径输入框并全选预填路径，不点输入框直接 Enter ⇒ 保存成功 toast 与落盘 `nativeShell.defaultDirectory`（t1）；直接键入替换预填、Enter 走 error 分支且设置不变（t2）；点输入框 ＋ 点「保存」回归通过（t3）；**批次 149**（默认目录对话框边界补测）：Esc 不关闭（对话框区 / toast 区 vs 开框均 `changed=0`，t1）；带空格路径 Enter 保存成功（`DEFAULT_DIR_JSON=…\b149-dialog-edges\fixture with spaces`，t3）；清空后 Enter 写回空串恢复默认目录（t4）；手动 Ctrl+A 未验（t2）；**批次 151**（先最小化占用前台的窗口后重跑）：手动 Ctrl+A 全选替换预填（`typed-crop.png` 只显示 `manual`），Enter ⇒ error toast「保存失败 / 目录不存在或不是文件夹」、`DEFAULT_DIR=<ABSENT>`、settings 未变（`F04AB387…`） |
 
@@ -1212,6 +1213,21 @@ Vue 端数字框是「输入即存」模型、没有草稿态 ⇒ **不打算在
 
 数据恢复：本轮「先杀进程 → 再 restore」，回读值 `PROC_AFTER_STOP=0`、`RESTORE manifest=47 mismatches=0 extra_moved=0 live_files=47 live_bytes=4362526 settings_bytes=9226 settings_sha=F04AB387798268AA323DD5E5B3CAA086647966D5B14E4483AEDB0F72BB1A361E proc_final=0`、`RESTORE_STATS bytes=32449 sha=B1302F4103C6235C9A56E0C0FF4C90B14C3104CEA22FF2D5192B86EFF6EA51D3`、`ALIVE=0`、`ACCEPT_DONE`；验收驱动 `.superpowers/sdd/b151-accept.ps1`、用户数据 `.superpowers/sdd/b151-userdata.ps1`（探针复用 `.superpowers/sdd/b149-probe.ps1`）；日志 `reports/b151-accept.log`、`reports/b151t2.log`；门禁 `npm run verify:scrim` ⇒ `SCRIM_OK files=20 touchareas=43 shell=13 inventory=20 rail=54 rightEdge=138`。
 
+**真机证据（批次 152，新打包产物；本项目第一个「左轨悬停面板」实现，取代旧版 Vue `drives-nav-panel.vue` 的占位页）**：本批**改了源码并重新打包**（`scripts/build-release.cmd`），安装包 `release/local-builds/FluxFile_5.1.3_x64-setup.exe` **51,427,198 B**（mtime 2026-12-25 10:37:50，SHA256 `6ABF8E9083A6B88B84981FF446867EE318556F7E01328ADE43A45880621FC5DE`），已安装 `D:\Program Files\FluxFile\fluxfile.exe` **103,040,512 B**（mtime 10:36:40，SHA256 `44A259D792858A03997ADFDB3CA7B96AA4B739249A899EA96E3A19B5F33F6157`），静默安装 `INSTALL_EXIT=0`。本机 DPI 168 / 缩放 ×1.75，客户区 2240×1260 物理像素（= 1280×720 逻辑像素），桌面 `Default`；两轮 `APP_ERR_BYTES=0`。
+
+**坐标口径纠正（改本节任何「帧」数字前必读）**：探针 `crop:` / `diff:` 的矩形是**逻辑像素**（物理 = 逻辑 × 1.75；打印出的 `REGION=` 才是物理）。批次 152 之前的验收把裁剪框按物理像素写 ⇒ 框根本没盖到面板，`changed=191` 之类数字量的是左轨悬停高亮而不是面板。面板实际落位：逻辑 `x = 58`（= `sidebar-width 54` + 4）、宽 260、高随盘符数变化（5 个盘符 ⇒ 高 210）。本轮比较框取逻辑 `55,215,320,435`。
+
+| 轮次 | 操作 | 关键观测（盘上回读） | 结论 | 帧与快照 |
+| --- | --- | --- | --- | --- |
+| **t1** | 悬停左轨「驱动」`(27,236)` → 移开 → 再悬停 → 点面板第 1 行 | 面板区逻辑 `55,215,320,435`：基线 vs 悬停 `changed=52 mean=27.14 max=650`；悬停 vs 移开 `changed=52 mean=27.14 max=650`（与基线逐点相同 ⇒ 已关闭）；重开 vs 首次开 `changed=0 mean=0 max=0`（可复现）；点行后地址栏裁切显示 `C:/`、树根 `C:/`、状态栏「共 53 项 · 29.6 GB」 | **面板能开、能关、能复现；点行打开对应驱动器** | `b152t1-opened.png` / `-closed.png` / `-reopened.png` / `-opened-drive.png`；`reports/b152t1.log` |
+| **t2** | 悬停「驱动」→ 悬停到第 1 行 → 点第 1 行 | 基线 vs 展开 `changed=52 mean=27.14 max=650`；点行后整窗 vs 基线 `changed=45 mean=4.79 max=645`，帧 `b152t2-t2-after.png` 显示地址栏 `C:/`、树根 `C:/`、共 53 项 · 29.6 GB，**面板同时关闭** | **真实用户路径（指针先落到行上再点）成立** | `b152t2-t2-open.png` / `-t2-onrow.png` / `-t2-after.png`；`reports/b152t2.log` |
+
+**两条必须记下来的环境坑（本轮两次假阴性的根因）**：① 探针 `crop:` / `diff:` 矩形是逻辑像素（见上）。② 本机有影刀 RPA 在跑（`ShadowBot.VirtualDesktop` 等），会**抢走真实鼠标**：探针 `SetCursorPos` 之后 `GetCursorPos` 读到别的位置（首跑 `MOVE_SENT=47,413 screen=267,633 cursor=344,581`）⇒ `TouchArea.has-hover` 一直为假、面板永不展开。判定口径：**`MOVE_SENT` 行里 `screen=` 与 `cursor=` 不相等就是被抢**。规避：每次悬停**连发两次** `mmove`（间隔 700ms）再截图，且核对 `cursor=` 与 `screen=` 一致。首轮「面板打不开」据此判为**假阴性**（非代码缺陷）：鼠标未被抢时（`cursor=487,853`）面板正常展开，整窗帧可见标题「驱动」＋数量 5＋五行盘符。
+
+**批次 152 的实现约束（改这块代码前必读）**：① Slint 1.16.1 的 `changed` 处理器**只接受本组件的单个标识符**，不接受 `元素.属性` 路径（解析失败会连带 73 个 Rust 错误）⇒ 悬停态一律用叶子组件内 `Timer` 轮询 `TouchArea.has-hover` 再经 `callback` 上报（行 25ms / 面板 40ms / 左轨项 80ms；关闭宽限 400ms，见 `app-shell.slint` 的 `drives-close-timer`）。② `PointerEvent` **没有位置字段**，`PointerEventKind` 也**没有 enter/leave**（只有 Cancel/Down/Up/Move）⇒ 不能用指针坐标判定「点在第几行」，行点击交给 `TouchArea.clicked`。③ 点左轨「驱动」**不切页**（`app-shell.slint` 的 `select-page` 对 `page == "drives"` 直接 `return`），`native_ui.rs` 的 `ACTIVE_PAGES` 也已去掉 `"drives"`；`--native-ui-active=drives` 作废并退回 navigator。④ 驱动显示名按旧版口径去掉尾部 `(X:)`（`Win` / `Program` / `Office` / `数据` / `photos`），短标签列单独显示盘符（`C` / `D` / `E` / `F` / `G`）。⑤ `icons.slint` 是 `scripts/build-slint-icons.mjs` 的生成物，**只能改生成器再重生成**（`npm run verify:tokens` 逐字节比对，手改必红）；本轮为驱动行图标在生成器 `ICON_NAMES` 里补了 `network` / `usb` / `terminal`（映射：network→`Icons.network`、removable→`Icons.usb`、wsl→`Icons.terminal`、其余→`Icons.hard-drive`）。
+
+数据恢复：两轮「先杀进程 → 再 restore」，回读值 `PROC_AFTER_STOP=0`、`RESTORE manifest=47 mismatches=0 extra_moved=0 live_files=47 live_bytes=5053914 settings_bytes=9226 settings_sha=67F0E365790C1409A9216DF6C561A8368FD4C13B069D8E8288BFA073F262A629 proc_final=0`、`RESTORE_STATS bytes=32449 sha=C69E4466AD34CD56DA6725E3558B655BF2222402D1969BDC53FC4161C8115B91`、`ALIVE=0`、`ACCEPT_DONE`；验收驱动 `.superpowers/sdd/b152-accept.ps1`（已把比较框改成逻辑像素，并把每次悬停改为连发两次）、用户数据 `.superpowers/sdd/b152-userdata.ps1`（探针复用 `.superpowers/sdd/b149-probe.ps1`）；日志 `reports/b152-accept4.log`、`reports/b152t1.log`、`reports/b152t2.log`、`reports/b152t3.log`；取证 `_acceptance/b152-drives-panel/t1/`、`t2/`、`t3/`。
+
 #### 6.12.6 仍未闭合的边界
 
 | 边界 | 说明 |
@@ -1234,6 +1250,8 @@ Vue 端数字框是「输入即存」模型、没有草稿态 ⇒ **不打算在
 | `src-tauri/ui/app-shell.slint` | 3 | 遮罩两段 ＋ 菜单底板 | §6.12.1 |
 | `src-tauri/ui/components/combobox.slint` | 1 | 内容区 | §6.12.4 地址栏字段 |
 | `src-tauri/ui/components/context-menu.slint` | 1 | 内容区 | §6.12.4 弹出菜单 |
+| `src-tauri/ui/components/drive-row.slint` | 1 | 内容区 | §6.12.4 驱动悬停面板 |
+| `src-tauri/ui/components/drives-nav-panel.slint` | 1 | 内容区 | §6.12.4 驱动悬停面板 |
 | `src-tauri/ui/components/dropdown-trigger.slint` | 1 | 内容区 | §6.12.4 弹出菜单 |
 | `src-tauri/ui/components/file-browser-address-bar.slint` | 5 | 内容区 | §6.12.4 地址栏字段 |
 | `src-tauri/ui/components/file-browser-grid-card.slint` | 1 | 内容区 | §6.12.4 文件行 |
@@ -1242,7 +1260,8 @@ Vue 端数字框是「输入即存」模型、没有草稿态 ⇒ **不打算在
 | `src-tauri/ui/components/file-browser-tree-view.slint` | 2 | 内容区 | §6.12.4 目录树项 |
 | `src-tauri/ui/components/file-browser-status-bar.slint` | 3 | 内容区 | §6.12.4 状态栏 |
 | `src-tauri/ui/components/modal-dialog.slint` | 5 | 内容区 | §6.12.4 模态对话框 |
-| `src-tauri/ui/components/nav-sidebar.slint` | 3 | 左轨壳层 | §6.12.3 #7-#13 |
+| `src-tauri/ui/components/nav-rail-item.slint` | 1 | 左轨壳层 | §6.12.3 #7-#13 |
+| `src-tauri/ui/components/nav-sidebar.slint` | 2 | 左轨壳层 | §6.12.3 #7-#13 |
 | `src-tauri/ui/components/navigator-page.slint` | 1 | 内容区 | §6.12.4 空白 |
 | `src-tauri/ui/components/number-stepper.slint` | 2 | 内容区 | §6.12.4 设置页 |
 | `src-tauri/ui/components/popup-list.slint` | 1 | 内容区 | §6.12.4 弹出菜单 |
@@ -1406,6 +1425,30 @@ Vue 端数字框是「输入即存」模型、没有草稿态 ⇒ **不打算在
 | **Q8** | **滚动条是否必须自定义外观？** | 低 | 系统默认滚动条成本最低 | `tokens.css:59-61`；§8.1 |
 | **Q9** | **AFM 5 套品牌主题（428 条变量）是否全部要 1:1 还原？** | 低中：量大但机械 | 若只还原「经典暗色 + 一套 AFM」，工作量显著下降 | `afm-themes.ts:63-69`；`afm-themes.generated.ts` |
 | **Q10** | **快捷键键位必须与现有完全一致吗？** | 低 | 键位可自定义，但「动作集合」必须一致 | §6.3 |
+
+### 9.0 拍板结果（批次 152，用户逐组确认，2026-12-25）
+
+> 下表为**已裁决**口径，实施时直接按此执行，不再回问。裁决依据：用户确认「功能等价、布局接近即可，不逐像素对齐」。
+
+| # | 裁决 | 落地口径 |
+| --- | --- | --- |
+| Q1 | **原生壳内放弃扩展全屏页** | 原生壳不嵌浏览器层；默认入口仍是 WebView2 时该功能照旧可用 |
+| Q2 | **毛玻璃允许「半透明纯色」近似** | 37 处浮层一律按半透明纯色实现，列入验收豁免清单 |
+| Q3 | **暗色缺失令牌不补** | `--moss` / `--terra` / `--family-*` / `--icon-stroke` / `--list-header-*` / `--tab-idle-*` 复刻现有缺口 |
+| Q4 | **图标允许 ±1px 与抗锯齿差异** | 用 PNG 转换，不改 `Path` 矢量绘制 |
+| Q5 | **原生壳不保留 mp4 动态背景** | 3 个 mp4（约 16.7 MB）不进原生壳 |
+| Q6 | **不内嵌字体** | 跟随系统字体，省 19 MB |
+| Q7 | **不做主题切换圆形扩散动画** | 瞬时切换 |
+| Q8 | **滚动条用系统默认** | 不自定义外观 |
+| Q9 | **主题先做 3 套** | 经典暗色 ＋ 经典浅色 ＋ 1 套 AFM；其余 4 套按需再补 |
+| Q10 | **快捷键动作集合一致、键位沿用现有默认** | 键位仍可自定义 |
+
+配套裁决（同轮）：
+
+- **页面覆盖方向**：旧版只有 navigator / dashboard / settings 三条路由，`personal` / `remote` / `drives` 在旧版是**侧栏悬停面板**而非整页。原生壳下一棒按「还原成侧栏悬停面板」推进，**不做整页**；首批做 `drives`。
+- **`drives` 面板范围**：只做「标题 ＋ 数量 ＋ 盘符行（图标 / 盘符 / 名称）＋ 空态」；点击在导航器打开、中键开新标签、Esc / 左方向键关闭。**不做**容量条、挂载对话框、网络共享扫描（旧版面板里也没有）。
+- **触发方式**：鼠标悬停展开；**地址栏建议气泡打开时不展开面板**（两个浮层互斥）。
+- **验收节奏**：批量接线后**统一打包一次**做真机验收。
 
 ### 9.1 本次**未能从源码确认**的内容（明确列出，不隐瞒）
 

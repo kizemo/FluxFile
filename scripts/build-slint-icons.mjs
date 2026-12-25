@@ -29,6 +29,11 @@ const ICON_NAMES = [
   'user',
   'cloud',
   'hard-drive',
+  // drive hover panel rows (batch 152): a network share, a removable disk
+  // and the terminal glyph the WSL rows use.
+  'network',
+  'usb',
+  'terminal',
   'settings',
   'chevrons-left',
   'chevrons-right',

@@ -10,6 +10,7 @@ import { Metrics } from "../metrics.slint";
 import { Motion } from "../motion.slint";
 import { Icons } from "../icons.slint";
 import { Icon } from "icon.slint";
+import { NavRailItem } from "nav-rail-item.slint";
 
 struct NavItem {
     page: string,
@@ -22,6 +23,12 @@ export component NavSidebar inherits Rectangle {
     in-out property <string> active: "navigator";
     callback select-page(string);
     callback toggle-expanded();
+    // Batch 152: the pointer entered or left a rail item. The shell opens and
+    // closes the drive hover panel on it.
+    callback nav-item-hover-changed(string, bool);
+    // Batch 152: the page whose rail item is under the pointer, "" when the
+    // pointer is on none of them.
+    out property <string> hovered-page: "";
 
     property <[NavItem]> nav-items: [
         { page: "navigator", label: "导航器", commands: Icons.folder-closed },
@@ -96,64 +103,28 @@ export component NavSidebar inherits Rectangle {
         }
 
         // ---- rail pages ----
-        for item[i] in root.nav-items : Rectangle {
-            x: root.expanded ? 4px : 7px;
+        // Batch 152: the item rendering (icon + label + hover background) moved
+        // into the NavRailItem leaf, which polls its own hover state.
+        for item[i] in root.nav-items : NavRailItem {
             y: 56px + i * 40px;
-            width: root.expanded ? panel.width - 8px : 28px;
-            height: Metrics.nav-sidebar-item-height;
-            border-radius: Theme.radius-sm;
-            background: ta.has-hover && root.active != item.page ? Theme.palette.foreground.with_alpha(0.05) : transparent;
+            page: item.page;
+            label: item.label;
+            commands: item.commands;
+            active: root.active == item.page;
+            expanded: root.expanded;
+            rail-width: panel.width;
 
-            animate x {
-                duration: Motion.sidebar-width;
-                easing: ease-out-quint;
+            item-clicked(page) => {
+                root.select-page(page);
             }
-            animate width {
-                duration: Motion.sidebar-width;
-                easing: ease-out-quint;
-            }
-
-            Icon {
-                x: root.expanded ? 6px : 5px;
-                y: 5px;
-                icon-size: Metrics.nav-icon-size;
-                stroke-width: 1.5px;
-                commands: item.commands;
-                icon-color: root.active == item.page ? Theme.palette.primary : Theme.palette.nav-rail-foreground;
-
-                animate x {
-                    duration: Motion.sidebar-width;
-                    easing: ease-out-quint;
+            item-hover-changed(page, hovered) => {
+                if (hovered) {
+                    root.hovered-page = page;
                 }
-            }
-
-            Text {
-                x: 34px;
-                y: 0;
-                width: root.expanded ? parent.width - 40px : 0px;
-                height: Metrics.nav-sidebar-item-height;
-                vertical-alignment: center;
-                opacity: root.expanded ? 1 : 0;
-                text: item.label;
-                font-size: 12px;
-                font-weight: 500;
-                color: root.active == item.page ? Theme.palette.primary : Theme.palette.nav-rail-foreground;
-                overflow: elide;
-
-                animate width {
-                    duration: Motion.label-width;
-                    easing: ease-out-quint;
+                else if (root.hovered-page == page) {
+                    root.hovered-page = "";
                 }
-                animate opacity {
-                    duration: Motion.label-opacity;
-                }
-            }
-
-            ta := TouchArea {
-                mouse-cursor: pointer;
-                clicked => {
-                    root.select-page(item.page);
-                }
+                root.nav-item-hover-changed(page, hovered);
             }
         }
 
