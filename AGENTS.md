@@ -1045,6 +1045,14 @@ AFM 确实不抢前台（聊天窗口还在前面），但**文件拖不进聊�
 11. **探针 `wheel` 的 delta 只能取 ±32767 以内**（批次 180 实测）：`Wheel-At` 里 `$Delta -band 0xFFFF` 再左移 16 位作为 16 位有符号增量，`30000` 安全、`300000 / 400000` 会被截断回绕成小值 ⇒ 滚 56000px 的千行清单要拆成多段 `±30000`（或 `±20000`）重复发，别想一个超大步长到底。
 12. **`appmem`（批次 180 探针新增）**：`b180-probe.ps1` 从 `b176-probe.ps1` 派生，多一个 `appmem:<label>` 动作打印 `ws_mb / private_mb / handles`；验证大清单内存是否异常直接看 `APPMEM` 行（千行清单实测 only +2.4 MB 工作集）。
 
+### 2.29 GitHub 推送的代理坑（批次 181 实测，2026-12-27）
+
+- 本机 `~/.gitconfig` 配了 `http.proxy=http://127.0.0.1:7897` / `https.proxy=…`（Clash Verge 的 `verge-mihomo`，mixed 端口 7897）。
+- 代理上游故障时的症状：`git ls-remote` / `git push` 报 **`schannel: failed to receive handshake, SSL/TLS connection failed`**（exit 128）；`-c http.version=HTTP/1.1` **不能**救；用 `curl -x http://127.0.0.1:7897 http://example.com` 会看到 `502 Bad Gateway`、HTTPS 走 CONNECT 返回 `200 Connection established` 后同样 TLS 握手失败 ⇒ 别误判成 GitHub 或凭证问题，是代理节点/上游死了。
+- 判连通性用 `curl.exe -sS -I --max-time 12 https://api.github.com` 直连测；直连恢复后**绕过代理**推送：
+  `git -C <repo> -c http.proxy= -c https.proxy= -c http.version=HTTP/1.1 push origin main`（空值 `-c` 覆盖 config 里的代理键，不改用户全局配置）。实测直连可 `ls-remote --heads` / `push`（`bb3b2d53..ca326378 main -> main`）。
+- 推送 tag 前先对比：`git tag -l` 与 `git ls-remote --tags origin`（去掉 `^{}` peels 与 `refs/tags/` 前缀）——本机 87 vs 远端 86，只缺 `b178-snapshot` ⇒ 只推这一个（`git push origin refs/tags/b178-snapshot`），不要盲跑 `git push --tags`。
+
 ### 2.3 孤儿 WebView2 进程会让下一次启动直接 panic（exit 101）
 
 - **症状**：应用启动即退，退出码 **101**，应用日志只到 `run: builder built, entering .run()`；
