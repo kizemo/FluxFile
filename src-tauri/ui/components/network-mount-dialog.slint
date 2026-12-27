@@ -1,0 +1,595 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// The "添加网络驱动器" dialog (batch 165). It is mounted at window level, like
+// the remote connection form: a popup inside a page would be covered by the
+// scrim of the window.
+//
+// The protocol is fixed to SMB: the native shell only maps Windows network
+// shares. The share scan runs when the dialog opens and can be triggered
+// again; picking a scanned row fills the host and the share name, and the
+// row of a host that lists no shares only fills the host name.
+//
+// The fields are two way bound to the properties of this component, so the
+// Rust side reads them back when "挂载" is clicked and keeps them when a mount
+// fails (the error line shows the real error of the system).
+
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Icon } from "icon.slint";
+import { NetworkShareRow } from "../models.slint";
+
+export component NetworkMountDialog inherits Rectangle {
+    // ---- the fields of the form ----
+    in-out property <string> field-host: "";
+    in-out property <string> field-share: "";
+    in-out property <string> field-drive: "";
+    in-out property <string> field-user: "";
+    in-out property <string> field-password: "";
+    // The error line under the title and the state of the mount.
+    in property <string> error-text: "";
+    in property <bool> busy: false;
+    // ---- the share scan ----
+    in property <bool> scanning: false;
+    in property <string> scan-message: "";
+    in property <[NetworkShareRow]> scan-entries;
+    in property <int> scan-count: 0;
+    // Whether the dialog is open. The window layer sets it next to `visible`,
+    // so the dialog can hand the focus to its first field.
+    in property <bool> open: false;
+
+    callback form-save();
+    callback form-cancel();
+    callback scan-requested();
+    callback share-picked(string, string);
+
+    property <length> panel-width: 560px;
+    property <length> panel-height: 520px;
+    property <length> label-width: 104px;
+    property <length> field-height: 30px;
+
+    background: transparent;
+
+    // ---- the scrim: a click outside the panel closes the dialog ----
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: Theme.palette.overlay-scrim;
+
+        TouchArea {
+            clicked => {
+                root.form-cancel();
+            }
+        }
+    }
+
+    // ---- the panel ----
+    Rectangle {
+        x: (parent.width - root.panel-width) / 2;
+        y: (parent.height - root.panel-height) / 2;
+        width: root.panel-width;
+        height: root.panel-height;
+        background: Theme.palette.overlay-surface;
+        border-width: 1px;
+        border-color: Theme.palette.border;
+        border-radius: Theme.radius-lg;
+
+        // Swallow the clicks of the panel so they never reach the scrim.
+        TouchArea {
+        }
+
+        // ---- the title ----
+        Text {
+            x: 24px;
+            y: 18px;
+            width: parent.width - 72px;
+            height: 22px;
+            text: "添加网络驱动器";
+            font-size: 15px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+            overflow: elide;
+        }
+
+        // ---- the state / error line ----
+        Text {
+            x: 24px;
+            y: 44px;
+            width: parent.width - 48px;
+            height: 16px;
+            visible: root.error-text != "" || root.busy;
+            text: root.busy ? "正在挂载…" : root.error-text;
+            font-size: 11px;
+            color: root.busy ? Theme.palette.muted-foreground : Theme.palette.destructive;
+            overflow: elide;
+        }
+
+        // ---- the share scan: the button and its state ----
+        Rectangle {
+            x: 24px;
+            y: 68px;
+            width: 132px;
+            height: 28px;
+            border-radius: Theme.radius-sm;
+            background: Theme.palette.secondary;
+
+            Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: root.scanning ? "扫描中…" : "扫描网络共享";
+                font-size: 12px;
+                font-weight: 500;
+                color: Theme.palette.foreground;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                enabled: !root.scanning;
+                clicked => {
+                    root.scan-requested();
+                }
+            }
+        }
+
+        Text {
+            x: 168px;
+            y: 68px;
+            width: parent.width - 192px;
+            height: 28px;
+            vertical-alignment: center;
+            text: root.scanning ? "正在扫描局域网里的共享…" : root.scan-message;
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+            overflow: elide;
+        }
+
+        // ---- the scan results ----
+        Rectangle {
+            x: 24px;
+            y: 104px;
+            width: parent.width - 48px;
+            height: 120px;
+            background: Theme.palette.background;
+            border-width: 1px;
+            border-color: Theme.palette.border;
+            border-radius: Theme.radius-sm;
+
+            if root.scan-count == 0 : Text {
+                x: 12px;
+                y: 0;
+                width: parent.width - 24px;
+                height: parent.height;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                text: "扫描结果会显示在这里，点击一条可以自动填入主机和共享名。";
+                font-size: 11px;
+                color: Theme.palette.muted-foreground;
+                overflow: elide;
+            }
+
+            Flickable {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                viewport-width: parent.width;
+                viewport-height: root.scan-count * 44px;
+                interactive: root.scan-count * 44px > self.height;
+
+                for entry[i] in root.scan-entries : Rectangle {
+                    x: 0;
+                    y: i * 44px;
+                    width: parent.width;
+                    height: 44px;
+
+                    Text {
+                        x: 10px;
+                        y: 4px;
+                        width: parent.width - 20px;
+                        height: 18px;
+                        text: entry.title;
+                        font-size: 12px;
+                        font-weight: 600;
+                        color: Theme.palette.foreground;
+                        overflow: elide;
+                    }
+
+                    Text {
+                        x: 10px;
+                        y: 22px;
+                        width: parent.width - 20px;
+                        height: 14px;
+                        text: entry.detail;
+                        font-size: 10px;
+                        color: Theme.palette.muted-foreground;
+                        overflow: elide;
+                    }
+
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.share-picked(entry.host, entry.share);
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---- 主机 ----
+        Text {
+            x: 24px;
+            y: 240px;
+            width: root.label-width - 8px;
+            height: root.field-height;
+            vertical-alignment: center;
+            text: "主机";
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        Rectangle {
+            x: 24px + root.label-width;
+            y: 240px;
+            width: parent.width - 48px - root.label-width;
+            height: root.field-height;
+            background: Theme.palette.background;
+            border-width: 1px;
+            border-color: Theme.palette.border;
+            border-radius: Theme.radius-sm;
+
+
+            // b173-esc-scope: the text input cannot handle Escape; the scope
+            // catches it on its way up and routes it to the dialog cancel.
+            FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        root.form-cancel();
+                        return accept;
+                    }
+                    return reject;
+                }
+            host-input := TextInput {
+                x: 8px;
+                y: 5px;
+                width: parent.width - 16px;
+                height: 20px;
+                text <=> root.field-host;
+                font-size: 12px;
+                color: Theme.palette.foreground;
+                single-line: true;
+            }
+            }
+        }
+
+        // ---- 共享名 ----
+        Text {
+            x: 24px;
+            y: 278px;
+            width: root.label-width - 8px;
+            height: root.field-height;
+            vertical-alignment: center;
+            text: "共享名";
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        Rectangle {
+            x: 24px + root.label-width;
+            y: 278px;
+            width: parent.width - 48px - root.label-width;
+            height: root.field-height;
+            background: Theme.palette.background;
+            border-width: 1px;
+            border-color: Theme.palette.border;
+            border-radius: Theme.radius-sm;
+
+
+            // b173-esc-scope: the text input cannot handle Escape; the scope
+            // catches it on its way up and routes it to the dialog cancel.
+            FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        root.form-cancel();
+                        return accept;
+                    }
+                    return reject;
+                }
+            TextInput {
+                x: 8px;
+                y: 5px;
+                width: parent.width - 16px;
+                height: 20px;
+                text <=> root.field-share;
+                font-size: 12px;
+                color: Theme.palette.foreground;
+                single-line: true;
+            }
+            }
+        }
+
+        // ---- 盘符（可选）----
+        Text {
+            x: 24px;
+            y: 316px;
+            width: root.label-width - 8px;
+            height: root.field-height;
+            vertical-alignment: center;
+            text: "盘符（可选）";
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        Rectangle {
+            x: 24px + root.label-width;
+            y: 316px;
+            width: parent.width - 48px - root.label-width;
+            height: root.field-height;
+            background: Theme.palette.background;
+            border-width: 1px;
+            border-color: Theme.palette.border;
+            border-radius: Theme.radius-sm;
+
+
+            // b173-esc-scope: the text input cannot handle Escape; the scope
+            // catches it on its way up and routes it to the dialog cancel.
+            FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        root.form-cancel();
+                        return accept;
+                    }
+                    return reject;
+                }
+            TextInput {
+                x: 8px;
+                y: 5px;
+                width: parent.width - 16px;
+                height: 20px;
+                text <=> root.field-drive;
+                font-size: 12px;
+                color: Theme.palette.foreground;
+                single-line: true;
+            }
+            }
+        }
+
+        // ---- 用户名（可选）----
+        Text {
+            x: 24px;
+            y: 354px;
+            width: root.label-width - 8px;
+            height: root.field-height;
+            vertical-alignment: center;
+            text: "用户名（可选）";
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        Rectangle {
+            x: 24px + root.label-width;
+            y: 354px;
+            width: parent.width - 48px - root.label-width;
+            height: root.field-height;
+            background: Theme.palette.background;
+            border-width: 1px;
+            border-color: Theme.palette.border;
+            border-radius: Theme.radius-sm;
+
+
+            // b173-esc-scope: the text input cannot handle Escape; the scope
+            // catches it on its way up and routes it to the dialog cancel.
+            FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        root.form-cancel();
+                        return accept;
+                    }
+                    return reject;
+                }
+            TextInput {
+                x: 8px;
+                y: 5px;
+                width: parent.width - 16px;
+                height: 20px;
+                text <=> root.field-user;
+                font-size: 12px;
+                color: Theme.palette.foreground;
+                single-line: true;
+            }
+            }
+        }
+
+        // ---- 密码（可选）----
+        Text {
+            x: 24px;
+            y: 392px;
+            width: root.label-width - 8px;
+            height: root.field-height;
+            vertical-alignment: center;
+            text: "密码（可选）";
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        Rectangle {
+            x: 24px + root.label-width;
+            y: 392px;
+            width: parent.width - 48px - root.label-width;
+            height: root.field-height;
+            background: Theme.palette.background;
+            border-width: 1px;
+            border-color: Theme.palette.border;
+            border-radius: Theme.radius-sm;
+
+
+            // b173-esc-scope: the text input cannot handle Escape; the scope
+            // catches it on its way up and routes it to the dialog cancel.
+            FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        root.form-cancel();
+                        return accept;
+                    }
+                    return reject;
+                }
+            TextInput {
+                x: 8px;
+                y: 5px;
+                width: parent.width - 16px;
+                height: 20px;
+                text <=> root.field-password;
+                font-size: 12px;
+                color: Theme.palette.foreground;
+                single-line: true;
+            }
+            }
+        }
+
+        // The hint under the fields.
+        Text {
+            x: 24px;
+            y: 430px;
+            width: parent.width - 48px;
+            height: 16px;
+            text: "共享名填文件夹名（不含主机名）；盘符留空由系统自动分配。密码留空使用当前 Windows 登录凭据。";
+            font-size: 10px;
+            color: Theme.palette.muted-foreground;
+            overflow: elide;
+        }
+
+        // ---- cancel ----
+        Rectangle {
+            x: parent.width - 200px;
+            y: parent.height - 56px;
+            width: 88px;
+            height: 32px;
+            background: Theme.palette.secondary;
+            border-radius: Theme.radius-sm;
+
+            Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: "取消";
+                font-size: 12px;
+                font-weight: 400;
+                color: Theme.palette.foreground;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                clicked => {
+                    root.form-cancel();
+                }
+            }
+        }
+
+        // ---- mount ----
+        Rectangle {
+            x: parent.width - 112px;
+            y: parent.height - 56px;
+            width: 88px;
+            height: 32px;
+            background: Theme.palette.primary;
+            border-radius: Theme.radius-sm;
+
+            Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: "挂载";
+                font-size: 12px;
+                font-weight: 600;
+                color: Theme.palette.primary-foreground;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                enabled: !root.busy;
+                clicked => {
+                    root.form-save();
+                }
+            }
+        }
+
+        // ---- close (X) ----
+        Rectangle {
+            x: parent.width - 44px;
+            y: 12px;
+            width: 28px;
+            height: 28px;
+            background: close-hover.has-hover ? Theme.palette.state-hover : transparent;
+            border-radius: Theme.radius-sm;
+
+            close-hover := TouchArea {
+                clicked => {
+                    root.form-cancel();
+                }
+            }
+
+            Icon {
+                x: 6px;
+                y: 6px;
+                width: 16px;
+                height: 16px;
+                icon-size: 16px;
+                commands: Icons.x;
+                icon-color: Theme.palette.muted-foreground;
+                stroke-width: 1.5px;
+            }
+        }
+    }
+
+    // The host field takes the focus a moment after the dialog opens. The
+    // delay gives the window layer the time to lay the panel out — focusing a
+    // field that is not on the screen yet does nothing.
+    focus-timer := Timer {
+        interval: 80ms;
+        running: false;
+        triggered => {
+            focus-timer.running = false;
+            host-input.focus();
+        }
+    }
+
+    changed open => {
+        if (root.open) {
+            focus-timer.running = true;
+        }
+    }
+}

@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// The conflict dialog of a running transfer (batch 158). It is mounted at
+// window level, like the name dialog of the remote page: a popup that lives
+// inside a page would be covered by the scrim of the window.
+//
+// The target already has an entry with the same name. The dialog names the
+// entry and offers three specific choices (never a generic "Yes / No"):
+// "跳过" keeps the existing entry, "覆盖" replaces it, "全部覆盖" replaces it
+// and answers the same way for the remaining conflicts of this transfer.
+// Escape (and a click on the scrim) cancels the whole transfer.
+//
+// UX standard (ui-ux-pro-max, Confirmation Dialogs / Confirmation Messages):
+// confirm before irreversible replacement, name the item, and label the
+// buttons with the action itself. The safe choice ("跳过") is the primary
+// button; the destructive one ("覆盖") uses the destructive colour and is
+// never the default.
+import { Theme } from "../theme.slint";
+
+export component RemoteConflictDialog inherits Rectangle {
+    // The name of the entry that already exists in the target.
+    in property <string> conflict-name: "";
+    // The full path of the target (remote URL or local absolute path).
+    in property <string> conflict-target: "";
+
+    callback conflict-skip();
+    callback conflict-overwrite();
+    callback conflict-overwrite-all();
+    callback conflict-cancelled();
+
+    property <length> panel-width: 480px;
+    property <length> panel-height: 216px;
+    property <length> button-width: 88px;
+    property <length> button-height: 32px;
+    property <length> button-gap: 8px;
+
+    background: transparent;
+
+    // ---- the scrim: a click outside the panel cancels the transfer ----
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: Theme.palette.overlay-scrim;
+
+        TouchArea {
+            clicked => {
+                root.conflict-cancelled();
+            }
+        }
+    }
+
+    // ---- the panel ----
+    Rectangle {
+        x: (parent.width - root.panel-width) / 2;
+        y: (parent.height - root.panel-height) / 2;
+        width: root.panel-width;
+        height: root.panel-height;
+        background: Theme.palette.overlay-surface;
+        border-width: 1px;
+        border-color: Theme.palette.border;
+        border-radius: Theme.radius-lg;
+
+        // Swallow the clicks of the panel so they never reach the scrim.
+        TouchArea {
+        }
+
+        // ---- the title ----
+        Text {
+            x: 24px;
+            y: 20px;
+            width: parent.width - 48px;
+            height: 22px;
+            text: "目标已存在同名文件";
+            font-size: 15px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+            overflow: elide;
+        }
+
+        // ---- the name of the entry (named explicitly, not a generic text) ----
+        Text {
+            x: 24px;
+            y: 52px;
+            width: parent.width - 48px;
+            height: 20px;
+            text: "「" + root.conflict-name + "」已存在。";
+            font-size: 12px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+            overflow: elide;
+        }
+
+        // ---- what each choice does ----
+        Text {
+            x: 24px;
+            y: 76px;
+            width: parent.width - 48px;
+            height: 18px;
+            text: "覆盖会替换目标中的同名文件，跳过会保留原文件。";
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+            overflow: elide;
+        }
+
+        // ---- the target path ----
+        Text {
+            x: 24px;
+            y: 100px;
+            width: parent.width - 48px;
+            height: 16px;
+            text: root.conflict-target;
+            font-size: 10px;
+            color: Theme.palette.muted-foreground;
+            overflow: elide;
+        }
+
+        // ---- hint of "全部覆盖" ----
+        Text {
+            x: 24px;
+            y: 122px;
+            width: parent.width - 48px;
+            height: 16px;
+            text: "「全部覆盖」对本次传输之后遇到的同名项同样生效，不再逐个询问。";
+            font-size: 10px;
+            color: Theme.palette.muted-foreground;
+            overflow: elide;
+        }
+
+        // ---- skip: the safe choice (primary button) ----
+        Rectangle {
+            x: parent.width - 24px - 3 * root.button-width - 2 * root.button-gap;
+            y: parent.height - 56px;
+            width: root.button-width;
+            height: root.button-height;
+            background: Theme.palette.primary;
+            border-radius: Theme.radius-sm;
+
+            Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: "跳过";
+                font-size: 12px;
+                font-weight: 600;
+                color: Theme.palette.primary-foreground;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                clicked => {
+                    root.conflict-skip();
+                }
+            }
+        }
+
+        // ---- overwrite: replaces the existing entry (destructive colour) ----
+        Rectangle {
+            x: parent.width - 24px - 2 * root.button-width - root.button-gap;
+            y: parent.height - 56px;
+            width: root.button-width;
+            height: root.button-height;
+            background: Theme.palette.destructive;
+            border-radius: Theme.radius-sm;
+
+            Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: "覆盖";
+                font-size: 12px;
+                font-weight: 600;
+                color: Theme.palette.destructive-foreground;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                clicked => {
+                    root.conflict-overwrite();
+                }
+            }
+        }
+
+        // ---- overwrite all: same answer for the remaining conflicts ----
+        Rectangle {
+            x: parent.width - 24px - root.button-width;
+            y: parent.height - 56px;
+            width: root.button-width;
+            height: root.button-height;
+            background: Theme.palette.secondary;
+            border-radius: Theme.radius-sm;
+
+            Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: "全部覆盖";
+                font-size: 12px;
+                font-weight: 400;
+                color: Theme.palette.foreground;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                clicked => {
+                    root.conflict-overwrite-all();
+                }
+            }
+        }
+    }
+}

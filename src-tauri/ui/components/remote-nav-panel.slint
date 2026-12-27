@@ -1,0 +1,309 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Hover panel of the "打开远程位置" item of the navigation rail (batch 154).
+// It mirrors src/modules/nav-sidebar/components/remote-nav-panel.vue: the two
+// action rows on the top ("远程连接设置" and "网络驱动器"), then the section of
+// the net disks and the section of the remote connections, each with an empty
+// state. The Rust side fills the two models; the panel only renders them and
+// reports the row that was activated.
+//
+// The panel is 260px wide, like the drive panel: the rows show the name and
+// the host on the same line.
+
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Icon } from "icon.slint";
+import { RemoteConnectionEntry } from "../models.slint";
+import { RemoteRow } from "remote-row.slint";
+
+export component RemoteNavPanel inherits Rectangle {
+    // The net disk connections (百度网盘 / 夸克网盘 / 阿里云盘 / OneDrive).
+    in property <[RemoteConnectionEntry]> netdisk-entries;
+    in property <int> netdisk-count: 0;
+    // The remote connections (FTP / FTPS / SFTP).
+    in property <[RemoteConnectionEntry]> entries;
+    in property <int> entry-count: 0;
+    // True while the pointer is over the panel: either over a row or over the
+    // background between the rows. The shell keeps the panel open while true.
+    out property <bool> hovered: root.hovered-row >= 0 || panel-area.has-hover;
+
+    // A connection row was activated; the payload is the connection id.
+    callback remote-clicked(string);
+    callback remote-middle-clicked(string);
+    // The two action rows on the top of the panel.
+    callback settings-clicked();
+    callback network-clicked();
+    // The "+" button of the "远程连接" section header.
+    callback add-clicked();
+    callback close-requested();
+    // Batch 154: the pointer entered or left the panel. The `changed` handler
+    // cannot watch an element path, so the panel polls itself and reports.
+    callback hover-changed(bool);
+
+    // Index of the row under the pointer, -1 when none. A row takes the hover
+    // from the panel background, so both are tracked (see `hovered`).
+    property <int> hovered-row: -1;
+    property <bool> last-hovered: false;
+    property <length> panel-padding: 6px;
+    property <length> action-height: 26px;
+    property <length> action-gap: 2px;
+    property <length> section-header-height: 20px;
+    property <length> row-height: 28px;
+    property <length> row-gap: 2px;
+    property <length> empty-height: 22px;
+    property <length> section-gap: 8px;
+
+    // The height of one section: its header plus the rows (or the empty
+    // state) below it.
+    property <length> netdisk-block-height: root.section-header-height
+        + (root.netdisk-count > 0
+            ? root.netdisk-count * root.row-height + (root.netdisk-count - 1) * root.row-gap
+            : root.empty-height);
+    property <length> remote-block-height: root.section-header-height
+        + (root.entry-count > 0
+            ? root.entry-count * root.row-height + (root.entry-count - 1) * root.row-gap
+            : root.empty-height);
+
+    // The y of the section headers and of the first row of each section.
+    property <length> netdisk-header-y: root.panel-padding
+        + root.action-height * 2 + root.action-gap + root.section-gap;
+    property <length> remote-header-y: root.netdisk-header-y + root.netdisk-block-height + root.section-gap;
+
+    width: 260px;
+    height: root.panel-padding * 2
+        + root.action-height * 2 + root.action-gap
+        + root.section-gap
+        + root.netdisk-block-height
+        + root.section-gap
+        + root.remote-block-height;
+    background: Theme.palette.surface-panel;
+    border-width: 1px;
+    border-color: Theme.palette.border;
+    border-radius: Theme.radius-sm;
+
+    // Hover tracking of the whole panel, and the click catcher: a click that
+    // misses a row must not reach the page below the panel.
+    panel-area := TouchArea {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+    }
+
+    // The panel polls its own hover state and reports the change: Slint's
+    // `changed` handler cannot watch an element path.
+    hover-timer := Timer {
+        interval: 40ms;
+        running: true;
+        triggered => {
+            if (root.hovered != root.last-hovered) {
+                root.last-hovered = root.hovered;
+                root.hover-changed(root.hovered);
+            }
+        }
+    }
+
+    // ---- action row: remote connection settings ----
+    Rectangle {
+        x: root.panel-padding;
+        y: root.panel-padding;
+        width: root.width - 2 * root.panel-padding;
+        height: root.action-height;
+        border-radius: Theme.radius-sm;
+        background: settings-area.has-hover ? Theme.palette.foreground.with_alpha(0.05) : transparent;
+
+        Icon {
+            x: 8px;
+            y: (parent.height - 14px) / 2;
+            icon-size: 14px;
+            stroke-width: 1.5px;
+            icon-color: Theme.palette.icon-stroke;
+            commands: Icons.settings;
+        }
+
+        Text {
+            x: 28px;
+            y: 0;
+            width: parent.width - 36px;
+            height: parent.height;
+            vertical-alignment: center;
+            text: "远程连接设置";
+            font-size: 13px;
+            font-weight: 500;
+            color: Theme.palette.foreground;
+        }
+
+        settings-area := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.settings-clicked();
+            }
+        }
+    }
+
+    // ---- action row: network drives ----
+    Rectangle {
+        x: root.panel-padding;
+        y: root.panel-padding + root.action-height + root.action-gap;
+        width: root.width - 2 * root.panel-padding;
+        height: root.action-height;
+        border-radius: Theme.radius-sm;
+        background: network-area.has-hover ? Theme.palette.foreground.with_alpha(0.05) : transparent;
+
+        Icon {
+            x: 8px;
+            y: (parent.height - 14px) / 2;
+            icon-size: 14px;
+            stroke-width: 1.5px;
+            icon-color: Theme.palette.icon-stroke;
+            commands: Icons.globe;
+        }
+
+        Text {
+            x: 28px;
+            y: 0;
+            width: parent.width - 36px;
+            height: parent.height;
+            vertical-alignment: center;
+            text: "网络驱动器";
+            font-size: 13px;
+            font-weight: 500;
+            color: Theme.palette.foreground;
+        }
+
+        network-area := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.network-clicked();
+            }
+        }
+    }
+
+    // ---- section: net disks ----
+    Text {
+        x: root.panel-padding + 2px;
+        y: root.netdisk-header-y;
+        width: root.width - 2 * root.panel-padding - 4px;
+        height: root.section-header-height;
+        vertical-alignment: center;
+        text: "网盘";
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.4px;
+        color: Theme.palette.muted-foreground;
+    }
+
+    for disk[i] in root.netdisk-entries : RemoteRow {
+        x: root.panel-padding;
+        y: root.netdisk-header-y + root.section-header-height + i * (root.row-height + root.row-gap);
+        width: root.width - 2 * root.panel-padding;
+        height: root.row-height;
+        entry: disk;
+        index: i;
+
+        row-clicked(id) => {
+            root.remote-clicked(id);
+        }
+        row-middle-clicked(id) => {
+            root.remote-middle-clicked(id);
+        }
+        row-hover-changed(index, hovered) => {
+            if (hovered) {
+                root.hovered-row = index;
+            }
+            else if (root.hovered-row == index) {
+                root.hovered-row = -1;
+            }
+        }
+    }
+
+    // ---- empty state of the net disk section ----
+    Text {
+        x: root.panel-padding;
+        y: root.netdisk-header-y + root.section-header-height;
+        width: root.width - 2 * root.panel-padding;
+        height: root.empty-height;
+        visible: root.netdisk-count == 0;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: "暂无网盘连接";
+        font-size: 12px;
+        color: Theme.palette.muted-foreground;
+    }
+
+    // ---- section: remote connections ----
+    Text {
+        x: root.panel-padding + 2px;
+        y: root.remote-header-y;
+        width: root.width - 2 * root.panel-padding - 28px;
+        height: root.section-header-height;
+        vertical-alignment: center;
+        text: "远程连接";
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.4px;
+        color: Theme.palette.muted-foreground;
+    }
+
+    // The "+" button of the section header: it opens the remote page, where
+    // the connections are managed.
+    Icon {
+        x: root.width - root.panel-padding - 16px;
+        y: root.remote-header-y + 3px;
+        icon-size: 14px;
+        stroke-width: 1.5px;
+        icon-color: Theme.palette.muted-foreground;
+        commands: Icons.plus;
+    }
+
+    add-area := TouchArea {
+        x: root.width - root.panel-padding - 20px;
+        y: root.remote-header-y;
+        width: 20px;
+        height: root.section-header-height;
+        mouse-cursor: pointer;
+        clicked => {
+            root.add-clicked();
+        }
+    }
+
+    for conn[i] in root.entries : RemoteRow {
+        x: root.panel-padding;
+        y: root.remote-header-y + root.section-header-height + i * (root.row-height + root.row-gap);
+        width: root.width - 2 * root.panel-padding;
+        height: root.row-height;
+        entry: conn;
+        index: i;
+
+        row-clicked(id) => {
+            root.remote-clicked(id);
+        }
+        row-middle-clicked(id) => {
+            root.remote-middle-clicked(id);
+        }
+        row-hover-changed(index, hovered) => {
+            if (hovered) {
+                root.hovered-row = index;
+            }
+            else if (root.hovered-row == index) {
+                root.hovered-row = -1;
+            }
+        }
+    }
+
+    // ---- empty state of the remote connection section ----
+    Text {
+        x: root.panel-padding;
+        y: root.remote-header-y + root.section-header-height;
+        width: root.width - 2 * root.panel-padding;
+        height: root.empty-height;
+        visible: root.entry-count == 0;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: "暂无远程连接";
+        font-size: 12px;
+        color: Theme.palette.muted-foreground;
+    }
+}

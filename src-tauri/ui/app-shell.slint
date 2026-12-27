@@ -35,7 +35,17 @@ import { Dropdown } from "components/dropdown.slint";
 import { Select } from "components/select.slint";
 import { Combobox } from "components/combobox.slint";
 import { DrivesNavPanel } from "components/drives-nav-panel.slint";
-import { FileEntry, TreeNode, ToastItem, MenuItem, PopupItem, DriveEntry } from "models.slint";
+import { PersonalNavPanel } from "components/personal-nav-panel.slint";
+import { RemoteNavPanel } from "components/remote-nav-panel.slint";
+import { RemotePage } from "components/remote-page.slint";
+import { RemoteConnectionForm } from "components/remote-connection-form.slint";
+import { RemoteDeleteConfirm } from "components/remote-delete-confirm.slint";
+import { RemoteNameDialog } from "components/remote-name-dialog.slint";
+import { RemoteConflictDialog } from "components/remote-conflict-dialog.slint";
+import { RemoteHostkeyDialog } from "components/remote-hostkey-dialog.slint";
+import { RemoteRemoveFailuresDialog } from "components/remote-remove-failures-dialog.slint";
+import { NetworkMountDialog } from "components/network-mount-dialog.slint";
+import { FileEntry, TreeNode, ToastItem, MenuItem, PopupItem, DriveEntry, PersonalEntry, RemoteConnectionEntry, RemoteFileEntry, KnownHostRow, NetworkDriveRow, NetworkShareRow, RemoteRemoveFailureItem } from "models.slint";
 
 export component AppShell inherits Window {
     title: "FluxFile";
@@ -174,6 +184,131 @@ export component AppShell inherits Window {
     // has to cross the gap between the rail and the panel.
     property <bool> drives-close-pending: false;
 
+    // ---- personal hover panel (batch 153) ----
+    // The personal directories are read once at start-up; the panel only
+    // renders them. The count is carried next to the model because Slint does
+    // not expose the length of a model property.
+    in property <[PersonalEntry]> personal-entries;
+    in property <int> personal-count: 0;
+    // Whether the hover panel of the profile item of the rail is open.
+    // Hovering the rail item opens it; leaving the panel and the rail closes
+    // it. The drive panel and this one are never open at the same time.
+    in-out property <bool> personal-panel-open: false;
+    property <bool> personal-rail-hovered: false;
+    // Leaving the rail or the panel starts a short grace period: the pointer
+    // has to cross the gap between the rail and the panel.
+    property <bool> personal-close-pending: false;
+
+    // ---- remote hover panel (batch 154) ----
+    // The saved remote connections: the net disks (百度网盘 / 夸克网盘 /
+    // 阿里云盘 / OneDrive) and the servers (FTP / FTPS / SFTP). The panel of
+    // the rail and the remote page show the same list.
+    in property <[RemoteConnectionEntry]> remote-entries;
+    in property <int> remote-count: 0;
+    in property <[RemoteConnectionEntry]> remote-netdisk-entries;
+    in property <int> remote-netdisk-count: 0;
+    // Whether the hover panel of the "打开远程位置" item of the rail is open.
+    in-out property <bool> remote-panel-open: false;
+    property <bool> remote-rail-hovered: false;
+    // Leaving the rail or the panel starts a short grace period: the pointer
+    // has to cross the gap between the rail and the panel.
+    property <bool> remote-close-pending: false;
+
+    // ---- remote page (batch 154) ----
+    // All saved connections, the net disks first.
+    in property <[RemoteConnectionEntry]> remote-connections;
+    in property <int> remote-connection-count: 0;
+    // The listing of the connection that is open.
+    in property <[RemoteFileEntry]> remote-files;
+    in property <int> remote-file-count: 0;
+    in-out property <string> remote-current-name: "";
+    in-out property <string> remote-current-detail: "";
+    in-out property <string> remote-current-path: "";
+    in-out property <string> remote-status: "";
+    in-out property <bool> remote-busy: false;
+    // The error of the last remote listing (batch 155).
+    in-out property <string> remote-error: "";
+
+    // ---- remote connection management (batch 155) ----
+    // The form of a connection. It is mounted in the window layer, so its
+    // scrim covers the whole window and the panel floats above it.
+    in-out property <bool> remote-form-open: false;
+    in-out property <string> remote-form-title: "新建远程连接";
+    in-out property <string> remote-form-error: "";
+    // The id of the connection that is edited ("" for a new one).
+    in-out property <string> remote-form-edit-id: "";
+    in-out property <string> remote-form-name: "";
+    in-out property <string> remote-form-protocol: "sftp";
+    in-out property <string> remote-form-host: "";
+    in-out property <string> remote-form-port: "";
+    in-out property <string> remote-form-user: "";
+    in-out property <string> remote-form-password: "";
+    in-out property <string> remote-form-initial-path: "";
+    in-out property <string> remote-form-local-path: "";
+    in-out property <bool> remote-form-clear-password: false;
+    in-out property <bool> remote-form-can-clear-password: false;
+    // The confirmation of the deletion of a connection.
+    in-out property <bool> remote-delete-open: false;
+    in-out property <string> remote-delete-id: "";
+    in-out property <string> remote-delete-name: "";
+    // ---- remote write operations (batch 156) ----
+    // The entry of the listing that is selected, and whether a connection is
+    // open at all (no connection means no write actions).
+    in-out property <string> remote-selected-path: "";
+    in property <bool> remote-can-write: false;
+    // The name dialog: it asks for the name of a new directory or for the
+    // new name of the selected entry.
+    in-out property <bool> remote-name-open: false;
+    in-out property <string> remote-name-title: "新建目录";
+    in-out property <string> remote-name-value: "";
+    in-out property <string> remote-name-error: "";
+    // The confirmation of the deletion of an entry of the listing.
+    in-out property <bool> remote-entry-delete-open: false;
+    in-out property <string> remote-entry-delete-name: "";
+    // Batch 168: a folder is deleted with everything inside it, so the
+    // question has to say so instead of saying "your folder will be removed".
+    in-out property <bool> remote-entry-delete-is-dir: false;
+    // ---- remote transfers (batch 157) ----
+    // The progress of the running transfer and whether one is running.
+    // The write actions of the listing are blocked while it runs.
+    in-out property <string> remote-progress-text: "";
+    in property <bool> remote-transfer-running: false;
+    // Batch 158: the conflict dialog of a running transfer.
+    in-out property <bool> remote-conflict-open: false;
+    in-out property <string> remote-conflict-name: "";
+    in-out property <string> remote-conflict-target: "";
+    // Batch 162: the host key dialog and the trusted hosts of the settings.
+    in-out property <bool> remote-hostkey-open: false;
+    in property <bool> remote-hostkey-changed: false;
+    in property <string> remote-hostkey-host: "";
+    in property <string> remote-hostkey-port: "";
+    in property <string> remote-hostkey-fingerprint: "";
+    in property <string> remote-hostkey-expected: "";
+    in property <string> remote-hostkey-key-type: "";
+    in property <string> remote-hostkey-kind: "";
+    in property <string> remote-hostkey-message: "";
+    // Batch 170: the entries a recursive directory removal left behind.
+    in-out property <[RemoteRemoveFailureItem]> remote-remove-failures: [];
+    in-out property <int> remote-remove-failures-removed: 0;
+    in-out property <bool> remote-remove-failures-open: false;
+    in property <[KnownHostRow]> known-hosts;
+    in property <int> known-host-count: 0;
+    // Batch 165: mapped network drives, the mount dialog and the share scan.
+    in property <[NetworkDriveRow]> network-drives;
+    in property <int> network-drive-count: 0;
+    in-out property <bool> network-mount-visible: false;
+    in-out property <string> network-mount-host: "";
+    in-out property <string> network-mount-share: "";
+    in-out property <string> network-mount-drive: "";
+    in-out property <string> network-mount-user: "";
+    in-out property <string> network-mount-password: "";
+    in-out property <string> network-mount-error: "";
+    in-out property <bool> network-mount-busy: false;
+    in property <bool> network-scan-running: false;
+    in property <string> network-scan-message: "";
+    in property <[NetworkShareRow]> network-scan-entries;
+    in property <int> network-scan-count: 0;
+
     animate sidebar-width {
         duration: Motion.sidebar-width;
         easing: ease-out-quint;
@@ -249,6 +384,62 @@ export component AppShell inherits Window {
     // The panel asked to close (keyboard close); the Rust side keeps its own
     // copy of the open state in sync.
     callback drives-close-requested();
+    // The personal hover panel (batch 153).
+    callback personal-clicked(string);
+    callback personal-middle-clicked(string);
+    // The panel asked to close (keyboard close); the Rust side keeps its own
+    // copy of the open state in sync.
+    callback personal-close-requested();
+    // The remote hover panel and the remote page (batch 154).
+    callback remote-clicked(string);
+    callback remote-middle-clicked(string);
+    callback remote-settings-clicked();
+    callback remote-network-clicked();
+    callback remote-add-clicked();
+    callback remote-close-requested();
+    callback remote-connection-activated(string);
+    callback remote-entry-activated(string);
+    callback remote-refresh-requested();
+    // The remote connection management (batch 155).
+    callback remote-form-edit-requested(string);
+    callback remote-form-save();
+    callback remote-form-cancel();
+    callback remote-delete-requested(string);
+    callback remote-delete-confirmed();
+    callback remote-delete-cancelled();
+    // The write operations on the listing of the remote page (batch 156).
+    callback remote-entry-selected(string);
+    callback remote-new-dir-requested();
+    callback remote-rename-requested();
+    callback remote-delete-entry-requested();
+    callback remote-name-confirmed();
+    callback remote-name-cancelled();
+    callback remote-entry-delete-confirmed();
+    callback remote-entry-delete-cancelled();
+    // The transfer operations of the remote page (batch 157).
+    callback remote-upload-requested();
+    callback remote-download-requested();
+    // Batch 158: cancel the running transfer and the conflict dialog.
+    callback remote-transfer-cancel-requested();
+    callback remote-conflict-skip();
+    callback remote-conflict-overwrite();
+    callback remote-conflict-overwrite-all();
+    callback remote-conflict-cancelled();
+    // Batch 162: the host key dialog and the trusted hosts card.
+    callback remote-hostkey-confirmed();
+    callback remote-hostkey-cancelled();
+    // Batch 170: dismiss the partial-removal list.
+    callback remote-remove-failures-dismissed();
+    callback known-host-forget(string, int, string);
+    callback known-hosts-refresh();
+    // Batch 165: network drives.
+    callback network-drives-refresh();
+    callback network-drive-unmount(string, string);
+    callback network-mount-open();
+    callback network-mount-save();
+    callback network-mount-cancel();
+    callback network-mount-scan-requested();
+    callback network-share-picked(string, string);
 
     callback drag-window();
     callback minimize();
@@ -265,6 +456,34 @@ export component AppShell inherits Window {
             root.drives-close-pending = false;
             if (!root.drives-rail-hovered && !drives-panel.hovered) {
                 root.drives-panel-open = false;
+            }
+        }
+    }
+
+    // Batch 153: grace period for the pointer to cross the gap between the
+    // rail and the personal hover panel. Leaving the rail or the panel only
+    // starts the countdown; entering either of them stops it.
+    personal-close-timer := Timer {
+        interval: 400ms;
+        running: root.personal-close-pending;
+        triggered => {
+            root.personal-close-pending = false;
+            if (!root.personal-rail-hovered && !personal-panel.hovered) {
+                root.personal-panel-open = false;
+            }
+        }
+    }
+
+    // Batch 154: grace period for the pointer to cross the gap between the
+    // rail and the remote hover panel. Leaving the rail or the panel only
+    // starts the countdown; entering either of them stops it.
+    remote-close-timer := Timer {
+        interval: 400ms;
+        running: root.remote-close-pending;
+        triggered => {
+            root.remote-close-pending = false;
+            if (!root.remote-rail-hovered && !remote-panel.hovered) {
+                root.remote-panel-open = false;
             }
         }
     }
@@ -385,12 +604,22 @@ export component AppShell inherits Window {
                 scan-depth <=> root.scan-depth;
                 result-limit <=> root.result-limit;
                 auto-scan-period-minutes <=> root.auto-scan-period-minutes;
+                known-hosts: root.known-hosts;
+                known-host-count: root.known-host-count;
+                network-drives: root.network-drives;
+                network-drive-count: root.network-drive-count;
 
                 category-selected(cat) => {
                     root.settings-category = cat;
                     // Switching category closes the selects of the old card.
                     root.theme-menu-visible = false;
                     root.view-menu-visible = false;
+                    // Batch 162: opening the remote category asks the shell
+                    // to refresh the trusted hosts list.
+                    if (cat == "remote") {
+                        root.known-hosts-refresh();
+                        root.network-drives-refresh();
+                    }
                 }
                 hidden-toggled(value) => {
                     root.hidden-setting-toggled(value);
@@ -437,6 +666,88 @@ export component AppShell inherits Window {
                 auto-scan-period-changed(value) => {
                     root.auto-scan-period-changed(value);
                 }
+                known-host-forget(host, port, kind) => {
+                    root.known-host-forget(host, port, kind);
+                }
+                known-hosts-refresh() => {
+                    root.known-hosts-refresh();
+                }
+                network-drives-refresh() => {
+                    root.network-drives-refresh();
+                }
+                network-mount-open() => {
+                    root.network-mount-open();
+                }
+                network-drive-unmount(path, mountPoint) => {
+                    root.network-drive-unmount(path, mountPoint);
+                }
+            }
+
+            // Batch 154: the remote page. It shows the saved connections and
+            // the listing of the connection that is open.
+            RemotePage {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                visible: root.active-page == "remote";
+                connections: root.remote-connections;
+                connection-count: root.remote-connection-count;
+                files: root.remote-files;
+                file-count: root.remote-file-count;
+                current-name: root.remote-current-name;
+                current-detail: root.remote-current-detail;
+                current-path: root.remote-current-path;
+                status: root.remote-status;
+                busy: root.remote-busy;
+                error-text: root.remote-error;
+                // Batch 156: the listing is not read only any more.
+                selected-path: root.remote-selected-path;
+                can-write: root.remote-can-write;
+
+                connection-activated(id) => {
+                    root.remote-connection-activated(id);
+                }
+                entry-activated(path) => {
+                    root.remote-entry-activated(path);
+                }
+                refresh-requested() => {
+                    root.remote-refresh-requested();
+                }
+                add-requested() => {
+                    root.remote-add-clicked();
+                }
+                edit-requested(id) => {
+                    root.remote-form-edit-requested(id);
+                }
+                delete-requested(id) => {
+                    root.remote-delete-requested(id);
+                }
+                entry-selected(path) => {
+                    root.remote-entry-selected(path);
+                }
+                new-dir-requested() => {
+                    root.remote-new-dir-requested();
+                }
+                rename-requested() => {
+                    root.remote-rename-requested();
+                }
+                delete-entry-requested() => {
+                    root.remote-delete-entry-requested();
+                }
+                // Batch 157: the transfers of the listing.
+                progress-text: root.remote-progress-text;
+                transfer-running: root.remote-transfer-running;
+                upload-requested() => {
+                    root.remote-upload-requested();
+                }
+                download-requested() => {
+                    root.remote-download-requested();
+                }
+                // Batch 158: cancel the running transfer.
+                cancel-transfer-requested() => {
+                    root.remote-transfer-cancel-requested();
+                }
             }
 
             // placeholder for the pages that are not rewritten yet
@@ -447,8 +758,11 @@ export component AppShell inherits Window {
                 height: parent.height;
                 // Batch 152: the drive item no longer shows a placeholder
                 // page; it opens the hover panel next to the rail.
+                // Batch 153: the same for the profile item.
+                // Batch 154: the remote item has a page of its own now.
                 visible: root.active-page != "navigator" && root.active-page != "settings"
-                    && root.active-page != "drives";
+                    && root.active-page != "drives" && root.active-page != "personal"
+                    && root.active-page != "remote";
                 background: Theme.palette.background-3;
 
                 Text {
@@ -498,8 +812,15 @@ export component AppShell inherits Window {
                 // Batch 152: the drive item of the rail opens a hover panel,
                 // it is not a page. Clicking it must not empty the content
                 // area (the placeholder page of "drives" is not shown).
-                if (page == "drives") {
+                // Batch 153: the same for the profile item of the rail.
+                if (page == "drives" || page == "personal") {
                     return;
+                }
+                // Batch 154: the remote item has a page of its own; the hover
+                // panel goes away when the page is opened.
+                if (page == "remote") {
+                    root.remote-panel-open = false;
+                    root.remote-close-pending = false;
                 }
                 root.active-page = page;
                 root.theme-menu-visible = false;
@@ -518,10 +839,58 @@ export component AppShell inherits Window {
                         // drive hover panel never show together.
                         if (!root.combo-menu-visible) {
                             root.drives-panel-open = true;
+                            // Batch 153: the two hover panels of the rail are
+                            // exclusive.
+                            root.personal-panel-open = false;
+                            root.personal-close-pending = false;
+                            // Batch 154: the remote panel joins the exclusive
+                            // set of the hover panels of the rail.
+                            root.remote-panel-open = false;
+                            root.remote-close-pending = false;
                         }
                     }
                     else if (root.drives-panel-open) {
                         root.drives-close-pending = true;
+                    }
+                }
+                // Batch 153: the profile item of the rail opens the personal
+                // hover panel (the personal directories).
+                else if (page == "personal") {
+                    root.personal-rail-hovered = hovered;
+                    if (hovered) {
+                        root.personal-close-pending = false;
+                        if (!root.combo-menu-visible) {
+                            root.personal-panel-open = true;
+                            root.drives-panel-open = false;
+                            root.drives-close-pending = false;
+                            // Batch 154: the remote panel joins the exclusive
+                            // set of the hover panels of the rail.
+                            root.remote-panel-open = false;
+                            root.remote-close-pending = false;
+                        }
+                    }
+                    else if (root.personal-panel-open) {
+                        root.personal-close-pending = true;
+                    }
+                }
+                // Batch 154: the "打开远程位置" item of the rail opens the
+                // remote hover panel (the saved connections).
+                else if (page == "remote") {
+                    root.remote-rail-hovered = hovered;
+                    if (hovered) {
+                        root.remote-close-pending = false;
+                        if (!root.combo-menu-visible) {
+                            root.remote-panel-open = true;
+                            // The three hover panels of the rail are
+                            // exclusive.
+                            root.drives-panel-open = false;
+                            root.drives-close-pending = false;
+                            root.personal-panel-open = false;
+                            root.personal-close-pending = false;
+                        }
+                    }
+                    else if (root.remote-panel-open) {
+                        root.remote-close-pending = true;
                     }
                 }
             }
@@ -641,6 +1010,101 @@ export component AppShell inherits Window {
                 }
                 else if (root.drives-panel-open && !root.drives-rail-hovered) {
                     root.drives-close-pending = true;
+                }
+            }
+        }
+
+        // Batch 153: the personal hover panel. It sits next to the rail, on
+        // the content side of the window, like the drive panel, so the
+        // suggestion bubble scrim does not cover it (§6.12.4: content area
+        // overlay). The profile item is the third one of the rail, so the
+        // panel starts on the same line.
+        personal-panel := PersonalNavPanel {
+            x: root.sidebar-width + 4px;
+            y: 56px + 2 * 40px + Metrics.nav-sidebar-margin;
+            visible: root.personal-panel-open;
+            entries: root.personal-entries;
+            entry-count: root.personal-count;
+
+            personal-clicked(path) => {
+                root.personal-panel-open = false;
+                root.personal-close-pending = false;
+                root.personal-clicked(path);
+            }
+            personal-middle-clicked(path) => {
+                root.personal-panel-open = false;
+                root.personal-close-pending = false;
+                root.personal-middle-clicked(path);
+            }
+            close-requested() => {
+                root.personal-panel-open = false;
+                root.personal-close-pending = false;
+                root.personal-close-requested();
+            }
+            hover-changed(hovered) => {
+                // Entering the panel stops the close countdown; leaving it
+                // while the pointer is not over the rail starts one.
+                if (hovered) {
+                    root.personal-close-pending = false;
+                }
+                else if (root.personal-panel-open && !root.personal-rail-hovered) {
+                    root.personal-close-pending = true;
+                }
+            }
+        }
+
+        // Batch 154: the remote hover panel. It sits next to the rail, on
+        // the content side of the window, like the drive panel, so the
+        // suggestion bubble scrim does not cover it (§6.12.4: content area
+        // overlay). The remote item is the fourth one of the rail, so the
+        // panel starts on the same line.
+        remote-panel := RemoteNavPanel {
+            x: root.sidebar-width + 4px;
+            y: 56px + 3 * 40px + Metrics.nav-sidebar-margin;
+            visible: root.remote-panel-open;
+            netdisk-entries: root.remote-netdisk-entries;
+            netdisk-count: root.remote-netdisk-count;
+            entries: root.remote-entries;
+            entry-count: root.remote-count;
+
+            remote-clicked(id) => {
+                root.remote-panel-open = false;
+                root.remote-close-pending = false;
+                root.remote-clicked(id);
+            }
+            remote-middle-clicked(id) => {
+                root.remote-panel-open = false;
+                root.remote-close-pending = false;
+                root.remote-middle-clicked(id);
+            }
+            settings-clicked() => {
+                root.remote-panel-open = false;
+                root.remote-close-pending = false;
+                root.remote-settings-clicked();
+            }
+            network-clicked() => {
+                root.remote-panel-open = false;
+                root.remote-close-pending = false;
+                root.remote-network-clicked();
+            }
+            add-clicked() => {
+                root.remote-panel-open = false;
+                root.remote-close-pending = false;
+                root.remote-add-clicked();
+            }
+            close-requested() => {
+                root.remote-panel-open = false;
+                root.remote-close-pending = false;
+                root.remote-close-requested();
+            }
+            hover-changed(hovered) => {
+                // Entering the panel stops the close countdown; leaving it
+                // while the pointer is not over the rail starts one.
+                if (hovered) {
+                    root.remote-close-pending = false;
+                }
+                else if (root.remote-panel-open && !root.remote-rail-hovered) {
+                    root.remote-close-pending = true;
                 }
             }
         }
@@ -892,6 +1356,206 @@ export component AppShell inherits Window {
                 root.dialog-visible = false;
             }
         }
+
+        // Batch 155: the form of a remote connection. It lives in the window
+        // layer, like the modal dialog, so its scrim covers the whole window
+        // and the panel floats above it.
+        remote-form := RemoteConnectionForm {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            visible: root.remote-form-open;
+            open: root.remote-form-open;
+            field-name <=> root.remote-form-name;
+            field-protocol <=> root.remote-form-protocol;
+            field-host <=> root.remote-form-host;
+            field-port <=> root.remote-form-port;
+            field-user <=> root.remote-form-user;
+            field-password <=> root.remote-form-password;
+            field-initial-path <=> root.remote-form-initial-path;
+            field-local-path <=> root.remote-form-local-path;
+            field-clear-password <=> root.remote-form-clear-password;
+            can-clear-password: root.remote-form-can-clear-password;
+            panel-title: root.remote-form-title;
+            error-text: root.remote-form-error;
+
+            form-save() => {
+                root.remote-form-save();
+            }
+            form-cancel() => {
+                root.remote-form-open = false;
+                root.remote-form-cancel();
+            }
+        }
+
+        // Batch 155: the confirmation of the deletion of a connection.
+        RemoteDeleteConfirm {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            visible: root.remote-delete-open;
+            target-name: root.remote-delete-name;
+
+            delete-confirmed() => {
+                root.remote-delete-confirmed();
+            }
+            delete-cancelled() => {
+                root.remote-delete-open = false;
+                root.remote-delete-cancelled();
+            }
+        }
+
+        // Batch 156: the name dialog of a new directory and of a rename. It
+        // lives in the window layer like the form of a connection, because a
+        // popup inside a page would be covered by the scrim of the window.
+        RemoteNameDialog {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            visible: root.remote-name-open;
+            open: root.remote-name-open;
+            field-value <=> root.remote-name-value;
+            panel-title: root.remote-name-title;
+            error-text: root.remote-name-error;
+
+            name-confirmed() => {
+                root.remote-name-confirmed();
+            }
+            name-cancelled() => {
+                root.remote-name-open = false;
+                root.remote-name-cancelled();
+            }
+        }
+
+        // Batch 156: the confirmation of the deletion of an entry of the
+        // listing. It is the same panel as the one of a connection, with
+        // another title and another question.
+        RemoteDeleteConfirm {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            visible: root.remote-entry-delete-open;
+            target-name: root.remote-entry-delete-name;
+            panel-title: "删除远程条目";
+            question: root.remote-entry-delete-is-dir
+                ? "确定要删除文件夹「" + root.remote-entry-delete-name + "」及其中全部内容吗？删除后无法恢复。"
+                : "确定要删除「" + root.remote-entry-delete-name + "」吗？删除后无法恢复。";
+            confirm-label: "删除";
+
+            delete-confirmed() => {
+                root.remote-entry-delete-confirmed();
+            }
+            delete-cancelled() => {
+                root.remote-entry-delete-open = false;
+                root.remote-entry-delete-cancelled();
+            }
+        }
+
+        // Batch 158: the conflict dialog of a running transfer. A click on
+        // the scrim (or Escape) cancels the whole transfer.
+        RemoteConflictDialog {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            visible: root.remote-conflict-open;
+            conflict-name: root.remote-conflict-name;
+            conflict-target: root.remote-conflict-target;
+
+            conflict-skip() => {
+                root.remote-conflict-skip();
+            }
+            conflict-overwrite() => {
+                root.remote-conflict-overwrite();
+            }
+            conflict-overwrite-all() => {
+                root.remote-conflict-overwrite-all();
+            }
+            conflict-cancelled() => {
+                root.remote-conflict-open = false;
+                root.remote-conflict-cancelled();
+            }
+        }
+
+        // Batch 162: the host key dialog. Unknown host keys offer trust;
+        // changed host keys offer only a refusal (no one-click overwrite).
+        RemoteHostkeyDialog {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            visible: root.remote-hostkey-open;
+            changed: root.remote-hostkey-changed;
+            host: root.remote-hostkey-host;
+            port: root.remote-hostkey-port;
+            fingerprint: root.remote-hostkey-fingerprint;
+            expected-fingerprint: root.remote-hostkey-expected;
+            key-type: root.remote-hostkey-key-type;
+            kind: root.remote-hostkey-kind;
+            message: root.remote-hostkey-message;
+
+            hostkey-confirmed() => {
+                root.remote-hostkey-confirmed();
+            }
+            hostkey-cancelled() => {
+                root.remote-hostkey-open = false;
+                root.remote-hostkey-cancelled();
+            }
+        }
+
+        // Batch 170: the list of entries a recursive removal left behind.
+        RemoteRemoveFailuresDialog {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            visible: root.remote-remove-failures-open;
+            failures: root.remote-remove-failures;
+            removed-count: root.remote-remove-failures-removed;
+
+            dismissed() => {
+                root.remote-remove-failures-dismissed();
+            }
+        }
+
+        // Batch 165: the "添加网络驱动器" dialog.
+        NetworkMountDialog {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            visible: root.network-mount-visible;
+            open: root.network-mount-visible;
+            field-host <=> root.network-mount-host;
+            field-share <=> root.network-mount-share;
+            field-drive <=> root.network-mount-drive;
+            field-user <=> root.network-mount-user;
+            field-password <=> root.network-mount-password;
+            error-text: root.network-mount-error;
+            busy: root.network-mount-busy;
+            scanning: root.network-scan-running;
+            scan-message: root.network-scan-message;
+            scan-entries: root.network-scan-entries;
+            scan-count: root.network-scan-count;
+
+            scan-requested() => {
+                root.network-mount-scan-requested();
+            }
+            share-picked(host, share) => {
+                root.network-share-picked(host, share);
+            }
+            form-save() => {
+                root.network-mount-save();
+            }
+            form-cancel() => {
+                root.network-mount-visible = false;
+                root.network-mount-cancel();
+            }
+        }
     }
 
     // ---- keyboard shortcuts (batch 123) ----
@@ -906,6 +1570,74 @@ export component AppShell inherits Window {
         focus-on-click: false;
 
         key-pressed(event) => {
+            // Batch 155: Escape closes the confirmation and the form of a
+            // remote connection before anything else.
+            // Batch 156: the name dialog and the confirmation of the
+            // deletion of an entry come before the ones of the connection.
+            // Batch 165: Escape closes the network drive mount dialog first.
+            if (root.network-mount-visible && event.text == Key.Escape) {
+                root.network-mount-visible = false;
+                root.network-mount-cancel();
+                return accept;
+            }
+            // Batch 162: Escape closes the host key dialog first, which
+            // refuses the host key and keeps the error of the remote page.
+            if (root.remote-hostkey-open && event.text == Key.Escape) {
+                root.remote-hostkey-open = false;
+                root.remote-hostkey-cancelled();
+                return accept;
+            }
+            // Batch 170: Escape closes the partial-removal list, which
+            // clears the list and leaves the warning toast to its timeout.
+            if (root.remote-remove-failures-open && event.text == Key.Escape) {
+                root.remote-remove-failures-dismissed();
+                return accept;
+            }
+            // Batch 158: Escape closes the conflict dialog first, which
+            // cancels the running transfer.
+            if (root.remote-conflict-open && event.text == Key.Escape) {
+                root.remote-conflict-open = false;
+                root.remote-conflict-cancelled();
+                return accept;
+            }
+            if (root.remote-name-open && event.text == Key.Escape) {
+                root.remote-name-open = false;
+                root.remote-name-cancelled();
+                return accept;
+            }
+            if (root.remote-entry-delete-open && event.text == Key.Escape) {
+                root.remote-entry-delete-open = false;
+                root.remote-entry-delete-cancelled();
+                return accept;
+            }
+            if (root.remote-delete-open && event.text == Key.Escape) {
+                root.remote-delete-open = false;
+                root.remote-delete-cancelled();
+                return accept;
+            }
+            if (root.remote-form-open && event.text == Key.Escape) {
+                root.remote-form-open = false;
+                root.remote-form-cancel();
+                return accept;
+            }
+            // Batch 154: Escape / LeftArrow closes the remote hover panel
+            // first, like the keyboard close of the Vue panel.
+            if (root.remote-panel-open
+                && (event.text == Key.Escape || event.text == Key.LeftArrow)) {
+                root.remote-panel-open = false;
+                root.remote-close-pending = false;
+                root.remote-close-requested();
+                return accept;
+            }
+            // Batch 153: Escape / LeftArrow closes the personal hover panel
+            // first, like the keyboard close of the Vue panel.
+            if (root.personal-panel-open
+                && (event.text == Key.Escape || event.text == Key.LeftArrow)) {
+                root.personal-panel-open = false;
+                root.personal-close-pending = false;
+                root.personal-close-requested();
+                return accept;
+            }
             // Batch 152: Escape / LeftArrow closes the drive hover panel
             // first, like the keyboard close of the Vue panel.
             if (root.drives-panel-open
@@ -947,6 +1679,59 @@ export component AppShell inherits Window {
         }
     }
 
+    // Batch 171: a dialog that owns a text field takes the focus of the
+    // window while it is open (modal-dialog, remote-connection-form,
+    // remote-name-dialog and network-mount-dialog focus their field), so the
+    // key scope loses the focus and the shortcuts (Escape included) stay dead
+    // after the dialog closes. Hand the focus back to the key scope whenever
+    // such a dialog closes, and give it to the key scope when a dialog
+    // without a text field opens.
+    changed dialog-visible => {
+        if (!root.dialog-visible) {
+            shortcut-scope.focus();
+        }
+    }
+    changed remote-form-open => {
+        if (!root.remote-form-open) {
+            shortcut-scope.focus();
+        }
+    }
+    changed remote-name-open => {
+        if (!root.remote-name-open) {
+            shortcut-scope.focus();
+        }
+    }
+    changed network-mount-visible => {
+        if (!root.network-mount-visible) {
+            shortcut-scope.focus();
+        }
+    }
+    changed remote-remove-failures-open => {
+        if (root.remote-remove-failures-open) {
+            shortcut-scope.focus();
+        }
+    }
+    changed remote-hostkey-open => {
+        if (root.remote-hostkey-open) {
+            shortcut-scope.focus();
+        }
+    }
+    changed remote-conflict-open => {
+        if (root.remote-conflict-open) {
+            shortcut-scope.focus();
+        }
+    }
+    changed remote-delete-open => {
+        if (root.remote-delete-open) {
+            shortcut-scope.focus();
+        }
+    }
+    changed remote-entry-delete-open => {
+        if (root.remote-entry-delete-open) {
+            shortcut-scope.focus();
+        }
+    }
+
     // Batch 136: leaving the settings page ends a pending keyboard entry
     // of a stepper: the card with the open entry goes away, the typed
     // value would be lost.
@@ -961,12 +1746,21 @@ export component AppShell inherits Window {
         }
     }
 
+    // Batch 155: the form of a remote connection focuses its first field by
+    // itself a moment after it opens (see remote-connection-form.slint), so
+    // the window layer does not have to know about the fields of the form.
+
     // Batch 152: the suggestion bubble of the address bar and the drive hover
-    // panel never show together.
+    // panel never show together. Batch 153: the same for the personal panel.
     changed combo-menu-visible => {
         if (root.combo-menu-visible) {
             root.drives-panel-open = false;
             root.drives-close-pending = false;
+            root.personal-panel-open = false;
+            root.personal-close-pending = false;
+            // Batch 154: the same for the remote panel.
+            root.remote-panel-open = false;
+            root.remote-close-pending = false;
         }
     }
 }

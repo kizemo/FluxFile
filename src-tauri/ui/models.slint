@@ -44,6 +44,14 @@ export struct ToastItem {
     kind: string,
 }
 
+// One entry a recursive remote removal could not delete (batch 170). `path`
+// is the remote path that is still there and `message` the reason the
+// provider gave; the failures dialog renders both verbatim.
+export struct RemoteRemoveFailureItem {
+    path: string,
+    message: string,
+}
+
 // One entry of the context menu (batch 118). `action` is the identifier the
 // Rust side dispatches on ("open" | "copy-path" | "open-path" | "refresh").
 export struct MenuItem {
@@ -74,4 +82,78 @@ export struct DriveEntry {
     short_label: string,
     display_name: string,
     icon_kind: string,
+}
+
+// One entry of the personal profile hover panel of the rail (batch 153).
+// `id` is the directory id ("home", "pictures", "custom:<uid>", ...), `title`
+// the name shown in the panel and `path` the directory it points at;
+// `icon_kind` is one of "home" | "desktop" | "download" | "document" |
+// "picture" | "video" | "music" | "folder" and picks the row icon.
+export struct PersonalEntry {
+    id: string,
+    title: string,
+    path: string,
+    icon_kind: string,
+}
+
+// One saved remote connection (batch 154). It feeds the hover panel of the
+// "打开远程位置" item of the rail and the connection list of the remote
+// page. `id` is the connection id, `name` the name the user gave it,
+// `detail` the host and port (the protocol label for the net disks),
+// `icon_kind` is one of "server" | "cloud" and picks the row icon, and
+// `split_label` is the badge next to the name ("双屏" when the connection
+// has a local directory, "" otherwise).
+export struct RemoteConnectionEntry {
+    id: string,
+    name: string,
+    detail: string,
+    icon_kind: string,
+    split_label: string,
+}
+
+// One entry of the remote directory listing (batch 154). `size` and
+// `modified` are already formatted by the Rust side, so the page only
+// renders them.
+export struct RemoteFileEntry {
+    name: string,
+    path: string,
+    is_dir: bool,
+    size: string,
+    modified: string,
+}
+
+// One trusted host key (batch 162). It feeds the "已信任的主机" card of the
+// remote category of the settings page. `port` is a number so the forget
+// callback carries the exact record; `kind` is "ssh" or "x509" (the value
+// of TrustKind), and `added_at` is already formatted by the Rust side.
+export struct KnownHostRow {
+    host: string,
+    port: int,
+    fingerprint: string,
+    key_type: string,
+    added_at: string,
+    kind: string,
+}
+
+// One mapped network drive of the "网络驱动器" card (batch 165). It feeds the
+// lower card of the remote category of the settings page. `path` is the
+// device path the unmount callback sends back (`\\host\share`), `mount_point`
+// is the drive root (`Z:\`), and `detail` is the file system plus the space
+// summary already formatted by the Rust side.
+export struct NetworkDriveRow {
+    name: string,
+    path: string,
+    mount_point: string,
+    detail: string,
+}
+
+// One shared location found by the LAN scan of the mount dialog (batch 165).
+// `share` is empty for a host-only entry (the host answers but its shares
+// could not be listed); picking such a row fills in the host and leaves the
+// share name to the user. `title` and `detail` are formatted by the Rust side.
+export struct NetworkShareRow {
+    host: string,
+    share: string,
+    title: string,
+    detail: string,
 }

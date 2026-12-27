@@ -1,0 +1,763 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// The form of a remote connection (batch 155). It is mounted at window level,
+// like the modal dialog: a popup that lives inside a page would be covered by
+// the scrim of the window.
+//
+// The fields are two way bound to the properties of this component, so the
+// Rust side reads them back when the form is saved and writes them when it
+// opens the form for a connection that is already saved.
+//
+// The protocol is picked with a row of chips instead of a drop down: a popup
+// inside a page would fight with the scrim of the window (see the note in
+// combobox.slint). The net disks (百度网盘 / 夸克网盘 / 阿里云盘 / OneDrive) are
+// not in the list: their credential is a login session, not a password, and
+// they are created by their own login flow.
+
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Icon } from "icon.slint";
+
+export component RemoteConnectionForm inherits Rectangle {
+    // ---- the fields of the form ----
+    in-out property <string> field-name: "";
+    in-out property <string> field-protocol: "sftp";
+    in-out property <string> field-host: "";
+    in-out property <string> field-port: "";
+    in-out property <string> field-user: "";
+    in-out property <string> field-password: "";
+    in-out property <string> field-initial-path: "";
+    in-out property <string> field-local-path: "";
+    // Batch 166: ticking this while editing drops the stored password instead
+    // of keeping it (the old Vue shell had the same `clearPassword` flag). It
+    // wins over a typed password when both are present.
+    in-out property <bool> field-clear-password: false;
+    // The checkbox is only shown when the edited connection has a stored
+    // password to clear; a brand new connection has none.
+    in property <bool> can-clear-password: false;
+    // The title of the panel ("新建远程连接" / "编辑远程连接") and the error
+    // line under it.
+    in property <string> panel-title: "新建远程连接";
+    in property <string> error-text: "";
+    // Whether the form is open. The window layer sets it next to `visible`,
+    // so the form can hand the focus to its first field.
+    in property <bool> open: false;
+
+    callback form-save();
+    callback form-cancel();
+
+    property <length> panel-width: 520px;
+    property <length> panel-height: 506px;
+    property <length> label-width: 104px;
+    property <length> field-height: 30px;
+    property <length> chip-width: 76px;
+    property <length> chip-gap: 8px;
+
+    background: transparent;
+
+    // ---- the scrim: a click outside the panel closes the form ----
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: Theme.palette.overlay-scrim;
+
+        TouchArea {
+            clicked => {
+                root.form-cancel();
+            }
+        }
+    }
+
+    // ---- the panel ----
+    Rectangle {
+        x: (parent.width - root.panel-width) / 2;
+        y: (parent.height - root.panel-height) / 2;
+        width: root.panel-width;
+        height: root.panel-height;
+        background: Theme.palette.overlay-surface;
+        border-width: 1px;
+        border-color: Theme.palette.border;
+        border-radius: Theme.radius-lg;
+
+        // Swallow the clicks of the panel so they never reach the scrim.
+        TouchArea {
+        }
+
+        // ---- the title ----
+        Text {
+            x: 24px;
+            y: 18px;
+            width: parent.width - 72px;
+            height: 22px;
+            text: root.panel-title;
+            font-size: 15px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+            overflow: elide;
+        }
+
+        // ---- the error line ----
+        Text {
+            x: 24px;
+            y: 44px;
+            width: parent.width - 48px;
+            height: 16px;
+            visible: root.error-text != "";
+            text: root.error-text;
+            font-size: 11px;
+            color: Theme.palette.destructive;
+            overflow: elide;
+        }
+
+        // ---- the protocol chips ----
+        Text {
+            x: 24px;
+            y: 70px;
+            width: root.label-width - 8px;
+            height: 26px;
+            vertical-alignment: center;
+            text: "协议";
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        Rectangle {
+            x: 24px + root.label-width;
+            y: 70px;
+            width: root.chip-width;
+            height: 26px;
+            border-radius: Theme.radius-sm;
+            background: root.field-protocol == "ftp" ? Theme.palette.primary : Theme.palette.secondary;
+
+            Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                text: "FTP";
+                font-size: 11px;
+                font-weight: 500;
+                color: root.field-protocol == "ftp" ? Theme.palette.primary-foreground : Theme.palette.foreground;
+            }
+
+            TouchArea {
+                clicked => {
+                    root.field-protocol = "ftp";
+                }
+            }
+        }
+
+        Rectangle {
+            x: 24px + root.label-width + (root.chip-width + root.chip-gap);
+            y: 70px;
+            width: root.chip-width;
+            height: 26px;
+            border-radius: Theme.radius-sm;
+            background: root.field-protocol == "ftps_explicit" ? Theme.palette.primary : Theme.palette.secondary;
+
+            Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                text: "FTPS";
+                font-size: 11px;
+                font-weight: 500;
+                color: root.field-protocol == "ftps_explicit" ? Theme.palette.primary-foreground : Theme.palette.foreground;
+            }
+
+            TouchArea {
+                clicked => {
+                    root.field-protocol = "ftps_explicit";
+                }
+            }
+        }
+
+        Rectangle {
+            x: 24px + root.label-width + 2 * (root.chip-width + root.chip-gap);
+            y: 70px;
+            width: root.chip-width;
+            height: 26px;
+            border-radius: Theme.radius-sm;
+            background: root.field-protocol == "ftps_implicit" ? Theme.palette.primary : Theme.palette.secondary;
+
+            Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                text: "FTPS 隐式";
+                font-size: 11px;
+                font-weight: 500;
+                color: root.field-protocol == "ftps_implicit" ? Theme.palette.primary-foreground : Theme.palette.foreground;
+            }
+
+            TouchArea {
+                clicked => {
+                    root.field-protocol = "ftps_implicit";
+                }
+            }
+        }
+
+        Rectangle {
+            x: 24px + root.label-width + 3 * (root.chip-width + root.chip-gap);
+            y: 70px;
+            width: root.chip-width;
+            height: 26px;
+            border-radius: Theme.radius-sm;
+            background: root.field-protocol == "sftp" ? Theme.palette.primary : Theme.palette.secondary;
+
+            Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                text: "SFTP";
+                font-size: 11px;
+                font-weight: 500;
+                color: root.field-protocol == "sftp" ? Theme.palette.primary-foreground : Theme.palette.foreground;
+            }
+
+            TouchArea {
+                clicked => {
+                    root.field-protocol = "sftp";
+                }
+            }
+        }
+
+        // ---- 名称 ----
+        Text {
+            x: 24px;
+            y: 108px;
+            width: root.label-width - 8px;
+            height: root.field-height;
+            vertical-alignment: center;
+            text: "名称";
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        Rectangle {
+            x: 24px + root.label-width;
+            y: 108px;
+            width: parent.width - 48px - root.label-width;
+            height: root.field-height;
+            background: Theme.palette.background;
+            border-width: 1px;
+            border-color: Theme.palette.border;
+            border-radius: Theme.radius-sm;
+
+
+            // b173-esc-scope: the text input cannot handle Escape; the scope
+            // catches it on its way up and routes it to the dialog cancel.
+            FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        root.form-cancel();
+                        return accept;
+                    }
+                    return reject;
+                }
+            name-input := TextInput {
+                x: 8px;
+                y: 5px;
+                width: parent.width - 16px;
+                height: 20px;
+                text <=> root.field-name;
+                font-size: 12px;
+                color: Theme.palette.foreground;
+                single-line: true;
+            }
+            }
+        }
+
+        // ---- 主机 ----
+        Text {
+            x: 24px;
+            y: 146px;
+            width: root.label-width - 8px;
+            height: root.field-height;
+            vertical-alignment: center;
+            text: "服务器";
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        Rectangle {
+            x: 24px + root.label-width;
+            y: 146px;
+            width: parent.width - 48px - root.label-width;
+            height: root.field-height;
+            background: Theme.palette.background;
+            border-width: 1px;
+            border-color: Theme.palette.border;
+            border-radius: Theme.radius-sm;
+
+
+            // b173-esc-scope: the text input cannot handle Escape; the scope
+            // catches it on its way up and routes it to the dialog cancel.
+            FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        root.form-cancel();
+                        return accept;
+                    }
+                    return reject;
+                }
+            TextInput {
+                x: 8px;
+                y: 5px;
+                width: parent.width - 16px;
+                height: 20px;
+                text <=> root.field-host;
+                font-size: 12px;
+                color: Theme.palette.foreground;
+                single-line: true;
+            }
+            }
+        }
+
+        // ---- 端口 ----
+        Text {
+            x: 24px;
+            y: 184px;
+            width: root.label-width - 8px;
+            height: root.field-height;
+            vertical-alignment: center;
+            text: "端口";
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        Rectangle {
+            x: 24px + root.label-width;
+            y: 184px;
+            width: parent.width - 48px - root.label-width;
+            height: root.field-height;
+            background: Theme.palette.background;
+            border-width: 1px;
+            border-color: Theme.palette.border;
+            border-radius: Theme.radius-sm;
+
+
+            // b173-esc-scope: the text input cannot handle Escape; the scope
+            // catches it on its way up and routes it to the dialog cancel.
+            FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        root.form-cancel();
+                        return accept;
+                    }
+                    return reject;
+                }
+            TextInput {
+                x: 8px;
+                y: 5px;
+                width: parent.width - 16px;
+                height: 20px;
+                text <=> root.field-port;
+                font-size: 12px;
+                color: Theme.palette.foreground;
+                single-line: true;
+            }
+            }
+        }
+
+        // ---- 用户名 ----
+        Text {
+            x: 24px;
+            y: 222px;
+            width: root.label-width - 8px;
+            height: root.field-height;
+            vertical-alignment: center;
+            text: "用户名";
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        Rectangle {
+            x: 24px + root.label-width;
+            y: 222px;
+            width: parent.width - 48px - root.label-width;
+            height: root.field-height;
+            background: Theme.palette.background;
+            border-width: 1px;
+            border-color: Theme.palette.border;
+            border-radius: Theme.radius-sm;
+
+
+            // b173-esc-scope: the text input cannot handle Escape; the scope
+            // catches it on its way up and routes it to the dialog cancel.
+            FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        root.form-cancel();
+                        return accept;
+                    }
+                    return reject;
+                }
+            TextInput {
+                x: 8px;
+                y: 5px;
+                width: parent.width - 16px;
+                height: 20px;
+                text <=> root.field-user;
+                font-size: 12px;
+                color: Theme.palette.foreground;
+                single-line: true;
+            }
+            }
+        }
+
+        // ---- 密码 ----
+        Text {
+            x: 24px;
+            y: 260px;
+            width: root.label-width - 8px;
+            height: root.field-height;
+            vertical-alignment: center;
+            text: "密码";
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        Rectangle {
+            x: 24px + root.label-width;
+            y: 260px;
+            width: parent.width - 48px - root.label-width;
+            height: root.field-height;
+            background: Theme.palette.background;
+            border-width: 1px;
+            border-color: Theme.palette.border;
+            border-radius: Theme.radius-sm;
+
+
+            // b173-esc-scope: the text input cannot handle Escape; the scope
+            // catches it on its way up and routes it to the dialog cancel.
+            FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        root.form-cancel();
+                        return accept;
+                    }
+                    return reject;
+                }
+            TextInput {
+                x: 8px;
+                y: 5px;
+                width: parent.width - 16px;
+                height: 20px;
+                text <=> root.field-password;
+                font-size: 12px;
+                color: Theme.palette.foreground;
+                single-line: true;
+            }
+            }
+        }
+
+        // ---- 初始目录 ----
+        Text {
+            x: 24px;
+            y: 298px;
+            width: root.label-width - 8px;
+            height: root.field-height;
+            vertical-alignment: center;
+            text: "初始目录";
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        Rectangle {
+            x: 24px + root.label-width;
+            y: 298px;
+            width: parent.width - 48px - root.label-width;
+            height: root.field-height;
+            background: Theme.palette.background;
+            border-width: 1px;
+            border-color: Theme.palette.border;
+            border-radius: Theme.radius-sm;
+
+
+            // b173-esc-scope: the text input cannot handle Escape; the scope
+            // catches it on its way up and routes it to the dialog cancel.
+            FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        root.form-cancel();
+                        return accept;
+                    }
+                    return reject;
+                }
+            TextInput {
+                x: 8px;
+                y: 5px;
+                width: parent.width - 16px;
+                height: 20px;
+                text <=> root.field-initial-path;
+                font-size: 12px;
+                color: Theme.palette.foreground;
+                single-line: true;
+            }
+            }
+        }
+
+        // ---- 本地目录（双屏） ----
+        Text {
+            x: 24px;
+            y: 336px;
+            width: root.label-width - 8px;
+            height: root.field-height;
+            vertical-alignment: center;
+            text: "本地目录";
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        Rectangle {
+            x: 24px + root.label-width;
+            y: 336px;
+            width: parent.width - 48px - root.label-width;
+            height: root.field-height;
+            background: Theme.palette.background;
+            border-width: 1px;
+            border-color: Theme.palette.border;
+            border-radius: Theme.radius-sm;
+
+
+            // b173-esc-scope: the text input cannot handle Escape; the scope
+            // catches it on its way up and routes it to the dialog cancel.
+            FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        root.form-cancel();
+                        return accept;
+                    }
+                    return reject;
+                }
+            TextInput {
+                x: 8px;
+                y: 5px;
+                width: parent.width - 16px;
+                height: 20px;
+                text <=> root.field-local-path;
+                font-size: 12px;
+                color: Theme.palette.foreground;
+                single-line: true;
+            }
+            }
+        }
+
+        // The hint under the fields.
+        Text {
+            x: 24px;
+            y: 372px;
+            width: parent.width - 48px;
+            height: 16px;
+            text: "密码留空表示不改动已保存的密码；本地目录留空表示不摆双屏。";
+            font-size: 10px;
+            color: Theme.palette.muted-foreground;
+            overflow: elide;
+        }
+
+        // ---- clear the stored password (batch 166) ----
+        // Only shown when the edited connection really has a cipher on disk.
+        Rectangle {
+            x: 24px;
+            y: 392px;
+            width: parent.width - 48px;
+            height: 28px;
+            visible: root.can-clear-password;
+            background: transparent;
+
+            Rectangle {
+                x: 0;
+                y: 6px;
+                width: 16px;
+                height: 16px;
+                border-radius: 4px;
+                background: root.field-clear-password ? Theme.palette.primary : Theme.palette.background;
+                border-width: 1px;
+                border-color: root.field-clear-password ? Theme.palette.primary : Theme.palette.border;
+
+                Icon {
+                    visible: root.field-clear-password;
+                    x: 2px;
+                    y: 2px;
+                    width: 12px;
+                    height: 12px;
+                    icon-size: 12px;
+                    commands: Icons.check;
+                    icon-color: Theme.palette.primary-foreground;
+                    stroke-width: 2px;
+                }
+            }
+
+            Text {
+                x: 24px;
+                y: 5px;
+                width: parent.width - 24px;
+                height: 18px;
+                text: "清空已保存的密码";
+                font-size: 12px;
+                color: Theme.palette.foreground;
+                overflow: elide;
+            }
+
+            TouchArea {
+                clicked => {
+                    root.field-clear-password = !root.field-clear-password;
+                }
+            }
+        }
+
+        // ---- cancel ----
+        Rectangle {
+            x: parent.width - 200px;
+            y: parent.height - 56px;
+            width: 88px;
+            height: 32px;
+            background: Theme.palette.secondary;
+            border-radius: Theme.radius-sm;
+
+            Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: "取消";
+                font-size: 12px;
+                font-weight: 400;
+                color: Theme.palette.foreground;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                clicked => {
+                    root.form-cancel();
+                }
+            }
+        }
+
+        // ---- save ----
+        Rectangle {
+            x: parent.width - 112px;
+            y: parent.height - 56px;
+            width: 88px;
+            height: 32px;
+            background: Theme.palette.primary;
+            border-radius: Theme.radius-sm;
+
+            Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: "保存";
+                font-size: 12px;
+                font-weight: 600;
+                color: Theme.palette.primary-foreground;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                clicked => {
+                    root.form-save();
+                }
+            }
+        }
+
+        // ---- close (X) ----
+        Rectangle {
+            x: parent.width - 44px;
+            y: 12px;
+            width: 28px;
+            height: 28px;
+            background: close-hover.has-hover ? Theme.palette.state-hover : transparent;
+            border-radius: Theme.radius-sm;
+
+            close-hover := TouchArea {
+                clicked => {
+                    root.form-cancel();
+                }
+            }
+
+            Icon {
+                x: 6px;
+                y: 6px;
+                width: 16px;
+                height: 16px;
+                icon-size: 16px;
+                commands: Icons.x;
+                icon-color: Theme.palette.muted-foreground;
+                stroke-width: 1.5px;
+            }
+        }
+    }
+
+    // Batch 155: the name field takes the focus a moment after the form
+    // opens. The delay gives the window layer the time to lay the panel out
+    // — focusing a field that is not on the screen yet does nothing.
+    focus-timer := Timer {
+        interval: 80ms;
+        running: false;
+        triggered => {
+            focus-timer.running = false;
+            name-input.focus();
+        }
+    }
+
+    changed open => {
+        if (root.open) {
+            focus-timer.running = true;
+        }
+    }
+}

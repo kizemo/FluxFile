@@ -27,6 +27,7 @@ pub use types::{
 };
 
 pub use commands::*;
+pub(crate) use network_scan::NetworkShareEntry;
 pub(crate) use path_volume::path_is_on_network_volume;
 
 /// FORK-MODIFICATION 2026-11-19：shell namespace 路径判定（`system_icons.rs` 要用）。
@@ -69,6 +70,31 @@ pub(crate) fn read_dir_blocking(
 /// 枚举系统盘符的阻塞内核。
 pub(crate) fn get_system_drives_blocking() -> Result<Vec<DriveInfo>, String> {
     drives::get_system_drives()
+}
+
+/// FORK-MODIFICATION 2026-12-26（批次 165）：扫描局域网共享的阻塞内核。
+///
+/// 返回空列表表示没有发现任何共享主机（扫描本身没有错误返回）。
+pub(crate) fn scan_network_shares_blocking() -> Vec<NetworkShareEntry> {
+    network_scan::scan_network_shares()
+}
+
+/// FORK-MODIFICATION 2026-12-26（批次 165）：挂载网络共享的阻塞内核。
+///
+/// 成功时返回系统分配的盘符（单字母，可能为空）。
+pub(crate) fn mount_network_share_blocking(
+    params: NetworkShareParams,
+) -> Result<String, String> {
+    network_shares::mount_network_share(params)
+}
+
+/// FORK-MODIFICATION 2026-12-26（批次 165）：卸载已映射的网络驱动器的阻塞内核。
+pub(crate) fn disconnect_drive_blocking(
+    device_path: String,
+    mount_point: String,
+    drive_type: String,
+) -> Result<(), String> {
+    mount::disconnect_drive(device_path, mount_point, drive_type)
 }
 
 #[cfg(all(test, windows))]

@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// The confirmation of the deletion of a remote connection (batch 155). It is
+// mounted at window level, like the form of a connection: a popup that lives
+// inside a page would be covered by the scrim of the window.
+//
+// The panel only asks the question. The Rust side deletes the entry of the
+// connection table first and the encrypted password afterwards, and reports
+// the outcome with a toast.
+import { Theme } from "../theme.slint";
+
+export component RemoteDeleteConfirm inherits Rectangle {
+    // The name of the connection (or of the entry of a remote listing) that
+    // is about to be deleted.
+    in property <string> target-name: "";
+    // Batch 156: the same panel serves the deletion of a connection and the
+    // deletion of an entry of a listing, so the title, the question and the
+    // label of the button are parameters.
+    in property <string> panel-title: "删除远程连接";
+    in property <string> question: "";
+    in property <string> confirm-label: "删除";
+
+    callback delete-confirmed();
+    callback delete-cancelled();
+
+    property <length> panel-width: 380px;
+    property <length> panel-height: 160px;
+
+    background: transparent;
+
+    // ---- the scrim: a click outside the panel cancels the deletion ----
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: Theme.palette.overlay-scrim;
+
+        TouchArea {
+            clicked => {
+                root.delete-cancelled();
+            }
+        }
+    }
+
+    // ---- the panel ----
+    Rectangle {
+        x: (parent.width - root.panel-width) / 2;
+        y: (parent.height - root.panel-height) / 2;
+        width: root.panel-width;
+        height: root.panel-height;
+        background: Theme.palette.overlay-surface;
+        border-width: 1px;
+        border-color: Theme.palette.border;
+        border-radius: Theme.radius-lg;
+
+        // Swallow the clicks of the panel so they never reach the scrim.
+        TouchArea {
+        }
+
+        // ---- the title ----
+        Text {
+            x: 24px;
+            y: 20px;
+            width: parent.width - 48px;
+            height: 22px;
+            text: root.panel-title;
+            font-size: 15px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+            overflow: elide;
+        }
+
+        // ---- the question ----
+        Text {
+            x: 24px;
+            y: 52px;
+            width: parent.width - 48px;
+            height: 40px;
+            text: root.question != ""
+                ? root.question
+                : "确定要删除「" + root.target-name + "」吗？删除后无法恢复。";
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+            wrap: word-wrap;
+        }
+
+        // ---- cancel ----
+        Rectangle {
+            x: parent.width - 200px;
+            y: parent.height - 56px;
+            width: 88px;
+            height: 32px;
+            background: Theme.palette.secondary;
+            border-radius: Theme.radius-sm;
+
+            Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: "取消";
+                font-size: 12px;
+                font-weight: 400;
+                color: Theme.palette.foreground;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                clicked => {
+                    root.delete-cancelled();
+                }
+            }
+        }
+
+        // ---- delete ----
+        Rectangle {
+            x: parent.width - 112px;
+            y: parent.height - 56px;
+            width: 88px;
+            height: 32px;
+            background: Theme.palette.destructive;
+            border-radius: Theme.radius-sm;
+
+            Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: root.confirm-label;
+                font-size: 12px;
+                font-weight: 600;
+                color: Theme.palette.destructive-foreground;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                clicked => {
+                    root.delete-confirmed();
+                }
+            }
+        }
+    }
+}

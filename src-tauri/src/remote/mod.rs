@@ -48,8 +48,11 @@ mod quark_api;
 mod quark_auth;
 mod quark_provider;
 mod registry;
+// FORK-MODIFICATION 2026-12-27（批次 168）：远端目录的递归删除编排。
+mod remove_tree;
 mod sftp_provider;
 mod thumbnails;
+mod timeout;
 mod transfer;
 mod transport;
 
@@ -166,9 +169,9 @@ pub use ftp_provider::{
 };
 pub use ftps_provider::{FtpsMode, FtpsRemoteProvider, PinnedCertificate, FTPS_OPERATION_TIMEOUT};
 pub use known_hosts::{
-    decide as decide_host_key, describe_server_key, forget as forget_host_key,
-    load as load_known_hosts, trust as trust_host_key, HostKeyDecision, KnownHostEntry, TrustKind,
-    REMOTE_KNOWN_HOSTS_FILE,
+    decide as decide_host_key, describe_server_key, fingerprint_matches_kind,
+    fingerprint_shape_hint, forget as forget_host_key, load as load_known_hosts,
+    trust as trust_host_key, HostKeyDecision, KnownHostEntry, TrustKind, REMOTE_KNOWN_HOSTS_FILE,
 };
 pub use path::{
     build_remote_connection_path, build_remote_connection_path_with_scheme, build_remote_path,
@@ -176,7 +179,8 @@ pub use path::{
     is_remote_connection_root_path, is_remote_path, is_remote_root_path,
     join_remote_parent_and_name, normalize_remote_path, normalize_remote_scheme,
     parse_remote_path, reject_path_control_characters, remote_url_scheme_of,
-    split_remote_parent_and_name, RemotePath, REMOTE_ROOT_PATH, REMOTE_URL_SCHEMES,
+    split_remote_parent_and_name, validate_remote_entry_name, RemotePath, REMOTE_ROOT_PATH,
+    REMOTE_URL_SCHEMES,
 };
 pub use provider::{RemoteEntry, RemoteProvider};
 // 夸克会话层。裸名（`encode_session` / `decode_session` / `scan_cookies` / `describe_state` /
@@ -231,14 +235,27 @@ pub use registry::{
     connections_path_in, find_connection, load_connections, resolve_connection, ConnectionsFile,
     ResolvedConnection, REMOTE_CONNECTIONS_FILE,
 };
+// FORK-MODIFICATION 2026-12-27（批次 168）：原生外壳的「删除非空目录」走这套递归编排。
+pub use remove_tree::{
+    remove_tree, RemoteRemoveFailure, RemoteRemoveReport, REMOTE_REMOVE_MAX_DEPTH,
+};
 pub use sftp_provider::{
     is_hidden_remote_name, map_sftp_error, map_sftp_status, sftp_seconds_to_unix_millis,
     SftpRemoteProvider, SFTP_OPERATION_TIMEOUT,
 };
+// FORK-MODIFICATION 2026-12-25（批次 157）：原生外壳的「上传 / 下载」要复用
+// 这里的传输编排，所以 `upload_many` / `download_many` / 两个请求结构体和
+// 进度汇聚器都导出给 `native_ui` 用。`*_many` 比单个版本多两样东西：
+// 一批路径共用同一个进度汇聚器（分母是整批的总和），以及一个
+// `overwrite_paths`（**允许覆盖**的顶层路径集合；本批传空集，
+// 也就是「同名不覆盖，进 skipped」）。
 pub use transfer::{
-    chmod, download, format_octal_mode, join_local_child, join_remote_child, mode_is_valid,
-    mode_to_permission_triplets, permission_triplets_to_mode, unsupported_set_permissions, upload,
-    RemoteChmodReport, RemoteTransferFailure, RemoteTransferReport, PERMISSION_MASK,
+    chmod, download, download_many, download_many_controlled, format_octal_mode, join_local_child,
+    join_remote_child, mode_is_valid, mode_to_permission_triplets, permission_triplets_to_mode,
+    unsupported_set_permissions, upload, upload_many, upload_many_controlled, ConflictDecision,
+    ConflictInfo, ConflictResolver, DownloadRequest, RemoteChmodReport, RemoteTransferFailure,
+    RemoteTransferReport, RemoteTransferSkip, RemoteTransferSkipReason, TransferCancel,
+    TransferOptions, TransferProgress, TransferProgressSink, UploadRequest, PERMISSION_MASK,
 };
 pub use transport::{
     build_http_connect_request, is_http_connect_success, map_socks5_reply_to_kind, ProxyConfig,

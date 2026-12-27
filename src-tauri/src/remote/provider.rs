@@ -123,6 +123,25 @@ pub trait RemoteProvider: Send + Sync {
         on_progress: &(dyn Fn(u64) + Send + Sync),
     ) -> Result<(), RemoteError>;
 
+    /// 写入远程文件并回报进度，**在分块之间响应取消**（批次 158）。
+    ///
+    /// 默认实现**不在块间响应取消**：直接转给 [`Self::write_file_with_progress`]，
+    /// 取消只在文件边界生效（网盘协议走这条）。FTP / FTPS / SFTP 覆盖它，
+    /// 每写完一块之前检查 `is_cancelled`，置位时中止并返回错误 ——
+    /// 调用方（`transfer`）会删掉半截的远端文件。
+    async fn write_file_with_progress_cancellable(
+        &self,
+        connection_id: &str,
+        remote_path: &str,
+        content: Vec<u8>,
+        on_progress: &(dyn Fn(u64) + Send + Sync),
+        is_cancelled: &(dyn Fn() -> bool + Send + Sync),
+    ) -> Result<(), RemoteError> {
+        let _ = is_cancelled;
+        self.write_file_with_progress(connection_id, remote_path, content, on_progress)
+            .await
+    }
+
     /// 创建远程目录（父目录必须已存在；已存在视为成功）。
     async fn make_dir(
         &self,

@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// One row of the personal profile hover panel (batch 153). The row was moved
+// out of personal-nav-panel.slint into its own leaf component because Slint's
+// `changed` handler only accepts a plain property of its own component, not
+// an element path (`row-area.has-hover`). The hover state is therefore polled
+// by a timer inside this leaf and reported through a callback.
+//
+// The name and the path sit on the same line (the Vue panel does the same
+// since 2026-12-03): the name takes 45% of the text area, the path the rest.
+
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Icon } from "icon.slint";
+import { PersonalEntry } from "../models.slint";
+
+export component PersonalRow inherits Rectangle {
+    // The personal directory this row shows.
+    in property <PersonalEntry> entry;
+    // Position of the row in the panel; reported with the hover state.
+    in property <int> index: 0;
+
+    callback row-clicked(string);
+    callback row-middle-clicked(string);
+    // The pointer entered (true) or left (false) this row.
+    callback row-hover-changed(int, bool);
+
+    // Hover state of the row. It is polled by the timer below, because the
+    // `changed` handler cannot watch an element path.
+    out property <bool> hovered: row-area.has-hover;
+    property <bool> last-hovered: false;
+
+    // The width of the name column: 45% of the text area (icon and the right
+    // margin are taken off first). `root.width` is the width of this row.
+    property <length> name-width: (root.width - 36px) * 0.45;
+    property <length> path-x: 28px + root.name-width + 8px;
+
+    border-radius: Theme.radius-sm;
+    background: root.hovered ? Theme.palette.foreground.with_alpha(0.05) : transparent;
+
+    Icon {
+        x: 8px;
+        y: (parent.height - 14px) / 2;
+        icon-size: 14px;
+        stroke-width: 1.5px;
+        icon-color: Theme.palette.muted-foreground;
+        commands: root.entry.icon-kind == "home"
+            ? Icons.house
+            : root.entry.icon-kind == "desktop"
+                ? Icons.monitor
+                : root.entry.icon-kind == "download"
+                    ? Icons.download
+                    : root.entry.icon-kind == "document"
+                        ? Icons.file-text
+                        : root.entry.icon-kind == "picture"
+                            ? Icons.picture
+                            : root.entry.icon-kind == "video"
+                                ? Icons.video
+                                : root.entry.icon-kind == "music"
+                                    ? Icons.music
+                                    : Icons.folder;
+    }
+
+    Text {
+        x: 28px;
+        y: 0;
+        width: root.name-width;
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.entry.title;
+        font-size: 13px;
+        font-weight: 500;
+        color: Theme.palette.foreground;
+        overflow: elide;
+    }
+
+    Text {
+        x: root.path-x;
+        y: 0;
+        width: root.width - root.path-x - 8px;
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.entry.path;
+        font-size: 11px;
+        color: Theme.palette.muted-foreground;
+        overflow: elide;
+    }
+
+    row-area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.row-clicked(root.entry.path);
+        }
+        pointer-event(pe) => {
+            if (pe.kind == PointerEventKind.down && pe.button == PointerEventButton.middle) {
+                root.row-middle-clicked(root.entry.path);
+            }
+        }
+    }
+
+    // The hover state is polled: Slint's `changed` handler does not accept an
+    // element path, so the leaf watches itself and reports the change. The
+    // interval is short (25ms): a pointer that jumps from the rail onto a
+    // row and clicks at once must not lose the click to the close countdown.
+    hover-timer := Timer {
+        interval: 25ms;
+        running: true;
+        triggered => {
+            if (root.hovered != root.last-hovered) {
+                root.last-hovered = root.hovered;
+                root.row-hover-changed(root.index, root.hovered);
+            }
+        }
+    }
+}

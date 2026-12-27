@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// The host key dialog of the remote page (batch 162). It is mounted at window
+// level, like the name dialog and the conflict dialog of the remote page: a
+// popup that lives inside a page would be covered by the scrim of the window.
+//
+// Two states share one panel:
+//   - unknown host key: the first connection to this host. The panel shows
+//     the host:port, the key type and the fingerprint, and offers
+//     "信任并连接" (primary) and "取消" (secondary).
+//   - changed host key: the server presents a fingerprint that differs from
+//     the trusted record. The panel shows both fingerprints side by side and
+//     **never offers a one-click overwrite**. The only action is "拒绝": the
+//     user has to go to the settings page, delete the old record and connect
+//     again, so a changed key is never trusted by accident.
+//
+// Escape (and a click on the scrim) closes the dialog without trusting; the
+// error of the failed operation stays in the remote page.
+import { Theme } from "../theme.slint";
+
+export component RemoteHostkeyDialog inherits Rectangle {
+    // Whether the host key changed (true) or is seen for the first time.
+    in property <bool> changed: false;
+    in property <string> host: "";
+    in property <string> port: "";
+    in property <string> fingerprint: "";
+    in property <string> expected-fingerprint: "";
+    in property <string> key-type: "";
+    in property <string> kind: "";
+    in property <string> message: "";
+
+    callback hostkey-confirmed();
+    callback hostkey-cancelled();
+
+    property <length> panel-width: 560px;
+    property <length> panel-height: root.changed ? 400px : 300px;
+    property <length> button-width: 104px;
+    property <length> button-height: 32px;
+    property <length> button-gap: 8px;
+
+    background: transparent;
+
+    // ---- the scrim: a click outside the panel refuses the host key ----
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: Theme.palette.overlay-scrim;
+
+        TouchArea {
+            clicked => {
+                root.hostkey-cancelled();
+            }
+        }
+    }
+
+    // ---- the panel ----
+    Rectangle {
+        x: (parent.width - root.panel-width) / 2;
+        y: (parent.height - root.panel-height) / 2;
+        width: root.panel-width;
+        height: root.panel-height;
+        background: Theme.palette.overlay-surface;
+        border-width: 1px;
+        border-color: Theme.palette.border;
+        border-radius: Theme.radius-lg;
+
+        // Swallow the clicks of the panel so they never reach the scrim.
+        TouchArea {
+        }
+
+        // ---- the title ----
+        Text {
+            x: 24px;
+            y: 20px;
+            width: parent.width - 48px;
+            height: 22px;
+            text: root.changed ? "主机密钥已变更" : "首次连接这台主机";
+            font-size: 15px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+        }
+
+        // ---- the message of the backend ----
+        Text {
+            x: 24px;
+            y: 50px;
+            width: parent.width - 48px;
+            height: 40px;
+            text: root.message;
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+            wrap: word-wrap;
+        }
+
+        // ---- the host and the key type ----
+        Text {
+            x: 24px;
+            y: 96px;
+            width: parent.width - 48px;
+            height: 18px;
+            text: "主机：\{root.host}:\{root.port}   密钥类型：\{root.key-type}   信任类型：\{root.kind}";
+            font-size: 12px;
+            color: Theme.palette.foreground;
+            overflow: elide;
+        }
+
+        // ---- the fingerprint the server presented ----
+        Text {
+            x: 24px;
+            y: 128px;
+            width: parent.width - 48px;
+            height: 16px;
+            text: root.changed ? "服务器现在给出的指纹" : "服务器指纹";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        Text {
+            x: 24px;
+            y: 148px;
+            width: parent.width - 48px;
+            height: 44px;
+            text: root.fingerprint;
+            font-size: 12px;
+            color: Theme.palette.foreground;
+            wrap: word-wrap;
+        }
+
+        // ---- changed: the old trusted fingerprint ----
+        Text {
+            x: 24px;
+            y: 200px;
+            width: parent.width - 48px;
+            height: 16px;
+            visible: root.changed;
+            text: "已信任的旧指纹";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+        }
+
+        Text {
+            x: 24px;
+            y: 220px;
+            width: parent.width - 48px;
+            height: 44px;
+            visible: root.changed;
+            text: root.expected-fingerprint;
+            font-size: 12px;
+            color: Theme.palette.foreground;
+            wrap: word-wrap;
+        }
+
+        Text {
+            x: 24px;
+            y: 276px;
+            width: parent.width - 48px;
+            height: 48px;
+            visible: root.changed;
+            text: "已拒绝继续连接。请到设置页「远程」删除这台主机的旧记录，再重新连接并核对新指纹。";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+            wrap: word-wrap;
+        }
+
+        // ---- trust and connect: only for a host key that is seen first ----
+        if !root.changed : Rectangle {
+            x: parent.width - 24px - 2 * root.button-width - root.button-gap;
+            y: parent.height - 52px;
+            width: root.button-width;
+            height: root.button-height;
+            background: Theme.palette.primary;
+            border-radius: Theme.radius-sm;
+
+            Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: "信任并连接";
+                font-size: 12px;
+                font-weight: 600;
+                color: Theme.palette.primary-foreground;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                clicked => {
+                    root.hostkey-confirmed();
+                }
+            }
+        }
+
+        // ---- cancel (unknown) or refuse (changed) ----
+        Rectangle {
+            x: parent.width - 24px - root.button-width;
+            y: parent.height - 52px;
+            width: root.button-width;
+            height: root.button-height;
+            background: Theme.palette.secondary;
+            border-radius: Theme.radius-sm;
+
+            Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: root.changed ? "拒绝" : "取消";
+                font-size: 12px;
+                font-weight: 400;
+                color: Theme.palette.foreground;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                clicked => {
+                    root.hostkey-cancelled();
+                }
+            }
+        }
+    }
+}

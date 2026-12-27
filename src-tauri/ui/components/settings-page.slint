@@ -36,6 +36,7 @@
 import { Theme } from "../theme.slint";
 import { ToggleSwitch } from "toggle-switch.slint";
 import { NumberStepper } from "number-stepper.slint";
+import { KnownHostRow, NetworkDriveRow } from "../models.slint";
 
 struct SettingsCategory {
     id: string,
@@ -159,6 +160,21 @@ export component SettingsPage inherits Rectangle {
     // changes.
     in-out property <int> commit-request: 0;
 
+    // Trusted host keys (batch 162): the Rust side fills the list from
+    // remote-known-hosts.json and refreshes it after a trust or a forget.
+    in property <[KnownHostRow]> known-hosts;
+    in property <int> known-host-count: 0;
+
+    // Network drives (batch 165): the Rust side fills the list with the
+    // mapped shares of the system and refreshes it after a mount, an unmount
+    // or a manual refresh.
+    in property <[NetworkDriveRow]> network-drives;
+    in property <int> network-drive-count: 0;
+
+    // Batch 165: the remote category holds two cards, the trusted hosts on
+    // top and the network drives below, so both share the card area height.
+    property <length> remote-card-height: (root.height - 101px - 12px) / 2;
+
     // Trigger rectangles of the selects that live in the shell window layer,
     // relative to this page. Both cards put their row at the same height, so
     // the two triggers share x / y.
@@ -187,6 +203,13 @@ export component SettingsPage inherits Rectangle {
     callback scan-depth-changed(int);
     callback result-limit-changed(int);
     callback auto-scan-period-changed(int);
+    // Trusted host keys (batch 162).
+    callback known-host-forget(string, int, string);
+    callback known-hosts-refresh();
+    // Network drives (batch 165).
+    callback network-drives-refresh();
+    callback network-mount-open();
+    callback network-drive-unmount(string, string);
 
     // ---- the commit of a pending keyboard entry (batch 136) ----
 
@@ -1232,13 +1255,290 @@ export component SettingsPage inherits Rectangle {
         }
     }
 
+    // ---- remote: trusted host keys (batch 162) ----
+    // Every record is a (host, port, kind) tuple. SSH public keys and X.509
+    // certificates are separate rows on purpose: deleting one never deletes
+    // the other. The Rust side fills the model and refreshes it after a
+    // forgetting; the page only renders the rows and reports the delete.
+    Rectangle {
+        x: 224px;
+        y: 77px;
+        width: root.width - 248px;
+        height: root.remote-card-height;
+        visible: root.category == "remote";
+        border-radius: Theme.radius;
+        background: Theme.palette.surface-settings-card;
+        border-width: 1px;
+        border-color: Theme.palette.border-subtle;
+
+        Text {
+            x: 20px;
+            y: 16px;
+            text: "已信任的主机";
+            font-size: 14px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 42px;
+            width: parent.width - 150px;
+            height: 18px;
+            text: "连接远程服务器时核对过的宿主机指纹。删除后再次连接会重新询问是否信任。";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+            overflow: elide;
+        }
+
+        ActionButton {
+            x: parent.width - 20px - 96px;
+            y: 16px;
+            width: 96px;
+            height: 30px;
+            button-label: "刷新";
+
+            pressed => {
+                root.known-hosts-refresh();
+            }
+        }
+
+        if root.known-host-count == 0 : Text {
+            x: 20px;
+            y: 92px;
+            width: parent.width - 40px;
+            height: 20px;
+            text: "还没有信任任何主机。连接一台新的远程服务器后，核对过指纹的记录会出现在这里。";
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+            overflow: elide;
+        }
+
+        Flickable {
+            x: 20px;
+            y: 82px;
+            width: parent.width - 40px;
+            height: parent.height - 102px;
+            viewport-width: parent.width - 40px;
+            viewport-height: root.known-host-count * 92px;
+            interactive: root.known-host-count * 92px > self.height;
+
+            for row[i] in root.known-hosts : Rectangle {
+                x: 0;
+                y: i * 92px;
+                width: parent.width;
+                height: 84px;
+                border-radius: Theme.radius-sm;
+                background: Theme.palette.surface-settings-nested;
+                border-width: 1px;
+                border-color: Theme.palette.border-subtle;
+
+                Text {
+                    x: 12px;
+                    y: 8px;
+                    width: parent.width - 116px;
+                    height: 18px;
+                    text: "\{row.host}:\{row.port}";
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: Theme.palette.foreground;
+                    overflow: elide;
+                }
+
+                Text {
+                    x: parent.width - 12px - 88px - 110px;
+                    y: 9px;
+                    width: 104px;
+                    height: 16px;
+                    text: row.kind == "x509" ? "X.509 证书" : "SSH 公钥";
+                    font-size: 11px;
+                    color: Theme.palette.muted-foreground;
+                    horizontal-alignment: right;
+                }
+
+                Text {
+                    x: 12px;
+                    y: 28px;
+                    width: parent.width - 116px;
+                    height: 34px;
+                    text: row.fingerprint;
+                    font-size: 11px;
+                    color: Theme.palette.foreground;
+                    wrap: word-wrap;
+                }
+
+                Text {
+                    x: 12px;
+                    y: 64px;
+                    width: parent.width - 116px;
+                    height: 14px;
+                    text: "信任于 \{row.added_at} · 算法 \{row.key_type}";
+                    font-size: 10px;
+                    color: Theme.palette.muted-foreground;
+                    overflow: elide;
+                }
+
+                ActionButton {
+                    x: parent.width - 12px - 88px;
+                    y: 10px;
+                    width: 88px;
+                    height: 28px;
+                    button-label: "删除";
+
+                    pressed => {
+                        root.known-host-forget(row.host, row.port, row.kind);
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- remote: network drives (batch 165) ----
+    // The mapped shares of the system, the same filter as the Vue section
+    // (`drive_type == "Network"`). Mounting, unmounting and refreshing all
+    // run on the Rust side; the page only renders the rows and reports the
+    // actions.
+    Rectangle {
+        x: 224px;
+        y: 77px + root.remote-card-height + 12px;
+        width: root.width - 248px;
+        height: root.remote-card-height;
+        visible: root.category == "remote";
+        border-radius: Theme.radius;
+        background: Theme.palette.surface-settings-card;
+        border-width: 1px;
+        border-color: Theme.palette.border-subtle;
+
+        Text {
+            x: 20px;
+            y: 16px;
+            text: "网络驱动器";
+            font-size: 14px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 42px;
+            width: parent.width - 260px;
+            height: 18px;
+            text: "映射到盘符的局域网共享。挂载后可以像本地磁盘一样浏览。";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+            overflow: elide;
+        }
+
+        ActionButton {
+            x: parent.width - 20px - 128px - 8px - 72px;
+            y: 16px;
+            width: 72px;
+            height: 30px;
+            button-label: "刷新";
+
+            pressed => {
+                root.network-drives-refresh();
+            }
+        }
+
+        ActionButton {
+            x: parent.width - 20px - 128px;
+            y: 16px;
+            width: 128px;
+            height: 30px;
+            button-label: "添加网络驱动器";
+
+            pressed => {
+                root.network-mount-open();
+            }
+        }
+
+        if root.network-drive-count == 0 : Text {
+            x: 20px;
+            y: 92px;
+            width: parent.width - 40px;
+            height: 20px;
+            text: "还没有映射网络驱动器。点击右上角『添加网络驱动器』连接局域网里的共享文件夹。";
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+            overflow: elide;
+        }
+
+        Flickable {
+            x: 20px;
+            y: 82px;
+            width: parent.width - 40px;
+            height: parent.height - 102px;
+            viewport-width: parent.width - 40px;
+            viewport-height: root.network-drive-count * 72px;
+            interactive: root.network-drive-count * 72px > self.height;
+
+            for row[i] in root.network-drives : Rectangle {
+                x: 0;
+                y: i * 72px;
+                width: parent.width;
+                height: 64px;
+                border-radius: Theme.radius-sm;
+                background: Theme.palette.surface-settings-nested;
+                border-width: 1px;
+                border-color: Theme.palette.border-subtle;
+
+                Text {
+                    x: 12px;
+                    y: 8px;
+                    width: parent.width - 116px;
+                    height: 18px;
+                    text: row.name;
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: Theme.palette.foreground;
+                    overflow: elide;
+                }
+
+                Text {
+                    x: 12px;
+                    y: 28px;
+                    width: parent.width - 116px;
+                    height: 16px;
+                    text: row.path;
+                    font-size: 11px;
+                    color: Theme.palette.muted-foreground;
+                    overflow: elide;
+                }
+
+                Text {
+                    x: 12px;
+                    y: 46px;
+                    width: parent.width - 116px;
+                    height: 14px;
+                    text: row.detail;
+                    font-size: 10px;
+                    color: Theme.palette.muted-foreground;
+                    overflow: elide;
+                }
+
+                ActionButton {
+                    x: parent.width - 12px - 88px;
+                    y: 18px;
+                    width: 88px;
+                    height: 28px;
+                    button-label: "卸载";
+
+                    pressed => {
+                        root.network-drive-unmount(row.path, row.mount_point);
+                    }
+                }
+            }
+        }
+    }
+
     // ---- categories that are not wired yet ----
     Rectangle {
         x: 224px;
         y: 77px;
         width: root.width - 248px;
         height: 120px;
-        visible: root.category != "general" && root.category != "appearance" && root.category != "shortcuts" && root.category != "tabs" && root.category != "search" && root.category != "storage" && root.category != "stats" && root.category != "about";
+        visible: root.category != "general" && root.category != "appearance" && root.category != "shortcuts" && root.category != "tabs" && root.category != "search" && root.category != "storage" && root.category != "stats" && root.category != "about" && root.category != "remote";
         border-radius: Theme.radius;
         background: Theme.palette.surface-settings-card;
         border-width: 1px;

@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Hover panel of the profile item of the navigation rail (batch 153). It
+// mirrors src/modules/nav-sidebar/components/personal-nav-panel.vue: a header
+// with the title, one row per personal directory (icon, name and path on the
+// same line) and an empty state. The Rust side fills `entries`; the panel only
+// renders it and reports the row that was activated.
+//
+// The panel is 320px wide, like the Vue panel: the rows show the name and the
+// path next to each other, so the panel needs the extra width.
+
+import { Theme } from "../theme.slint";
+import { PersonalEntry } from "../models.slint";
+import { PersonalRow } from "personal-row.slint";
+
+export component PersonalNavPanel inherits Rectangle {
+    in property <[PersonalEntry]> entries;
+    in property <int> entry-count: 0;
+    // True while the pointer is over the panel: either over a row or over the
+    // background between the rows. The shell keeps the panel open while true.
+    out property <bool> hovered: root.hovered-row >= 0 || panel-area.has-hover;
+
+    callback personal-clicked(string);
+    callback personal-middle-clicked(string);
+    callback close-requested();
+    // Batch 153: the pointer entered or left the panel. The `changed` handler
+    // cannot watch an element path, so the panel polls itself and reports.
+    callback hover-changed(bool);
+
+    // Index of the row under the pointer, -1 when none. A row takes the hover
+    // from the panel background, so both are tracked (see `hovered`).
+    property <int> hovered-row: -1;
+    property <bool> last-hovered: false;
+    property <length> header-height: 30px;
+    property <length> row-height: 30px;
+    property <length> row-gap: 2px;
+    property <length> panel-padding: 6px;
+    property <length> empty-height: 28px;
+
+    width: 320px;
+    height: root.panel-padding * 2 + root.header-height
+        + (root.entry-count > 0
+            ? root.entry-count * root.row-height + (root.entry-count - 1) * root.row-gap
+            : root.empty-height);
+    background: Theme.palette.surface-panel;
+    border-width: 1px;
+    border-color: Theme.palette.border;
+    border-radius: Theme.radius-sm;
+
+    // Hover tracking of the whole panel, and the click catcher: a click that
+    // misses a row must not reach the page below the panel.
+    panel-area := TouchArea {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+    }
+
+    // The panel polls its own hover state and reports the change: Slint's
+    // `changed` handler cannot watch an element path.
+    hover-timer := Timer {
+        interval: 40ms;
+        running: true;
+        triggered => {
+            if (root.hovered != root.last-hovered) {
+                root.last-hovered = root.hovered;
+                root.hover-changed(root.hovered);
+            }
+        }
+    }
+
+    // ---- header: title ----
+    Text {
+        x: root.panel-padding + 2px;
+        y: root.panel-padding;
+        width: root.width - 2 * root.panel-padding - 4px;
+        height: root.header-height;
+        vertical-alignment: center;
+        text: "个人资料";
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.4px;
+        color: Theme.palette.muted-foreground;
+    }
+
+    // ---- personal directory rows ----
+    // Batch 153: the row rendering (icon, name, path, click) moved into the
+    // PersonalRow leaf, which polls its own hover state.
+    for item[i] in root.entries : PersonalRow {
+        x: root.panel-padding;
+        y: root.panel-padding + root.header-height + i * (root.row-height + root.row-gap);
+        width: root.width - 2 * root.panel-padding;
+        height: root.row-height;
+        entry: item;
+        index: i;
+
+        row-clicked(path) => {
+            root.personal-clicked(path);
+        }
+        row-middle-clicked(path) => {
+            root.personal-middle-clicked(path);
+        }
+        row-hover-changed(index, hovered) => {
+            if (hovered) {
+                root.hovered-row = index;
+            }
+            else if (root.hovered-row == index) {
+                root.hovered-row = -1;
+            }
+        }
+    }
+
+    // ---- empty state ----
+    Text {
+        x: root.panel-padding;
+        y: root.panel-padding + root.header-height;
+        width: root.width - 2 * root.panel-padding;
+        height: root.empty-height;
+        visible: root.entry-count == 0;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: "暂无个人资料文件夹";
+        font-size: 12px;
+        color: Theme.palette.muted-foreground;
+    }
+}

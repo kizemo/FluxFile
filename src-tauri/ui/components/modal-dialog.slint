@@ -103,6 +103,22 @@ export component ModalDialog inherits Rectangle {
             border-color: Theme.palette.border;
             border-radius: Theme.radius-sm;
 
+
+            // b173-esc-scope: the text input cannot handle Escape; the scope
+            // catches it on its way up and routes it to the dialog cancel.
+            FocusScope {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        root.dialog-cancel();
+                        return accept;
+                    }
+                    return reject;
+                }
             path-input := TextInput {
                 x: 8px;
                 y: 6px;
@@ -115,6 +131,7 @@ export component ModalDialog inherits Rectangle {
                 accepted => {
                     root.dialog-confirm(root.path-text);
                 }
+            }
             }
         }
 

@@ -688,8 +688,20 @@ AFM 确实不抢前台（聊天窗口还在前面），但**文件拖不进聊�
 
 **这是硬约束，不是建议。** 只要脚本会启动 AFM 本体（`alpha-file-manager.exe`）做验收，就不许在用户的交互桌面上抢焦点。
 
-- **模板**：`.superpowers\sdd\sandbox-c1-accept.ps1`（纯 ASCII，跑 `powershell.exe` 5.1）。
-  诊断用：`.superpowers\sdd\diag-desktop.ps1`。
+- **模板（2026-12-27 更新）**：旧模板 `sandbox-c1-accept.ps1` / `diag-desktop.ps1` / `b37/b37-accept.ps1`
+  本机已不存在；现成可复用的是批次 172 的隔离桌面装置（`.superpowers\sdd\`，均纯 ASCII）：
+  `b172-probe.ps1`（70,650 B，`CreateDesktop` + `CreateProcessW(lpDesktop)` + `EnumDesktopWindows` +
+  纯 `PostMessage` 键鼠 + `PrintWindow` 帧 diff + `nfd` 原生文件框驱动）、
+  `b172-accept.ps1`（轮驱动）、`b172-run-accept.ps1`（安装/备份/验收/杀进程后 restore）。
+  批次 173 新增 `.superpowers\sdd\b173-accept.ps1` / `b173-run-accept.ps1`（复用 b172 探针）。
+- **2026-12-27 沙箱新事实（覆盖下面旧口径）**：
+  ① `PostMessage` 键鼠对 **Slint 原生窗口**可用：`WM_LBUTTONDOWN/UP`、`WM_RBUTTONDOWN/UP`、
+  `WM_KEYDOWN/UP`（Esc）、`WM_CHAR` 逐字符（`type:`）都生效；仍禁 `SendInput` / `SetCursorPos` / `SetForegroundWindow`。
+  ② 纯 `PostMessage(WM_MOUSEMOVE)` **不触发** Slint 悬停（`TouchArea.has-hover` 不更新，悬停面板 diff=0）。
+  ③ `PrintWindow(hwnd, hdc, 2)` 对 **Slint 原生窗口**出真实帧（2240×1260，非白可读）；§2.11 的「可能全白」只针对 WebView2。
+  ④ 原生 Slint 窗口 UIA 树为空（`UIA elems=0`）⇒ 断言用「帧 diff + 服务端日志 + 磁盘真值」，不用 UIA。
+  ⑤ 沙箱窗口枚举用 `EnumDesktopWindows(hDesktop, ...)`；`CreateProcess` 的 stdout/stderr 用
+  `CreateFileW(CREATE_ALWAYS)` 句柄 + `STARTF_USESTDHANDLES` 接走，避免清旧日志。
 - **沙箱怎么建**：注入端**不要切换自己的桌面**（切了会破坏用户侧的输入状态，也可能被 UIPI 拦住）。
   用 `CreateDesktop` 建独立桌面 → `CreateProcess` 时把 `STARTUPINFO.lpDesktop` 指向它 →
   注入端留在用户桌面，只用 `EnumDesktopWindows(hDesktop, ...)` 枚举沙箱窗口。
@@ -1017,6 +1029,18 @@ AFM 确实不抢前台（聊天窗口还在前面），但**文件拖不进聊�
 5. **窗口非前台时，第一次点击只用于激活窗口**：开关根本没被触发（本轮连点 3 次，像素数纹丝不动 = 18,073）。⇒ 点击前先在空白处点一下做**焦点预热**，再点目标控件。
 6. **装置的失败分支不能写「好帧可能占用的文件名」**：本轮失败分支把 `theme-<t>-tree.png` 写成「树开着」的帧，覆盖掉了上一轮那张干净的帧（137,895 B → 278,080 B），好帧不可恢复。⇒ 失败产物用独立文件名（`*-fail.png`），目标名**只在判定干净时才落盘**。
 7. **配置项灌进 `user-settings.json` 不等于界面生效**：`navigator.showFolderTree=false` 写进磁盘后启动，目录树照样在 ⇒ 这条路走不通，只能点工具栏开关。
+
+### 2.28 沙箱真机验收（批次 176 / 177）的九条硬事实（2026-12-27 实测）
+
+1. **左轨悬停面板在 `PostMessage` 下不弹出**：`mmove` + `mclick:remote-panel-settings` 进远程页的旧播种串失效（两帧与基线逐字节相同），点击落到本地目录树。**正确姿势：`mclick:rail-remote`**（直接点云图标）切到远程页。
+2. **播种串不能依赖「应用上次停在远程页」**：批次 170 每轮只恢复一次数据所以继承了上一轮的页面状态；每轮都恢复数据 ⇒ 应用从本地页启动 ⇒ 必须显式点云图标。
+3. **改 PowerShell 多行动作串漏掉行尾 `+`** ⇒ 后半段被当成独立语句打印且不进动作列表，症状是某些点击在探针日志里凭空消失。
+4. **Python 子进程重定向的 stdout 文件被独占锁**：`ReadAllText` 抛「正被另一进程使用」；改用 `[System.IO.File]::Open(..., FileAccess::Read, FileShare::ReadWrite)` + `StreamReader` 读。
+5. **上一轮残留的占位进程会锁住夹具**：重建夹具 `Remove-Item` 报被占用 ⇒ 每轮必须先 `Stop-Servers` 再 `Build-Fixture`。
+6. **`b176-make-probe.mjs` 的行尾断言**：源文件行尾不是 LF 会报错 ⇒ 读入后统一归一化 LF 再写出。
+7. **滚轮事件要发到应用窗口**（`$script:AppHwnd`，不是 `Chrome_RenderWidgetHostHWND`）：`WM_MOUSEWHEEL=0x020A` 的 `lParam` 用**屏幕坐标**，`wParam` 高 16 位是带符号增量；Slint 的 `Flickable` 实测能响应（`DIFF … changed=162`）。
+8. **缩短服务端重试会让并发轮的首轮失败对话框提前弹出**（批次 177 实测）：`retry=2 × 20 ms` 下 100 个被占文件 < 3 s 删完，窗口层失败对话框遮住「删除确认」按钮 ⇒ 第二次删除的点击被遮罩吃掉、根本发不到服务端（`remove_fail` 只有首轮数、第二个目录的自由文件未删、服务端日志 0 行）。要做并发重叠就按轮调大 `--remove-retry`（q2 用 5 × 20 ms ≈ 6 s），或把第二次确认压在首轮失败弹框之前。
+9. **窗口层模态框打开后，脚本对底层元素的点击不再生效**：并发轮若 `confirm2` 截图已显示「已删除 N 项，M 项没删掉。」就说明时序错了 ⇒ 先看截图再判产品缺陷（`out-q2/b177q2-confirm2.png` 就是这种假阴性样本）。
 
 ### 2.3 孤儿 WebView2 进程会让下一次启动直接 panic（exit 101）
 

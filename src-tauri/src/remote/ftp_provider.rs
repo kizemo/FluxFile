@@ -57,10 +57,14 @@ use super::path::build_remote_path_with_scheme;
 use super::provider::{RemoteEntry, RemoteProvider, REMOTE_WRITE_CHUNK_BYTES};
 use super::registry::ResolvedConnection;
 use super::sftp_provider::{is_hidden_remote_name, SFTP_OPERATION_TIMEOUT};
+use super::timeout::{prefer_cancelled, with_idle_timeout, IdleClock};
 use super::transport::{self, ProxyConfig, Socks5CommandKind, TransportStream};
 
 /// 一次远程列目录的总体上限。与 SFTP 共用同一个常量：
 /// 两者的用户体感应当一致，不该「FTP 慢一点是正常的」这种偏袒写进超时里。
+///
+/// 批次 163 起，传输类（下载 `read_file` / 上传 `write_file*`）不再用这个常量，
+/// 改用「无进展（空闲）超时」（见 [`super::timeout`]）；它只管元数据类与建连。
 pub const FTP_OPERATION_TIMEOUT: Duration = SFTP_OPERATION_TIMEOUT;
 
 /// 数据通道上最多读的字节数。
@@ -341,7 +345,7 @@ where
 
     // `read_listing` 按值吃掉 data 连接 —— 读满即 drop，
     // 服务器那边才能干净地送出 `226`，我们随后读到的就是它。
-    let bytes = read_listing(data).await?;
+    let bytes = read_listing(data, None).await?;
 
     control.finish_transfer().await?;
 
@@ -400,9 +404,12 @@ where
 /// 与 [`list_via_control`] 刻意同构：切目录 → 开数据通道 → 发命令 → 读满 →
 /// 取 `226`。**`226` 那一步不能省** —— 服务器可以先送来半截数据再回 `550`，
 /// 而那时候缓冲里已经有一段看起来完整的内容了。
+/// 批次 163 起，`clock` 用来给下载报「有进展」：每读到一块就 `touch()` 一次，
+/// 超时口径是「无进展（空闲）」而不是整次 30 秒。
 pub(crate) async fn retrieve_via_control<S>(
     control: &mut FtpControl<S>,
     remote_path: &str,
+    clock: &IdleClock,
 ) -> Result<Vec<u8>, RemoteError>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send,
@@ -414,7 +421,7 @@ where
 
     send_transfer_command(&mut control.stream, "RETR", &name).await?;
 
-    let bytes = read_listing(data).await?;
+    let bytes = read_listing(data, Some(clock)).await?;
 
     control.finish_transfer().await?;
 
@@ -438,6 +445,24 @@ pub(crate) async fn store_via_control<S>(
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send,
 {
+    let never = || false;
+    store_via_control_cancellable(control, remote_path, content, on_progress, &never).await
+}
+
+/// 与 [`store_via_control`] 相同，外加**块间取消**（批次 158）。
+///
+/// 每写完一块之前检查 `is_cancelled`；置位时关掉数据通道并返回错误。
+/// 半截的远端文件由调用方（`remote::transfer`）负责删除。
+pub(crate) async fn store_via_control_cancellable<S>(
+    control: &mut FtpControl<S>,
+    remote_path: &str,
+    content: &[u8],
+    on_progress: &(dyn Fn(u64) + Send + Sync),
+    is_cancelled: &(dyn Fn() -> bool + Send + Sync),
+) -> Result<(), RemoteError>
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send,
+{
     let (parent, name) = super::path::split_remote_parent_and_name(remote_path)?;
     enter_parent(control, &parent).await?;
 
@@ -448,6 +473,11 @@ where
     let mut written = 0u64;
 
     for chunk in content.chunks(REMOTE_WRITE_CHUNK_BYTES) {
+        if is_cancelled() {
+            let _ = data.shutdown().await;
+            return Err(RemoteError::protocol("传输已取消"));
+        }
+
         data.write_all(chunk)
             .await
             .map_err(|error| RemoteError::disconnected(format!("上传数据时连接中断：{error}")))?;
@@ -590,27 +620,46 @@ impl<T> AsyncReadWrite for T where T: tokio::io::AsyncRead + tokio::io::AsyncWri
 /// ⚠️ **上限是在读的过程中强制的，不是在读完之后判的。** 一个损坏的或恶意的服务器
 /// 可以无限发数据；先 `read_to_end` 再检查长度的话，等检查跑起来时内存已经被吃掉了。
 /// 所以用 `take()` 在源头截断，多读的那一个字节就是「超限」的证据。
-async fn read_listing(mut data: TransportStream) -> Result<Vec<u8>, RemoteError> {
+async fn read_listing(
+    data: TransportStream,
+    clock: Option<&IdleClock>,
+) -> Result<Vec<u8>, RemoteError> {
     let mut buffer = Vec::new();
+    let mut chunk = [0u8; 8192];
 
     // `+1` 是刻意的：读到 `MAX` 说明还没到头，再多读一个字节才能确认超限。
-    let read = data
-        .take((MAX_LISTING_BYTES + 1) as u64)
-        .read_to_end(&mut buffer)
-        .await;
+    let mut reader = data.take((MAX_LISTING_BYTES + 1) as u64);
 
-    match read {
-        Ok(_) if buffer.len() > MAX_LISTING_BYTES => Err(RemoteError::protocol(format!(
-            "这个目录的列表超过了 {} MiB，可能是生成式目录或服务器异常",
-            MAX_LISTING_BYTES / 1024 / 1024
-        ))),
-        Ok(_) => Ok(buffer),
-        // 服务器没关数据连接就断了：这不算失败，前面读到的部分仍然可用。
-        Err(error) if error.kind() == ErrorKind::UnexpectedEof => Ok(buffer),
-        Err(error) => Err(RemoteError::disconnected(format!(
-            "读取目录列表时连接中断：{error}"
-        ))),
+    loop {
+        match reader.read(&mut chunk).await {
+            Ok(0) => break,
+            Ok(read) => {
+                buffer.extend_from_slice(&chunk[..read]);
+
+                // 只有下载（`retrieve_via_control`）会传 `Some(clock)`：
+                // 每收到一块就报一次进展，超时口径才是「无进展」。
+                if let Some(clock) = clock {
+                    clock.touch();
+                }
+
+                if buffer.len() > MAX_LISTING_BYTES {
+                    return Err(RemoteError::protocol(format!(
+                        "这个目录的列表超过了 {} MiB，可能是生成式目录或服务器异常",
+                        MAX_LISTING_BYTES / 1024 / 1024
+                    )));
+                }
+            }
+            // 服务器没关数据连接就断了：这不算失败，前面读到的部分仍然可用。
+            Err(error) if error.kind() == ErrorKind::UnexpectedEof => break,
+            Err(error) => {
+                return Err(RemoteError::disconnected(format!(
+                    "读取目录列表时连接中断：{error}"
+                )))
+            }
+        }
     }
+
+    Ok(buffer)
 }
 
 /// 把一整段列表文本拆成记录。`MLSD` 优先，不认识任何一行时退 `LIST`。
@@ -796,6 +845,9 @@ impl FtpRemoteProvider {
     }
 
     /// 下载一个远程文件。
+    ///
+    /// 批次 163：超时口径是「无进展（空闲）」—— 每收到一块就重置计时；
+    /// 真卡住（连续 `timeout` 没有新数据）才放弃。
     pub async fn read_file(
         &self,
         resolved: &ResolvedConnection,
@@ -803,23 +855,22 @@ impl FtpRemoteProvider {
     ) -> Result<Vec<u8>, RemoteError> {
         super::path::reject_path_control_characters(normalized)?;
 
+        let clock = IdleClock::new(self.timeout);
+
         let run = async {
             let mut control = Self::login(resolved).await?;
-            let bytes = retrieve_via_control(&mut control, normalized).await?;
+            clock.touch();
+            let bytes = retrieve_via_control(&mut control, normalized, &clock).await?;
             let _ = control.command("QUIT", &[221, 226]).await;
             Ok(bytes)
         };
 
-        match tokio::time::timeout(self.timeout, run).await {
-            Ok(result) => result,
-            Err(_) => Err(RemoteError::disconnected(format!(
-                "下载 FTP 文件超过 {} 秒仍未完成，已放弃这次操作",
-                self.timeout.as_secs()
-            ))),
-        }
+        with_idle_timeout(&clock, "下载 FTP 文件", run).await
     }
 
     /// 上传一个远程文件（覆盖语义）。
+    ///
+    /// 批次 163：超时口径是「无进展（空闲）」—— 每写完一块就重置计时。
     pub async fn write_file(
         &self,
         resolved: &ResolvedConnection,
@@ -828,23 +879,25 @@ impl FtpRemoteProvider {
     ) -> Result<(), RemoteError> {
         super::path::reject_path_control_characters(normalized)?;
 
+        let clock = IdleClock::new(self.timeout);
+
         let run = async {
             let mut control = Self::login(resolved).await?;
-            let outcome = store_via_control(&mut control, normalized, &content, &|_| {}).await;
+            clock.touch();
+            let outcome = store_via_control(&mut control, normalized, &content, &|_: u64| {
+                clock.touch();
+            })
+            .await;
             let _ = control.command("QUIT", &[221, 226]).await;
             outcome
         };
 
-        match tokio::time::timeout(self.timeout, run).await {
-            Ok(result) => result,
-            Err(_) => Err(RemoteError::disconnected(format!(
-                "上传 FTP 文件超过 {} 秒仍未完成，已放弃这次操作",
-                self.timeout.as_secs()
-            ))),
-        }
+        with_idle_timeout(&clock, "上传 FTP 文件", run).await
     }
 
     /// 上传一个远程文件（覆盖语义），**分块写并回报进度**。
+    ///
+    /// 批次 163：超时口径是「无进展（空闲）」。
     pub async fn write_file_with_progress(
         &self,
         resolved: &ResolvedConnection,
@@ -854,20 +907,59 @@ impl FtpRemoteProvider {
     ) -> Result<(), RemoteError> {
         super::path::reject_path_control_characters(normalized)?;
 
+        let clock = IdleClock::new(self.timeout);
+
         let run = async {
             let mut control = Self::login(resolved).await?;
-            let outcome = store_via_control(&mut control, normalized, &content, on_progress).await;
+            clock.touch();
+            let outcome = store_via_control(&mut control, normalized, &content, &|written| {
+                clock.touch();
+                on_progress(written);
+            })
+            .await;
             let _ = control.command("QUIT", &[221, 226]).await;
             outcome
         };
 
-        match tokio::time::timeout(self.timeout, run).await {
-            Ok(result) => result,
-            Err(_) => Err(RemoteError::disconnected(format!(
-                "上传 FTP 文件超过 {} 秒仍未完成，已放弃这次操作",
-                self.timeout.as_secs()
-            ))),
-        }
+        with_idle_timeout(&clock, "上传 FTP 文件", run).await
+    }
+
+    /// 上传一个远程文件，**分块写、回报进度并在块间响应取消**（批次 158）。
+    ///
+    /// 批次 163：超时口径是「无进展（空闲）」，且取消**优先于**超时
+    /// （[`prefer_cancelled`]）。
+    pub async fn write_file_with_progress_cancellable(
+        &self,
+        resolved: &ResolvedConnection,
+        normalized: &str,
+        content: Vec<u8>,
+        on_progress: &(dyn Fn(u64) + Send + Sync),
+        is_cancelled: &(dyn Fn() -> bool + Send + Sync),
+    ) -> Result<(), RemoteError> {
+        super::path::reject_path_control_characters(normalized)?;
+
+        let clock = IdleClock::new(self.timeout);
+
+        let run = async {
+            let mut control = Self::login(resolved).await?;
+            clock.touch();
+            let outcome = store_via_control_cancellable(
+                &mut control,
+                normalized,
+                &content,
+                &|written| {
+                    clock.touch();
+                    on_progress(written);
+                },
+                is_cancelled,
+            )
+            .await;
+            let _ = control.command("QUIT", &[221, 226]).await;
+            outcome
+        };
+
+        let outcome = with_idle_timeout(&clock, "上传 FTP 文件", run).await;
+        prefer_cancelled(outcome, is_cancelled)
     }
 
     /// 建一个远程目录（已存在视为成功）。
@@ -1023,6 +1115,33 @@ impl RemoteProvider for FtpRemoteProvider {
 
         self.write_file_with_progress(&resolved, &normalized, content, on_progress)
             .await
+    }
+
+    async fn write_file_with_progress_cancellable(
+        &self,
+        connection_id: &str,
+        remote_path: &str,
+        content: Vec<u8>,
+        on_progress: &(dyn Fn(u64) + Send + Sync),
+        is_cancelled: &(dyn Fn() -> bool + Send + Sync),
+    ) -> Result<(), RemoteError> {
+        let normalized = super::path::normalize_remote_path(remote_path)
+            .ok_or_else(|| RemoteError::protocol(format!("远端路径不合法：{remote_path}")))?;
+
+        let resolved = super::registry::resolve_connection(
+            &self.user_data_dir,
+            &self.app_data_dir,
+            connection_id,
+        )?;
+
+        self.write_file_with_progress_cancellable(
+            &resolved,
+            &normalized,
+            content,
+            on_progress,
+            is_cancelled,
+        )
+        .await
     }
 
     async fn make_dir(

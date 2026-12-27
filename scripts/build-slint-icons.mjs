@@ -57,7 +57,42 @@ const ICON_NAMES = [
   'grid-2x2',
   'info',
   'check',
+  // personal hover panel rows (batch 153): the built-in personal
+  // directories. `picture` is published as `image` upstream, the alias map
+  // below points the generated property at that file.
+  'house',
+  'monitor',
+  'download',
+  'file-text',
+  'picture',
+  'video',
+  'music',
+  // remote hover panel and remote page (batch 154): the server glyph of the
+  // FTP / SFTP connections, the "+" of the "添加远程连接" button and the
+  // globe of the "网络驱动器" row.
+  'server',
+  'plus',
+  'globe',
+  // the write actions of the remote listing (batch 156): a folder with a
+  // plus, a pencil and a trash can.
+  'folder-plus',
+  'pencil',
+  'trash-2',
+  // the transfer actions of the remote listing (batch 157): the arrow that
+  // sends a file to the server. The arrow that brings it back is the
+  // `download` icon of the personal hover panel above.
+  'upload',
 ];
+
+/**
+ * Generated property name -> Lucide source file. Some Lucide icons are
+ * published under another file name than the name the shell uses (the picture
+ * icon lives in `image.mjs`). Without this map the generator would skip the
+ * icon and the UI gate would report a missing `Icons.picture`.
+ */
+const ICON_SOURCES = {
+  picture: 'image',
+};
 
 const trimNum = (value) => {
   const n = Number(value);
@@ -123,11 +158,12 @@ function elementToPath(tag, attrs) {
 }
 
 function buildIconPath(name) {
-  const file = path.join(ROOT, 'node_modules/@lucide/vue/dist/esm/icons', name + '.mjs');
+  const iconSource = ICON_SOURCES[name] || name;
+  const file = path.join(ROOT, 'node_modules/@lucide/vue/dist/esm/icons', iconSource + '.mjs');
   if (!existsSync(file)) {
     // A missing upstream icon must not break the whole generation chain:
     // skip it and let the UI verify gate report the missing reference.
-    console.warn('SLINT_ICONS_WARN: missing lucide icon, skipped: ' + name);
+    console.warn('SLINT_ICONS_WARN: missing lucide icon, skipped: ' + iconSource);
     return null;
   }
   const source = readFileSync(file, 'utf8');

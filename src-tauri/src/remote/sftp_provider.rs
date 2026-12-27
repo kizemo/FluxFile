@@ -35,7 +35,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use russh_sftp::client::SftpSession;
 use russh_sftp::protocol::{FileAttributes, FileType, StatusCode};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use super::connection::RemoteProtocol;
 use super::connection_test::{classify_ssh_handshake_error, read_ssh_banner, BannerCheck};
@@ -47,13 +47,33 @@ use super::path::{
 };
 use super::provider::{RemoteEntry, RemoteProvider, REMOTE_WRITE_CHUNK_BYTES};
 use super::registry::{self, ResolvedConnection};
+use super::timeout::{prefer_cancelled, with_idle_timeout, IdleClock};
 use super::transport::{self, Socks5CommandKind};
 
 /// 一次远程列目录的总体上限。
 ///
 /// SFTP 的 `readdir` 是**逐批**发包的，大目录可能来几十轮；russh-sftp 自己有单次超时，
 /// 这里要的是「整体别把界面卡死」的那一层。
+///
+/// 批次 163 起，传输类（下载 `read_file` / 上传 `write_file*`）不再用这个常量，
+/// 改用「无进展（空闲）超时」（见 [`super::timeout`]）；它只管元数据类与建连。
 pub const SFTP_OPERATION_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// SFTP 下载一次 `read` 的缓冲大小（批次 163 的分块读）。
+///
+/// 每读到一块就 `IdleClock::touch()` 一次 —— 分块是为了拿到「有进展」的信号，
+/// 不是吞吐优化（`sftp.read` 内部也是分块读，只是没把进展暴露出来）。
+const SFTP_DOWNLOAD_CHUNK_BYTES: usize = 64 * 1024;
+
+/// russh-sftp 每个请求自己的超时（秒），批次 163。
+///
+/// 库默认是 **10 秒**：它按「单个请求」计时，不看是否还有进展。慢链路上一个
+/// 32 KiB 写包 / 一次 `read` 的应答可能要十几秒 —— 默认值会在数据一直在动
+/// 的情况下把请求判超时，等于把传输的空闲上限悄悄压到 10 秒（批次 163 真机
+/// s2 在约 10 秒处失败才发现）。这里放宽到空闲窗口的 2 倍，让真正管传输的是
+/// [`super::timeout`] 的「无进展（空闲）」计时（30 秒无进展才放弃）；元数据类
+/// 仍由外层 [`with_timeout`] 的 30 秒收口。
+const SFTP_REQUEST_TIMEOUT_SECS: u64 = 60;
 
 /// SFTP 的 `FileAttributes.mtime` 是 **u32 秒**，`RemoteEntry.modified_time` 约定是
 /// **Unix 纪元毫秒**。忘了 ×1000 的后果是「按修改时间排序」在远程目录下变成一片
@@ -279,6 +299,11 @@ async fn open_sftp_session(
         .await
         .map_err(|error| RemoteError::protocol(format!("SFTP 子系统初始化失败：{error}")))?;
 
+    // 批次 163：把库自带的单请求超时（默认 10 秒）放宽到空闲窗口的 2 倍，
+    // 免得它先于 [`super::timeout::with_idle_timeout`] 开火（见
+    // `SFTP_REQUEST_TIMEOUT_SECS` 的注释）。
+    sftp.set_timeout(SFTP_REQUEST_TIMEOUT_SECS);
+
     Ok((sftp, session))
 }
 
@@ -463,21 +488,51 @@ impl SftpRemoteProvider {
     }
 
     /// 下载一个远程文件（整份进内存）。
+    ///
+    /// 批次 163：超时口径是「无进展（空闲）」而不是「整次 30 秒」—— 分块读，
+    /// 每读到一块就 [`IdleClock::touch`] 一次；大文件在慢链路上只要还在出数据
+    /// 就不会被掐断，真卡住（连续 `timeout` 没有新数据）才放弃。
     pub async fn read_file(
         &self,
         resolved: &ResolvedConnection,
         normalized: &str,
     ) -> Result<Vec<u8>, RemoteError> {
+        let clock = IdleClock::new(self.timeout);
+
         let work = async {
             let (sftp, _session) =
                 open_sftp_session(resolved, Arc::clone(&self.known_hosts)).await?;
+            clock.touch();
 
-            sftp.read(normalized.to_string())
+            let mut file = sftp
+                .open(normalized.to_string())
                 .await
-                .map_err(map_sftp_error)
+                .map_err(map_sftp_error)?;
+
+            let mut buffer = Vec::new();
+            let mut chunk = vec![0u8; SFTP_DOWNLOAD_CHUNK_BYTES];
+
+            loop {
+                let read = file.read(&mut chunk).await.map_err(|error| {
+                    RemoteError::disconnected(format!("读取远端文件失败：{error}"))
+                })?;
+
+                if read == 0 {
+                    break;
+                }
+
+                clock.touch();
+                buffer.extend_from_slice(&chunk[..read]);
+            }
+
+            file.close().await.map_err(|error| {
+                RemoteError::disconnected(format!("关闭远端文件失败：{error}"))
+            })?;
+
+            Ok(buffer)
         };
 
-        with_timeout(self.timeout, "下载远程文件", work).await
+        with_idle_timeout(&clock, "下载远程文件", work).await
     }
 
     /// 上传一个远程文件（**覆盖**语义）。
@@ -491,18 +546,26 @@ impl SftpRemoteProvider {
         normalized: &str,
         content: Vec<u8>,
     ) -> Result<(), RemoteError> {
+        let clock = IdleClock::new(self.timeout);
+
         let work = async {
             let (sftp, _session) =
                 open_sftp_session(resolved, Arc::clone(&self.known_hosts)).await?;
+            clock.touch();
 
             let mut file = sftp
                 .create(normalized.to_string())
                 .await
                 .map_err(map_sftp_error)?;
 
-            file.write_all(&content).await.map_err(|error| {
-                RemoteError::disconnected(format!("写入远端文件失败：{error}"))
-            })?;
+            // 批次 163：按块写、每块 `touch()` 一次 —— 超时口径是「无进展」而不是整次。
+            for chunk in content.chunks(REMOTE_WRITE_CHUNK_BYTES) {
+                file.write_all(chunk).await.map_err(|error| {
+                    RemoteError::disconnected(format!("写入远端文件失败：{error}"))
+                })?;
+                clock.touch();
+            }
+
             file.close().await.map_err(|error| {
                 RemoteError::disconnected(format!("关闭远端文件失败：{error}"))
             })?;
@@ -510,7 +573,7 @@ impl SftpRemoteProvider {
             Ok(())
         };
 
-        with_timeout(self.timeout, "上传远程文件", work).await
+        with_idle_timeout(&clock, "上传远程文件", work).await
     }
 
     /// 上传一个远程文件（**覆盖**语义），**分块写并回报进度**。
@@ -527,9 +590,12 @@ impl SftpRemoteProvider {
         content: Vec<u8>,
         on_progress: &(dyn Fn(u64) + Send + Sync),
     ) -> Result<(), RemoteError> {
+        let clock = IdleClock::new(self.timeout);
+
         let work = async {
             let (sftp, _session) =
                 open_sftp_session(resolved, Arc::clone(&self.known_hosts)).await?;
+            clock.touch();
 
             let mut file = sftp
                 .create(normalized.to_string())
@@ -544,6 +610,7 @@ impl SftpRemoteProvider {
                 })?;
 
                 written += chunk.len() as u64;
+                clock.touch();
                 on_progress(written);
             }
 
@@ -554,7 +621,60 @@ impl SftpRemoteProvider {
             Ok(())
         };
 
-        with_timeout(self.timeout, "上传远程文件", work).await
+        with_idle_timeout(&clock, "上传远程文件", work).await
+    }
+
+    /// 上传一个远程文件，**分块写、回报进度并在块间响应取消**（批次 158）。
+    ///
+    /// 取消时先关掉句柄再返回错误；半截的远端文件由调用方
+    /// （`remote::transfer`）删除。批次 163 起超时口径是「无进展（空闲）」，
+    /// 且取消**优先于**超时（[`prefer_cancelled`]）。
+    pub async fn write_file_with_progress_cancellable(
+        &self,
+        resolved: &ResolvedConnection,
+        normalized: &str,
+        content: Vec<u8>,
+        on_progress: &(dyn Fn(u64) + Send + Sync),
+        is_cancelled: &(dyn Fn() -> bool + Send + Sync),
+    ) -> Result<(), RemoteError> {
+        let clock = IdleClock::new(self.timeout);
+
+        let work = async {
+            let (sftp, _session) =
+                open_sftp_session(resolved, Arc::clone(&self.known_hosts)).await?;
+            clock.touch();
+
+            let mut file = sftp
+                .create(normalized.to_string())
+                .await
+                .map_err(map_sftp_error)?;
+
+            let mut written = 0u64;
+
+            for chunk in content.chunks(REMOTE_WRITE_CHUNK_BYTES) {
+                if is_cancelled() {
+                    let _ = file.close().await;
+                    return Err(RemoteError::protocol("传输已取消"));
+                }
+
+                file.write_all(chunk).await.map_err(|error| {
+                    RemoteError::disconnected(format!("写入远端文件失败：{error}"))
+                })?;
+
+                written += chunk.len() as u64;
+                clock.touch();
+                on_progress(written);
+            }
+
+            file.close().await.map_err(|error| {
+                RemoteError::disconnected(format!("关闭远端文件失败：{error}"))
+            })?;
+
+            Ok(())
+        };
+
+        let outcome = with_idle_timeout(&clock, "上传远程文件", work).await;
+        prefer_cancelled(outcome, is_cancelled)
     }
 
     /// 建一个远程目录。**已存在视为成功。**
@@ -775,6 +895,25 @@ impl RemoteProvider for SftpRemoteProvider {
         let (resolved, normalized) = self.prepare(connection_id, remote_path)?;
         self.write_file_with_progress(&resolved, &normalized, content, on_progress)
             .await
+    }
+
+    async fn write_file_with_progress_cancellable(
+        &self,
+        connection_id: &str,
+        remote_path: &str,
+        content: Vec<u8>,
+        on_progress: &(dyn Fn(u64) + Send + Sync),
+        is_cancelled: &(dyn Fn() -> bool + Send + Sync),
+    ) -> Result<(), RemoteError> {
+        let (resolved, normalized) = self.prepare(connection_id, remote_path)?;
+        self.write_file_with_progress_cancellable(
+            &resolved,
+            &normalized,
+            content,
+            on_progress,
+            is_cancelled,
+        )
+        .await
     }
 
     async fn make_dir(

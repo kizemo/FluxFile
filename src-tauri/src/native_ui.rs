@@ -10,9 +10,10 @@
 //   --native-ui-theme=<id>          one of THEME_IDS (default afm-soft-light)
 //   --native-ui-renderer=software   software (default) or femtovg (OpenGL)
 //   --native-ui-expanded            start with the sidebar expanded
-//   --native-ui-active=<page>       navigator | dashboard | personal | remote | settings
+//   --native-ui-active=<page>       navigator | dashboard | remote | settings
 //                                 (batch 152: "drives" is a hover panel of the rail,
-//                                 not a page, so it is not a valid start page)
+//                                 batch 153: "personal" too, so neither of them is
+//                                 a valid start page)
 //   --native-ui-dir=<path>          directory the navigator page opens (default: user home)
 //   --native-ui-density=<tier>      small | medium | large | xlarge (default medium)
 //   --native-ui-view=<mode>         list | grid (default list)
@@ -23,11 +24,16 @@
 slint::slint! {
     import { Theme } from "../ui/theme.slint";
     import { AppShell } from "../ui/app-shell.slint";
-    import { FileEntry, TreeNode, ToastItem, MenuItem, PopupItem, DriveEntry } from "../ui/models.slint";
-    export { AppShell, Theme, FileEntry, TreeNode, ToastItem, MenuItem, PopupItem, DriveEntry }
+    import { FileEntry, TreeNode, ToastItem, MenuItem, PopupItem, DriveEntry, PersonalEntry, RemoteConnectionEntry, RemoteFileEntry, KnownHostRow, NetworkDriveRow, NetworkShareRow, RemoteRemoveFailureItem } from "../ui/models.slint";
+    export { AppShell, Theme, FileEntry, TreeNode, ToastItem, MenuItem, PopupItem, DriveEntry, PersonalEntry, RemoteConnectionEntry, RemoteFileEntry, KnownHostRow, NetworkDriveRow, NetworkShareRow, RemoteRemoveFailureItem }
 }
 
 use std::sync::{Arc, Mutex};
+
+// FORK-MODIFICATION 2026-12-25（批次 157）：原生外壳的文件选择器。
+// Slint 没有内置对话框，而原生外壳没有 webview，Tauri 的 dialog 插件也用不上，
+// 所以这一块是 Windows shell 的 COM 选择器（`IFileOpenDialog`）。
+mod file_picker;
 
 /// Navigation state shared by the Slint callbacks: the directory the navigator
 /// page shows, the back / forward history and the current selection.
@@ -157,7 +163,6 @@ pub const DENSITY_TIERS: &[&str] = &["small", "medium", "large", "xlarge"];
 const ACTIVE_PAGES: &[&str] = &[
     "navigator",
     "dashboard",
-    "personal",
     "remote",
     "settings",
 ];
@@ -1252,6 +1257,70 @@ fn focus_app_window() -> bool {
     false
 }
 
+/// The handle of the largest visible top-level window of this process
+/// (batch 157). The file picker is owned by that window, so it opens in
+/// front of the app instead of behind it.
+///
+/// The enumeration is the one of [`focus_app_window`]: the biggest
+/// visible window of the process is the main window. `Process::main_window_handle`
+/// is not used on purpose — it lands on the 15x15 tray window.
+#[cfg(target_os = "windows")]
+fn app_window_handle() -> isize {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible,
+    };
+
+    struct Search {
+        pid: u32,
+        best: Option<(HWND, i64)>,
+    }
+
+    unsafe extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> i32 {
+        let search = &mut *(lparam as *mut Search);
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        if pid != search.pid || IsWindowVisible(hwnd) == 0 {
+            return 1;
+        }
+        let mut rect = RECT {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        };
+        if GetWindowRect(hwnd, &mut rect) != 0 {
+            let area = (rect.right - rect.left) as i64 * (rect.bottom - rect.top) as i64;
+            if area > 0 {
+                match search.best {
+                    Some((_, best_area)) if best_area >= area => {}
+                    _ => search.best = Some((hwnd, area)),
+                }
+            }
+        }
+        1
+    }
+
+    let mut search = Search {
+        pid: std::process::id(),
+        best: None,
+    };
+    unsafe {
+        EnumWindows(Some(visit), &mut search as *mut Search as LPARAM);
+    }
+
+    match search.best {
+        Some((hwnd, _)) => hwnd as isize,
+        None => 0,
+    }
+}
+
+/// The handle of the main window, or `0` when there is none.
+#[cfg(not(target_os = "windows"))]
+fn app_window_handle() -> isize {
+    0
+}
+
 /// Opens a Windows settings URI through the shell (batch 127).
 #[cfg(target_os = "windows")]
 fn open_windows_settings(uri: &str) -> bool {
@@ -2103,6 +2172,262 @@ fn drive_entries() -> Vec<DriveEntry> {
     }
 }
 
+/// Mapped network drives of the settings card (batch 165): the same filter as
+/// the Vue section (`drive_type == "Network"`). A failure leaves the card in
+/// its empty state.
+fn network_drive_rows() -> Vec<NetworkDriveRow> {
+    match crate::dir_reader::get_system_drives_blocking() {
+        Ok(drives) => drives
+            .into_iter()
+            .filter(|drive| drive.drive_type == "Network")
+            .map(|drive| {
+                let trimmed_file_system = drive.file_system.trim();
+                let file_system = if trimmed_file_system.is_empty() {
+                    "未知文件系统".to_string()
+                }
+                else {
+                    trimmed_file_system.to_string()
+                };
+                NetworkDriveRow {
+                    name: drive_display_name(&drive.name, &drive.mount_point).into(),
+                    path: drive.path.as_str().into(),
+                    mount_point: drive.mount_point.as_str().into(),
+                    detail: format!(
+                        "{} · 可用 {} / 共 {}",
+                        file_system,
+                        format_size(drive.available_space),
+                        format_size(drive.total_space)
+                    )
+                    .into(),
+                }
+            })
+            .collect(),
+        Err(error) => {
+            eprintln!("[native-ui] network drives listing failed: {error}");
+            Vec::new()
+        }
+    }
+}
+
+/// Fills both drive models of the shell: the rail hover panel (batch 152) and
+/// the network drives card of the settings page (batch 165). It runs at
+/// start-up and after a mount, an unmount or a manual refresh.
+fn refresh_drive_models(app: &AppShell) {
+    let drives = drive_entries();
+    app.set_drive_count(drives.len() as i32);
+    app.set_drive_entries(slint::ModelRc::new(slint::VecModel::<DriveEntry>::from(drives)));
+
+    let network = network_drive_rows();
+    app.set_network_drive_count(network.len() as i32);
+    app.set_network_drives(slint::ModelRc::new(slint::VecModel::<NetworkDriveRow>::from(network)));
+}
+
+/// Maps one scanned LAN share to the row of the mount dialog (batch 165). A
+/// host-only entry (no share listed) keeps the share empty so picking it
+/// fills the host and leaves the share name to the user.
+fn network_share_row(entry: crate::dir_reader::NetworkShareEntry) -> NetworkShareRow {
+    let host = entry.host;
+    let share = entry.share.unwrap_or_default();
+    let title = if share.is_empty() {
+        format!("\\\\{host}")
+    }
+    else {
+        format!("\\\\{host}\\{share}")
+    };
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(name) = entry.host_name {
+        let trimmed = name.trim();
+        if !trimmed.is_empty() {
+            parts.push(format!("计算机名 {trimmed}"));
+        }
+    }
+    if let Some(remark) = entry.remark {
+        let trimmed = remark.trim();
+        if !trimmed.is_empty() {
+            parts.push(trimmed.to_string());
+        }
+    }
+    if share.is_empty() {
+        parts.push("未列出共享，请手动填写共享名".to_string());
+    }
+    let detail = parts.join(" · ");
+    NetworkShareRow {
+        host: host.into(),
+        share: share.into(),
+        title: title.into(),
+        detail: detail.into(),
+    }
+}
+
+/// Opens the "添加网络驱动器" dialog (batch 165) with clean fields and starts
+/// the share scan right away.
+fn open_network_mount(app: &AppShell) {
+    app.set_network_mount_error("".into());
+    app.set_network_mount_host("".into());
+    app.set_network_mount_share("".into());
+    app.set_network_mount_drive("".into());
+    app.set_network_mount_user("".into());
+    app.set_network_mount_password("".into());
+    app.set_network_mount_busy(false);
+    app.set_network_scan_running(false);
+    app.set_network_scan_message("".into());
+    app.set_network_scan_count(0);
+    app.set_network_scan_entries(slint::ModelRc::new(slint::VecModel::<NetworkShareRow>::from(
+        Vec::new(),
+    )));
+    app.set_network_mount_visible(true);
+    start_network_scan(app);
+}
+
+/// Scans the LAN shares on a worker thread and fills the result list. The scan
+/// can take several seconds, so the window stays responsive; the running flag
+/// keeps a second scan out while the first one is still going.
+fn start_network_scan(app: &AppShell) {
+    if app.get_network_scan_running() {
+        return;
+    }
+    app.set_network_scan_running(true);
+    app.set_network_scan_message("正在扫描局域网共享…".into());
+    let weak = app.as_weak();
+    std::thread::spawn(move || {
+        let entries = crate::dir_reader::scan_network_shares_blocking();
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let rows = entries
+                .into_iter()
+                .map(network_share_row)
+                .collect::<Vec<NetworkShareRow>>();
+            let count = rows.len() as i32;
+            app.set_network_scan_running(false);
+            app.set_network_scan_entries(slint::ModelRc::new(
+                slint::VecModel::<NetworkShareRow>::from(rows),
+            ));
+            app.set_network_scan_count(count);
+            let message = if count == 0 {
+                "没有找到可用的共享主机。可以手动填写主机与共享名。".to_string()
+            }
+            else {
+                format!("找到 {count} 个共享位置，点击一条可以自动填入。")
+            };
+            app.set_network_scan_message(message.into());
+        });
+    });
+}
+
+/// Picking a scanned row fills the host and the share name of the dialog.
+fn network_share_picked(app: &AppShell, host: &str, share: &str) {
+    app.set_network_mount_host(host.into());
+    app.set_network_mount_share(share.into());
+    app.set_network_mount_error("".into());
+}
+
+/// Reads the fields back and mounts the SMB share on a worker thread. A
+/// failure keeps the dialog open with the real error of the system and keeps
+/// what the user typed, so a typo in the share name does not cost the form.
+fn save_network_mount(app: &AppShell, state: &Arc<Mutex<NavState>>) {
+    if app.get_network_mount_busy() {
+        return;
+    }
+    let host = app.get_network_mount_host().trim().to_string();
+    let share = app.get_network_mount_share().trim().to_string();
+    let drive = app.get_network_mount_drive().trim().to_string();
+    let user = app.get_network_mount_user().trim().to_string();
+    let password = app.get_network_mount_password().to_string();
+
+    if host.is_empty() {
+        app.set_network_mount_error("请填写主机名称或 IP 地址。".into());
+        return;
+    }
+    if share.is_empty() {
+        app.set_network_mount_error("请填写共享名。".into());
+        return;
+    }
+
+    let params = crate::dir_reader::NetworkShareParams {
+        protocol: "smb".to_string(),
+        host,
+        port: None,
+        username: if user.is_empty() { None } else { Some(user) },
+        password: if password.is_empty() { None } else { Some(password) },
+        remote_path: share.clone(),
+        mount_name: share.clone(),
+        drive_letter: if drive.is_empty() { None } else { Some(drive) },
+    };
+    app.set_network_mount_error("".into());
+    app.set_network_mount_busy(true);
+    let weak = app.as_weak();
+    let state = state.clone();
+    let share_for_message = share.clone();
+    std::thread::spawn(move || {
+        let result = crate::dir_reader::mount_network_share_blocking(params);
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            app.set_network_mount_busy(false);
+            match result {
+                Ok(letter) => {
+                    app.set_network_mount_error("".into());
+                    app.set_network_mount_password("".into());
+                    app.set_network_mount_visible(false);
+                    refresh_drive_models(&app);
+                    let trimmed_letter = letter.trim().trim_end_matches(':').to_string();
+                    let message = if trimmed_letter.is_empty() {
+                        format!("{share_for_message} 已挂载。")
+                    }
+                    else {
+                        format!("{share_for_message} 已映射为 {trimmed_letter}: 盘。")
+                    };
+                    push_toast(&app, &state, "已挂载网络驱动器", &message, "success");
+                }
+                Err(message) => {
+                    app.set_network_mount_error(message.into());
+                    // The drive list may still change on a failed attempt
+                    // (a half-made mapping is cleaned by the backend), so the
+                    // card is refreshed as well.
+                    refresh_drive_models(&app);
+                }
+            }
+        });
+    });
+}
+
+/// Unmaps a network drive on a worker thread and refreshes the card.
+fn unmount_network_drive(
+    app: &AppShell,
+    state: &Arc<Mutex<NavState>>,
+    path: String,
+    mount_point: String,
+) {
+    let weak = app.as_weak();
+    let state = state.clone();
+    let mount_point_for_message = mount_point.clone();
+    std::thread::spawn(move || {
+        let result = crate::dir_reader::disconnect_drive_blocking(
+            path,
+            mount_point,
+            "Network".to_string(),
+        );
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            refresh_drive_models(&app);
+            match result {
+                Ok(()) => {
+                    let message = format!("{mount_point_for_message} 已断开。");
+                    push_toast(&app, &state, "已卸载网络驱动器", &message, "success");
+                }
+                Err(message) => {
+                    push_toast(&app, &state, "卸载失败", &message, "error");
+                }
+            }
+        });
+    });
+}
+
 /// Opens the drive picked in the hover panel. The navigator page takes the
 /// path through the same door as a folder entry: the address bar draft is
 /// dropped first, then the page switches and navigates.
@@ -2116,6 +2441,2281 @@ fn open_drive(ui: &AppShell, state: &Arc<Mutex<NavState>>, path: &str) {
         return;
     }
     navigate_to(ui, state, target);
+}
+
+/// One personal directory of the profile hover panel (batch 153). It is the
+/// Rust side twin of the `PersonalEntry` model of the Slint side.
+#[derive(Clone, Debug, PartialEq)]
+struct PersonalDir {
+    id: String,
+    title: String,
+    path: String,
+    icon_kind: String,
+}
+
+/// The built-in personal directories (batch 153). The order, the names and the
+/// icons follow the Vue panel
+/// (`src/modules/home/composables/use-user-directories.ts`).
+const PERSONAL_BUILTINS: &[(&str, &str, &str)] = &[
+    ("home", "首页", "home"),
+    ("desktop", "桌面", "desktop"),
+    ("downloads", "下载", "download"),
+    ("documents", "文件", "document"),
+    ("pictures", "图片", "picture"),
+    ("videos", "视频", "video"),
+    ("music", "音乐", "music"),
+];
+
+/// The default directory of a built-in personal directory. A directory the
+/// system does not know is skipped, like the Vue build does.
+fn default_personal_path(id: &str) -> Option<std::path::PathBuf> {
+    match id {
+        "home" => dirs::home_dir(),
+        "desktop" => dirs::desktop_dir(),
+        "downloads" => dirs::download_dir(),
+        "documents" => dirs::document_dir(),
+        "pictures" => dirs::picture_dir(),
+        // The `dirs` crate knows no video and no music folder on Windows, but
+        // Explorer does: they are known folders of the shell. The Vue build
+        // asks Tauri for them (`@tauri-apps/api/path`), so the native shell
+        // asks the registry as well — otherwise the panel would be missing
+        // two rows.
+        "videos" => windows_known_folder(WINDOWS_FOLDER_VIDEOS, "Videos").or_else(dirs::video_dir),
+        "music" => windows_known_folder(WINDOWS_FOLDER_MUSIC, "Music").or_else(dirs::audio_dir),
+        _ => None,
+    }
+}
+
+/// The known folder ids of the Windows shell for the video and the music
+/// folder (the `User Shell Folders` key of the registry).
+const WINDOWS_FOLDER_VIDEOS: &str = "{18989B1D-99B5-455B-841C-AB7C74E4DDFC}";
+const WINDOWS_FOLDER_MUSIC: &str = "{4BD8D571-6D19-48D3-BE97-422220080E43}";
+
+/// Reads a known folder of the current user. Windows knows the video and the
+/// music folder as "known folders" of the shell: the path is in the registry
+/// (`User Shell Folders`) when the folder was redirected, and in the profile
+/// directory when nothing was. The Vue build asks Tauri for the same folders,
+/// so the native shell has to answer with the same paths.
+#[cfg(windows)]
+fn windows_known_folder(folder_id: &str, folder_name: &str) -> Option<std::path::PathBuf> {
+    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::RegKey;
+
+    let current_user = RegKey::predef(HKEY_CURRENT_USER);
+    if let Ok(key) = current_user.open_subkey(
+        r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
+    ) {
+        if let Ok(value) = key.get_value::<String, _>(folder_id) {
+            let expanded = expand_windows_placeholders(&value);
+            if !expanded.trim().is_empty() {
+                return Some(std::path::PathBuf::from(expanded));
+            }
+        }
+    }
+    // Nothing was redirected: the shell answers with the folder of the profile
+    // directory, even when the folder does not exist yet.
+    let profile = std::env::var_os("USERPROFILE")?;
+    let mut path = std::path::PathBuf::from(profile);
+    path.push(folder_name);
+    Some(path)
+}
+
+#[cfg(not(windows))]
+fn windows_known_folder(_folder_id: &str, _folder_name: &str) -> Option<std::path::PathBuf> {
+    None
+}
+
+/// Expands the `%NAME%` placeholders of a Windows path template.
+fn expand_windows_placeholders(value: &str) -> String {
+    let mut expanded = value.to_string();
+    for name in ["USERPROFILE", "OneDrive", "HOMEDRIVE", "HOMEPATH"] {
+        if let Ok(replacement) = std::env::var(name) {
+            expanded = expanded.replace(&format!("%{name}%"), &replacement);
+        }
+    }
+    expanded
+}
+
+/// The paths are shown with forward slashes, like the Vue build does
+/// (`normalizePath` turns the Windows separators into slashes).
+fn normalize_display_path(path: &str) -> String {
+    if cfg!(windows) {
+        path.replace('\\', "/")
+    }
+    else {
+        path.to_string()
+    }
+}
+
+/// Which icon a personal directory row shows. The Vue panel names the Lucide
+/// icon component, the native shell has its own set.
+fn personal_icon_kind(icon: &str) -> &'static str {
+    match icon {
+        "HomeIcon" => "home",
+        "MonitorIcon" => "desktop",
+        "DownloadIcon" => "download",
+        "FileTextIcon" => "document",
+        "ImageIcon" => "picture",
+        "VideoIcon" => "video",
+        "MusicIcon" => "music",
+        _ => "folder",
+    }
+}
+
+/// Builds the rows of the profile panel: the built-in directories first, then
+/// the custom ones. `customizations` is the `userDirectories` object of
+/// `user-settings.json`, `order` its `userDirectoryOrder`. The rules are the
+/// ones of the Vue panel (`use-user-directories.ts`).
+fn build_personal_entries(
+    builtins: &[PersonalDir],
+    customizations: &serde_json::Map<String, serde_json::Value>,
+    order: &[String],
+) -> Vec<PersonalDir> {
+    let mut directories: Vec<PersonalDir> = Vec::new();
+
+    for builtin in builtins {
+        let customization = customizations.get(&builtin.id);
+        if customization
+            .and_then(|value| value.get("deleted"))
+            .and_then(serde_json::Value::as_bool)
+            == Some(true)
+        {
+            continue;
+        }
+        let title = customization
+            .and_then(|value| value.get("title"))
+            .and_then(serde_json::Value::as_str)
+            .filter(|text| !text.trim().is_empty())
+            .unwrap_or(builtin.title.as_str());
+        let path = customization
+            .and_then(|value| value.get("path"))
+            .and_then(serde_json::Value::as_str)
+            .filter(|text| !text.trim().is_empty())
+            .map(normalize_display_path)
+            .unwrap_or_else(|| normalize_display_path(builtin.path.as_str()));
+        let icon_kind = customization
+            .and_then(|value| value.get("icon"))
+            .and_then(serde_json::Value::as_str)
+            .filter(|text| !text.trim().is_empty())
+            .map(personal_icon_kind)
+            .unwrap_or(builtin.icon_kind.as_str());
+        directories.push(PersonalDir {
+            id: builtin.id.clone(),
+            title: title.to_string(),
+            path: path.to_string(),
+            icon_kind: icon_kind.to_string(),
+        });
+    }
+
+    // The custom entries follow, in the order they appear in the settings.
+    for (id, customization) in customizations {
+        if PERSONAL_BUILTINS
+            .iter()
+            .any(|(builtin, _, _)| *builtin == id.as_str())
+        {
+            continue;
+        }
+        if customization
+            .get("deleted")
+            .and_then(serde_json::Value::as_bool)
+            == Some(true)
+        {
+            continue;
+        }
+        let Some(path) = customization
+            .get("path")
+            .and_then(serde_json::Value::as_str)
+            .filter(|text| !text.trim().is_empty())
+            .map(normalize_display_path)
+        else {
+            continue;
+        };
+        let title = customization
+            .get("title")
+            .and_then(serde_json::Value::as_str)
+            .filter(|text| !text.trim().is_empty())
+            .unwrap_or(id.as_str());
+        let icon_kind = customization
+            .get("icon")
+            .and_then(serde_json::Value::as_str)
+            .filter(|text| !text.trim().is_empty())
+            .map(personal_icon_kind)
+            .unwrap_or("folder");
+        directories.push(PersonalDir {
+            id: id.clone(),
+            title: title.to_string(),
+            path: path.to_string(),
+            icon_kind: icon_kind.to_string(),
+        });
+    }
+
+    apply_personal_order(directories, order)
+}
+
+/// Reorders the rows the way the Vue panel does
+/// (`src/modules/home/utils/personal-directory-order.ts`): the ids named in
+/// `order` come first in that order, the rows that are not named keep their
+/// relative order and follow, unknown ids are ignored.
+fn apply_personal_order(directories: Vec<PersonalDir>, order: &[String]) -> Vec<PersonalDir> {
+    if order.is_empty() {
+        return directories;
+    }
+    let mut used = vec![false; directories.len()];
+    let mut ordered: Vec<PersonalDir> = Vec::with_capacity(directories.len());
+    for id in order {
+        if let Some(index) = directories.iter().position(|directory| &directory.id == id) {
+            if !used[index] {
+                used[index] = true;
+                ordered.push(directories[index].clone());
+            }
+        }
+    }
+    for (index, directory) in directories.iter().enumerate() {
+        if !used[index] {
+            ordered.push(directory.clone());
+        }
+    }
+    ordered
+}
+
+/// Reads the personal directories of the profile panel: the built-in ones with
+/// the customizations of `user-settings.json` and the order the user dragged
+/// them into.
+fn personal_directory_entries() -> Vec<PersonalDir> {
+    let builtins: Vec<PersonalDir> = PERSONAL_BUILTINS
+        .iter()
+        .filter_map(|(id, title, icon_kind)| {
+            let path = default_personal_path(id)?;
+            Some(PersonalDir {
+                id: (*id).to_string(),
+                title: (*title).to_string(),
+                path: path.to_string_lossy().to_string(),
+                icon_kind: (*icon_kind).to_string(),
+            })
+        })
+        .collect();
+
+    let settings = read_settings_object().unwrap_or_default();
+    let customizations = settings
+        .get("userDirectories")
+        .and_then(serde_json::Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let order: Vec<String> = settings
+        .get("userDirectoryOrder")
+        .and_then(serde_json::Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| item.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    build_personal_entries(&builtins, &customizations, &order)
+}
+
+/// Opens the personal directory picked in the hover panel. The navigator page
+/// takes the path through the same door as a folder entry: the address bar
+/// draft is dropped first, then the page switches and navigates.
+fn open_personal_directory(ui: &AppShell, state: &Arc<Mutex<NavState>>, path: &str) {
+    cancel_combo_draft(ui, state);
+    ui.set_active_page("navigator".into());
+    ui.set_personal_panel_open(false);
+    let target = std::path::Path::new(path);
+    if !target.is_dir() {
+        push_toast(ui, state, "打开失败", "文件夹不可用", "error");
+        return;
+    }
+    navigate_to(ui, state, target);
+}
+
+// ---------------------------------------------------------------------------
+// Remote connections (batch 154): the hover panel of the rail and the page.
+// ---------------------------------------------------------------------------
+
+/// The protocols that belong to the "网盘" section of the hover panel. The
+/// other ones (FTP / FTPS / SFTP) are servers.
+fn remote_is_netdisk(protocol: crate::remote::RemoteProtocol) -> bool {
+    matches!(
+        protocol,
+        crate::remote::RemoteProtocol::BaiduPan
+            | crate::remote::RemoteProtocol::QuarkPan
+            | crate::remote::RemoteProtocol::AliyunPan
+            | crate::remote::RemoteProtocol::OnedrivePan
+    )
+}
+
+/// The icon of a connection row: a cloud for the net disks, a server for the
+/// FTP / FTPS / SFTP connections.
+fn remote_icon_kind(is_netdisk: bool) -> &'static str {
+    if is_netdisk {
+        "cloud"
+    }
+    else {
+        "server"
+    }
+}
+
+/// The text on the right of a connection row: the host and the port of a
+/// server, the host of a net disk.
+fn remote_detail_text(host: &str, port: u16, is_netdisk: bool) -> String {
+    if is_netdisk {
+        host.to_string()
+    }
+    else {
+        format!("{host}:{port}")
+    }
+}
+
+/// The badge next to the name of a connection: "双屏" when the connection has
+/// a local directory (opening it shows the local tree next to the remote
+/// one), empty otherwise.
+fn remote_split_label(local_path: Option<&str>) -> &'static str {
+    match local_path {
+        Some(path) if !path.trim().is_empty() => "双屏",
+        _ => "",
+    }
+}
+
+/// One saved remote connection, as the row of the hover panel and of the
+/// connection list of the remote page.
+fn remote_connection_entry(connection: &crate::remote::RemoteConnection) -> RemoteConnectionEntry {
+    let is_netdisk = remote_is_netdisk(connection.protocol);
+    RemoteConnectionEntry {
+        id: connection.id.clone().into(),
+        name: connection.name.clone().into(),
+        detail: remote_detail_text(&connection.host, connection.port, is_netdisk).into(),
+        icon_kind: remote_icon_kind(is_netdisk).into(),
+        split_label: remote_split_label(connection.local_path.as_deref()).into(),
+    }
+}
+
+/// The saved remote connections, split into the two groups of the hover
+/// panel: the net disks and the servers. The remote page shows the whole
+/// list (the net disks first).
+struct RemoteConnectionGroups {
+    netdisk: Vec<RemoteConnectionEntry>,
+    servers: Vec<RemoteConnectionEntry>,
+    all: Vec<RemoteConnectionEntry>,
+}
+
+/// Reads the connection table and maps it to the rows of the hover panel and
+/// of the remote page. A failure leaves both lists empty: an unreadable
+/// connection file must not take the whole panel down.
+fn load_remote_connections(user_data_dir: &std::path::Path) -> RemoteConnectionGroups {
+    let connections = match crate::remote::load_connections(user_data_dir) {
+        Ok(connections) => connections,
+        Err(error) => {
+            eprintln!("[native-ui] remote connections listing failed: {error}");
+            return RemoteConnectionGroups {
+                netdisk: Vec::new(),
+                servers: Vec::new(),
+                all: Vec::new(),
+            };
+        }
+    };
+    let mut groups = RemoteConnectionGroups {
+        netdisk: Vec::new(),
+        servers: Vec::new(),
+        all: Vec::new(),
+    };
+    for connection in &connections {
+        let entry = remote_connection_entry(connection);
+        if remote_is_netdisk(connection.protocol) {
+            groups.netdisk.push(entry);
+        }
+        else {
+            groups.servers.push(entry);
+        }
+    }
+    groups.all = connections.iter().map(remote_connection_entry).collect();
+    groups
+}
+
+/// The state of the remote page (batch 154): the connection that is open, the
+/// directory that is listed and the rows of the last listing. The refresh
+/// button needs the first two, the click on a row needs the third.
+#[derive(Clone, Debug, Default)]
+struct RemotePageState {
+    connection_id: String,
+    path: String,
+    rows: Vec<RemoteRow>,
+    /// The write action that the name dialog waits for (batch 156).
+    pending: Option<PendingRemoteWrite>,
+    /// The cancel token of the running transfer (batch 158).
+    transfer_cancel: Option<crate::remote::TransferCancel>,
+    /// The conflict decision the conflict dialog is waiting for (batch 158).
+    pending_conflict: Option<std::sync::mpsc::Sender<crate::remote::ConflictDecision>>,
+    /// The host key the dialog is waiting for (batch 162).
+    pending_hostkey: Option<PendingHostKey>,
+}
+
+/// The host key that the host key dialog is asking the user about (batch 162).
+///
+/// The dialog only carries text; the trusted record needs the structured
+/// tuple (host, port, kind) and the connection that has to be retried after
+/// the user trusted the key, so all of it lives here.
+#[derive(Clone, Debug)]
+struct PendingHostKey {
+    connection_id: String,
+    path: String,
+    host: String,
+    port: u16,
+    fingerprint: String,
+    key_type: String,
+    kind: crate::remote::TrustKind,
+    changed: bool,
+}
+
+/// One row of the remote listing: the path, the name and the kind.
+#[derive(Clone, Debug)]
+struct RemoteRow {
+    path: String,
+    name: String,
+    is_dir: bool,
+}
+
+/// The write action that the name dialog waits for (batch 156).
+///
+/// The dialog is opened before the operation is known: the user types the
+/// name first, and only then does the shell decide whether a directory is
+/// created or an entry is renamed.
+#[derive(Clone, Debug)]
+enum PendingRemoteWrite {
+    /// Create a directory in the directory that is open.
+    NewDir { connection_id: String, parent: String },
+    /// Rename the entry that is selected, in place.
+    Rename {
+        connection_id: String,
+        from_path: String,
+        name: String,
+        parent: String,
+    },
+}
+
+/// The modification time of a remote entry, in the local time of the machine.
+fn format_remote_time(millis: u64) -> String {
+    match std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_millis(millis)) {
+        Some(time) => format_local_time(time),
+        None => String::new(),
+    }
+}
+
+/// The rows of the remote listing: the folders first, then the files, both
+/// sorted by name.
+fn remote_file_entries(entries: Vec<crate::remote::RemoteEntry>) -> Vec<RemoteFileEntry> {
+    let mut rows: Vec<RemoteFileEntry> = entries
+        .into_iter()
+        .map(|entry| RemoteFileEntry {
+            name: entry.name.clone().into(),
+            path: entry.path.clone().into(),
+            is_dir: entry.is_dir,
+            size: if entry.is_dir {
+                "—".into()
+            }
+            else {
+                format_size(entry.size).into()
+            },
+            modified: format_remote_time(entry.modified_time).into(),
+        })
+        .collect();
+    rows.sort_by(|left, right| {
+        right
+            .is_dir
+            .cmp(&left.is_dir)
+            .then_with(|| {
+                left.name
+                    .as_str()
+                    .to_lowercase()
+                    .cmp(&right.name.as_str().to_lowercase())
+            })
+    });
+    rows
+}
+
+/// Splits a remote path of the form `<scheme>://<连接 id>/<远端路径>` into the
+/// connection id and the path of the remote directory.
+fn split_remote_url(path: &str) -> Option<(String, String)> {
+    let rest = path.split_once("://")?.1;
+    let (id, tail) = match rest.split_once('/') {
+        Some((id, tail)) => (id, tail),
+        None => (rest, ""),
+    };
+    if id.is_empty() {
+        return None;
+    }
+    Some((id.to_string(), format!("/{tail}")))
+}
+
+/// Opens a remote connection in the remote page and lists the directory it
+/// points at. `remote_path` is `None` for the first opening: the initial
+/// path of the connection is used then.
+fn open_remote_directory(
+    ui: &AppShell,
+    state: &Arc<Mutex<NavState>>,
+    remote_state: &Arc<Mutex<RemotePageState>>,
+    connection_id: &str,
+    remote_path: Option<&str>,
+) {
+    let Some(user_data_dir) = user_data_directory() else {
+        push_toast(ui, state, "打开失败", "找不到用户数据目录。", "error");
+        return;
+    };
+    let Some(app_data_dir) = app_data_base_directory() else {
+        push_toast(ui, state, "打开失败", "找不到应用数据目录。", "error");
+        return;
+    };
+    let connections = match crate::remote::load_connections(&user_data_dir) {
+        Ok(connections) => connections,
+        Err(error) => {
+            push_toast(
+                ui,
+                state,
+                "打开失败",
+                &format!("读取远程连接列表失败：{}", error.message),
+                "error",
+            );
+            return;
+        }
+    };
+    let Some(connection) = connections.iter().find(|item| item.id == connection_id) else {
+        push_toast(ui, state, "打开失败", "这条远程连接已经不在连接列表里了。", "error");
+        return;
+    };
+    let path = match remote_path {
+        Some(path) if !path.trim().is_empty() => path.to_string(),
+        _ => {
+            if connection.initial_path.trim().is_empty() {
+                "/".to_string()
+            }
+            else {
+                connection.initial_path.clone()
+            }
+        }
+    };
+    {
+        let mut guard = remote_state.lock().unwrap();
+        guard.connection_id = connection.id.clone();
+        guard.path = path.clone();
+        guard.rows.clear();
+        // Batch 156: a pending write belongs to the listing it was opened
+        // for.
+        guard.pending = None;
+    }
+    // Batch 156: the selection of the previous listing does not survive a
+    // new one.
+    ui.set_remote_selected_path("".into());
+    // Batch 154: the listing of a connection is shown on the remote page,
+    // so the shell switches to it. Without this the click on a row of the
+    // hover panel would fill the page in the background and the user would
+    // not see anything.
+    ui.set_active_page("remote".into());
+    ui.set_remote_current_name(connection.name.clone().into());
+    ui.set_remote_current_detail(
+        remote_detail_text(&connection.host, connection.port, remote_is_netdisk(connection.protocol)).into(),
+    );
+    ui.set_remote_current_path(path.clone().into());
+    ui.set_remote_status("正在连接…".into());
+    ui.set_remote_busy(true);
+    ui.set_remote_files(slint::ModelRc::new(slint::VecModel::<RemoteFileEntry>::from(
+        Vec::<RemoteFileEntry>::new(),
+    )));
+    ui.set_remote_file_count(0);
+    run_remote_listing(
+        ui,
+        remote_state,
+        connection.protocol,
+        connection.id.clone(),
+        path,
+        user_data_dir,
+        app_data_dir,
+    );
+}
+
+/// A row of the remote listing was activated: a folder is listed, a file is
+/// reported — the native shell does not preview remote files yet.
+fn open_remote_entry(
+    ui: &AppShell,
+    state: &Arc<Mutex<NavState>>,
+    remote_state: &Arc<Mutex<RemotePageState>>,
+    path: &str,
+) {
+    let Some((connection_id, remote_path)) = split_remote_url(path) else {
+        push_toast(ui, state, "打开失败", "这个远程路径无法解析。", "error");
+        return;
+    };
+    let is_dir = {
+        let guard = remote_state.lock().unwrap();
+        guard
+            .rows
+            .iter()
+            .find(|row| row.path == path)
+            .map(|row| row.is_dir)
+    };
+    if is_dir == Some(false) {
+        push_toast(ui, state, "暂不支持", "原生外壳还不能预览远程文件。", "info");
+        return;
+    }
+    open_remote_directory(ui, state, remote_state, &connection_id, Some(&remote_path));
+}
+
+/// Runs the listing of a remote directory on a background thread: the remote
+/// protocols are asynchronous and a slow server must not freeze the window.
+fn run_remote_listing(
+    ui: &AppShell,
+    remote_state: &Arc<Mutex<RemotePageState>>,
+    protocol: crate::remote::RemoteProtocol,
+    connection_id: String,
+    remote_path: String,
+    user_data_dir: std::path::PathBuf,
+    app_data_dir: std::path::PathBuf,
+) {
+    let weak = ui.as_weak();
+    let remote_state = remote_state.clone();
+    std::thread::spawn(move || {
+        use crate::remote::RemoteProvider;
+        let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+            Ok(runtime) => runtime,
+            Err(error) => {
+                finish_remote_listing(
+                    &weak,
+                    &remote_state,
+                    Err(crate::remote::RemoteError::unknown(format!(
+                        "无法启动后台运行时：{error}"
+                    ))),
+                );
+                return;
+            }
+        };
+        let result = runtime.block_on(async {
+            let provider =
+                crate::remote::provider_with_protocol(protocol, &user_data_dir, &app_data_dir).await;
+            provider.read_dir(&connection_id, &remote_path).await
+        });
+        finish_remote_listing(&weak, &remote_state, result);
+    });
+}
+
+/// Writes the outcome of a remote listing back into the remote page.
+fn finish_remote_listing(
+    weak: &slint::Weak<AppShell>,
+    remote_state: &Arc<Mutex<RemotePageState>>,
+    result: Result<Vec<crate::remote::RemoteEntry>, crate::remote::RemoteError>,
+) {
+    let weak = weak.clone();
+    let remote_state = remote_state.clone();
+    let _ = slint::invoke_from_event_loop(move || {
+        let Some(app) = weak.upgrade() else {
+            return;
+        };
+        match result {
+            Ok(entries) => {
+                let listing: Vec<RemoteRow> = entries
+                    .iter()
+                    .map(|entry| RemoteRow {
+                        path: entry.path.clone(),
+                        name: entry.name.clone(),
+                        is_dir: entry.is_dir,
+                    })
+                    .collect();
+                let rows = remote_file_entries(entries);
+                let count = rows.len() as i32;
+                app.set_remote_files(slint::ModelRc::new(slint::VecModel::<RemoteFileEntry>::from(rows)));
+                app.set_remote_file_count(count);
+                app.set_remote_busy(false);
+                app.set_remote_status("".into());
+                // Batch 156: a connection that is open can be written to.
+                app.set_remote_can_write(true);
+                // Batch 155: a successful listing clears the error of the
+                // previous one, so the card does not keep an old failure.
+                app.set_remote_error("".into());
+                let mut guard = remote_state.lock().unwrap();
+                guard.rows = listing;
+            }
+            Err(error) => {
+                app.set_remote_files(slint::ModelRc::new(slint::VecModel::<RemoteFileEntry>::from(
+                    Vec::<RemoteFileEntry>::new(),
+                )));
+                app.set_remote_file_count(0);
+                app.set_remote_busy(false);
+                // Batch 156: a listing that could not be read cannot be
+                // written to either.
+                app.set_remote_can_write(false);
+                // Batch 155: the failure is shown in the card of the
+                // listing, not as an empty directory.
+                let message = rewrite_remote_error_message(&error.message);
+                app.set_remote_error(message.clone().into());
+                app.set_remote_status(format!("读取远程目录失败：{message}").into());
+                let connection_id = {
+                    let mut guard = remote_state.lock().unwrap();
+                    guard.rows.clear();
+                    guard.connection_id.clone()
+                };
+                // Batch 162: a host key failure opens the dialog; the error
+                // stays in the card until the user decides.
+                maybe_open_hostkey_dialog(
+                    &app,
+                    &remote_state,
+                    &connection_id,
+                    &error,
+                    "",
+                );
+            }
+        }
+    });
+}
+
+
+// ---------------------------------------------------------------------------
+// Batch 155: the connection management of the remote page.
+//
+// The form and the confirmation live in the window layer, so the Rust side
+// only has to read the fields back, write them to the disk and report the
+// outcome. The write order is a hard constraint: the encrypted password goes
+// to the disk first, the connection table afterwards (the Vue store does the
+// same). A table that points at a password that was never written is a broken
+// connection whose failure only shows up as an authentication error much
+// later; a cipher without its table entry is only an orphan.
+// ---------------------------------------------------------------------------
+
+/// The protocols the native form can save. The net disks are not in the list:
+/// their credential is a login session, not a password, and they are created
+/// by their own login flow.
+fn remote_protocol_from_form(value: &str) -> Option<crate::remote::RemoteProtocol> {
+    match value {
+        "ftp" => Some(crate::remote::RemoteProtocol::Ftp),
+        "ftps_explicit" => Some(crate::remote::RemoteProtocol::FtpsExplicit),
+        "ftps_implicit" => Some(crate::remote::RemoteProtocol::FtpsImplicit),
+        "sftp" => Some(crate::remote::RemoteProtocol::Sftp),
+        _ => None,
+    }
+}
+
+/// The values of the form of a remote connection, read back from the shell
+/// when the user presses "保存".
+struct RemoteFormInput {
+    edit_id: String,
+    name: String,
+    protocol: String,
+    host: String,
+    port: String,
+    username: String,
+    password: String,
+    initial_path: String,
+    local_path: String,
+    // Batch 166: ticked in the edit form to drop the stored password.
+    clear_password: bool,
+}
+
+/// The shared crate tells the user to save the password again "on the settings
+/// page". The native shell has no such page for remote connections: the form
+/// lives on the remote page. The rewrite happens here, in the native layer, so
+/// the Vue shell keeps its own wording.
+fn rewrite_remote_error_message(message: &str) -> String {
+    message
+        .replace(
+            "请到设置页重新保存一次密码。",
+            "请到「远程位置」页的连接表单里重新保存一次密码。",
+        )
+        .replace(
+            "请到设置页重新填写密码。",
+            "请到「远程位置」页的连接表单里重新填写密码。",
+        )
+}
+
+// ---------------------------------------------------------------------------
+// Batch 156: the write operations on the listing of the remote page.
+//
+// The three operations (create a directory / rename an entry / delete an
+// entry) go through the same provider API that the Vue shell uses:
+// `make_dir`, `rename_path` and `remove_path`. Two rules of that API are
+// load bearing here:
+//
+// - `rename_path` takes the **name**, not a path: the target is derived
+//   from the parent of the source, so a rename can never turn into a move.
+// - `remove_path` has **no recursive mode**: a directory that still has
+//   entries in it is refused by the server, and the refusal is reported as
+//   it is — deleting half of a directory is the worst outcome.
+//
+// Every operation runs on a background thread (the protocols are
+// asynchronous) and the listing is loaded again when it succeeds, so the
+// change is visible without the user hunting for the refresh button.
+// ---------------------------------------------------------------------------
+
+/// What the native shell asks the provider to do.
+#[derive(Clone)]
+enum RemoteWriteAction {
+    /// Create a directory (the path is the full path of the new directory).
+    MakeDir { remote_path: String },
+    /// Rename an entry in place.
+    Rename { from_path: String, new_name: String },
+    /// Delete a file, or a directory **together with everything in it**.
+    ///
+    /// Batch 168: the providers still refuse a non-empty directory; the
+    /// recursion lives in `remote::remove_tree` and the outcome carries its
+    /// report back to the toast.
+    Remove { remote_path: String, is_dir: bool },
+}
+
+/// What the background thread brings back from a write operation.
+///
+/// A directory deletion is the only write that can end **half done**: some
+/// entries went away and some did not. The report of `remote::remove_tree`
+/// is carried back whole so the shell can report both numbers instead of
+/// turning a partial deletion into a plain "deleted" or a plain "failed".
+enum RemoteWriteOutcome {
+    /// A plain write that either worked or did not (file delete, mkdir, rename).
+    Done,
+    /// A recursive directory deletion with its full report.
+    Removed(crate::remote::RemoteRemoveReport),
+}
+
+/// The one-line summary of a directory deletion that removed everything.
+fn removal_success_message(report: &crate::remote::RemoteRemoveReport) -> String {
+    format!("已删除 {} 项。", report.removed)
+}
+
+/// Maps the failures of a partial recursive removal onto the rows of the
+/// failures dialog (batch 170). The order of the report is kept: the dialog
+/// lists the entries in the order the removal met them, and both the path and
+/// the reason are passed through verbatim.
+fn removal_failure_rows(
+    report: &crate::remote::RemoteRemoveReport,
+) -> Vec<RemoteRemoveFailureItem> {
+    report
+        .failures
+        .iter()
+        .map(|failure| RemoteRemoveFailureItem {
+            path: failure.path.clone().into(),
+            message: failure.message.clone().into(),
+        })
+        .collect()
+}
+
+/// The one-line summary of a directory deletion that left entries behind.
+///
+/// The counts come first (so "partly deleted" can never be mistaken for
+/// "deleted"), then the first entry that could not be removed and why.
+/// The whole list goes to stderr; the toast shows one line.
+fn removal_partial_message(report: &crate::remote::RemoteRemoveReport) -> String {
+    match report.first_failure() {
+        Some(failure) => format!(
+            "已删除 {} 项，{} 项没删掉。第一项：{}（{}）",
+            report.removed,
+            report.failures.len(),
+            failure.path,
+            failure.message
+        ),
+        None => removal_success_message(report),
+    }
+}
+
+impl RemoteWriteAction {
+    /// The title of the toast that reports the outcome.
+    fn title(&self) -> &'static str {
+        match self {
+            RemoteWriteAction::MakeDir { .. } => "新建目录",
+            RemoteWriteAction::Rename { .. } => "重命名",
+            RemoteWriteAction::Remove { .. } => "删除",
+        }
+    }
+
+    /// The message of the toast that reports a success.
+    fn success_message(&self) -> String {
+        match self {
+            RemoteWriteAction::MakeDir { .. } => "目录已创建。".to_string(),
+            RemoteWriteAction::Rename { new_name, .. } => {
+                format!("已重命名为「{new_name}」。")
+            }
+            RemoteWriteAction::Remove { .. } => "条目已删除。".to_string(),
+        }
+    }
+}
+
+/// A write operation with everything the background thread needs.
+struct RemoteWriteRequest {
+    connection_id: String,
+    /// The directory that is listed again after the operation.
+    reload_path: String,
+    action: RemoteWriteAction,
+}
+
+/// The row of the listing that is selected, if it is still in the listing.
+fn remote_selected_row(
+    remote_state: &Arc<Mutex<RemotePageState>>,
+    path: &str,
+) -> Option<RemoteRow> {
+    let guard = remote_state.lock().unwrap();
+    guard.rows.iter().find(|row| row.path == path).cloned()
+}
+
+/// The protocol of a saved connection, read from the connection table.
+fn remote_connection_protocol(connection_id: &str) -> Option<crate::remote::RemoteProtocol> {
+    let user_data_dir = user_data_directory()?;
+    let connections = crate::remote::load_connections(&user_data_dir).ok()?;
+    connections
+        .iter()
+        .find(|item| item.id == connection_id)
+        .map(|item| item.protocol)
+}
+
+// ---------------------------------------------------------------------------
+// Batch 162: the host key trust wiring.
+//
+// The backend has three structured errors (HostKeyUnknown / HostKeyChanged)
+// carrying the fingerprint and the expected fingerprint. The shell turns
+// them into a dialog instead of a plain error toast. The trust kind comes
+// from the protocol of the saved connection (SFTP -> ssh, FTPS -> x509);
+// when the protocol is unknown, only the fixed X.509 key type is accepted
+// as a fallback, never guessing SSH from a key_type that is also used by
+// certificate algorithms.
+// ---------------------------------------------------------------------------
+
+/// The trust kind that a saved protocol uses for its host key check.
+fn trust_kind_for_protocol(
+    protocol: crate::remote::RemoteProtocol,
+) -> Option<crate::remote::TrustKind> {
+    use crate::remote::{RemoteProtocol, TrustKind};
+    match protocol {
+        RemoteProtocol::Sftp => Some(TrustKind::Ssh),
+        RemoteProtocol::FtpsExplicit | RemoteProtocol::FtpsImplicit => Some(TrustKind::X509),
+        _ => None,
+    }
+}
+
+/// The host, port and protocol of a saved connection, read from the table.
+fn remote_connection_target(
+    connection_id: &str,
+) -> Option<(String, u16, crate::remote::RemoteProtocol)> {
+    let user_data_dir = user_data_directory()?;
+    let connections = crate::remote::load_connections(&user_data_dir).ok()?;
+    connections
+        .iter()
+        .find(|item| item.id == connection_id)
+        .map(|item| (item.host.clone(), item.port, item.protocol))
+}
+
+/// Opens the host key dialog when `error` is a host key failure.
+fn maybe_open_hostkey_dialog(
+    app: &AppShell,
+    remote_state: &Arc<Mutex<RemotePageState>>,
+    connection_id: &str,
+    error: &crate::remote::RemoteError,
+    fallback_path: &str,
+) -> bool {
+    use crate::remote::{RemoteErrorKind, TrustKind};
+    let changed = match error.kind {
+        RemoteErrorKind::HostKeyUnknown => false,
+        RemoteErrorKind::HostKeyChanged => true,
+        _ => return false,
+    };
+    let Some(fingerprint) = error
+        .fingerprint
+        .clone()
+        .filter(|value| !value.trim().is_empty())
+    else {
+        return false;
+    };
+    let key_type = error.key_type.clone().unwrap_or_default();
+    let Some((host, port, protocol)) = remote_connection_target(connection_id) else {
+        return false;
+    };
+    let kind = match trust_kind_for_protocol(protocol) {
+        Some(kind) => kind,
+        // Only X.509 has a fixed key type, so it is the only safe fallback.
+        None if key_type == "X509" => TrustKind::X509,
+        None => return false,
+    };
+    if host.trim().is_empty() {
+        return false;
+    }
+    let path = {
+        let guard = remote_state.lock().unwrap();
+        if guard.path.trim().is_empty() {
+            fallback_path.to_string()
+        } else {
+            guard.path.clone()
+        }
+    };
+    app.set_remote_hostkey_changed(changed);
+    app.set_remote_hostkey_host(host.clone().into());
+    app.set_remote_hostkey_port(port.to_string().into());
+    app.set_remote_hostkey_fingerprint(fingerprint.clone().into());
+    app.set_remote_hostkey_expected(
+        error
+            .expected_fingerprint
+            .clone()
+            .unwrap_or_default()
+            .into(),
+    );
+    app.set_remote_hostkey_key_type(key_type.clone().into());
+    app.set_remote_hostkey_kind(kind.as_str().into());
+    app.set_remote_hostkey_message(error.message.clone().into());
+    app.set_remote_hostkey_open(true);
+    remote_state.lock().unwrap().pending_hostkey = Some(PendingHostKey {
+        connection_id: connection_id.to_string(),
+        path,
+        host,
+        port,
+        fingerprint,
+        key_type,
+        kind,
+        changed,
+    });
+    true
+}
+
+/// Clears the host key dialog and the pending record.
+fn clear_hostkey_dialog(app: &AppShell, remote_state: &Arc<Mutex<RemotePageState>>) {
+    remote_state.lock().unwrap().pending_hostkey = None;
+    app.set_remote_hostkey_open(false);
+    app.set_remote_hostkey_changed(false);
+    app.set_remote_hostkey_host("".into());
+    app.set_remote_hostkey_port("".into());
+    app.set_remote_hostkey_fingerprint("".into());
+    app.set_remote_hostkey_expected("".into());
+    app.set_remote_hostkey_key_type("".into());
+    app.set_remote_hostkey_kind("".into());
+    app.set_remote_hostkey_message("".into());
+}
+
+/// Formats the "first trusted at" time of a known host record.
+fn format_known_host_time(seconds: u64) -> String {
+    match std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_secs(seconds)) {
+        Some(time) => format_local_time(time),
+        None => String::new(),
+    }
+}
+
+/// Reads remote-known-hosts.json and fills the trusted hosts card.
+fn refresh_known_hosts(app: &AppShell) {
+    let rows = match app_data_base_directory() {
+        Some(app_data_dir) => match crate::remote::load_known_hosts(&app_data_dir) {
+            Ok(entries) => entries
+                .into_iter()
+                .map(|entry| KnownHostRow {
+                    host: entry.host.into(),
+                    port: entry.port as i32,
+                    fingerprint: entry.fingerprint.into(),
+                    key_type: entry.key_type.into(),
+                    added_at: format_known_host_time(entry.added_at).into(),
+                    kind: entry.kind.as_str().into(),
+                })
+                .collect::<Vec<KnownHostRow>>(),
+            Err(_) => Vec::new(),
+        },
+        None => Vec::new(),
+    };
+    let count = rows.len() as i32;
+    app.set_known_hosts(slint::ModelRc::new(slint::VecModel::<KnownHostRow>::from(rows)));
+    app.set_known_host_count(count);
+}
+
+/// The user trusted an unknown host key: write the record, refresh the
+/// settings list and retry the listing that failed.
+fn confirm_remote_hostkey(
+    app: &AppShell,
+    state: &Arc<Mutex<NavState>>,
+    remote_state: &Arc<Mutex<RemotePageState>>,
+) {
+    let pending = {
+        let guard = remote_state.lock().unwrap();
+        guard.pending_hostkey.clone()
+    };
+    let Some(pending) = pending else {
+        clear_hostkey_dialog(app, remote_state);
+        return;
+    };
+    // A changed key is never trusted from this dialog: the old record has to
+    // be deleted first, so the new key is seen as a first-time one.
+    if pending.changed {
+        clear_hostkey_dialog(app, remote_state);
+        return;
+    }
+    let Some(app_data_dir) = app_data_base_directory() else {
+        push_toast(app, state, "信任失败", "找不到应用数据目录。", "error");
+        return;
+    };
+    if pending.host.trim().is_empty() {
+        push_toast(app, state, "信任失败", "不能信任一个没有地址的主机", "error");
+        return;
+    }
+    if !crate::remote::fingerprint_matches_kind(&pending.fingerprint, pending.kind) {
+        push_toast(
+            app,
+            state,
+            "信任失败",
+            crate::remote::fingerprint_shape_hint(pending.kind),
+            "error",
+        );
+        return;
+    }
+    let entry = crate::remote::KnownHostEntry {
+        host: pending.host.clone(),
+        port: pending.port,
+        fingerprint: pending.fingerprint.clone(),
+        key_type: pending.key_type.clone(),
+        added_at: 0,
+        kind: pending.kind,
+    };
+    if let Err(error) = crate::remote::trust_host_key(&app_data_dir, entry) {
+        push_toast(app, state, "信任失败", &error.message, "error");
+        return;
+    }
+    clear_hostkey_dialog(app, remote_state);
+    refresh_known_hosts(app);
+    push_toast(
+        app,
+        state,
+        "已信任主机",
+        &format!("已信任 {}:{}，正在重新连接。", pending.host, pending.port),
+        "success",
+    );
+    open_remote_directory(
+        app,
+        state,
+        remote_state,
+        &pending.connection_id,
+        Some(pending.path.as_str()),
+    );
+}
+
+/// The user forgot one trusted host key: delete only that (host, port, kind)
+/// row and report which of the three outcomes happened.
+fn forget_known_host(
+    app: &AppShell,
+    state: &Arc<Mutex<NavState>>,
+    host: &str,
+    port: i32,
+    kind: &str,
+) {
+    use crate::remote::TrustKind;
+    let kind = match kind {
+        "ssh" => TrustKind::Ssh,
+        "x509" => TrustKind::X509,
+        other => {
+            push_toast(
+                app,
+                state,
+                "删除失败",
+                &format!("不认识的信任类型：{other}"),
+                "error",
+            );
+            return;
+        }
+    };
+    let Ok(port) = u16::try_from(port) else {
+        push_toast(app, state, "删除失败", "端口超出了有效范围。", "error");
+        return;
+    };
+    let Some(app_data_dir) = app_data_base_directory() else {
+        push_toast(app, state, "删除失败", "找不到应用数据目录。", "error");
+        return;
+    };
+    match crate::remote::forget_host_key(&app_data_dir, host, port, kind) {
+        Ok(true) => {
+            refresh_known_hosts(app);
+            push_toast(
+                app,
+                state,
+                "已删除信任记录",
+                &format!("已删除 {}:{port} 的信任记录。", host),
+                "success",
+            );
+        }
+        Ok(false) => {
+            refresh_known_hosts(app);
+            push_toast(
+                app,
+                state,
+                "没有删除",
+                "那条记录本来就不存在。",
+                "warning",
+            );
+        }
+        Err(error) => {
+            push_toast(app, state, "删除失败", &error.message, "error");
+        }
+    }
+}
+
+/// Runs a write operation on the remote listing: the providers are
+/// asynchronous, so the request goes to a background thread.
+fn run_remote_write(
+    ui: &AppShell,
+    state: &Arc<Mutex<NavState>>,
+    remote_state: &Arc<Mutex<RemotePageState>>,
+    request: RemoteWriteRequest,
+    protocol: crate::remote::RemoteProtocol,
+    user_data_dir: std::path::PathBuf,
+    app_data_dir: std::path::PathBuf,
+) {
+    let weak = ui.as_weak();
+    let state = state.clone();
+    let remote_state = remote_state.clone();
+    std::thread::spawn(move || {
+        use crate::remote::RemoteProvider;
+        let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+            Ok(runtime) => runtime,
+            Err(error) => {
+                finish_remote_write(
+                    &weak,
+                    &state,
+                    &remote_state,
+                    request,
+                    Err(crate::remote::RemoteError::unknown(format!(
+                        "无法启动后台运行时：{error}"
+                    ))),
+                );
+                return;
+            }
+        };
+        let result = runtime.block_on(async {
+            let provider =
+                crate::remote::provider_with_protocol(protocol, &user_data_dir, &app_data_dir).await;
+            match &request.action {
+                RemoteWriteAction::MakeDir { remote_path } => provider
+                    .make_dir(&request.connection_id, remote_path)
+                    .await
+                    .map(|()| RemoteWriteOutcome::Done),
+                RemoteWriteAction::Rename { from_path, new_name } => provider
+                    .rename_path(&request.connection_id, from_path, new_name)
+                    .await
+                    .map(|()| RemoteWriteOutcome::Done),
+                // Batch 168: a directory is removed bottom-up by
+                // `remote::remove_tree` (the providers still refuse a
+                // non-empty directory), and the report is kept whole.
+                RemoteWriteAction::Remove {
+                    remote_path,
+                    is_dir: true,
+                } => {
+                    let report = crate::remote::remove_tree(
+                        provider.as_ref(),
+                        &request.connection_id,
+                        remote_path,
+                    )
+                    .await;
+                    Ok(RemoteWriteOutcome::Removed(report))
+                }
+                RemoteWriteAction::Remove {
+                    remote_path,
+                    is_dir: false,
+                } => provider
+                    .remove_path(&request.connection_id, remote_path, false)
+                    .await
+                    .map(|()| RemoteWriteOutcome::Done),
+            }
+        });
+        finish_remote_write(
+            &weak,
+            &state,
+            &remote_state,
+            request,
+            result,
+        );
+    });
+}
+
+/// Batch 176: a removal that finishes while the failure dialog is already
+/// open must add to the list instead of replacing it. Two overlapping
+/// deletions run on separate threads (batch 168), so the second report used
+/// to drop the failures the user was still reading, and its removed counter.
+fn merge_removal_failures(
+    dialog_open: bool,
+    existing: Vec<(String, String)>,
+    existing_removed: i32,
+    report: &crate::remote::RemoteRemoveReport,
+) -> (Vec<(String, String)>, i32) {
+    let fresh: Vec<(String, String)> = report
+        .failures
+        .iter()
+        .map(|failure| (failure.path.clone(), failure.message.clone()))
+        .collect();
+    if dialog_open {
+        let mut rows = existing;
+        rows.extend(fresh);
+        (rows, existing_removed.saturating_add(report.removed as i32))
+    } else {
+        (fresh, report.removed as i32)
+    }
+}
+
+/// Writes the outcome of a write operation back into the remote page.
+fn finish_remote_write(
+    weak: &slint::Weak<AppShell>,
+    state: &Arc<Mutex<NavState>>,
+    remote_state: &Arc<Mutex<RemotePageState>>,
+    request: RemoteWriteRequest,
+    result: Result<RemoteWriteOutcome, crate::remote::RemoteError>,
+) {
+    let weak = weak.clone();
+    let state = state.clone();
+    let remote_state = remote_state.clone();
+    let _ = slint::invoke_from_event_loop(move || {
+        let Some(app) = weak.upgrade() else {
+            return;
+        };
+        match result {
+            Ok(RemoteWriteOutcome::Removed(report)) => {
+                // Batch 168: a directory deletion reports what really
+                // happened. A partial deletion is a warning, never a success:
+                // the user has to know that something is still there.
+                if report.is_complete() {
+                    let message = removal_success_message(&report);
+                    push_toast(&app, &state, request.action.title(), &message, "success");
+                } else {
+                    for failure in &report.failures {
+                        eprintln!(
+                            "[native-ui] remote removal left behind: {} — {}",
+                            failure.path, failure.message
+                        );
+                    }
+                    let message = removal_partial_message(&report);
+                    let title = format!("{}部分失败", request.action.title());
+                    push_toast(&app, &state, &title, &message, "warning");
+                    // Batch 170: the toast only names the first entry, so the
+                    // full list is handed to the scrollable dialog as well.
+                    // Batch 176: a second deletion can finish while this
+                    // dialog is already open; merge its failures in instead of
+                    // replacing the list the user is still reading.
+                    use slint::Model as _;
+                    let model = app.get_remote_remove_failures();
+                    let mut existing = Vec::new();
+                    for index in 0..model.row_count() {
+                        if let Some(item) = model.row_data(index) {
+                            existing.push((item.path.to_string(), item.message.to_string()));
+                        }
+                    }
+                    let (rows, removed) = merge_removal_failures(
+                        app.get_remote_remove_failures_open(),
+                        existing,
+                        app.get_remote_remove_failures_removed(),
+                        &report,
+                    );
+                    let rows: Vec<RemoteRemoveFailureItem> = rows
+                        .into_iter()
+                        .map(|(path, message)| RemoteRemoveFailureItem {
+                            path: path.into(),
+                            message: message.into(),
+                        })
+                        .collect();
+                    app.set_remote_remove_failures(slint::ModelRc::new(
+                        slint::VecModel::<RemoteRemoveFailureItem>::from(rows),
+                    ));
+                    app.set_remote_remove_failures_removed(removed);
+                    app.set_remote_remove_failures_open(true);
+                }
+                // The listing is loaded again, so whatever is left shows up.
+                open_remote_directory(
+                    &app,
+                    &state,
+                    &remote_state,
+                    &request.connection_id,
+                    Some(request.reload_path.as_str()),
+                );
+            }
+            Ok(RemoteWriteOutcome::Done) => {
+                push_toast(
+                    &app,
+                    &state,
+                    request.action.title(),
+                    &request.action.success_message(),
+                    "success",
+                );
+                // The listing is loaded again, so the change is visible.
+                open_remote_directory(
+                    &app,
+                    &state,
+                    &remote_state,
+                    &request.connection_id,
+                    Some(request.reload_path.as_str()),
+                );
+            }
+            Err(error) => {
+                let title = format!("{}失败", request.action.title());
+                let message = rewrite_remote_error_message(&error.message);
+                push_toast(&app, &state, &title, &message, "error");
+                // Batch 162: a host key failure opens the dialog.
+                maybe_open_hostkey_dialog(
+                    &app,
+                    &remote_state,
+                    &request.connection_id,
+                    &error,
+                    &request.reload_path,
+                );
+            }
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Batch 157: the transfer operations of the remote page (upload / download).
+//
+// The two transfers reuse the orchestration of `remote::transfer`
+// (`upload_many` / `download_many`): the recursion, the "do not overwrite"
+// rule and the counters live there and are shared with the Vue build, so
+// there is exactly one implementation of "what does an upload do".
+//
+// Batch 158 adds the two controls that batch 157 left out:
+//
+// - **Cancel.** The transfer receives a `TransferCancel` token; the "取消"
+//   button (or cancelling the conflict dialog) sets it. The orchestration
+//   stops at the next checkpoint; FTP / FTPS / SFTP also stop between
+//   chunks of a file and the half written remote file is deleted.
+// - **Overwrite conflict dialog.** When the target already has an entry
+//   with the same name the transfer thread asks the UI through a
+//   `ConflictResolver`: the dialog offers 跳过 / 覆盖 / 全部覆盖 and the
+//   outcome is recorded as `skipped(user_skipped)` when the user skips.
+//
+// The transfer runs on a background thread (the protocols are
+// asynchronous) and reports its progress through the same event loop hop
+// the write operations use.
+// ---------------------------------------------------------------------------
+
+/// Which way a transfer goes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RemoteTransferDirection {
+    /// Local files → the remote directory that is listed.
+    Upload,
+    /// The selected remote entry → a local directory.
+    Download,
+}
+
+impl RemoteTransferDirection {
+    /// The title of the toast that reports the outcome.
+    fn title(&self) -> &'static str {
+        match self {
+            RemoteTransferDirection::Upload => "上传",
+            RemoteTransferDirection::Download => "下载",
+        }
+    }
+}
+
+/// A transfer with everything the background thread needs.
+struct RemoteTransferRequest {
+    direction: RemoteTransferDirection,
+    connection_id: String,
+    /// The remote directory that is listed again after an upload.
+    remote_dir: String,
+    /// The remote path that is downloaded ("" for an upload).
+    remote_path: String,
+    /// The local paths of an upload (empty for a download).
+    local_paths: Vec<std::path::PathBuf>,
+    /// The local target directory of a download (empty for an upload).
+    local_dir: std::path::PathBuf,
+}
+
+/// The line that the remote page shows while a transfer runs.
+fn format_transfer_progress(
+    direction: RemoteTransferDirection,
+    progress: &crate::remote::TransferProgress,
+) -> String {
+    let files = if progress.files_total > 0 {
+        format!("{}/{} 个文件", progress.files_done, progress.files_total)
+    } else {
+        format!("{} 个文件", progress.files_done)
+    };
+    let bytes = format!(
+        "{} / {}",
+        format_size(progress.bytes_done),
+        format_size(progress.bytes_total)
+    );
+
+    let mut text = format!("{}中 · {files} · {bytes}", direction.title());
+    if !progress.current_path.is_empty() {
+        text.push_str(" · ");
+        text.push_str(&progress.current_path);
+    }
+
+    text
+}
+
+/// The toast that reports the outcome of a transfer.
+fn format_transfer_report(
+    direction: RemoteTransferDirection,
+    report: &crate::remote::RemoteTransferReport,
+) -> (String, String) {
+    let title = if report.cancelled {
+        format!("已取消{}", direction.title())
+    } else {
+        format!("{}完成", direction.title())
+    };
+    let mut message = format!(
+        "已传输 {} 个文件（{}）",
+        report.transferred_files,
+        format_size(report.total_bytes)
+    );
+    if report.transferred_dirs > 0 {
+        message.push_str(&format!("，新建 {} 个目录", report.transferred_dirs));
+    }
+    if !report.skipped.is_empty() {
+        let all_already = report
+            .skipped
+            .iter()
+            .all(|skip| skip.reason == crate::remote::RemoteTransferSkipReason::AlreadyExists);
+        let why = if all_already {
+            "同名文件已存在"
+        } else {
+            "同名文件已存在或你选择了跳过"
+        };
+        message.push_str(&format!("，跳过 {} 项（{why}）", report.skipped.len()));
+    }
+    if !report.failures.is_empty() {
+        message.push_str(&format!("，失败 {} 项", report.failures.len()));
+        if let Some(first) = report.failures.first() {
+            message.push_str(&format!("：{} {}", first.path, first.message));
+        }
+    }
+    if report.cancelled {
+        message.push_str("，已取消");
+    }
+
+    (title, message)
+}
+
+/// Opens the file picker on a background thread and hands the result to
+/// the continuation on the event loop.
+///
+/// The picker owns a modal message loop, so it must not run on the
+/// thread of the Slint event loop — otherwise the whole window freezes
+/// behind the dialog.
+fn pick_paths_in_background(
+    ui: &AppShell,
+    state: &Arc<Mutex<NavState>>,
+    folders: bool,
+    failure_title: &'static str,
+    on_picked: impl Fn(&AppShell, Vec<std::path::PathBuf>) + Send + 'static,
+) {
+    let owner = app_window_handle();
+    let weak = ui.as_weak();
+    let state = state.clone();
+    std::thread::spawn(move || {
+        let picked = if folders {
+            file_picker::pick_folder(owner)
+        } else {
+            file_picker::pick_files(owner)
+        };
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            match picked {
+                Ok(file_picker::PickResult::Picked(paths)) => on_picked(&app, paths),
+                Ok(file_picker::PickResult::Cancelled) => {
+                    // The user closed the dialog: nothing happened, and
+                    // nothing is reported. Batch 158: the "choosing…" state
+                    // must be cleared here, otherwise the page stays stuck
+                    // in "transfer running" with the action buttons hidden.
+                    app.set_remote_progress_text("".into());
+                    app.set_remote_transfer_running(false);
+                }
+                Err(message) => {
+                    app.set_remote_progress_text("".into());
+                    app.set_remote_transfer_running(false);
+                    push_toast(&app, &state, failure_title, &message, "error");
+                }
+            }
+        });
+    });
+}
+
+/// The conflict resolver of the native shell (batch 158).
+///
+/// It is called **on the transfer thread**: it posts the conflict to the
+/// event loop (which opens the dialog), then blocks on a channel until one
+/// of the dialog callbacks answers. The event loop stays free while it
+/// waits, because the transfer lives on its own thread.
+struct NativeConflictResolver {
+    ui: slint::Weak<AppShell>,
+    remote_state: Arc<Mutex<RemotePageState>>,
+}
+
+impl crate::remote::ConflictResolver for NativeConflictResolver {
+    fn resolve(&self, conflict: &crate::remote::ConflictInfo) -> crate::remote::ConflictDecision {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        {
+            let mut guard = self.remote_state.lock().unwrap();
+            guard.pending_conflict = Some(sender);
+        }
+
+        let name = conflict.name.clone();
+        let target = conflict.target_path.clone();
+        let weak = self.ui.clone();
+        let shown = slint::invoke_from_event_loop(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            app.set_remote_conflict_name(name.into());
+            app.set_remote_conflict_target(target.into());
+            app.set_remote_conflict_open(true);
+        });
+        if shown.is_err() {
+            let mut guard = self.remote_state.lock().unwrap();
+            guard.pending_conflict = None;
+            return crate::remote::ConflictDecision::Cancel;
+        }
+
+        // The window closed (sender dropped) or the transfer finished:
+        // either way stop asking and cancel this conflict.
+        receiver
+            .recv()
+            .unwrap_or(crate::remote::ConflictDecision::Cancel)
+    }
+}
+
+/// Hands the answer of the conflict dialog back to the waiting transfer
+/// thread and closes the dialog (batch 158).
+fn answer_remote_conflict(
+    app: &AppShell,
+    remote_state: &Arc<Mutex<RemotePageState>>,
+    decision: crate::remote::ConflictDecision,
+) {
+    let sender = {
+        let mut guard = remote_state.lock().unwrap();
+        guard.pending_conflict.take()
+    };
+    app.set_remote_conflict_open(false);
+    app.set_remote_conflict_name("".into());
+    app.set_remote_conflict_target("".into());
+    if let Some(sender) = sender {
+        let _ = sender.send(decision);
+    }
+}
+
+/// Runs a transfer on a background thread.
+fn run_remote_transfer(
+    ui: &AppShell,
+    state: &Arc<Mutex<NavState>>,
+    remote_state: &Arc<Mutex<RemotePageState>>,
+    request: RemoteTransferRequest,
+    protocol: crate::remote::RemoteProtocol,
+    user_data_dir: std::path::PathBuf,
+    app_data_dir: std::path::PathBuf,
+) {
+    let weak = ui.as_weak();
+    let state = state.clone();
+    let remote_state = remote_state.clone();
+    // Batch 158: the token the "取消" button (and the conflict dialog's
+    // close path) sets. It lives in the page state so the callbacks on the
+    // UI thread can reach the transfer.
+    let cancel = crate::remote::TransferCancel::new();
+    {
+        let mut guard = remote_state.lock().unwrap();
+        guard.transfer_cancel = Some(cancel.clone());
+    }
+    std::thread::spawn(move || {
+        let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+            Ok(runtime) => runtime,
+            Err(error) => {
+                finish_remote_transfer(
+                    &weak,
+                    &state,
+                    &remote_state,
+                    request,
+                    Err(crate::remote::RemoteError::unknown(format!(
+                        "无法启动后台运行时：{error}"
+                    ))),
+                );
+                return;
+            }
+        };
+        let resolver = NativeConflictResolver {
+            ui: weak.clone(),
+            remote_state: remote_state.clone(),
+        };
+        let cancel_token = cancel.clone();
+        let result = runtime.block_on(async {
+            let provider =
+                crate::remote::provider_with_protocol(protocol, &user_data_dir, &app_data_dir).await;
+
+            // The provider reports the progress for every chunk, so the
+            // snapshots are throttled here: a line that would not change
+            // is not worth a hop through the event loop.
+            let progress_weak = weak.clone();
+            let direction = request.direction;
+            let mut last_bytes = 0u64;
+            let mut last_files = 0u64;
+            let mut last_path = String::new();
+            let progress = crate::remote::TransferProgressSink::new(move |snapshot| {
+                let finished = snapshot.bytes_total > 0 && snapshot.bytes_done >= snapshot.bytes_total;
+                let changed = snapshot.files_done != last_files
+                    || snapshot.current_path != last_path
+                    || finished
+                    || snapshot.bytes_done.saturating_sub(last_bytes) >= 64 * 1024;
+                if !changed {
+                    return;
+                }
+                last_bytes = snapshot.bytes_done;
+                last_files = snapshot.files_done;
+                last_path = snapshot.current_path.clone();
+
+                let text = format_transfer_progress(direction, &snapshot);
+                // The closure of the sink is called again and again, so the
+                // handle of the window is cloned instead of moved away.
+                let inner_weak = progress_weak.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(app) = inner_weak.upgrade() else {
+                        return;
+                    };
+                    app.set_remote_progress_text(text.into());
+                });
+            });
+
+            match request.direction {
+                RemoteTransferDirection::Upload => {
+                    // An empty overwrite set: every conflict goes through
+                    // the dialog of batch 158 (never a silent overwrite).
+                    let overwrite = std::collections::HashSet::new();
+                    crate::remote::upload_many_controlled(
+                        provider.as_ref(),
+                        &request.connection_id,
+                        crate::remote::UploadRequest {
+                            local_paths: &request.local_paths,
+                            remote_dir: &request.remote_dir,
+                            overwrite_paths: &overwrite,
+                            progress: Some(progress),
+                        },
+                        crate::remote::TransferOptions {
+                            cancel: Some(cancel_token.clone()),
+                            conflicts: Some(&resolver),
+                        },
+                    )
+                    .await
+                }
+                RemoteTransferDirection::Download => {
+                    let overwrite = std::collections::HashSet::new();
+                    let remote_paths = vec![request.remote_path.clone()];
+                    crate::remote::download_many_controlled(
+                        provider.as_ref(),
+                        &request.connection_id,
+                        crate::remote::DownloadRequest {
+                            remote_paths: &remote_paths,
+                            local_dir: &request.local_dir,
+                            overwrite_paths: &overwrite,
+                            progress: Some(progress),
+                        },
+                        crate::remote::TransferOptions {
+                            cancel: Some(cancel_token.clone()),
+                            conflicts: Some(&resolver),
+                        },
+                    )
+                    .await
+                }
+            }
+        });
+        finish_remote_transfer(
+            &weak,
+            &state,
+            &remote_state,
+            request,
+            result,
+        );
+    });
+}
+
+/// Writes the outcome of a transfer back into the remote page.
+fn finish_remote_transfer(
+    weak: &slint::Weak<AppShell>,
+    state: &Arc<Mutex<NavState>>,
+    remote_state: &Arc<Mutex<RemotePageState>>,
+    request: RemoteTransferRequest,
+    result: Result<crate::remote::RemoteTransferReport, crate::remote::RemoteError>,
+) {
+    let weak = weak.clone();
+    let state = state.clone();
+    let remote_state = remote_state.clone();
+    let _ = slint::invoke_from_event_loop(move || {
+        let Some(app) = weak.upgrade() else {
+            return;
+        };
+        app.set_remote_progress_text("".into());
+        app.set_remote_transfer_running(false);
+        app.set_remote_conflict_open(false);
+        app.set_remote_conflict_name("".into());
+        app.set_remote_conflict_target("".into());
+        {
+            // Drop the token and the reply channel: a conflict that is
+            // still waiting unblocks with "cancel".
+            let mut guard = remote_state.lock().unwrap();
+            guard.transfer_cancel = None;
+            guard.pending_conflict = None;
+        }
+        match result {
+            Ok(report) => {
+                let (title, message) = format_transfer_report(request.direction, &report);
+                let kind = if report.cancelled {
+                    "warning"
+                } else if report.failures.is_empty() {
+                    "success"
+                } else {
+                    "error"
+                };
+                push_toast(&app, &state, &title, &message, kind);
+                // After an upload the listing is loaded again, so the new
+                // files are visible without hunting for the refresh button.
+                if request.direction == RemoteTransferDirection::Upload {
+                    open_remote_directory(
+                        &app,
+                        &state,
+                        &remote_state,
+                        &request.connection_id,
+                        Some(&request.remote_dir),
+                    );
+                }
+            }
+            Err(error) => {
+                let title = format!("{}失败", request.direction.title());
+                let message = rewrite_remote_error_message(&error.message);
+                push_toast(&app, &state, &title, &message, "error");
+                // Batch 162: a host key failure opens the dialog.
+                maybe_open_hostkey_dialog(
+                    &app,
+                    &remote_state,
+                    &request.connection_id,
+                    &error,
+                    &request.remote_dir,
+                );
+            }
+        }
+    });
+}
+
+/// Reads the connection table as a raw JSON document. A missing file is an
+/// empty table, not an error: the first time the remote feature is used there
+/// is no table at all.
+fn read_connections_document(user_data_dir: &std::path::Path) -> Result<serde_json::Value, String> {
+    let path = crate::remote::connections_path_in(user_data_dir);
+    if !path.exists() {
+        return Ok(serde_json::json!({ "connections": [] }));
+    }
+    let raw =
+        std::fs::read_to_string(&path).map_err(|error| format!("读取连接表失败：{error}"))?;
+    if raw.trim().is_empty() {
+        return Ok(serde_json::json!({ "connections": [] }));
+    }
+    let document: serde_json::Value =
+        serde_json::from_str(&raw).map_err(|error| format!("连接表不是合法的 JSON：{error}"))?;
+    if !document.is_object() {
+        return Err("连接表的顶层不是对象。".to_string());
+    }
+    Ok(document)
+}
+
+/// Writes the connection table back. The document goes to a temporary file that
+/// is renamed over the original, so a crash never leaves a half written table
+/// behind.
+fn write_connections_document(
+    user_data_dir: &std::path::Path,
+    document: &serde_json::Value,
+) -> Result<(), String> {
+    let path = crate::remote::connections_path_in(user_data_dir);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| format!("创建连接表目录失败：{error}"))?;
+    }
+    let payload = serde_json::to_string_pretty(document)
+        .map_err(|error| format!("序列化连接表失败：{error}"))?;
+    let temporary = path.with_extension("tmp");
+    std::fs::write(&temporary, payload)
+        .map_err(|error| format!("写入连接表临时文件失败：{error}"))?;
+    std::fs::rename(&temporary, &path).map_err(|error| format!("替换连接表失败：{error}"))?;
+    Ok(())
+}
+
+/// The entries of the connection table. The key is the one the shared crate
+/// reads ("connections"); an unknown top level key is left alone.
+fn connections_entries(
+    document: &mut serde_json::Value,
+) -> Result<&mut Vec<serde_json::Value>, String> {
+    let map = document
+        .as_object_mut()
+        .ok_or_else(|| "连接表的顶层不是对象。".to_string())?;
+    if !map.contains_key("connections") {
+        map.insert(
+            "connections".to_string(),
+            serde_json::Value::Array(Vec::new()),
+        );
+    }
+    let entries = map
+        .get_mut("connections")
+        .ok_or_else(|| "连接表里没有 connections 键。".to_string())?;
+    if !entries.is_array() {
+        return Err("连接表里的 connections 不是数组。".to_string());
+    }
+    entries
+        .as_array_mut()
+        .ok_or_else(|| "连接表里的 connections 不是数组。".to_string())
+}
+
+/// Saves a connection and returns its id.
+fn write_remote_connection(
+    user_data_dir: &std::path::Path,
+    app_data_dir: &std::path::Path,
+    input: &RemoteFormInput,
+) -> Result<String, String> {
+    let protocol = remote_protocol_from_form(input.protocol.trim())
+        .ok_or_else(|| "不支持的协议。".to_string())?;
+    let name = input.name.trim().to_string();
+    if name.is_empty() {
+        return Err("连接名称不能为空。".to_string());
+    }
+    let host = input.host.trim().to_string();
+    if host.is_empty() {
+        return Err("服务器地址不能为空。".to_string());
+    }
+    let port = if input.port.trim().is_empty() {
+        protocol.default_port()
+    }
+    else {
+        let parsed = input
+            .port
+            .trim()
+            .parse::<u16>()
+            .map_err(|_| "端口必须是 1 到 65535 之间的数字。".to_string())?;
+        if parsed == 0 {
+            return Err("端口不能为 0。".to_string());
+        }
+        parsed
+    };
+    let initial_path = if input.initial_path.trim().is_empty() {
+        "/".to_string()
+    }
+    else {
+        crate::remote::normalize_remote_path(input.initial_path.trim())
+            .ok_or_else(|| "初始目录含有不合法的段（不能是 . 或 ..）。".to_string())?
+    };
+    let local_path = {
+        let trimmed = input.local_path.trim();
+        if trimmed.is_empty() {
+            None
+        }
+        else {
+            Some(trimmed.to_string())
+        }
+    };
+
+    // The connection that is edited, if any. Its id is kept, so the cipher of
+    // the connection keeps its key.
+    let existing = if input.edit_id.trim().is_empty() {
+        None
+    }
+    else {
+        let connections = crate::remote::load_connections(user_data_dir)
+            .map_err(|error| format!("读取连接表失败：{error}"))?;
+        let found = connections
+            .into_iter()
+            .find(|connection| connection.id == input.edit_id.trim())
+            .ok_or_else(|| "这条连接已经不在了。".to_string())?;
+        if remote_is_netdisk(found.protocol) {
+            return Err("网盘连接由登录流程创建，请到设置页管理。".to_string());
+        }
+        Some(found)
+    };
+
+    let id = existing
+        .as_ref()
+        .map(|connection| connection.id.clone())
+        .unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string());
+
+    // Batch 166: "clear the saved password" is only meaningful while editing
+    // an existing connection, and it wins over a typed password (same rule as
+    // the `clearPassword` flag of the Vue shell). An empty password field
+    // means "keep the stored password"; a new connection without a password
+    // has no credential at all.
+    let clear_password = input.clear_password && existing.is_some();
+    let password_changed = !clear_password && !input.password.trim().is_empty();
+    let previous_key = existing
+        .as_ref()
+        .and_then(|connection| connection.credential_key.clone());
+    let credential_key = if clear_password {
+        None
+    }
+    else if password_changed {
+        Some(previous_key.clone().unwrap_or_else(|| id.clone()))
+    }
+    else {
+        previous_key.clone()
+    };
+
+    let connection = crate::remote::RemoteConnection {
+        id: id.clone(),
+        name,
+        protocol,
+        host,
+        port,
+        username: input.username.trim().to_string(),
+        initial_path,
+        local_path,
+        proxy: crate::remote::ProxyConfig::Direct,
+        credential_key: credential_key.clone(),
+        // The global search flag follows the connection. It is off by default:
+        // indexing a net disk costs network and API quota.
+        include_in_global_search: existing
+            .as_ref()
+            .map(|connection| connection.include_in_global_search)
+            .unwrap_or(false),
+    };
+    connection
+        .validate()
+        .map_err(|error| format!("连接信息不合法：{}", error.message))?;
+
+    // Write order is a hard constraint. A new password writes the cipher
+    // first, then the table; clearing the password writes the table first,
+    // then removes the cipher. (A cipher without a table entry is harmless;
+    // a table entry pointing at a missing cipher breaks the connection.)
+    //
+    // Batch 166: the cipher belongs in the app data directory — that is the
+    // directory every reader resolves credentials from (`registry::
+    // resolve_connection` and the Tauri commands). Older builds of the native
+    // shell wrote it into the user data directory by mistake; that copy is
+    // removed as a leftover once the real one is in place.
+    if password_changed {
+        let key = credential_key.as_deref().unwrap_or(id.as_str());
+        crate::remote::save_credential(app_data_dir, key, &input.password)
+            .map_err(|error| format!("保存密码失败：{error}"))?;
+        let _ = crate::remote::delete_credential(user_data_dir, key);
+    }
+
+    let mut document = read_connections_document(user_data_dir)?;
+    let serialized =
+        serde_json::to_value(&connection).map_err(|error| format!("序列化连接失败：{error}"))?;
+    {
+        let entries = connections_entries(&mut document)?;
+        let mut replaced = false;
+        for entry in entries.iter_mut() {
+            if entry.get("id").and_then(|value| value.as_str()) == Some(id.as_str()) {
+                *entry = serialized.clone();
+                replaced = true;
+                break;
+            }
+        }
+        if !replaced {
+            entries.push(serialized);
+        }
+    }
+    write_connections_document(user_data_dir, &document)?;
+
+    if clear_password {
+        let mut keys = Vec::new();
+        if let Some(key) = previous_key {
+            keys.push(key);
+        }
+        if !keys.iter().any(|key| key == id.as_str()) {
+            keys.push(id.clone());
+        }
+        for key in keys {
+            delete_credential_from_both_dirs(user_data_dir, app_data_dir, &key);
+        }
+    }
+    Ok(id)
+}
+
+/// Deletes a connection: the entry of the table first, the encrypted password
+/// afterwards.
+///
+/// A cipher that cannot be removed is logged and left alone: without the entry
+/// that pointed at it, it is unreadable data and not a broken connection.
+/// Deletes a cipher from the app data directory (the real one) and from the
+/// user data directory (the leftover of older native shell builds). A cipher
+/// that cannot be removed is logged and left alone.
+fn delete_credential_from_both_dirs(
+    user_data_dir: &std::path::Path,
+    app_data_dir: &std::path::Path,
+    key: &str,
+) {
+    for dir in [app_data_dir, user_data_dir] {
+        if let Err(error) = crate::remote::delete_credential(dir, key) {
+            eprintln!(
+                "[native-ui] the encrypted password of the deleted connection could not be removed: {error}"
+            );
+        }
+    }
+}
+
+fn remove_remote_connection(
+    user_data_dir: &std::path::Path,
+    app_data_dir: &std::path::Path,
+    id: &str,
+) -> Result<(), String> {
+    let mut document = read_connections_document(user_data_dir)?;
+    let mut found = false;
+    let mut removed_key: Option<String> = None;
+    {
+        let entries = connections_entries(&mut document)?;
+        entries.retain(|entry| {
+            let matches = entry.get("id").and_then(|value| value.as_str()) == Some(id);
+            if matches {
+                found = true;
+                removed_key = entry
+                    .get("credentialKey")
+                    .and_then(|value| value.as_str())
+                    .map(|value| value.to_string());
+            }
+            !matches
+        });
+    }
+    if !found {
+        return Err("这条连接已经不在了。".to_string());
+    }
+    write_connections_document(user_data_dir, &document)?;
+
+    let mut keys = Vec::new();
+    if let Some(key) = removed_key {
+        keys.push(key);
+    }
+    if !keys.iter().any(|key| key == id) {
+        keys.push(id.to_string());
+    }
+    for key in keys {
+        delete_credential_from_both_dirs(user_data_dir, app_data_dir, &key);
+    }
+    Ok(())
+}
+
+/// Reads the connection table and pushes it into the three models of the
+/// shell: the hover panel of the rail, the net disk list and the list of the
+/// remote page.
+fn refresh_remote_connection_models(app: &AppShell, user_data_dir: &std::path::Path) {
+    let remote = load_remote_connections(user_data_dir);
+    app.set_remote_count(remote.servers.len() as i32);
+    app.set_remote_entries(slint::ModelRc::new(slint::VecModel::<RemoteConnectionEntry>::from(
+        remote.servers,
+    )));
+    app.set_remote_netdisk_count(remote.netdisk.len() as i32);
+    app.set_remote_netdisk_entries(
+        slint::ModelRc::new(slint::VecModel::<RemoteConnectionEntry>::from(remote.netdisk)),
+    );
+    app.set_remote_connection_count(remote.all.len() as i32);
+    app.set_remote_connections(slint::ModelRc::new(slint::VecModel::<RemoteConnectionEntry>::from(
+        remote.all,
+    )));
+}
+
+/// Opens the form for a new connection.
+fn open_remote_form_new(app: &AppShell) {
+    app.set_remote_form_error("".into());
+    app.set_remote_form_edit_id("".into());
+    app.set_remote_form_name("".into());
+    app.set_remote_form_protocol("sftp".into());
+    app.set_remote_form_host("".into());
+    app.set_remote_form_port("".into());
+    app.set_remote_form_user("".into());
+    app.set_remote_form_password("".into());
+    app.set_remote_form_initial_path("".into());
+    app.set_remote_form_local_path("".into());
+    app.set_remote_form_clear_password(false);
+    app.set_remote_form_can_clear_password(false);
+    app.set_remote_form_title("新建远程连接".into());
+    app.set_remote_form_open(true);
+}
+
+/// Opens the form for a connection that is already saved. The password is not
+/// read back: an empty password field means "keep the stored password".
+fn open_remote_form_edit(
+    app: &AppShell,
+    user_data_dir: &std::path::Path,
+    id: &str,
+) -> Result<(), String> {
+    let connections = crate::remote::load_connections(user_data_dir)
+        .map_err(|error| format!("读取连接表失败：{error}"))?;
+    let connection = connections
+        .into_iter()
+        .find(|connection| connection.id == id)
+        .ok_or_else(|| "这条连接已经不在了。".to_string())?;
+    if remote_is_netdisk(connection.protocol) {
+        return Err("网盘连接由登录流程创建，请到设置页管理。".to_string());
+    }
+    app.set_remote_form_error("".into());
+    app.set_remote_form_edit_id(connection.id.clone().into());
+    app.set_remote_form_name(connection.name.clone().into());
+    app.set_remote_form_protocol(connection.protocol.as_str().into());
+    app.set_remote_form_host(connection.host.clone().into());
+    app.set_remote_form_port(connection.port.to_string().into());
+    app.set_remote_form_user(connection.username.clone().into());
+    app.set_remote_form_password("".into());
+    app.set_remote_form_initial_path(connection.initial_path.clone().into());
+    app.set_remote_form_local_path(connection.local_path.clone().unwrap_or_default().into());
+    app.set_remote_form_clear_password(false);
+    app.set_remote_form_can_clear_password(connection.credential_key.is_some());
+    app.set_remote_form_title("编辑远程连接".into());
+    app.set_remote_form_open(true);
+    Ok(())
+}
+
+/// Reads the form back and saves it. A failure leaves the form open with the
+/// error on it, so the user does not have to type everything again.
+fn save_remote_form(
+    app: &AppShell,
+    state: &Arc<Mutex<NavState>>,
+    user_data_dir: &std::path::Path,
+    app_data_dir: &std::path::Path,
+) {
+    let input = RemoteFormInput {
+        edit_id: app.get_remote_form_edit_id().to_string(),
+        name: app.get_remote_form_name().to_string(),
+        protocol: app.get_remote_form_protocol().to_string(),
+        host: app.get_remote_form_host().to_string(),
+        port: app.get_remote_form_port().to_string(),
+        username: app.get_remote_form_user().to_string(),
+        password: app.get_remote_form_password().to_string(),
+        initial_path: app.get_remote_form_initial_path().to_string(),
+        local_path: app.get_remote_form_local_path().to_string(),
+        clear_password: app.get_remote_form_clear_password(),
+    };
+    match write_remote_connection(user_data_dir, app_data_dir, &input) {
+        Ok(_) => {
+            app.set_remote_form_error("".into());
+            app.set_remote_form_password("".into());
+            app.set_remote_form_clear_password(false);
+            app.set_remote_form_can_clear_password(false);
+            app.set_remote_form_open(false);
+            refresh_remote_connection_models(app, user_data_dir);
+            push_toast(app, state, "已保存", "远程连接已保存。", "success");
+        }
+        Err(message) => {
+            app.set_remote_form_error(message.into());
+        }
+    }
+}
+
+/// Opens the confirmation of the deletion of a connection.
+fn open_remote_delete_confirm(
+    app: &AppShell,
+    user_data_dir: &std::path::Path,
+    id: &str,
+) -> Result<(), String> {
+    let connections = crate::remote::load_connections(user_data_dir)
+        .map_err(|error| format!("读取连接表失败：{error}"))?;
+    let connection = connections
+        .into_iter()
+        .find(|connection| connection.id == id)
+        .ok_or_else(|| "这条连接已经不在了。".to_string())?;
+    app.set_remote_delete_id(connection.id.clone().into());
+    app.set_remote_delete_name(connection.name.clone().into());
+    app.set_remote_delete_open(true);
+    Ok(())
+}
+
+/// Deletes the connection the confirmation is about.
+fn confirm_remote_delete(
+    app: &AppShell,
+    state: &Arc<Mutex<NavState>>,
+    user_data_dir: &std::path::Path,
+    app_data_dir: &std::path::Path,
+) {
+    let id = app.get_remote_delete_id().to_string();
+    app.set_remote_delete_open(false);
+    app.set_remote_delete_id("".into());
+    app.set_remote_delete_name("".into());
+    match remove_remote_connection(user_data_dir, app_data_dir, &id) {
+        Ok(()) => {
+            refresh_remote_connection_models(app, user_data_dir);
+            push_toast(app, state, "已删除", "远程连接已删除。", "success");
+        }
+        Err(message) => {
+            push_toast(app, state, "删除失败", &message, "error");
+        }
+    }
 }
 
 fn run_native_ui(
@@ -2216,11 +4816,38 @@ fn run_native_ui(
     let state = Arc::new(Mutex::new(initial));
     refresh_view(&ui, &state);
 
-    // The drive hover panel (batch 152) shows the drives of the machine. The
-    // list is read once at start-up and stays as is while the window lives.
-    let drives = drive_entries();
-    ui.set_drive_count(drives.len() as i32);
-    ui.set_drive_entries(slint::ModelRc::new(slint::VecModel::<DriveEntry>::from(drives)));
+    // The drive hover panel (batch 152) shows the drives of the machine, and
+    // the network drives card of the settings (batch 165) shows the mapped
+    // shares. Both lists are filled here and refreshed after a mount, an
+    // unmount or a manual refresh.
+    refresh_drive_models(&ui);
+
+    // The personal hover panel (batch 153) shows the personal directories of
+    // the profile: the built-in ones plus the custom ones of the settings.
+    // The list is read once at start-up and stays as is while the window
+    // lives.
+    let personal = personal_directory_entries();
+    ui.set_personal_count(personal.len() as i32);
+    ui.set_personal_entries(slint::ModelRc::new(slint::VecModel::<PersonalEntry>::from(
+        personal
+            .into_iter()
+            .map(|directory| PersonalEntry {
+                id: directory.id.into(),
+                title: directory.title.into(),
+                path: directory.path.into(),
+                icon_kind: directory.icon_kind.into(),
+            })
+            .collect::<Vec<PersonalEntry>>(),
+    )));
+
+    // The remote hover panel and the remote page (batch 154) show the
+    // saved remote connections: the net disks and the servers.
+    let remote_state = Arc::new(Mutex::new(RemotePageState::default()));
+    if let Some(data_dir) = user_data_directory() {
+        refresh_remote_connection_models(&ui, &data_dir);
+    }
+    refresh_known_hosts(&ui);
+    ui.set_remote_status("选一个连接来查看它的内容".into());
 
     // The display options popup carries a snapshot of the current state.
     let options = display_items(&state.lock().unwrap());
@@ -3312,6 +5939,793 @@ fn run_native_ui(
         });
     }
 
+    // ---- personal hover panel (batch 153) ----
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_personal_clicked(move |path| {
+            if let Some(app) = weak.upgrade() {
+                open_personal_directory(&app, &state, path.as_str());
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        // The native shell has no tab strip yet, so a middle click opens the
+        // directory in the navigator page, same as the left click.
+        ui.on_personal_middle_clicked(move |path| {
+            if let Some(app) = weak.upgrade() {
+                open_personal_directory(&app, &state, path.as_str());
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_personal_close_requested(move || {
+            if let Some(app) = weak.upgrade() {
+                app.set_personal_panel_open(false);
+            }
+        });
+    }
+
+    // ---- remote hover panel and remote page (batch 154) ----
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let remote_state = remote_state.clone();
+        ui.on_remote_clicked(move |id| {
+            if let Some(app) = weak.upgrade() {
+                open_remote_directory(&app, &state, &remote_state, id.as_str(), None);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let remote_state = remote_state.clone();
+        // The native shell has no tab strip yet, so a middle click opens the
+        // connection in the remote page, same as the left click.
+        ui.on_remote_middle_clicked(move |id| {
+            if let Some(app) = weak.upgrade() {
+                open_remote_directory(&app, &state, &remote_state, id.as_str(), None);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_remote_settings_clicked(move || {
+            if let Some(app) = weak.upgrade() {
+                app.set_remote_panel_open(false);
+                app.set_active_page("remote".into());
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_remote_add_clicked(move || {
+            if let Some(app) = weak.upgrade() {
+                app.set_remote_panel_open(false);
+                app.set_active_page("remote".into());
+                // Batch 155: the "＋" button of the remote page opens the
+                // form of a new connection.
+                open_remote_form_new(&app);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_remote_form_edit_requested(move |id| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let Some(data_dir) = user_data_directory() else {
+                return;
+            };
+            if let Err(message) = open_remote_form_edit(&app, &data_dir, id.as_str()) {
+                push_toast(&app, &state, "无法编辑这条连接", &message, "error");
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_remote_form_save(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let Some(data_dir) = user_data_directory() else {
+                return;
+            };
+            let Some(app_data_dir) = app_data_base_directory() else {
+                push_toast(&app, &state, "保存失败", "找不到应用数据目录。", "error");
+                return;
+            };
+            save_remote_form(&app, &state, &data_dir, &app_data_dir);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_remote_form_cancel(move || {
+            if let Some(app) = weak.upgrade() {
+                app.set_remote_form_error("".into());
+                app.set_remote_form_password("".into());
+                app.set_remote_form_clear_password(false);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_remote_delete_requested(move |id| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let Some(data_dir) = user_data_directory() else {
+                return;
+            };
+            if let Err(message) = open_remote_delete_confirm(&app, &data_dir, id.as_str()) {
+                push_toast(&app, &state, "无法删除这条连接", &message, "error");
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_remote_delete_confirmed(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let Some(data_dir) = user_data_directory() else {
+                return;
+            };
+            let Some(app_data_dir) = app_data_base_directory() else {
+                push_toast(&app, &state, "删除失败", "找不到应用数据目录。", "error");
+                return;
+            };
+            confirm_remote_delete(&app, &state, &data_dir, &app_data_dir);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_remote_delete_cancelled(move || {
+            if let Some(app) = weak.upgrade() {
+                app.set_remote_delete_id("".into());
+                app.set_remote_delete_name("".into());
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_remote_network_clicked(move || {
+            // Batch 165: the "网络驱动器" item of the remote hover panel opens
+            // the remote category of the settings page, where the drives are
+            // listed and mounted.
+            if let Some(app) = weak.upgrade() {
+                app.set_remote_panel_open(false);
+                app.set_active_page("settings".into());
+                app.set_settings_category("remote".into());
+                refresh_known_hosts(&app);
+                refresh_drive_models(&app);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_remote_close_requested(move || {
+            if let Some(app) = weak.upgrade() {
+                app.set_remote_panel_open(false);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let remote_state = remote_state.clone();
+        ui.on_remote_connection_activated(move |id| {
+            if let Some(app) = weak.upgrade() {
+                open_remote_directory(&app, &state, &remote_state, id.as_str(), None);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let remote_state = remote_state.clone();
+        ui.on_remote_entry_activated(move |path| {
+            if let Some(app) = weak.upgrade() {
+                open_remote_entry(&app, &state, &remote_state, path.as_str());
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let remote_state = remote_state.clone();
+        ui.on_remote_refresh_requested(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let (connection_id, path) = {
+                let guard = remote_state.lock().unwrap();
+                (guard.connection_id.clone(), guard.path.clone())
+            };
+            if connection_id.is_empty() {
+                push_toast(
+                    &app,
+                    &state,
+                    "还没有打开连接",
+                    "先选一个远程连接，再刷新它的目录。",
+                    "info",
+                );
+                return;
+            }
+            open_remote_directory(&app, &state, &remote_state, &connection_id, Some(&path));
+        });
+    }
+
+    // ---- remote write operations (batch 156) ----
+    {
+        let weak = ui.as_weak();
+        ui.on_remote_entry_selected(move |path| {
+            if let Some(app) = weak.upgrade() {
+                app.set_remote_selected_path(path.into());
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let remote_state = remote_state.clone();
+        ui.on_remote_new_dir_requested(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let pending = {
+                let mut guard = remote_state.lock().unwrap();
+                let connection_id = guard.connection_id.clone();
+                let parent = guard.path.clone();
+                if connection_id.is_empty() {
+                    None
+                }
+                else {
+                    let pending = PendingRemoteWrite::NewDir { connection_id, parent };
+                    guard.pending = Some(pending.clone());
+                    Some(pending)
+                }
+            };
+            if pending.is_none() {
+                return;
+            }
+            app.set_remote_name_title("新建目录".into());
+            app.set_remote_name_value("".into());
+            app.set_remote_name_error("".into());
+            app.set_remote_name_open(true);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let remote_state = remote_state.clone();
+        ui.on_remote_rename_requested(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let selected = app.get_remote_selected_path().to_string();
+            if selected.is_empty() {
+                return;
+            }
+            let Some((connection_id, remote_path)) = split_remote_url(&selected) else {
+                return;
+            };
+            let Ok((parent, name)) = crate::remote::split_remote_parent_and_name(&remote_path)
+            else {
+                return;
+            };
+            {
+                let mut guard = remote_state.lock().unwrap();
+                guard.pending = Some(PendingRemoteWrite::Rename {
+                    connection_id,
+                    from_path: remote_path,
+                    name: name.clone(),
+                    parent,
+                });
+            }
+            app.set_remote_name_title("重命名".into());
+            app.set_remote_name_value(name.into());
+            app.set_remote_name_error("".into());
+            app.set_remote_name_open(true);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let remote_state = remote_state.clone();
+        ui.on_remote_delete_entry_requested(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let selected = app.get_remote_selected_path().to_string();
+            if selected.is_empty() {
+                return;
+            }
+            let Some(row) = remote_selected_row(&remote_state, &selected) else {
+                return;
+            };
+            app.set_remote_entry_delete_name(row.name.into());
+            // Batch 168: a folder is removed with everything inside it, so
+            // the confirmation has to say so.
+            app.set_remote_entry_delete_is_dir(row.is_dir);
+            app.set_remote_entry_delete_open(true);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let remote_state = remote_state.clone();
+        ui.on_remote_name_confirmed(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let value = app.get_remote_name_value().to_string();
+            // The name is checked locally: an illegal name must not cost a
+            // second on the network.
+            if let Err(error) = crate::remote::validate_remote_entry_name(&value) {
+                app.set_remote_name_error(error.message.clone().into());
+                return;
+            }
+            let pending = {
+                let mut guard = remote_state.lock().unwrap();
+                guard.pending.take()
+            };
+            let Some(pending) = pending else {
+                return;
+            };
+            let (connection_id, parent, action) = match pending {
+                PendingRemoteWrite::NewDir { connection_id, parent } => {
+                    let remote_path = crate::remote::join_remote_parent_and_name(&parent, &value);
+                    (
+                        connection_id,
+                        parent,
+                        RemoteWriteAction::MakeDir { remote_path },
+                    )
+                }
+                PendingRemoteWrite::Rename {
+                    connection_id,
+                    from_path,
+                    name: _,
+                    parent,
+                } => (
+                    connection_id,
+                    parent,
+                    RemoteWriteAction::Rename {
+                        from_path,
+                        new_name: value,
+                    },
+                ),
+            };
+            let Some(protocol) = remote_connection_protocol(&connection_id) else {
+                push_toast(&app, &state, "操作失败", "找不到这条远程连接的协议。", "error");
+                return;
+            };
+            let Some(user_data_dir) = user_data_directory() else {
+                push_toast(&app, &state, "操作失败", "找不到用户数据目录。", "error");
+                return;
+            };
+            let Some(app_data_dir) = app_data_base_directory() else {
+                push_toast(&app, &state, "操作失败", "找不到应用数据目录。", "error");
+                return;
+            };
+            app.set_remote_name_open(false);
+            app.set_remote_name_error("".into());
+            let request = RemoteWriteRequest {
+                connection_id,
+                reload_path: parent,
+                action,
+            };
+            run_remote_write(
+                &app,
+                &state,
+                &remote_state,
+                request,
+                protocol,
+                user_data_dir,
+                app_data_dir,
+            );
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let remote_state = remote_state.clone();
+        ui.on_remote_name_cancelled(move || {
+            if let Some(app) = weak.upgrade() {
+                app.set_remote_name_error("".into());
+            }
+            let mut guard = remote_state.lock().unwrap();
+            guard.pending = None;
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let remote_state = remote_state.clone();
+        ui.on_remote_entry_delete_confirmed(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let selected = app.get_remote_selected_path().to_string();
+            let Some((connection_id, remote_path)) = split_remote_url(&selected) else {
+                return;
+            };
+            let Ok((parent, _name)) = crate::remote::split_remote_parent_and_name(&remote_path)
+            else {
+                return;
+            };
+            let is_dir = remote_selected_row(&remote_state, &selected)
+                .map(|row| row.is_dir)
+                .unwrap_or(false);
+            let Some(protocol) = remote_connection_protocol(&connection_id) else {
+                push_toast(&app, &state, "删除失败", "找不到这条远程连接的协议。", "error");
+                return;
+            };
+            let Some(user_data_dir) = user_data_directory() else {
+                push_toast(&app, &state, "删除失败", "找不到用户数据目录。", "error");
+                return;
+            };
+            let Some(app_data_dir) = app_data_base_directory() else {
+                push_toast(&app, &state, "删除失败", "找不到应用数据目录。", "error");
+                return;
+            };
+            app.set_remote_entry_delete_open(false);
+            app.set_remote_entry_delete_is_dir(false);
+            let request = RemoteWriteRequest {
+                connection_id,
+                reload_path: parent,
+                action: RemoteWriteAction::Remove { remote_path, is_dir },
+            };
+            run_remote_write(
+                &app,
+                &state,
+                &remote_state,
+                request,
+                protocol,
+                user_data_dir,
+                app_data_dir,
+            );
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_remote_entry_delete_cancelled(move || {
+            if let Some(app) = weak.upgrade() {
+                app.set_remote_entry_delete_name("".into());
+                app.set_remote_entry_delete_is_dir(false);
+            }
+        });
+    }
+
+    // ---- remote transfers (batch 157) ----
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let remote_state = remote_state.clone();
+        ui.on_remote_upload_requested(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let (connection_id, remote_dir) = {
+                let guard = remote_state.lock().unwrap();
+                (guard.connection_id.clone(), guard.path.clone())
+            };
+            if connection_id.is_empty() {
+                push_toast(
+                    &app,
+                    &state,
+                    "上传失败",
+                    "先选一个远程连接，再上传文件。",
+                    "error",
+                );
+                return;
+            }
+            let Some(protocol) = remote_connection_protocol(&connection_id) else {
+                push_toast(&app, &state, "上传失败", "找不到这条远程连接的协议。", "error");
+                return;
+            };
+            let Some(user_data_dir) = user_data_directory() else {
+                push_toast(&app, &state, "上传失败", "找不到用户数据目录。", "error");
+                return;
+            };
+            let Some(app_data_dir) = app_data_base_directory() else {
+                push_toast(&app, &state, "上传失败", "找不到应用数据目录。", "error");
+                return;
+            };
+
+            app.set_remote_progress_text("正在选择要上传的文件…".into());
+            app.set_remote_transfer_running(true);
+
+            let state_for_pick = state.clone();
+            let remote_state_for_pick = remote_state.clone();
+            pick_paths_in_background(
+                &app,
+                &state,
+                false,
+                "上传失败",
+                move |app, paths| {
+                    let request = RemoteTransferRequest {
+                        direction: RemoteTransferDirection::Upload,
+                        connection_id: connection_id.clone(),
+                        remote_dir: remote_dir.clone(),
+                        remote_path: String::new(),
+                        local_paths: paths,
+                        local_dir: std::path::PathBuf::new(),
+                    };
+                    run_remote_transfer(
+                        app,
+                        &state_for_pick,
+                        &remote_state_for_pick,
+                        request,
+                        protocol,
+                        user_data_dir.clone(),
+                        app_data_dir.clone(),
+                    );
+                },
+            );
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let remote_state = remote_state.clone();
+        ui.on_remote_download_requested(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let selected = app.get_remote_selected_path().to_string();
+            if selected.is_empty() {
+                push_toast(
+                    &app,
+                    &state,
+                    "下载失败",
+                    "先选中一个条目，再下载它。",
+                    "error",
+                );
+                return;
+            }
+            let Some((connection_id, remote_path)) = split_remote_url(&selected) else {
+                push_toast(&app, &state, "下载失败", "这个条目不是远程文件。", "error");
+                return;
+            };
+            let Some(protocol) = remote_connection_protocol(&connection_id) else {
+                push_toast(&app, &state, "下载失败", "找不到这条远程连接的协议。", "error");
+                return;
+            };
+            let Some(user_data_dir) = user_data_directory() else {
+                push_toast(&app, &state, "下载失败", "找不到用户数据目录。", "error");
+                return;
+            };
+            let Some(app_data_dir) = app_data_base_directory() else {
+                push_toast(&app, &state, "下载失败", "找不到应用数据目录。", "error");
+                return;
+            };
+
+            app.set_remote_progress_text("正在选择下载位置…".into());
+            app.set_remote_transfer_running(true);
+
+            let state_for_pick = state.clone();
+            let remote_state_for_pick = remote_state.clone();
+            pick_paths_in_background(
+                &app,
+                &state,
+                true,
+                "下载失败",
+                move |app, folders| {
+                    let Some(local_dir) = folders.into_iter().next() else {
+                        return;
+                    };
+                    let request = RemoteTransferRequest {
+                        direction: RemoteTransferDirection::Download,
+                        connection_id: connection_id.clone(),
+                        remote_dir: String::new(),
+                        remote_path: remote_path.clone(),
+                        local_paths: Vec::new(),
+                        local_dir,
+                    };
+                    run_remote_transfer(
+                        app,
+                        &state_for_pick,
+                        &remote_state_for_pick,
+                        request,
+                        protocol,
+                        user_data_dir.clone(),
+                        app_data_dir.clone(),
+                    );
+                },
+            );
+        });
+    }
+
+    // ---- remote transfer cancel + conflict dialog (batch 158) ----
+    {
+        let weak = ui.as_weak();
+        let remote_state = remote_state.clone();
+        ui.on_remote_transfer_cancel_requested(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let token = {
+                let guard = remote_state.lock().unwrap();
+                guard.transfer_cancel.clone()
+            };
+            if let Some(token) = token {
+                token.cancel();
+                app.set_remote_progress_text("正在取消…".into());
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let remote_state = remote_state.clone();
+        ui.on_remote_conflict_skip(move || {
+            if let Some(app) = weak.upgrade() {
+                answer_remote_conflict(&app, &remote_state, crate::remote::ConflictDecision::Skip);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let remote_state = remote_state.clone();
+        ui.on_remote_conflict_overwrite(move || {
+            if let Some(app) = weak.upgrade() {
+                answer_remote_conflict(
+                    &app,
+                    &remote_state,
+                    crate::remote::ConflictDecision::Overwrite,
+                );
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let remote_state = remote_state.clone();
+        ui.on_remote_conflict_overwrite_all(move || {
+            if let Some(app) = weak.upgrade() {
+                answer_remote_conflict(
+                    &app,
+                    &remote_state,
+                    crate::remote::ConflictDecision::OverwriteAll,
+                );
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let remote_state = remote_state.clone();
+        ui.on_remote_conflict_cancelled(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let token = {
+                let guard = remote_state.lock().unwrap();
+                guard.transfer_cancel.clone()
+            };
+            if let Some(token) = token {
+                token.cancel();
+                app.set_remote_progress_text("正在取消…".into());
+            }
+            answer_remote_conflict(&app, &remote_state, crate::remote::ConflictDecision::Cancel);
+        });
+    }
+
+    // ---- host key trust and trusted hosts (batch 162) ----
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        let remote_state = remote_state.clone();
+        ui.on_remote_hostkey_confirmed(move || {
+            if let Some(app) = weak.upgrade() {
+                confirm_remote_hostkey(&app, &state, &remote_state);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let remote_state = remote_state.clone();
+        ui.on_remote_hostkey_cancelled(move || {
+            if let Some(app) = weak.upgrade() {
+                clear_hostkey_dialog(&app, &remote_state);
+            }
+        });
+    }
+    {
+        // Batch 170: dismissing the partial-removal list clears it and
+        // closes the dialog; the warning toast stays until its own timeout.
+        let weak = ui.as_weak();
+        ui.on_remote_remove_failures_dismissed(move || {
+            if let Some(app) = weak.upgrade() {
+                app.set_remote_remove_failures_open(false);
+                app.set_remote_remove_failures(slint::ModelRc::new(
+                    slint::VecModel::<RemoteRemoveFailureItem>::from(Vec::new()),
+                ));
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_known_host_forget(move |host, port, kind| {
+            if let Some(app) = weak.upgrade() {
+                forget_known_host(&app, &state, host.as_str(), port, kind.as_str());
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_known_hosts_refresh(move || {
+            if let Some(app) = weak.upgrade() {
+                refresh_known_hosts(&app);
+            }
+        });
+    }
+
+    // ---- network drives (batch 165) ----
+    {
+        let weak = ui.as_weak();
+        ui.on_network_drives_refresh(move || {
+            if let Some(app) = weak.upgrade() {
+                refresh_drive_models(&app);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_network_drive_unmount(move |path, mount_point| {
+            if let Some(app) = weak.upgrade() {
+                unmount_network_drive(&app, &state, path.to_string(), mount_point.to_string());
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_network_mount_open(move || {
+            if let Some(app) = weak.upgrade() {
+                open_network_mount(&app);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_network_mount_save(move || {
+            if let Some(app) = weak.upgrade() {
+                save_network_mount(&app, &state);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_network_mount_cancel(move || {
+            if let Some(app) = weak.upgrade() {
+                app.set_network_mount_error("".into());
+                app.set_network_mount_password("".into());
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_network_mount_scan_requested(move || {
+            if let Some(app) = weak.upgrade() {
+                start_network_scan(&app);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_network_share_picked(move |host, share| {
+            if let Some(app) = weak.upgrade() {
+                network_share_picked(&app, host.as_str(), share.as_str());
+            }
+        });
+    }
+
     // ---- overlay wiring (batch 118) ----
     {
         let weak = ui.as_weak();
@@ -3732,5 +7146,626 @@ mod tests {
         assert_eq!(drive_icon_kind("Network", true), "network");
         assert_eq!(drive_icon_kind("SSD", true), "removable");
         assert_eq!(drive_icon_kind("SSD", false), "disk");
+    }
+
+    // Batch 153: the personal hover panel builds its rows from the built-in
+    // personal directories plus the customizations of `user-settings.json`.
+    // These tests lock the rules of the Vue build
+    // (src/modules/home/composables/use-user-directories.ts) down.
+
+    fn builtin_dir(id: &str, title: &str, path: &str, icon_kind: &str) -> PersonalDir {
+        PersonalDir {
+            id: id.to_string(),
+            title: title.to_string(),
+            path: path.to_string(),
+            icon_kind: icon_kind.to_string(),
+        }
+    }
+
+    #[test]
+    fn personal_entries_apply_the_customizations_of_the_settings() {
+        let builtins = vec![
+            builtin_dir("home", "首页", "C:/Users/tester", "home"),
+            builtin_dir("pictures", "图片", "C:/Users/tester/Pictures", "picture"),
+        ];
+        let mut customizations = serde_json::Map::new();
+        customizations.insert(
+            "pictures".to_string(),
+            serde_json::json!({ "title": "照片", "path": "G:/photos", "deleted": false }),
+        );
+        customizations.insert(
+            "custom:abc".to_string(),
+            serde_json::json!({ "title": "项目", "path": "D:/work", "icon": "FolderIcon" }),
+        );
+        customizations.insert(
+            "custom:gone".to_string(),
+            serde_json::json!({ "title": "旧的", "path": "D:/old", "deleted": true }),
+        );
+        customizations.insert(
+            "custom:nopath".to_string(),
+            serde_json::json!({ "title": "空的" }),
+        );
+
+        let entries = build_personal_entries(&builtins, &customizations, &[]);
+        let ids: Vec<&str> = entries.iter().map(|entry| entry.id.as_str()).collect();
+        assert_eq!(ids, vec!["home", "pictures", "custom:abc"]);
+
+        let pictures = &entries[1];
+        assert_eq!(pictures.title, "照片");
+        assert_eq!(pictures.path, "G:/photos");
+        assert_eq!(pictures.icon_kind, "picture");
+
+        // A custom entry without a path is skipped, one with a path but no
+        // title falls back to its id.
+        let custom = &entries[2];
+        assert_eq!(custom.title, "项目");
+        assert_eq!(custom.icon_kind, "folder");
+    }
+
+    #[test]
+    fn personal_entries_skip_the_deleted_built_in_directories() {
+        let builtins = vec![
+            builtin_dir("home", "首页", "C:/Users/tester", "home"),
+            builtin_dir("music", "音乐", "C:/Users/tester/Music", "music"),
+        ];
+        let mut customizations = serde_json::Map::new();
+        customizations.insert(
+            "music".to_string(),
+            serde_json::json!({ "deleted": true }),
+        );
+
+        let entries = build_personal_entries(&builtins, &customizations, &[]);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].id, "home");
+    }
+
+    #[test]
+    fn personal_entries_follow_the_dragged_order() {
+        let builtins = vec![
+            builtin_dir("home", "首页", "C:/Users/tester", "home"),
+            builtin_dir("pictures", "图片", "C:/Users/tester/Pictures", "picture"),
+            builtin_dir("music", "音乐", "C:/Users/tester/Music", "music"),
+        ];
+        let mut customizations = serde_json::Map::new();
+        customizations.insert(
+            "custom:abc".to_string(),
+            serde_json::json!({ "title": "项目", "path": "D:/work" }),
+        );
+        // The named rows come first in that order, the rows that are not named
+        // keep their relative order and follow, unknown ids are ignored.
+        let order = vec![
+            "music".to_string(),
+            "custom:abc".to_string(),
+            "missing".to_string(),
+        ];
+
+        let entries = build_personal_entries(&builtins, &customizations, &order);
+        let ids: Vec<&str> = entries.iter().map(|entry| entry.id.as_str()).collect();
+        assert_eq!(ids, vec!["music", "custom:abc", "home", "pictures"]);
+    }
+
+    #[test]
+    fn personal_icon_kind_maps_the_vue_icon_names() {
+        assert_eq!(personal_icon_kind("HomeIcon"), "home");
+        assert_eq!(personal_icon_kind("MonitorIcon"), "desktop");
+        assert_eq!(personal_icon_kind("DownloadIcon"), "download");
+        assert_eq!(personal_icon_kind("FileTextIcon"), "document");
+        assert_eq!(personal_icon_kind("ImageIcon"), "picture");
+        assert_eq!(personal_icon_kind("VideoIcon"), "video");
+        assert_eq!(personal_icon_kind("MusicIcon"), "music");
+        assert_eq!(personal_icon_kind("FolderIcon"), "folder");
+        assert_eq!(personal_icon_kind("WhateverIcon"), "folder");
+    }
+
+    #[test]
+    fn personal_built_in_paths_are_absolute_when_the_system_knows_them() {
+        // A built-in row shows the path the system reports, so the path has to
+        // be an absolute one (the Vue build gets the same from Tauri).
+        for id in [
+            "home",
+            "desktop",
+            "downloads",
+            "documents",
+            "pictures",
+            "videos",
+            "music",
+        ] {
+            if let Some(path) = default_personal_path(id) {
+                assert!(path.is_absolute(), "{id} -> {} is not absolute", path.display());
+            }
+        }
+    }
+
+
+    // Batch 155: the connection table of the native shell. The tests use a
+    // temporary directory as the user data directory, so they never touch the
+    // connections of the machine they run on.
+
+    fn b155_form(name: &str, password: &str) -> RemoteFormInput {
+        RemoteFormInput {
+            edit_id: String::new(),
+            name: name.to_string(),
+            protocol: "sftp".to_string(),
+            host: "example.invalid".to_string(),
+            port: "22".to_string(),
+            username: "guest".to_string(),
+            password: password.to_string(),
+            initial_path: String::new(),
+            local_path: String::new(),
+            clear_password: false,
+        }
+    }
+
+    /// Two sibling directories: `user-data` holds the connection table, the
+    /// root holds the DPAPI vault — the real layout of the app.
+    fn b166_dirs() -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
+        let root = tempfile::tempdir().unwrap();
+        let user_data = root.path().join("user-data");
+        std::fs::create_dir_all(&user_data).unwrap();
+        let app_data = root.path().to_path_buf();
+        (root, user_data, app_data)
+    }
+
+    #[test]
+    fn a_new_connection_lands_in_the_table_and_in_the_cipher() {
+        let (_root, user_data, app_data) = b166_dirs();
+        let id = write_remote_connection(&user_data, &app_data, &b155_form("盒子", "secret"))
+            .expect("保存连接");
+
+        let connections = crate::remote::load_connections(&user_data).expect("读连接表");
+        assert_eq!(connections.len(), 1);
+        assert_eq!(connections[0].id, id);
+        assert_eq!(connections[0].name, "盒子");
+        assert_eq!(connections[0].port, 22);
+        assert_eq!(connections[0].initial_path, "/");
+
+        // Batch 166: the cipher lives in the app data directory, which is
+        // where every reader resolves it from.
+        let cipher = crate::remote::load_credential(&app_data, &id).expect("读密文");
+        assert_eq!(cipher.as_deref(), Some("secret"));
+        assert!(!user_data.join("remote-credentials.json").exists());
+
+        // The kernel resolves the connection from the very same pair of
+        // directories, so the password typed in the native form is usable.
+        let resolved = crate::remote::resolve_connection(&user_data, &app_data, &id)
+            .expect("解析连接");
+        assert_eq!(resolved.password.as_deref(), Some("secret"));
+    }
+
+    #[test]
+    fn an_empty_password_keeps_the_stored_one() {
+        let (_root, user_data, app_data) = b166_dirs();
+        let id = write_remote_connection(&user_data, &app_data, &b155_form("盒子", "secret"))
+            .expect("保存连接");
+
+        let mut form = b155_form("盒子改名", "");
+        form.edit_id = id.clone();
+        write_remote_connection(&user_data, &app_data, &form).expect("改名");
+
+        let cipher = crate::remote::load_credential(&app_data, &id).expect("读密文");
+        assert_eq!(cipher.as_deref(), Some("secret"));
+        let connections = crate::remote::load_connections(&user_data).expect("读连接表");
+        assert_eq!(connections.len(), 1);
+        assert_eq!(connections[0].name, "盒子改名");
+    }
+
+    #[test]
+    fn an_empty_name_is_refused_and_nothing_is_written() {
+        let (_root, user_data, app_data) = b166_dirs();
+        let error = write_remote_connection(&user_data, &app_data, &b155_form("  ", "secret"))
+            .expect_err("空名称必须被拒");
+        assert!(error.contains("名称"));
+        assert!(!crate::remote::connections_path_in(&user_data).exists());
+        assert!(!app_data.join("remote-credentials.json").exists());
+    }
+
+    #[test]
+    fn the_unknown_top_level_keys_of_the_table_survive_a_write() {
+        let (_root, user_data, app_data) = b166_dirs();
+        let path = crate::remote::connections_path_in(&user_data);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, r#"{"connections":[],"schemaVersion":3}"#).unwrap();
+
+        write_remote_connection(&user_data, &app_data, &b155_form("盒子", "")).expect("保存连接");
+
+        let raw = std::fs::read_to_string(&path).unwrap();
+        let document: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(document.get("schemaVersion").and_then(|value| value.as_i64()), Some(3));
+        assert_eq!(
+            document
+                .get("connections")
+                .and_then(|value| value.as_array())
+                .map(|entries| entries.len()),
+            Some(1)
+        );
+    }
+
+    #[test]
+    fn deleting_a_connection_clears_the_table_and_the_cipher() {
+        let (_root, user_data, app_data) = b166_dirs();
+        let id = write_remote_connection(&user_data, &app_data, &b155_form("盒子", "secret"))
+            .expect("保存连接");
+
+        remove_remote_connection(&user_data, &app_data, &id).expect("删除连接");
+
+        let connections = crate::remote::load_connections(&user_data).expect("读连接表");
+        assert!(connections.is_empty());
+        let cipher = crate::remote::load_credential(&app_data, &id).expect("读密文");
+        assert_eq!(cipher, None);
+    }
+
+    #[test]
+    fn clearing_the_password_drops_the_key_and_the_cipher_even_with_a_typed_password() {
+        let (_root, user_data, app_data) = b166_dirs();
+        let id = write_remote_connection(&user_data, &app_data, &b155_form("盒子", "secret"))
+            .expect("保存连接");
+        // A leftover from the older build that wrote ciphers into user-data.
+        crate::remote::save_credential(&user_data, &id, "legacy").expect("写遗留密文");
+
+        let mut form = b155_form("盒子", "typed-but-ignored");
+        form.edit_id = id.clone();
+        form.clear_password = true;
+        write_remote_connection(&user_data, &app_data, &form).expect("清空密码");
+
+        let connections = crate::remote::load_connections(&user_data).expect("读连接表");
+        assert_eq!(connections.len(), 1);
+        assert_eq!(connections[0].credential_key, None);
+        assert_eq!(crate::remote::load_credential(&app_data, &id).expect("读密文"), None);
+        assert_eq!(crate::remote::load_credential(&user_data, &id).expect("读遗留密文"), None);
+    }
+
+    #[test]
+    fn saving_a_new_password_removes_the_legacy_copy_from_the_user_data_directory() {
+        let (_root, user_data, app_data) = b166_dirs();
+        let id = write_remote_connection(&user_data, &app_data, &b155_form("盒子", "secret"))
+            .expect("保存连接");
+        crate::remote::save_credential(&user_data, &id, "legacy").expect("写遗留密文");
+
+        let mut form = b155_form("盒子", "new-secret");
+        form.edit_id = id.clone();
+        write_remote_connection(&user_data, &app_data, &form).expect("改密码");
+
+        assert_eq!(
+            crate::remote::load_credential(&app_data, &id).expect("读密文").as_deref(),
+            Some("new-secret")
+        );
+        assert_eq!(crate::remote::load_credential(&user_data, &id).expect("读遗留密文"), None);
+    }
+
+    #[test]
+    fn the_error_of_a_missing_cipher_points_at_the_remote_page() {
+        let message = rewrite_remote_error_message(
+            "这条连接标记了已保存密码，但本机找不到对应的加密记录。请到设置页重新保存一次密码。（连接：abc）",
+        );
+        assert!(message.contains("「远程位置」页"));
+        assert!(!message.contains("设置页"));
+    }
+
+    #[test]
+    fn remote_netdisk_protocols_are_separated_from_the_servers() {
+        assert!(remote_is_netdisk(crate::remote::RemoteProtocol::BaiduPan));
+        assert!(remote_is_netdisk(crate::remote::RemoteProtocol::QuarkPan));
+        assert!(remote_is_netdisk(crate::remote::RemoteProtocol::AliyunPan));
+        assert!(remote_is_netdisk(crate::remote::RemoteProtocol::OnedrivePan));
+        assert!(!remote_is_netdisk(crate::remote::RemoteProtocol::Ftp));
+        assert!(!remote_is_netdisk(crate::remote::RemoteProtocol::FtpsExplicit));
+        assert!(!remote_is_netdisk(crate::remote::RemoteProtocol::FtpsImplicit));
+        assert!(!remote_is_netdisk(crate::remote::RemoteProtocol::Sftp));
+    }
+
+    #[test]
+    fn remote_detail_shows_the_host_and_the_port_of_a_server() {
+        assert_eq!(remote_detail_text("192.168.1.9", 22, false), "192.168.1.9:22");
+        assert_eq!(remote_detail_text("pan.baidu.com", 443, true), "pan.baidu.com");
+    }
+
+    #[test]
+    fn remote_split_badge_needs_a_local_directory() {
+        assert_eq!(remote_split_label(Some("E:/website_sbt")), "双屏");
+        assert_eq!(remote_split_label(Some("   ")), "");
+        assert_eq!(remote_split_label(None), "");
+    }
+
+    #[test]
+    fn remote_rows_put_the_folders_first() {
+        let entries = vec![
+            crate::remote::RemoteEntry {
+                name: "b.txt".into(),
+                path: "sftp://id/b.txt".into(),
+                is_dir: false,
+                size: 12,
+                modified_time: 0,
+                is_hidden: false,
+                is_symlink: false,
+                entry_id: None,
+                thumbnail_url: None,
+            },
+            crate::remote::RemoteEntry {
+                name: "docs".into(),
+                path: "sftp://id/docs".into(),
+                is_dir: true,
+                size: 0,
+                modified_time: 0,
+                is_hidden: false,
+                is_symlink: false,
+                entry_id: None,
+                thumbnail_url: None,
+            },
+            crate::remote::RemoteEntry {
+                name: "a.txt".into(),
+                path: "sftp://id/a.txt".into(),
+                is_dir: false,
+                size: 3,
+                modified_time: 0,
+                is_hidden: false,
+                is_symlink: false,
+                entry_id: None,
+                thumbnail_url: None,
+            },
+        ];
+        let rows = remote_file_entries(entries);
+        let names: Vec<&str> = rows.iter().map(|row| row.name.as_str()).collect();
+        assert_eq!(names, vec!["docs", "a.txt", "b.txt"]);
+    }
+
+    #[test]
+    fn remote_url_is_split_into_the_connection_and_the_path() {
+        let (id, path) = split_remote_url("sftp://abc123/docs/sub").expect("split");
+        assert_eq!(id, "abc123");
+        assert_eq!(path, "/docs/sub");
+        let (id, path) = split_remote_url("sftp://abc123").expect("split");
+        assert_eq!(id, "abc123");
+        assert_eq!(path, "/");
+        assert!(split_remote_url("not-a-remote-path").is_none());
+    }
+
+    #[test]
+    fn a_remote_write_action_names_its_own_outcome() {
+        let make = RemoteWriteAction::MakeDir {
+            remote_path: "/pub/new".into(),
+        };
+        assert_eq!(make.title(), "新建目录");
+        assert_eq!(make.success_message(), "目录已创建。");
+
+        let rename = RemoteWriteAction::Rename {
+            from_path: "/pub/old".into(),
+            new_name: "new".into(),
+        };
+        assert_eq!(rename.title(), "重命名");
+        assert_eq!(rename.success_message(), "已重命名为「new」。");
+
+        let remove = RemoteWriteAction::Remove {
+            remote_path: "/pub/old".into(),
+            is_dir: true,
+        };
+        assert_eq!(remove.title(), "删除");
+        assert_eq!(remove.success_message(), "条目已删除。");
+    }
+
+    #[test]
+    fn a_directory_removal_reports_both_what_went_and_what_stayed() {
+        let mut report = crate::remote::RemoteRemoveReport::default();
+        report.removed = 4;
+        assert!(report.is_complete());
+        assert_eq!(removal_success_message(&report), "已删除 4 项。");
+
+        report
+            .failures
+            .push(crate::remote::RemoteRemoveFailure {
+                path: "/pub/sub/deep.txt".into(),
+                message: "服务器拒绝删除 /pub/sub/deep.txt".into(),
+            });
+        assert!(!report.is_complete());
+        let text = removal_partial_message(&report);
+        assert!(text.contains("已删除 4 项"), "{text}");
+        assert!(text.contains("1 项没删掉"), "{text}");
+        assert!(text.contains("/pub/sub/deep.txt"), "{text}");
+        assert!(text.contains("服务器拒绝删除"), "{text}");
+    }
+
+    #[test]
+    fn a_partial_removal_lists_every_failure_for_the_ui() {
+        // Batch 170: the dialog must show every entry that stayed behind, in
+        // the order the removal met them, with the path and the reason
+        // passed through verbatim.
+        let report = crate::remote::RemoteRemoveReport {
+            removed: 4,
+            failures: vec![
+                crate::remote::RemoteRemoveFailure {
+                    path: "/pub/sub/deep.txt".into(),
+                    message: "服务器拒绝删除 /pub/sub/deep.txt".into(),
+                },
+                crate::remote::RemoteRemoveFailure {
+                    path: "/pub/sub".into(),
+                    message: "目录里还有未删除的条目。".into(),
+                },
+                crate::remote::RemoteRemoveFailure {
+                    path: "/pub".into(),
+                    message: "远端拒绝了访问：Permission denied".into(),
+                },
+            ],
+        };
+        assert!(!report.is_complete());
+        let rows = removal_failure_rows(&report);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].path.as_str(), "/pub/sub/deep.txt");
+        assert_eq!(rows[0].message.as_str(), "服务器拒绝删除 /pub/sub/deep.txt");
+        assert_eq!(rows[1].path.as_str(), "/pub/sub");
+        assert_eq!(rows[1].message.as_str(), "目录里还有未删除的条目。");
+        assert_eq!(rows[2].path.as_str(), "/pub");
+        assert_eq!(rows[2].message.as_str(), "远端拒绝了访问：Permission denied");
+        assert_eq!(report.removed, 4);
+    }
+
+    #[test]
+    fn a_second_removal_appends_to_the_open_failure_dialog() {
+        // Batch 176: two overlapping deletions both report; the second report
+        // must add to the open dialog instead of replacing its rows.
+        let first = crate::remote::RemoteRemoveReport {
+            removed: 2,
+            failures: vec![crate::remote::RemoteRemoveFailure {
+                path: "/one/a.txt".into(),
+                message: "??????? /one/a.txt".into(),
+            }],
+        };
+        let second = crate::remote::RemoteRemoveReport {
+            removed: 3,
+            failures: vec![
+                crate::remote::RemoteRemoveFailure {
+                    path: "/two/b.txt".into(),
+                    message: "??????? /two/b.txt".into(),
+                },
+                crate::remote::RemoteRemoveFailure {
+                    path: "/two/c.txt".into(),
+                    message: "??????? /two/c.txt".into(),
+                },
+            ],
+        };
+        // Dialog closed: the report replaces whatever was there.
+        let (rows, removed) = merge_removal_failures(false, vec![], 0, &first);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(removed, 2);
+        // Dialog already open: the new failures are appended, counters add up.
+        let (rows, removed) = merge_removal_failures(true, rows, removed, &second);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].0, "/one/a.txt");
+        assert_eq!(rows[1].0, "/two/b.txt");
+        assert_eq!(rows[2].0, "/two/c.txt");
+        assert_eq!(removed, 5);
+        // A fresh dialog starts empty after the user dismissed the old one.
+        let (rows, removed) = merge_removal_failures(false, vec![], 0, &second);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(removed, 3);
+    }
+
+    #[test]
+    fn an_illegal_remote_name_is_refused_before_the_network() {
+        // The name of a new directory and the new name of a renamed entry are
+        // checked locally: an illegal name must never cost a second on the
+        // network and must never reach the server.
+        assert!(crate::remote::validate_remote_entry_name("b156-new").is_ok());
+        assert!(crate::remote::validate_remote_entry_name("").is_err());
+        assert!(crate::remote::validate_remote_entry_name(".").is_err());
+        assert!(crate::remote::validate_remote_entry_name("..").is_err());
+        assert!(crate::remote::validate_remote_entry_name("a/b").is_err());
+        assert!(crate::remote::validate_remote_entry_name("a\\b").is_err());
+        assert!(crate::remote::validate_remote_entry_name("a\u{1}b").is_err());
+    }
+
+    #[test]
+    fn the_progress_line_names_the_direction_the_files_and_the_bytes() {
+        // The line of the header of the listing is the only place where the
+        // user sees a transfer running: it must say which way the transfer
+        // goes, how many files are done and how many bytes are done.
+        let progress = crate::remote::TransferProgress {
+            files_done: 2,
+            files_total: 5,
+            bytes_done: 1024,
+            bytes_total: 4096,
+            current_path: "/pub/a.txt".into(),
+        };
+        let text = format_transfer_progress(RemoteTransferDirection::Upload, &progress);
+        assert!(text.contains("上传"));
+        assert!(text.contains("2/5 个文件"));
+        assert!(text.contains("/pub/a.txt"));
+
+        let download = crate::remote::TransferProgress {
+            files_done: 1,
+            files_total: 1,
+            bytes_done: 10,
+            bytes_total: 10,
+            current_path: String::new(),
+        };
+        let text = format_transfer_progress(RemoteTransferDirection::Download, &download);
+        assert!(text.contains("下载"));
+        assert!(text.contains("1/1 个文件"));
+    }
+
+    #[test]
+    fn the_report_counts_the_files_the_directories_and_the_skipped_entries() {
+        // A skipped entry is NOT a failure: the remote already has a file
+        // with that name. The toast has to say so instead of hiding it.
+        let mut report = crate::remote::RemoteTransferReport::default();
+        report.transferred_files = 3;
+        report.transferred_dirs = 1;
+        report.total_bytes = 2048;
+        report.skipped.push(crate::remote::RemoteTransferSkip::new(
+            "/pub/a.txt",
+            crate::remote::RemoteTransferSkipReason::AlreadyExists,
+        ));
+        let (title, message) = format_transfer_report(RemoteTransferDirection::Upload, &report);
+        assert_eq!(title, "上传完成");
+        assert!(message.contains("3 个文件"));
+        assert!(message.contains("1 个目录"));
+        assert!(message.contains("跳过 1 项"));
+    }
+
+    #[test]
+    fn the_report_of_a_failed_transfer_names_the_first_failure() {
+        let mut report = crate::remote::RemoteTransferReport::default();
+        report.failures.push(crate::remote::RemoteTransferFailure::new(
+            "/pub/b.txt",
+            "写入被拒绝",
+        ));
+        let (title, message) = format_transfer_report(RemoteTransferDirection::Download, &report);
+        assert_eq!(title, "下载完成");
+        assert!(message.contains("失败 1 项"));
+        assert!(message.contains("/pub/b.txt"));
+        assert!(message.contains("写入被拒绝"));
+    }
+
+    #[test]
+    fn the_report_of_a_cancelled_transfer_says_so_and_keeps_the_counters() {
+        // A cancelled transfer is neither a success nor a failure: the
+        // toast says "已取消" and still reports what made it through.
+        let mut report = crate::remote::RemoteTransferReport::default();
+        report.transferred_files = 1;
+        report.total_bytes = 10;
+        report.cancelled = true;
+        let (title, message) = format_transfer_report(RemoteTransferDirection::Upload, &report);
+        assert_eq!(title, "已取消上传");
+        assert!(message.contains("已传输 1 个文件"));
+        assert!(message.contains("已取消"));
+    }
+
+    #[test]
+    fn a_user_skipped_entry_is_reported_as_skipped_by_choice() {
+        let mut report = crate::remote::RemoteTransferReport::default();
+        report.skipped.push(crate::remote::RemoteTransferSkip::new(
+            "/pub/a.txt",
+            crate::remote::RemoteTransferSkipReason::UserSkipped,
+        ));
+        let (_title, message) = format_transfer_report(RemoteTransferDirection::Download, &report);
+        assert!(message.contains("跳过 1 项"));
+        assert!(message.contains("你选择了跳过"));
+    }
+
+    #[test]
+    fn a_scanned_share_row_reads_as_a_unc_path_and_a_host_only_row_asks_for_the_share() {
+        // Batch 165: the result list of the mount dialog shows the UNC path
+        // as the title and the computer name / remark as the detail; a host
+        // that lists no share keeps the share empty and asks the user to type
+        // it, so picking the row never fills a made-up share name.
+        let share = network_share_row(crate::dir_reader::NetworkShareEntry {
+            host: "192.168.1.20".into(),
+            share: Some("public".into()),
+            remark: Some("公共文件".into()),
+            host_name: Some("NAS".into()),
+        });
+        assert_eq!(share.title, "\\\\192.168.1.20\\public");
+        assert_eq!(share.host, "192.168.1.20");
+        assert_eq!(share.share, "public");
+        assert!(share.detail.contains("计算机名 NAS"));
+        assert!(share.detail.contains("公共文件"));
+
+        let host_only = network_share_row(crate::dir_reader::NetworkShareEntry {
+            host: "192.168.1.21".into(),
+            share: None,
+            remark: None,
+            host_name: None,
+        });
+        assert_eq!(host_only.title, "\\\\192.168.1.21");
+        assert_eq!(host_only.share, "");
+        assert!(host_only.detail.contains("手动填写共享名"));
     }
 }

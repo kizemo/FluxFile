@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// One row of the remote hover panel (batch 154) and of the connection list of
+// the remote page. The row lives in its own leaf component for the same reason
+// as the drive and personal rows: Slint's `changed` handler only accepts a
+// plain property of its own component, not an element path
+// (`row-area.has-hover`). The hover state is therefore polled by a timer
+// inside this leaf and reported through a callback.
+//
+// The row shows the icon of the protocol (a server for the FTP / SFTP
+// connections, a cloud for the net disks), the name of the connection, the
+// "双屏" badge when the connection has a local directory, and the host and
+// port on the right.
+
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Icon } from "icon.slint";
+import { RemoteConnectionEntry } from "../models.slint";
+
+export component RemoteRow inherits Rectangle {
+    // The remote connection this row shows.
+    in property <RemoteConnectionEntry> entry;
+    // Position of the row in the panel; reported with the hover state.
+    in property <int> index: 0;
+    // Whether the row shows the "编辑" and "删除" buttons. The hover panel of
+    // the rail has no room for them; the connection list of the remote page
+    // does.
+    in property <bool> show-actions: false;
+
+    callback row-clicked(string);
+    // The "编辑" and "删除" buttons of the row (batch 155).
+    callback edit-clicked(string);
+    callback delete-clicked(string);
+    callback row-middle-clicked(string);
+    // The pointer entered (true) or left (false) this row.
+    callback row-hover-changed(int, bool);
+
+    // Hover state of the row. It is polled by the timer below, because the
+    // `changed` handler cannot watch an element path.
+    out property <bool> hovered: row-area.has-hover;
+    property <bool> last-hovered: false;
+
+    // The width of the "双屏" badge. It is 0 when the connection has no local
+    // directory, so the name gets the whole space.
+    property <length> badge-width: root.entry.split-label != "" ? 30px : 0px;
+    // The width of the right hand column (the host and the port).
+    property <length> detail-width: 92px;
+    // The width the two action buttons take on the right hand side. It is 0
+    // when the row shows no buttons, so the name gets the whole space.
+    property <length> actions-width: root.show-actions ? 92px : 0px;
+
+    border-radius: Theme.radius-sm;
+    background: root.hovered ? Theme.palette.foreground.with_alpha(0.05) : transparent;
+
+    Icon {
+        x: 8px;
+        y: (parent.height - 14px) / 2;
+        icon-size: 14px;
+        stroke-width: 1.5px;
+        icon-color: Theme.palette.icon-stroke;
+        commands: root.entry.icon_kind == "cloud" ? Icons.cloud : Icons.server;
+    }
+
+    Text {
+        x: 28px;
+        y: 0;
+        width: root.width - 28px - root.badge-width - root.detail-width - root.actions-width - 16px;
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.entry.name;
+        font-size: 13px;
+        font-weight: 500;
+        color: Theme.palette.foreground;
+        overflow: elide;
+    }
+
+    // The "双屏" badge: the connection has a local directory, so opening it
+    // shows the local tree next to the remote one.
+    Rectangle {
+        visible: root.entry.split_label != "";
+        x: root.width - root.detail-width - root.badge-width - 8px - root.actions-width;
+        y: (parent.height - 16px) / 2;
+        width: 28px;
+        height: 16px;
+        border-radius: Theme.radius-sm;
+        background: Theme.palette.primary.with_alpha(0.12);
+
+        Text {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            text: root.entry.split_label;
+            font-size: 10px;
+            color: Theme.palette.primary;
+        }
+    }
+
+    Text {
+        x: root.width - root.detail-width - 8px - root.actions-width;
+        y: 0;
+        width: root.detail-width;
+        height: parent.height;
+        vertical-alignment: center;
+        horizontal-alignment: right;
+        text: root.entry.detail;
+        font-size: 10px;
+        color: Theme.palette.muted-foreground;
+        overflow: elide;
+    }
+
+    row-area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.row-clicked(root.entry.id);
+        }
+        pointer-event(pe) => {
+            if (pe.kind == PointerEventKind.down && pe.button == PointerEventButton.middle) {
+                root.row-middle-clicked(root.entry.id);
+            }
+        }
+    }
+
+    // The "编辑" and "删除" buttons (batch 155). They are mounted after the
+    // row area, so they lie on top of it and swallow their own clicks.
+    Rectangle {
+        visible: root.show-actions;
+        x: root.width - 92px;
+        y: (parent.height - 22px) / 2;
+        width: 40px;
+        height: 22px;
+        border-radius: Theme.radius-sm;
+        background: edit-hover.has-hover ? Theme.palette.state-hover : transparent;
+
+        Text {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            text: "编辑";
+            font-size: 11px;
+            color: Theme.palette.foreground;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        edit-hover := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.edit-clicked(root.entry.id);
+            }
+        }
+    }
+
+    Rectangle {
+        visible: root.show-actions;
+        x: root.width - 48px;
+        y: (parent.height - 22px) / 2;
+        width: 40px;
+        height: 22px;
+        border-radius: Theme.radius-sm;
+        background: delete-hover.has-hover ? Theme.palette.destructive.with_alpha(0.12) : transparent;
+
+        Text {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            text: "删除";
+            font-size: 11px;
+            color: Theme.palette.destructive;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        delete-hover := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.delete-clicked(root.entry.id);
+            }
+        }
+    }
+
+    // The hover state is polled: Slint's `changed` handler does not accept an
+    // element path, so the leaf watches itself and reports the change. The
+    // interval is short (25ms): a pointer that jumps from the rail onto a
+    // row and clicks at once must not lose the click to the close countdown.
+    hover-timer := Timer {
+        interval: 25ms;
+        running: true;
+        triggered => {
+            if (root.hovered != root.last-hovered) {
+                root.last-hovered = root.hovered;
+                root.row-hover-changed(root.index, root.hovered);
+            }
+        }
+    }
+}

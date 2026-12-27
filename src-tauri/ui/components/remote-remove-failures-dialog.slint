@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// The list of entries a recursive remote removal could not delete (batch
+// 170). It is mounted at window level, like the host key dialog: the toast
+// card only shows the first failure and disappears after five seconds, so a
+// partial deletion needs a scrollable panel that lists every path and the
+// reason the server gave for it.
+//
+// Escape (and a click on the scrim) dismisses the panel; the warning toast
+// stays until its own timeout.
+import { Theme } from "../theme.slint";
+import { RemoteRemoveFailureItem } from "../models.slint";
+
+export component RemoteRemoveFailuresDialog inherits Rectangle {
+    in property <[RemoteRemoveFailureItem]> failures: [];
+    in property <int> removed-count: 0;
+
+    callback dismissed();
+
+    property <length> panel-width: 560px;
+    property <length> panel-height: 440px;
+    property <length> list-height: 300px;
+    property <length> row-height: 56px;
+    property <length> button-width: 104px;
+    property <length> button-height: 32px;
+
+    background: transparent;
+
+    // ---- the scrim: a click outside the panel dismisses it ----
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: Theme.palette.overlay-scrim;
+
+        TouchArea {
+            clicked => {
+                root.dismissed();
+            }
+        }
+    }
+
+    // ---- the panel ----
+    Rectangle {
+        x: (parent.width - root.panel-width) / 2;
+        y: (parent.height - root.panel-height) / 2;
+        width: root.panel-width;
+        height: root.panel-height;
+        background: Theme.palette.overlay-surface;
+        border-width: 1px;
+        border-color: Theme.palette.border;
+        border-radius: Theme.radius-lg;
+
+        // Swallow the clicks of the panel so they never reach the scrim.
+        TouchArea {
+        }
+
+        // ---- the title ----
+        Text {
+            x: 24px;
+            y: 20px;
+            width: parent.width - 48px;
+            height: 22px;
+            text: "删除部分失败";
+            font-size: 15px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+        }
+
+        // ---- the summary of the deletion ----
+        Text {
+            x: 24px;
+            y: 50px;
+            width: parent.width - 48px;
+            height: 18px;
+            text: "已删除 \{root.removed-count} 项，\{root.failures.length} 项没删掉。";
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+            overflow: elide;
+        }
+
+        // ---- the scrollable list of the entries that stayed ----
+        Rectangle {
+            x: 24px;
+            y: 84px;
+            width: parent.width - 48px;
+            height: root.list-height;
+            background: Theme.palette.background;
+            border-width: 1px;
+            border-color: Theme.palette.border;
+            border-radius: Theme.radius-sm;
+            clip: true;
+
+            Flickable {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                viewport-width: parent.width;
+                viewport-height: root.failures.length * root.row-height;
+                interactive: root.failures.length * root.row-height > self.height;
+
+                for failure[i] in root.failures : Rectangle {
+                    x: 0;
+                    y: i * root.row-height;
+                    width: parent.width;
+                    height: root.row-height;
+                    background: transparent;
+
+                    Text {
+                        x: 12px;
+                        y: 6px;
+                        width: parent.width - 24px;
+                        height: 18px;
+                        text: failure.path;
+                        font-size: 12px;
+                        color: Theme.palette.foreground;
+                        overflow: elide;
+                    }
+
+                    Text {
+                        x: 12px;
+                        y: 26px;
+                        width: parent.width - 24px;
+                        height: 26px;
+                        text: failure.message;
+                        font-size: 11px;
+                        color: Theme.palette.muted-foreground;
+                        wrap: word-wrap;
+                    }
+
+                    Rectangle {
+                        x: 0;
+                        y: parent.height - 1px;
+                        width: parent.width;
+                        height: 1px;
+                        background: Theme.palette.border;
+                    }
+                }
+            }
+        }
+
+        // ---- the acknowledge button ----
+        Rectangle {
+            x: parent.width - 24px - root.button-width;
+            y: parent.height - 52px;
+            width: root.button-width;
+            height: root.button-height;
+            background: Theme.palette.primary;
+            border-radius: Theme.radius-sm;
+
+            Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: "知道了";
+                font-size: 12px;
+                font-weight: 600;
+                color: Theme.palette.primary-foreground;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                clicked => {
+                    root.dismissed();
+                }
+            }
+        }
+    }
+}

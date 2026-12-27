@@ -30,6 +30,7 @@ use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
@@ -101,6 +102,108 @@ impl RemoteTransferSkip {
         Self {
             path: path.into(),
             reason,
+        }
+    }
+}
+
+/// 取消令牌（批次 158）。
+///
+/// 传输在**下一个检查点**看到它被置位就停下：文件与文件之间、目录递归的每一层，
+/// 以及分块上传的每一块之间（块间取消只对 FTP / FTPS / SFTP 生效，网盘协议在
+/// 文件边界生效）。克隆共享同一个标志位。
+#[derive(Clone, Debug, Default)]
+pub struct TransferCancel {
+    flag: Arc<AtomicBool>,
+}
+
+impl TransferCancel {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 请求取消。
+    pub fn cancel(&self) {
+        self.flag.store(true, Ordering::SeqCst);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.flag.load(Ordering::SeqCst)
+    }
+}
+
+/// `Option` 形式令牌是否已取消（`None` 永远为否）。
+fn is_cancelled(cancel: Option<&TransferCancel>) -> bool {
+    cancel.map(TransferCancel::is_cancelled).unwrap_or(false)
+}
+
+/// 「目标已有同名项」时交给上层的询问。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConflictInfo {
+    /// 条目名（对话框里显示的就是它）。
+    pub name: String,
+    /// 目标完整路径（远端 URL 或本地绝对路径）。
+    pub target_path: String,
+}
+
+/// 用户在冲突对话框里的选择。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConflictDecision {
+    /// 覆盖这一项。
+    Overwrite,
+    /// 跳过这一项（记成 `skipped(user_skipped)`）。
+    Skip,
+    /// 覆盖这一项，并且**后面的同名项都不再询问**（一律覆盖）。
+    OverwriteAll,
+    /// 取消整个传输（对话框被 Esc / 点遮罩关掉，不是三选一按钮）。
+    Cancel,
+}
+
+/// 「目标已有同名项」的询问器。
+///
+/// 由 UI 层实现：原生壳弹对话框并阻塞等用户选择。Vue 端（`commands.rs`）不传这个
+/// 询问器，`*_many` 就退回旧口径（`overwrite_paths` 里的覆盖，其余进
+/// `skipped(already_exists)`）。
+///
+/// **会在传输线程上同步调用**（实现方可以阻塞），所以实现必须能把选择送回 UI
+/// 线程并等回音 —— 与 `RemoteProvider` 的异步回调不是一回事。
+pub trait ConflictResolver: Send + Sync {
+    fn resolve(&self, conflict: &ConflictInfo) -> ConflictDecision;
+}
+
+/// 一次传输的可选控制（批次 158）。
+#[derive(Clone, Default)]
+pub struct TransferOptions<'a> {
+    /// 取消令牌：置位后在下一个检查点停下。
+    pub cancel: Option<TransferCancel>,
+    /// 冲突询问器：`None` 时沿用旧口径（同名进 `skipped(already_exists)`）。
+    pub conflicts: Option<&'a dyn ConflictResolver>,
+}
+
+/// 传输内部的冲突闸门：记住「全部覆盖」，后续冲突不再打扰询问器。
+struct ConflictGate<'r> {
+    resolver: &'r dyn ConflictResolver,
+    overwrite_all: AtomicBool,
+}
+
+impl<'r> ConflictGate<'r> {
+    fn new(resolver: &'r dyn ConflictResolver) -> Self {
+        Self {
+            resolver,
+            overwrite_all: AtomicBool::new(false),
+        }
+    }
+
+    fn resolve(&self, conflict: ConflictInfo) -> ConflictDecision {
+        if self.overwrite_all.load(Ordering::SeqCst) {
+            return ConflictDecision::Overwrite;
+        }
+
+        match self.resolver.resolve(&conflict) {
+            ConflictDecision::OverwriteAll => {
+                self.overwrite_all.store(true, Ordering::SeqCst);
+                ConflictDecision::Overwrite
+            }
+            decision => decision,
         }
     }
 }
@@ -245,6 +348,9 @@ pub struct RemoteTransferReport {
     pub skipped: Vec<RemoteTransferSkip>,
     /// 失败条目
     pub failures: Vec<RemoteTransferFailure>,
+    /// 传输是否被取消（批次 158）。取消时上面的计数仍是已完成的部分。
+    #[serde(default)]
+    pub cancelled: bool,
 }
 
 impl RemoteTransferReport {
@@ -585,6 +691,18 @@ pub async fn upload_many(
     connection_id: &str,
     request: UploadRequest<'_>,
 ) -> Result<RemoteTransferReport, RemoteError> {
+    upload_many_controlled(provider, connection_id, request, TransferOptions::default()).await
+}
+
+/// 与 [`upload_many`] 相同，外加取消令牌与冲突询问器（批次 158）。
+///
+/// `options` 两项都是可选的：两项都不给时行为与 [`upload_many`] **逐字一致**。
+pub async fn upload_many_controlled(
+    provider: &dyn RemoteProvider,
+    connection_id: &str,
+    request: UploadRequest<'_>,
+    options: TransferOptions<'_>,
+) -> Result<RemoteTransferReport, RemoteError> {
     reject_path_control_characters(request.remote_dir)?;
 
     let normalized = normalize_remote_path(request.remote_dir).ok_or_else(|| {
@@ -592,6 +710,8 @@ pub async fn upload_many(
     })?;
 
     let mut report = RemoteTransferReport::default();
+    let cancel = options.cancel.as_ref();
+    let gate = options.conflicts.map(ConflictGate::new);
 
     // ---- 1. 逐个探本地路径，同时把总量算出来 ----------------------------
     //
@@ -607,6 +727,11 @@ pub async fn upload_many(
     let mut bytes_total = 0u64;
 
     for local_path in request.local_paths {
+        if is_cancelled(cancel) {
+            report.cancelled = true;
+            return Ok(report);
+        }
+
         let probed = local_path.clone();
         let kind = blocking("读取本地路径", move || {
             std::fs::symlink_metadata(&probed).map_err(|error| {
@@ -662,6 +787,11 @@ pub async fn upload_many(
     let mut existing_cache: HashMap<String, HashSet<String>> = HashMap::new();
 
     for item in prepared {
+        if is_cancelled(cancel) {
+            report.cancelled = true;
+            break;
+        }
+
         let Some(name) = item
             .path
             .file_name()
@@ -734,6 +864,8 @@ pub async fn upload_many(
                 overwrite,
                 request.progress.clone(),
                 &mut report,
+                gate.as_ref(),
+                cancel,
             )
             .await?;
         }
@@ -747,6 +879,8 @@ pub async fn upload_many(
                 overwrite,
                 request.progress.clone(),
                 &mut report,
+                gate.as_ref(),
+                cancel,
             )
             .await?;
         }
@@ -811,21 +945,50 @@ async fn upload_file(
     overwrite: bool,
     progress: Option<TransferProgressSink>,
     report: &mut RemoteTransferReport,
+    conflicts: Option<&ConflictGate<'_>>,
+    cancel: Option<&TransferCancel>,
 ) -> Result<(), RemoteError> {
+    if is_cancelled(cancel) {
+        report.cancelled = true;
+        return Ok(());
+    }
+
     let name = match local_path.file_name() {
         Some(name) => name.to_string_lossy().to_string(),
         None => return Ok(()),
     };
 
-    if existing.contains(&name) && !overwrite {
-        report.record_skip(
-            remote_display_path(connection_id, target),
-            RemoteTransferSkipReason::AlreadyExists,
-        );
-        return Ok(());
+    let display = remote_display_path(connection_id, target);
+    // 目标在上传前是否已存在（同名项在远端目录快照里）。
+    // 失败清理要用它区分「新建出来的半截文件」与「可能还没被动的原文件」。
+    let had_existing_target = existing.contains(&name);
+    if had_existing_target && !overwrite {
+        match conflicts {
+            Some(gate) => {
+                let decision = gate.resolve(ConflictInfo {
+                    name: name.clone(),
+                    target_path: display.clone(),
+                });
+                match decision {
+                    ConflictDecision::Skip => {
+                        report.record_skip(display, RemoteTransferSkipReason::UserSkipped);
+                        return Ok(());
+                    }
+                    ConflictDecision::Cancel => {
+                        report.cancelled = true;
+                        return Ok(());
+                    }
+                    // OverwriteAll 已被闸门归一成 Overwrite。
+                    ConflictDecision::Overwrite | ConflictDecision::OverwriteAll => {}
+                }
+            }
+            None => {
+                report.record_skip(display, RemoteTransferSkipReason::AlreadyExists);
+                return Ok(());
+            }
+        }
     }
 
-    let display = remote_display_path(connection_id, target);
     let local_path = local_path.to_path_buf();
     let content = match blocking("读取本地文件", move || {
         std::fs::read(&local_path).map_err(|error| {
@@ -841,24 +1004,57 @@ async fn upload_file(
         }
     };
 
+    // 这里**不再**检查取消。
+    //
+    // 按规格 §6.12.5 第 8 条，取消的检查点只有三处：文件之间（进入本函数时
+    // 那处）、目录递归每层、provider 的分块上传块间。多加这一处会让用户在
+    // 冲突对话框里刚给出的「覆盖」决定被**静默丢掉** —— 那一项既没传上去，
+    // 报告里也只留一句「已取消」，用户看不出自己的表态被扔了。
+    //
+    // 现在的口径：这一份照写，传输在**下一个文件之前**才停；写的过程里
+    // provider 仍会按块间取消把它掐掉，并删掉半截的远端文件。
     let bytes = content.len() as u64;
 
     if let Some(sink) = &progress {
         sink.begin_file(&display);
     }
 
+    // 已经写出去多少字节：失败时判断远端是否已被写过 ——
+    // 写出过至少一块说明原文件已被截断、远端那半截是这次上传的产物。
+    let written_so_far = Arc::new(AtomicU64::new(0));
+
     // 有进度汇聚器就走**分块写**：写完一块报一次，
-    // 大文件上传期间界面上的进度条才动得起来。
+    // 大文件上传期间界面上的进度条才动得起来。取消令牌一并交给 provider，
+    // 有块间取消能力的协议（FTP / FTPS / SFTP）会在下一块之前停下。
     let outcome = match progress.as_ref() {
         Some(sink) => {
             let sink = sink.clone();
-            let on_progress = move |written: u64| {
-                sink.advance_file(written);
+            let written = Arc::clone(&written_so_far);
+            let on_progress = move |written_now: u64| {
+                written.store(written_now, Ordering::Relaxed);
+                sink.advance_file(written_now);
             };
 
-            provider
-                .write_file_with_progress(connection_id, target, content, &on_progress)
-                .await
+            match cancel {
+                Some(token) => {
+                    let token = token.clone();
+                    let cancelled = move || token.is_cancelled();
+                    provider
+                        .write_file_with_progress_cancellable(
+                            connection_id,
+                            target,
+                            content,
+                            &on_progress,
+                            &cancelled,
+                        )
+                        .await
+                }
+                None => {
+                    provider
+                        .write_file_with_progress(connection_id, target, content, &on_progress)
+                        .await
+                }
+            }
         }
         None => provider.write_file(connection_id, target, content).await,
     };
@@ -871,7 +1067,21 @@ async fn upload_file(
 
             report.record_file(bytes);
         }
-        Err(error) => report.record_failure(display, &error),
+        Err(_error) if is_cancelled(cancel) => {
+            // 取消可能留下半截的远端文件：尽力删掉，不留脏数据。
+            let _ = provider.remove_path(connection_id, target, false).await;
+            report.cancelled = true;
+        }
+        Err(error) => {
+            // 批次 164：上传失败（空闲超时、连接中断等）也可能留下半截的远端文件，
+            // 和取消分支一样尽力清掉。但只在「目标原本不存在」或「已经写出过至少一块」时删：
+            // 覆盖上传若一开始就被服务器拒绝，远端原文件可能还是完整的，不能误删。
+            let wrote_any = written_so_far.load(Ordering::Relaxed) > 0;
+            if !had_existing_target || wrote_any {
+                let _ = provider.remove_path(connection_id, target, false).await;
+            }
+            report.record_failure(display, &error);
+        }
     }
 
     Ok(())
@@ -889,6 +1099,8 @@ fn upload_directory<'a>(
     overwrite: bool,
     progress: Option<TransferProgressSink>,
     report: &'a mut RemoteTransferReport,
+    conflicts: Option<&'a ConflictGate<'a>>,
+    cancel: Option<&'a TransferCancel>,
 ) -> Recursive<'a, ()> {
     Box::pin(async move {
     let children = match list_local_children(local_dir.to_path_buf()).await {
@@ -908,6 +1120,11 @@ fn upload_directory<'a>(
     };
 
     for (name, kind) in children {
+        if is_cancelled(cancel) {
+            report.cancelled = true;
+            return Ok(());
+        }
+
         let child_local = match join_local_child(local_dir, &name) {
             Ok(path) => path,
             Err(error) => {
@@ -955,6 +1172,8 @@ fn upload_directory<'a>(
                     overwrite,
                     progress.clone(),
                     report,
+                    conflicts,
+                    cancel,
                 )
                 .await?;
             }
@@ -968,6 +1187,8 @@ fn upload_directory<'a>(
                     overwrite,
                     progress.clone(),
                     report,
+                    conflicts,
+                    cancel,
                 )
                 .await?;
             }
@@ -1038,6 +1259,16 @@ pub async fn download_many(
     connection_id: &str,
     request: DownloadRequest<'_>,
 ) -> Result<RemoteTransferReport, RemoteError> {
+    download_many_controlled(provider, connection_id, request, TransferOptions::default()).await
+}
+
+/// 与 [`download_many`] 相同，外加取消令牌与冲突询问器（批次 158）。
+pub async fn download_many_controlled(
+    provider: &dyn RemoteProvider,
+    connection_id: &str,
+    request: DownloadRequest<'_>,
+    options: TransferOptions<'_>,
+) -> Result<RemoteTransferReport, RemoteError> {
     let local_dir = request.local_dir.to_path_buf();
     let prepared = local_dir.clone();
     blocking("准备本地目录", move || {
@@ -1048,6 +1279,8 @@ pub async fn download_many(
     .await?;
 
     let mut report = RemoteTransferReport::default();
+    let cancel = options.cancel.as_ref();
+    let gate = options.conflicts.map(ConflictGate::new);
 
     // ---- 1. 先把远端这一侧的总量数出来 ------------------------------------
     struct Prepared {
@@ -1061,6 +1294,11 @@ pub async fn download_many(
     let mut bytes_total = 0u64;
 
     for remote_path in request.remote_paths {
+        if is_cancelled(cancel) {
+            report.cancelled = true;
+            return Ok(report);
+        }
+
         reject_path_control_characters(remote_path)?;
 
         let normalized = match normalize_remote_path(remote_path) {
@@ -1122,6 +1360,11 @@ pub async fn download_many(
 
     // ---- 2. 逐个下载 ------------------------------------------------------
     for item in prepared_items {
+        if is_cancelled(cancel) {
+            report.cancelled = true;
+            break;
+        }
+
         let overwrite = request.overwrite_paths.contains(&item.normalized);
         let target = match join_local_child(&local_dir, &item.name) {
             Ok(target) => target,
@@ -1168,6 +1411,8 @@ pub async fn download_many(
                 overwrite,
                 request.progress.clone(),
                 &mut report,
+                gate.as_ref(),
+                cancel,
             )
             .await?;
         }
@@ -1181,6 +1426,8 @@ pub async fn download_many(
                 overwrite,
                 request.progress.clone(),
                 &mut report,
+                gate.as_ref(),
+                cancel,
             )
             .await?;
         }
@@ -1267,13 +1514,41 @@ async fn download_file(
     overwrite: bool,
     progress: Option<TransferProgressSink>,
     report: &mut RemoteTransferReport,
+    conflicts: Option<&ConflictGate<'_>>,
+    cancel: Option<&TransferCancel>,
 ) -> Result<(), RemoteError> {
+    if is_cancelled(cancel) {
+        report.cancelled = true;
+        return Ok(());
+    }
+
     let target = join_local_child(local_dir, name)?;
     let display = target.to_string_lossy().to_string();
 
     if target.exists() && !overwrite {
-        report.record_skip(display, RemoteTransferSkipReason::AlreadyExists);
-        return Ok(());
+        match conflicts {
+            Some(gate) => {
+                let decision = gate.resolve(ConflictInfo {
+                    name: name.to_string(),
+                    target_path: display.clone(),
+                });
+                match decision {
+                    ConflictDecision::Skip => {
+                        report.record_skip(display, RemoteTransferSkipReason::UserSkipped);
+                        return Ok(());
+                    }
+                    ConflictDecision::Cancel => {
+                        report.cancelled = true;
+                        return Ok(());
+                    }
+                    ConflictDecision::Overwrite | ConflictDecision::OverwriteAll => {}
+                }
+            }
+            None => {
+                report.record_skip(display, RemoteTransferSkipReason::AlreadyExists);
+                return Ok(());
+            }
+        }
     }
 
     let content = match provider.read_file(connection_id, remote_path).await {
@@ -1283,6 +1558,12 @@ async fn download_file(
             return Ok(());
         }
     };
+
+    // 远端读取是整份进内存的，取消只能在读完这一步之后生效。
+    if is_cancelled(cancel) {
+        report.cancelled = true;
+        return Ok(());
+    }
 
     let bytes = content.len() as u64;
 
@@ -1321,6 +1602,8 @@ fn download_directory<'a>(
     overwrite: bool,
     progress: Option<TransferProgressSink>,
     report: &'a mut RemoteTransferReport,
+    conflicts: Option<&'a ConflictGate<'a>>,
+    cancel: Option<&'a TransferCancel>,
 ) -> Recursive<'a, ()> {
     Box::pin(async move {
     let entries = match provider.read_dir(connection_id, remote_dir).await {
@@ -1340,6 +1623,11 @@ fn download_directory<'a>(
     };
 
     for entry in entries {
+        if is_cancelled(cancel) {
+            report.cancelled = true;
+            return Ok(());
+        }
+
         let child_remote = match join_remote_child(remote_dir, &entry.name) {
             Ok(path) => path,
             Err(error) => {
@@ -1402,6 +1690,8 @@ fn download_directory<'a>(
                 overwrite,
                 progress.clone(),
                 report,
+                conflicts,
+                cancel,
             )
             .await?;
         }
@@ -1415,6 +1705,8 @@ fn download_directory<'a>(
                 overwrite,
                 progress.clone(),
                 report,
+                conflicts,
+                cancel,
             )
             .await?;
         }
@@ -2220,5 +2512,452 @@ mod tests {
             .expect_err("st_mode must be refused");
 
         assert_eq!(error.kind, RemoteErrorKind::Protocol);
+    }
+
+    // -----------------------------------------------------------------
+    // 批次 158：冲突询问器与取消令牌
+    // -----------------------------------------------------------------
+
+    /// 按脚本回答的询问器，并把每次询问记下来。
+    struct ScriptedResolver {
+        decisions: Mutex<std::collections::VecDeque<ConflictDecision>>,
+        asked: Mutex<Vec<ConflictInfo>>,
+        cancel_on_ask: Option<TransferCancel>,
+    }
+
+    impl ScriptedResolver {
+        fn new(decisions: Vec<ConflictDecision>) -> Self {
+            Self {
+                decisions: Mutex::new(decisions.into()),
+                asked: Mutex::new(Vec::new()),
+                cancel_on_ask: None,
+            }
+        }
+    }
+
+    impl ConflictResolver for ScriptedResolver {
+        fn resolve(&self, conflict: &ConflictInfo) -> ConflictDecision {
+            self.asked.lock().expect("asked").push(conflict.clone());
+            if let Some(token) = &self.cancel_on_ask {
+                token.cancel();
+            }
+            self.decisions
+                .lock()
+                .expect("decisions")
+                .pop_front()
+                .unwrap_or(ConflictDecision::Skip)
+        }
+    }
+
+    #[tokio::test]
+    async fn a_conflict_resolver_is_only_asked_for_the_entries_that_collide() {
+        let dir = local_tree();
+        std::fs::write(dir.path().join("readme.txt"), b"local version").expect("write local");
+        std::fs::write(dir.path().join("other.txt"), b"other").expect("write local");
+        let paths = vec![dir.path().join("readme.txt"), dir.path().join("other.txt")];
+        let overwrite = HashSet::new();
+
+        let resolver = ScriptedResolver::new(vec![ConflictDecision::Skip]);
+        let report = upload_many_controlled(
+            &*fake(),
+            "conn-a",
+            UploadRequest {
+                local_paths: &paths,
+                remote_dir: "/pub",
+                overwrite_paths: &overwrite,
+                progress: None,
+            },
+            TransferOptions {
+                cancel: None,
+                conflicts: Some(&resolver),
+            },
+        )
+        .await
+        .expect("upload");
+
+        assert_eq!(report.transferred_files, 1, "other.txt 必须照常传上去");
+        assert_eq!(report.skipped.len(), 1);
+        assert_eq!(
+            report.skipped[0].reason,
+            RemoteTransferSkipReason::UserSkipped,
+            "用户在冲突对话框里点了跳过，原因必须是 user_skipped"
+        );
+        let asked = resolver.asked.lock().expect("asked");
+        assert_eq!(asked.len(), 1, "只有冲突项才询问");
+        assert_eq!(asked[0].name, "readme.txt");
+        assert!(asked[0].target_path.ends_with("/pub/readme.txt"));
+    }
+
+    #[tokio::test]
+    async fn overwrite_all_replaces_every_remaining_conflict_without_asking_again() {
+        let dir = local_tree();
+        std::fs::write(dir.path().join("a.txt"), b"new-a").expect("a");
+        std::fs::write(dir.path().join("b.txt"), b"new-b").expect("b");
+
+        let existing_entry = |path: &str, name: &str| crate::remote::provider::RemoteEntry {
+            name: name.to_string(),
+            path: format!("ftp://conn-a{path}"),
+            is_dir: false,
+            size: 10,
+            modified_time: 0,
+            is_hidden: false,
+            is_symlink: false,
+            entry_id: None,
+            thumbnail_url: None,
+        };
+        let mut directories: std::collections::BTreeMap<
+            String,
+            Vec<crate::remote::provider::RemoteEntry>,
+        > = std::collections::BTreeMap::new();
+        directories.insert(
+            "/pub".to_string(),
+            vec![
+                existing_entry("/pub/a.txt", "a.txt"),
+                existing_entry("/pub/b.txt", "b.txt"),
+            ],
+        );
+        let provider = crate::remote::fake::FakeRemoteProvider::new(HashMap::from([(
+            "conn-a".to_string(),
+            directories,
+        )]));
+
+        let paths = vec![dir.path().join("a.txt"), dir.path().join("b.txt")];
+        let overwrite = HashSet::new();
+        let resolver = ScriptedResolver::new(vec![ConflictDecision::OverwriteAll]);
+
+        let report = upload_many_controlled(
+            &provider,
+            "conn-a",
+            UploadRequest {
+                local_paths: &paths,
+                remote_dir: "/pub",
+                overwrite_paths: &overwrite,
+                progress: None,
+            },
+            TransferOptions {
+                cancel: None,
+                conflicts: Some(&resolver),
+            },
+        )
+        .await
+        .expect("upload");
+
+        assert_eq!(report.transferred_files, 2, "两项都要覆盖");
+        assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+        assert_eq!(
+            resolver.asked.lock().expect("asked").len(),
+            1,
+            "「全部覆盖」之后不再询问"
+        );
+        assert_eq!(
+            provider
+                .read_file("conn-a", "/pub/a.txt")
+                .await
+                .expect("read a"),
+            b"new-a".to_vec()
+        );
+        assert_eq!(
+            provider
+                .read_file("conn-a", "/pub/b.txt")
+                .await
+                .expect("read b"),
+            b"new-b".to_vec()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_token_stops_the_transfer_before_the_next_file() {
+        let dir = local_tree();
+        std::fs::write(dir.path().join("readme.txt"), b"local version").expect("write local");
+        std::fs::write(dir.path().join("other.txt"), b"other").expect("write local");
+        let paths = vec![dir.path().join("readme.txt"), dir.path().join("other.txt")];
+        let overwrite = HashSet::new();
+
+        let provider = fake();
+        let token = TransferCancel::new();
+        let resolver = ScriptedResolver {
+            decisions: Mutex::new(std::collections::VecDeque::from([ConflictDecision::Overwrite])),
+            asked: Mutex::new(Vec::new()),
+            cancel_on_ask: Some(token.clone()),
+        };
+
+        let report = upload_many_controlled(
+            &*provider,
+            "conn-a",
+            UploadRequest {
+                local_paths: &paths,
+                remote_dir: "/pub",
+                overwrite_paths: &overwrite,
+                progress: None,
+            },
+            TransferOptions {
+                cancel: Some(token.clone()),
+                conflicts: Some(&resolver),
+            },
+        )
+        .await
+        .expect("upload");
+
+        assert!(report.cancelled, "取消后报告必须标明 cancelled");
+        assert_eq!(report.transferred_files, 1, "取消只停住后面的文件");
+        assert!(
+            provider.read_file("conn-a", "/pub/other.txt").await.is_err(),
+            "取消之后那个文件不能被写上去"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_token_cancelled_before_the_start_transfers_nothing() {
+        let dir = local_tree();
+        std::fs::write(dir.path().join("note.txt"), b"hello").expect("write local");
+        let paths = vec![dir.path().join("note.txt")];
+        let overwrite = HashSet::new();
+
+        let token = TransferCancel::new();
+        token.cancel();
+        let report = upload_many_controlled(
+            &*fake(),
+            "conn-a",
+            UploadRequest {
+                local_paths: &paths,
+                remote_dir: "/empty",
+                overwrite_paths: &overwrite,
+                progress: None,
+            },
+            TransferOptions {
+                cancel: Some(token),
+                conflicts: None,
+            },
+        )
+        .await
+        .expect("upload");
+
+        assert!(report.cancelled);
+        assert_eq!(report.transferred_files, 0);
+    }
+
+    // -----------------------------------------------------------------
+    // 批次 164：上传失败也要清掉半截的远端文件
+    // -----------------------------------------------------------------
+
+    /// 上传到一半就失败的 provider 替身。
+    ///
+    /// `progress_before_fail` 为 `Some(n)` 时先往远端落下 n 字节并回报进度，
+    /// 再像空闲超时那样返回失败；为 `None` 时不写任何内容直接失败
+    /// （模拟「覆盖上传一开始就被服务器拒绝」）。
+    struct FailingUploadProvider {
+        inner: crate::remote::fake::FakeRemoteProvider,
+        progress_before_fail: Option<u64>,
+    }
+
+    #[async_trait::async_trait]
+    impl RemoteProvider for FailingUploadProvider {
+        fn url_scheme(&self) -> &'static str {
+            self.inner.url_scheme()
+        }
+
+        async fn read_dir(
+            &self,
+            connection_id: &str,
+            remote_path: &str,
+        ) -> Result<Vec<crate::remote::provider::RemoteEntry>, RemoteError> {
+            self.inner.read_dir(connection_id, remote_path).await
+        }
+
+        async fn read_file(
+            &self,
+            connection_id: &str,
+            remote_path: &str,
+        ) -> Result<Vec<u8>, RemoteError> {
+            self.inner.read_file(connection_id, remote_path).await
+        }
+
+        async fn write_file(
+            &self,
+            connection_id: &str,
+            remote_path: &str,
+            content: Vec<u8>,
+        ) -> Result<(), RemoteError> {
+            self.inner.write_file(connection_id, remote_path, content).await
+        }
+
+        async fn write_file_with_progress(
+            &self,
+            connection_id: &str,
+            remote_path: &str,
+            content: Vec<u8>,
+            on_progress: &(dyn Fn(u64) + Send + Sync),
+        ) -> Result<(), RemoteError> {
+            if let Some(partial) = self.progress_before_fail {
+                let take = partial.min(content.len() as u64) as usize;
+                self.inner
+                    .write_file(connection_id, remote_path, content[..take].to_vec())
+                    .await?;
+                on_progress(partial);
+            }
+            Err(RemoteError::unknown(
+                "上传远程文件超过 30 秒没有任何进展，已放弃这次操作",
+            ))
+        }
+
+        async fn make_dir(
+            &self,
+            connection_id: &str,
+            remote_path: &str,
+        ) -> Result<(), RemoteError> {
+            self.inner.make_dir(connection_id, remote_path).await
+        }
+
+        async fn set_permissions(
+            &self,
+            connection_id: &str,
+            remote_path: &str,
+            mode: u32,
+        ) -> Result<(), RemoteError> {
+            self.inner
+                .set_permissions(connection_id, remote_path, mode)
+                .await
+        }
+
+        async fn get_permissions(
+            &self,
+            connection_id: &str,
+            remote_path: &str,
+        ) -> Result<Option<u32>, RemoteError> {
+            self.inner.get_permissions(connection_id, remote_path).await
+        }
+
+        async fn remove_path(
+            &self,
+            connection_id: &str,
+            remote_path: &str,
+            is_dir: bool,
+        ) -> Result<(), RemoteError> {
+            self.inner
+                .remove_path(connection_id, remote_path, is_dir)
+                .await
+        }
+
+        async fn rename_path(
+            &self,
+            connection_id: &str,
+            from_path: &str,
+            new_name: &str,
+        ) -> Result<(), RemoteError> {
+            self.inner
+                .rename_path(connection_id, from_path, new_name)
+                .await
+        }
+    }
+
+    fn failing_upload_provider(progress_before_fail: Option<u64>) -> FailingUploadProvider {
+        FailingUploadProvider {
+            inner: crate::remote::fake::FakeRemoteProvider::sample(),
+            progress_before_fail,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_failed_upload_removes_the_half_written_new_remote_file() {
+        let dir = local_tree();
+        std::fs::write(dir.path().join("new.txt"), b"abcdefgh").expect("write local");
+        let paths = vec![dir.path().join("new.txt")];
+        let overwrite = HashSet::new();
+
+        let provider = failing_upload_provider(Some(4));
+        let report = upload_many_controlled(
+            &provider,
+            "conn-a",
+            UploadRequest {
+                local_paths: &paths,
+                remote_dir: "/pub",
+                overwrite_paths: &overwrite,
+                progress: Some(TransferProgressSink::new(|_| {})),
+            },
+            TransferOptions {
+                cancel: None,
+                conflicts: None,
+            },
+        )
+        .await
+        .expect("upload");
+
+        assert_eq!(report.failures.len(), 1, "失败要进报告");
+        assert_eq!(report.transferred_files, 0);
+        assert!(
+            provider.read_file("conn-a", "/pub/new.txt").await.is_err(),
+            "新建目标上传失败后，半截文件必须被删掉"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_overwrite_rejected_before_any_write_keeps_the_original_remote_file() {
+        let dir = local_tree();
+        std::fs::write(dir.path().join("readme.txt"), b"local version").expect("write local");
+        let paths = vec![dir.path().join("readme.txt")];
+        let overwrite = HashSet::new();
+
+        // 没有任何进度就失败：远端原文件可能还没被动过，不能删。
+        let provider = failing_upload_provider(None);
+        let resolver = ScriptedResolver::new(vec![ConflictDecision::Overwrite]);
+        let report = upload_many_controlled(
+            &provider,
+            "conn-a",
+            UploadRequest {
+                local_paths: &paths,
+                remote_dir: "/pub",
+                overwrite_paths: &overwrite,
+                progress: Some(TransferProgressSink::new(|_| {})),
+            },
+            TransferOptions {
+                cancel: None,
+                conflicts: Some(&resolver),
+            },
+        )
+        .await
+        .expect("upload");
+
+        assert_eq!(report.failures.len(), 1);
+        assert_eq!(
+            provider
+                .read_file("conn-a", "/pub/readme.txt")
+                .await
+                .expect("read original"),
+            b"hello remote".to_vec(),
+            "覆盖上传未写出任何数据就失败时，原文件必须保留"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failed_overwrite_after_writing_removes_the_half_written_file() {
+        let dir = local_tree();
+        std::fs::write(dir.path().join("readme.txt"), b"local version").expect("write local");
+        let paths = vec![dir.path().join("readme.txt")];
+        let overwrite = HashSet::new();
+
+        let provider = failing_upload_provider(Some(5));
+        let resolver = ScriptedResolver::new(vec![ConflictDecision::Overwrite]);
+        let report = upload_many_controlled(
+            &provider,
+            "conn-a",
+            UploadRequest {
+                local_paths: &paths,
+                remote_dir: "/pub",
+                overwrite_paths: &overwrite,
+                progress: Some(TransferProgressSink::new(|_| {})),
+            },
+            TransferOptions {
+                cancel: None,
+                conflicts: Some(&resolver),
+            },
+        )
+        .await
+        .expect("upload");
+
+        assert_eq!(report.failures.len(), 1);
+        assert!(
+            provider.read_file("conn-a", "/pub/readme.txt").await.is_err(),
+            "覆盖上传已经写出过数据后失败，半截文件必须被删掉"
+        );
     }
 }

@@ -65,6 +65,7 @@ use super::path::{build_remote_path_with_scheme, normalize_remote_path};
 use super::provider::{RemoteEntry, RemoteProvider};
 use super::registry::{self, ResolvedConnection};
 use super::sftp_provider::is_hidden_remote_name;
+use super::timeout::{prefer_cancelled, with_idle_timeout, IdleClock};
 use super::transport::{self, Socks5CommandKind, TransportStream};
 
 /// 与明文 FTP 共用同一个上限。**故意不为 FTPS 单开一个**：
@@ -460,39 +461,61 @@ impl FtpsRemoteProvider {
     }
 
     /// 下载一个远程文件。
+    ///
+    /// 批次 163：传输类改用「无进展（空闲）超时」—— 每收到一块就重置计时
+    /// （此前 FTPS 的传输路径完全没有超时包裹，只有 `open` 有 30 秒上限）。
     pub async fn read_file(
         &self,
         resolved: &ResolvedConnection,
         normalized: &str,
     ) -> Result<Vec<u8>, RemoteError> {
-        let mut control = self.session(resolved, normalized).await?;
-        let bytes = super::ftp_provider::retrieve_via_control(&mut control, normalized).await?;
-        let _ = control.command("QUIT", &[221, 226]).await;
+        let clock = IdleClock::new(self.timeout);
 
-        Ok(bytes)
+        let run = async {
+            let mut control = self.session(resolved, normalized).await?;
+            clock.touch();
+            let bytes =
+                super::ftp_provider::retrieve_via_control(&mut control, normalized, &clock).await?;
+            let _ = control.command("QUIT", &[221, 226]).await;
+            Ok(bytes)
+        };
+
+        with_idle_timeout(&clock, "下载 FTPS 文件", run).await
     }
 
     /// 上传一个远程文件（覆盖语义）。
+    ///
+    /// 批次 163：传输类改用「无进展（空闲）超时」—— 每写完一块就重置计时。
     pub async fn write_file(
         &self,
         resolved: &ResolvedConnection,
         normalized: &str,
         content: Vec<u8>,
     ) -> Result<(), RemoteError> {
-        let mut control = self.session(resolved, normalized).await?;
-        let outcome = super::ftp_provider::store_via_control(
-            &mut control,
-            normalized,
-            &content,
-            &|_| {},
-        )
-        .await;
-        let _ = control.command("QUIT", &[221, 226]).await;
+        let clock = IdleClock::new(self.timeout);
 
-        outcome
+        let run = async {
+            let mut control = self.session(resolved, normalized).await?;
+            clock.touch();
+            let outcome = super::ftp_provider::store_via_control(
+                &mut control,
+                normalized,
+                &content,
+                &|_: u64| {
+                    clock.touch();
+                },
+            )
+            .await;
+            let _ = control.command("QUIT", &[221, 226]).await;
+            outcome
+        };
+
+        with_idle_timeout(&clock, "上传 FTPS 文件", run).await
     }
 
     /// 上传一个远程文件（覆盖语义），**分块写并回报进度**。
+    ///
+    /// 批次 163：传输类改用「无进展（空闲）超时」。
     pub async fn write_file_with_progress(
         &self,
         resolved: &ResolvedConnection,
@@ -500,13 +523,62 @@ impl FtpsRemoteProvider {
         content: Vec<u8>,
         on_progress: &(dyn Fn(u64) + Send + Sync),
     ) -> Result<(), RemoteError> {
-        let mut control = self.session(resolved, normalized).await?;
-        let outcome =
-            super::ftp_provider::store_via_control(&mut control, normalized, &content, on_progress)
-                .await;
-        let _ = control.command("QUIT", &[221, 226]).await;
+        let clock = IdleClock::new(self.timeout);
 
-        outcome
+        let run = async {
+            let mut control = self.session(resolved, normalized).await?;
+            clock.touch();
+            let outcome = super::ftp_provider::store_via_control(
+                &mut control,
+                normalized,
+                &content,
+                &|written| {
+                    clock.touch();
+                    on_progress(written);
+                },
+            )
+            .await;
+            let _ = control.command("QUIT", &[221, 226]).await;
+            outcome
+        };
+
+        with_idle_timeout(&clock, "上传 FTPS 文件", run).await
+    }
+
+    /// 上传一个远程文件，**分块写、回报进度并在块间响应取消**（批次 158）。
+    ///
+    /// 批次 163：超时口径是「无进展（空闲）」，且取消**优先于**超时
+    /// （[`prefer_cancelled`]）。
+    pub async fn write_file_with_progress_cancellable(
+        &self,
+        resolved: &ResolvedConnection,
+        normalized: &str,
+        content: Vec<u8>,
+        on_progress: &(dyn Fn(u64) + Send + Sync),
+        is_cancelled: &(dyn Fn() -> bool + Send + Sync),
+    ) -> Result<(), RemoteError> {
+        let clock = IdleClock::new(self.timeout);
+
+        let run = async {
+            let mut control = self.session(resolved, normalized).await?;
+            clock.touch();
+            let outcome = super::ftp_provider::store_via_control_cancellable(
+                &mut control,
+                normalized,
+                &content,
+                &|written| {
+                    clock.touch();
+                    on_progress(written);
+                },
+                is_cancelled,
+            )
+            .await;
+            let _ = control.command("QUIT", &[221, 226]).await;
+            outcome
+        };
+
+        let outcome = with_idle_timeout(&clock, "上传 FTPS 文件", run).await;
+        prefer_cancelled(outcome, is_cancelled)
     }
 
     /// 建一个远程目录（已存在视为成功）。
@@ -643,6 +715,30 @@ impl RemoteProvider for FtpsRemoteProvider {
 
         self.write_file_with_progress(&resolved, &normalized, content, on_progress)
             .await
+    }
+
+    async fn write_file_with_progress_cancellable(
+        &self,
+        connection_id: &str,
+        remote_path: &str,
+        content: Vec<u8>,
+        on_progress: &(dyn Fn(u64) + Send + Sync),
+        is_cancelled: &(dyn Fn() -> bool + Send + Sync),
+    ) -> Result<(), RemoteError> {
+        let normalized = normalize_remote_path(remote_path)
+            .ok_or_else(|| RemoteError::protocol(format!("远端路径不合法：{remote_path}")))?;
+
+        let resolved =
+            registry::resolve_connection(&self.user_data_dir, &self.app_data_dir, connection_id)?;
+
+        self.write_file_with_progress_cancellable(
+            &resolved,
+            &normalized,
+            content,
+            on_progress,
+            is_cancelled,
+        )
+        .await
     }
 
     async fn make_dir(
