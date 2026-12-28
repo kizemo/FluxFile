@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// The global search page of the native shell (batch 186). It takes over the
+// content area while `active-page` is "search": a keyword field, a submit
+// button, a status line and the result rows. The results themselves are found
+// by the Rust side; a click on a row hands the path back to the navigator.
+//
+// The rows sit in a clipped viewport with a fixed row height, so the loop never
+// reads the height of the page (the Slint layout of a `for` block cannot depend
+// on `root.height`; see scripts/verify-slint-ui.mjs check 7).
+
+import { Theme } from "../theme.slint";
+import { FileEntry } from "../models.slint";
+
+export component SearchPage inherits Rectangle {
+    // The keyword typed by the user. It is two way bound so the Rust side can
+    // prefill it and read it back when a search is started.
+    in-out property <string> query-text: "";
+    in property <[FileEntry]> results;
+    in property <int> result-count: 0;
+    in property <string> status-text: "";
+    in property <bool> searching: false;
+    // Whether the page is the one that is shown. The page focuses its field a
+    // moment after it becomes active, like remote-connection-form does.
+    in property <bool> active: false;
+
+    callback query-submitted(string);
+    callback result-activated(string);
+    callback close-requested();
+    callback cancel-requested();
+
+    background: Theme.palette.background-3;
+
+    // ---- the back button: returns to the navigator ----
+    Rectangle {
+        x: 16px;
+        y: 10px;
+        width: 72px;
+        height: 30px;
+        background: Theme.palette.secondary;
+        border-radius: Theme.radius-sm;
+
+        Text {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            text: "返回";
+            font-size: 12px;
+            font-weight: 400;
+            color: Theme.palette.foreground;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.close-requested();
+            }
+        }
+    }
+
+    // ---- the keyword field ----
+    Rectangle {
+        x: 100px;
+        y: 10px;
+        width: parent.width - 200px;
+        height: 30px;
+        background: Theme.palette.background;
+        border-width: 1px;
+        border-color: Theme.palette.border;
+        border-radius: Theme.radius-sm;
+
+        // b173-esc-scope: the text input cannot handle Escape; the scope
+        // catches it on its way up and routes it to the page cancel.
+        FocusScope {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            focus-on-click: false;
+            key-pressed(event) => {
+                if (event.text == Key.Escape) {
+                    root.cancel-requested();
+                    return accept;
+                }
+                return reject;
+            }
+            search-input := TextInput {
+                x: 8px;
+                y: 5px;
+                width: parent.width - 16px;
+                height: 20px;
+                text <=> root.query-text;
+                font-size: 12px;
+                color: Theme.palette.foreground;
+                single-line: true;
+                accepted => {
+                    root.query-submitted(root.query-text);
+                }
+            }
+        }
+    }
+
+    // ---- the submit button ----
+    Rectangle {
+        x: parent.width - 92px;
+        y: 10px;
+        width: 76px;
+        height: 30px;
+        background: Theme.palette.primary;
+        border-radius: Theme.radius-sm;
+
+        Text {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            text: "搜索";
+            font-size: 12px;
+            font-weight: 600;
+            color: Theme.palette.primary-foreground;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.query-submitted(root.query-text);
+            }
+        }
+    }
+
+    // ---- the status line ----
+    Text {
+        x: 16px;
+        y: 48px;
+        width: parent.width - 32px;
+        height: 18px;
+        text: root.searching ? "正在搜索…" : root.status-text;
+        font-size: 12px;
+        font-weight: 400;
+        color: Theme.palette.muted-foreground;
+        overflow: elide;
+    }
+
+    // ---- the results: a clipped viewport with a fixed row height ----
+    Rectangle {
+        x: 0;
+        y: 72px;
+        width: parent.width;
+        height: parent.height - 72px;
+        background: transparent;
+        clip: true;
+
+        for item[idx] in root.results : Rectangle {
+            x: 16px;
+            y: 4px + idx * 44px;
+            width: parent.width - 32px;
+            height: 40px;
+            background: row-hover.has-hover ? Theme.palette.state-hover : Theme.palette.secondary;
+            border-radius: Theme.radius-sm;
+
+            Text {
+                x: 12px;
+                y: 4px;
+                width: parent.width - 24px;
+                height: 18px;
+                text: item.name;
+                font-size: 12px;
+                font-weight: 400;
+                color: Theme.palette.foreground;
+                overflow: elide;
+            }
+
+            Text {
+                x: 12px;
+                y: 22px;
+                width: parent.width - 24px;
+                height: 14px;
+                text: item.is_dir ? "文件夹 · " + item.path : item.path;
+                font-size: 10px;
+                font-weight: 400;
+                color: Theme.palette.muted-foreground;
+                overflow: elide;
+            }
+
+            row-hover := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.result-activated(item.path);
+                }
+            }
+        }
+    }
+
+    // The field takes the focus a moment after the page becomes active: the
+    // layout of the page has to exist before a field can be focused.
+    focus-timer := Timer {
+        interval: 80ms;
+        running: false;
+        triggered => {
+            focus-timer.running = false;
+            search-input.focus();
+        }
+    }
+
+    changed active => {
+        if (root.active) {
+            focus-timer.running = true;
+        }
+    }
+}

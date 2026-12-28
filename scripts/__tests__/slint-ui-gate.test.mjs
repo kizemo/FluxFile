@@ -40,8 +40,8 @@ describe('Slint UI gate: TextInput escape scopes', () => {
   it('agrees with the committed Slint sources', () => {
     const { errors, info } = runSlintUiChecks();
     expect(errors).toEqual([]);
-    expect(info.files).toBe(46);
-    expect(info.components).toBe(40);
+    expect(info.files).toBe(50);
+    expect(info.components).toBe(41);
     expect(info.icons).toBe(43);
   });
 

@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Archive browser page (batch 191): a read only listing of the entries inside
+// an archive. The archive name, the inner location and the badge sit on the
+// top bar; the list below opens folders and reports files. The page owns no
+// state; the Rust side reads the archive.
+
+import { Theme } from "../theme.slint";
+import { ArchiveRow } from "../models.slint";
+
+component PageButton inherits Rectangle {
+    in property <string> button-label: "";
+    callback pressed();
+
+    border-radius: Theme.radius-sm;
+    background: button-touch.has-hover
+        ? Theme.palette.state-hover
+        : Theme.palette.surface-panel;
+    border-width: 1px;
+    border-color: Theme.palette.border-subtle;
+
+    Text {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        text: root.button-label;
+        font-size: 12px;
+        font-weight: 500;
+        color: Theme.palette.foreground;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    button-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.pressed();
+        }
+    }
+}
+
+export component ArchivePage inherits Rectangle {
+    in property <string> archive-name: "";
+    in property <string> archive-location: "/";
+    in property <[ArchiveRow]> entries;
+    in property <int> entry-count: 0;
+
+    callback back();
+    callback up();
+    callback entry-open(int);
+
+    property <length> row-height: 44px;
+    property <length> header-height: 48px;
+    property <length> button-width: 72px;
+    property <length> button-height: 32px;
+
+    background: Theme.palette.background-3;
+
+    // Top bar: back / up buttons, archive name, inner location and the read
+    // only badge.
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.header-height;
+        background: Theme.palette.surface-sidebar;
+
+        Rectangle {
+            x: 0;
+            y: parent.height - 1px;
+            width: parent.width;
+            height: 1px;
+            background: Theme.palette.border-subtle;
+        }
+
+        PageButton {
+            x: 16px;
+            y: 8px;
+            width: root.button-width;
+            height: root.button-height;
+            button-label: "返回";
+
+            pressed => {
+                root.back();
+            }
+        }
+
+        PageButton {
+            x: 16px + root.button-width + 8px;
+            y: 8px;
+            width: root.button-width;
+            height: root.button-height;
+            button-label: "上级";
+
+            pressed => {
+                root.up();
+            }
+        }
+
+        Text {
+            x: 16px + root.button-width * 2 + 24px;
+            y: 6px;
+            width: parent.width - 16px - root.button-width * 2 - 24px - 100px;
+            height: 20px;
+            text: root.archive-name;
+            font-size: 13px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Text {
+            x: 16px + root.button-width * 2 + 24px;
+            y: 26px;
+            width: parent.width - 16px - root.button-width * 2 - 24px - 100px;
+            height: 16px;
+            text: root.archive-location;
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Rectangle {
+            x: parent.width - 20px - 64px;
+            y: 12px;
+            width: 64px;
+            height: 24px;
+            border-radius: Theme.radius-sm;
+            background: Theme.palette.surface-panel;
+            border-width: 1px;
+            border-color: Theme.palette.border-subtle;
+
+            Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: "只读";
+                font-size: 11px;
+                font-weight: 500;
+                color: Theme.palette.muted-foreground;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    // The listing of the current archive folder.
+    Flickable {
+        x: 0;
+        y: root.header-height;
+        width: root.width;
+        height: root.height - root.header-height;
+        viewport-width: parent.width;
+        viewport-height: root.entry-count * root.row-height;
+        interactive: root.entry-count * root.row-height > self.height;
+
+        for row[i] in root.entries : Rectangle {
+            x: 0;
+            y: i * root.row-height;
+            width: parent.width;
+            height: root.row-height;
+            background: row-touch.has-hover
+                ? Theme.palette.state-hover
+                : transparent;
+
+            Rectangle {
+                x: 16px;
+                y: parent.height - 1px;
+                width: parent.width - 32px;
+                height: 1px;
+                background: Theme.palette.border-subtle;
+            }
+
+            Text {
+                x: 20px;
+                y: 0;
+                width: parent.width - 180px;
+                height: parent.height;
+                text: row.name;
+                font-size: 13px;
+                font-weight: row.is-dir ? 600 : 400;
+                color: Theme.palette.foreground;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            Text {
+                x: parent.width - 160px;
+                y: 0;
+                width: 140px;
+                height: parent.height;
+                text: row.detail;
+                font-size: 12px;
+                color: Theme.palette.muted-foreground;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            row-touch := TouchArea {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                mouse-cursor: pointer;
+                clicked => {
+                    root.entry-open(i);
+                }
+            }
+        }
+    }
+
+    if root.entry-count == 0 : Rectangle {
+        x: 0;
+        y: root.header-height;
+        width: root.width;
+        height: root.height - root.header-height;
+        background: Theme.palette.background-3;
+
+        Text {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            text: "这个归档文件夹是空的";
+            font-size: 13px;
+            color: Theme.palette.muted-foreground;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}

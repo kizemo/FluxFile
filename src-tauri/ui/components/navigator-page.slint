@@ -15,12 +15,13 @@
 
 import { Theme } from "../theme.slint";
 import { Metrics } from "../metrics.slint";
-import { FileEntry, TreeNode } from "../models.slint";
+import { FileEntry, TreeNode, TabRow } from "../models.slint";
 import { FileBrowserTreeView } from "./file-browser-tree-view.slint";
 import { FileBrowserAddressBar } from "./file-browser-address-bar.slint";
 import { FileBrowserListView } from "./file-browser-list-view.slint";
 import { FileBrowserGridView } from "./file-browser-grid-view.slint";
 import { FileBrowserStatusBar } from "./file-browser-status-bar.slint";
+import { TabBar } from "./tab-bar.slint";
 
 export component NavigatorPage inherits Rectangle {
     in property <[FileEntry]> entries;
@@ -36,6 +37,9 @@ export component NavigatorPage inherits Rectangle {
     in property <int> selected-count: 0;
     in property <string> density-tier: "medium";
     in property <string> view-mode: "list";
+    // Batch 189: the open tabs of the shell and which one is active.
+    in property <[TabRow]> tabs;
+    in property <int> tab-count: 0;
 
     in-out property <bool> info-panel-visible: true;
     in-out property <bool> tree-visible: true;
@@ -64,6 +68,10 @@ export component NavigatorPage inherits Rectangle {
     // the last row) drops a path that was typed into the address bar but never
     // confirmed.
     callback background-clicked();
+    // Tab strip actions (batch 189).
+    callback tab-selected(int);
+    callback tab-new();
+    callback tab-close(int);
 
     background: Theme.palette.background-3;
 
@@ -81,12 +89,32 @@ export component NavigatorPage inherits Rectangle {
         }
     }
 
+    // Batch 189: the tab strip sits on top of the whole navigator page.
+    TabBar {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: Metrics.tab-height;
+        tabs: root.tabs;
+        tab-count: root.tab-count;
+
+        tab-selected(id) => {
+            root.tab-selected(id);
+        }
+        tab-new() => {
+            root.tab-new();
+        }
+        tab-close(id) => {
+            root.tab-close(id);
+        }
+    }
+
     // ---- left: folder tree panel ----
     Rectangle {
         x: 0;
-        y: 0;
+        y: Metrics.tab-height;
         width: root.tree-visible ? Metrics.folder-tree-panel-width : 0px;
-        height: root.height;
+        height: root.height - Metrics.tab-height;
         visible: root.tree-visible;
         background: Theme.palette.surface-sidebar;
         clip: true;
@@ -119,11 +147,11 @@ export component NavigatorPage inherits Rectangle {
     // ---- center: main column ----
     Rectangle {
         x: root.tree-visible ? Metrics.folder-tree-panel-width : 0px;
-        y: 0;
+        y: Metrics.tab-height;
         width: root.width
             - (root.tree-visible ? Metrics.folder-tree-panel-width : 0px)
             - (root.info-panel-visible ? Metrics.info-panel-width : 0px);
-        height: root.height;
+        height: root.height - Metrics.tab-height;
         background: Theme.palette.background;
 
         FileBrowserListView {
@@ -234,9 +262,9 @@ export component NavigatorPage inherits Rectangle {
     // ---- right: info panel ----
     Rectangle {
         x: root.width - Metrics.info-panel-width;
-        y: 0;
+        y: Metrics.tab-height;
         width: Metrics.info-panel-width;
-        height: root.height;
+        height: root.height - Metrics.tab-height;
         visible: root.info-panel-visible;
         background: Theme.palette.surface-panel;
         clip: true;

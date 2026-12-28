@@ -157,3 +157,39 @@ export struct NetworkShareRow {
     title: string,
     detail: string,
 }
+
+// One installed extension of the "拓展功能" settings card (batch 188). The
+// Rust side reads the extension registry (user-extensions.json) and fills the
+// fields: `name` is the manifest name (falling back to the id), `version` the
+// manifest version, `detail` the description (or the source path when the
+// manifest has none), and `enabled` the registry's enabled flag.
+export struct ExtensionRow {
+    id: string,
+    name: string,
+    version: string,
+    detail: string,
+    enabled: bool,
+}
+
+// One tab of the native shell tab strip (batch 189). `id` is the stable
+// identifier the Rust side dispatches on, `title` the folder name shown on the
+// chip and `active` marks the tab whose directory is on screen.
+export struct TabRow {
+    id: int,
+    title: string,
+    active: bool,
+}
+
+// Batch 190: one version of the changelog page.
+export struct ChangelogEntry {
+    title: string,
+    body: string,
+}
+
+// Batch 191: one entry of the read only archive browser.
+export struct ArchiveRow {
+    name: string,
+    detail: string,
+    is-dir: bool,
+    path: string,
+}

@@ -36,6 +36,43 @@ export component FileBrowserGridCard inherits Rectangle {
     border-color: Theme.palette.border;
     clip: true;
 
+    // Double-click detection (batch 191): the native `double-clicked` does
+    // not fire inside the Flickable (its delayed press forwarding resets the
+    // click state), so the card measures two clicks on the same path inside
+    // 400ms itself. Two timers alternate so every click restarts the window.
+    property <int> click-window: 0;
+    property <string> last-click-path: "";
+    click-window-a := Timer {
+        interval: 400ms;
+        running: root.click-window == 1;
+        triggered => {
+            if (root.click-window == 1) {
+                root.click-window = 0;
+                root.last-click-path = "";
+            }
+        }
+    }
+    click-window-b := Timer {
+        interval: 400ms;
+        running: root.click-window == 2;
+        triggered => {
+            if (root.click-window == 2) {
+                root.click-window = 0;
+                root.last-click-path = "";
+            }
+        }
+    }
+    function handle-card-click(path: string) {
+        if (root.click-window != 0 && root.last-click-path == path) {
+            root.click-window = 0;
+            root.last-click-path = "";
+            root.card-activated();
+        } else {
+            root.last-click-path = path;
+            root.click-window = root.click-window == 1 ? 2 : 1;
+        }
+    }
+
     // hover tint (painted under the card content)
     Rectangle {
         x: 0;
@@ -222,9 +259,7 @@ export component FileBrowserGridCard inherits Rectangle {
         mouse-cursor: pointer;
         clicked => {
             root.card-selected();
-        }
-        double-clicked => {
-            root.card-activated();
+            root.handle-card-click(root.entry.path);
         }
     }
 }

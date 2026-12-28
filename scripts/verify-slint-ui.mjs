@@ -73,6 +73,7 @@ const REQUIRED_FILES = [
   'src-tauri/ui/components/remote-hostkey-dialog.slint',
   'src-tauri/ui/components/remote-remove-failures-dialog.slint',
   'src-tauri/ui/components/network-mount-dialog.slint',
+  'src-tauri/ui/components/search-page.slint',
 ];
 
 const LOCKED_METRICS = [
@@ -105,6 +106,7 @@ const FOCUS_RETURN_ON_CLOSE = [
   'remote-form-open',
   'remote-name-open',
   'network-mount-visible',
+  'local-name-open',
 ];
 const FOCUS_ON_OPEN = [
   'remote-remove-failures-open',
@@ -112,6 +114,7 @@ const FOCUS_ON_OPEN = [
   'remote-conflict-open',
   'remote-delete-open',
   'remote-entry-delete-open',
+  'local-delete-open',
 ];
 
 // ---- batch 175: TextInput must sit in a FocusScope with Escape ----

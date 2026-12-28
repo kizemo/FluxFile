@@ -203,12 +203,15 @@ export component RemoteNameDialog inherits Rectangle {
     // Batch 156: the name field takes the focus a moment after the dialog
     // opens. The delay gives the window layer the time to lay the panel out
     // — focusing a field that is not on the screen yet does nothing.
+    // Batch 187: rename prefills the old name, and selecting all of it lets
+    // typing replace it right away (same pattern as the batch 148 path field).
     focus-timer := Timer {
         interval: 80ms;
         running: false;
         triggered => {
             focus-timer.running = false;
             name-input.focus();
+            name-input.select-all();
         }
     }
 

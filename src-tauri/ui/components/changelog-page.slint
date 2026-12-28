@@ -1,0 +1,208 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Changelog page (batch 190): a read only view of the bundled changelog. The
+// version list sits on the left (280px), the body of the selected version on
+// the right. The page owns no state; the Rust side parses the changelog and
+// hands the entries in.
+
+import { Theme } from "../theme.slint";
+import { ChangelogEntry } from "../models.slint";
+
+component PageButton inherits Rectangle {
+    in property <string> button-label: "";
+    callback pressed();
+
+    border-radius: Theme.radius-sm;
+    background: button-touch.has-hover
+        ? Theme.palette.state-hover
+        : Theme.palette.surface-panel;
+    border-width: 1px;
+    border-color: Theme.palette.border-subtle;
+
+    Text {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        text: root.button-label;
+        font-size: 12px;
+        font-weight: 500;
+        color: Theme.palette.foreground;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    button-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.pressed();
+        }
+    }
+}
+
+export component ChangelogPage inherits Rectangle {
+    in property <[ChangelogEntry]> entries;
+    in property <int> selected-index: -1;
+    in property <string> entry-title: "";
+    in property <string> entry-body: "";
+
+    callback back();
+    callback entry-selected(int);
+
+    property <length> row-height: 40px;
+    property <length> list-width: 280px;
+    property <length> header-height: 48px;
+    property <length> body-left: 24px;
+    property <length> body-right: 24px;
+
+    background: Theme.palette.background-3;
+
+    // Top bar with the page title and the back button.
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.header-height;
+        background: Theme.palette.surface-sidebar;
+
+        Rectangle {
+            x: 0;
+            y: parent.height - 1px;
+            width: parent.width;
+            height: 1px;
+            background: Theme.palette.border-subtle;
+        }
+
+        Text {
+            x: 20px;
+            y: 0;
+            width: parent.width - 140px;
+            height: parent.height;
+            text: "更新日志";
+            font-size: 14px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        PageButton {
+            x: parent.width - 20px - 72px;
+            y: 8px;
+            width: 72px;
+            height: 32px;
+            button-label: "返回";
+
+            pressed => {
+                root.back();
+            }
+        }
+    }
+
+    // Left: the list of versions.
+    Rectangle {
+        x: 0;
+        y: root.header-height;
+        width: root.list-width;
+        height: root.height - root.header-height;
+        background: Theme.palette.surface-sidebar;
+        clip: true;
+
+        Rectangle {
+            x: parent.width - 1px;
+            y: 0;
+            width: 1px;
+            height: parent.height;
+            background: Theme.palette.border-subtle;
+        }
+
+        Flickable {
+            x: 0;
+            y: 0;
+            width: parent.width - 1px;
+            height: parent.height;
+            viewport-width: parent.width - 1px;
+            viewport-height: root.entries.length * root.row-height;
+            interactive: root.entries.length * root.row-height > self.height;
+
+            for entry[i] in root.entries : Rectangle {
+                x: 0;
+                y: i * root.row-height;
+                width: parent.width;
+                height: root.row-height;
+                background: i == root.selected-index
+                    ? Theme.palette.tab-surface-active
+                    : transparent;
+
+                Text {
+                    x: 16px;
+                    y: 0;
+                    width: parent.width - 32px;
+                    height: parent.height;
+                    text: entry.title;
+                    font-size: 12px;
+                    font-weight: i == root.selected-index ? 600 : 400;
+                    color: Theme.palette.foreground;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                TouchArea {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.entry-selected(i);
+                    }
+                }
+            }
+        }
+    }
+
+    // Right: the body of the selected version.
+    Rectangle {
+        x: root.list-width;
+        y: root.header-height;
+        width: root.width - root.list-width;
+        height: root.height - root.header-height;
+        background: Theme.palette.background-3;
+        clip: true;
+
+        Text {
+            x: root.body-left;
+            y: 18px;
+            width: parent.width - root.body-left - root.body-right;
+            height: 28px;
+            text: root.entry-title;
+            font-size: 16px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Flickable {
+            x: root.body-left;
+            y: 56px;
+            width: parent.width - root.body-left - root.body-right;
+            height: parent.height - 76px;
+            viewport-width: parent.width - root.body-left - root.body-right;
+            viewport-height: body-text.height;
+            interactive: body-text.height > self.height;
+
+            body-text := Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                text: root.entry-body;
+                font-size: 13px;
+                color: Theme.palette.foreground;
+                wrap: word-wrap;
+            }
+        }
+    }
+}

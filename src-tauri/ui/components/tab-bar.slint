@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Tab strip of the navigator page (batch 189): one chip per open tab, a close
+// button on each chip and a "+" button to open another tab. The strip owns no
+// state; the Rust side owns the tabs and the active one.
+
+import { Theme } from "../theme.slint";
+import { Metrics } from "../metrics.slint";
+import { TabRow } from "../models.slint";
+
+export component TabBar inherits Rectangle {
+    in property <[TabRow]> tabs;
+    in property <int> tab-count: 0;
+
+    callback tab-selected(int);
+    callback tab-new();
+    callback tab-close(int);
+
+    property <length> chip-width: 180px;
+    property <length> chip-gap: 2px;
+    property <length> chip-height: Metrics.tab-height;
+    property <length> strip-width: root.tab-count * (root.chip-width + root.chip-gap);
+
+    height: Metrics.tab-height;
+    background: Theme.palette.surface-sidebar;
+    clip: true;
+
+    Flickable {
+        x: 0;
+        y: 0;
+        width: root.width - 44px;
+        height: root.height;
+        viewport-width: max(root.width - 44px, root.strip-width);
+        viewport-height: root.height;
+        interactive: true;
+
+        for tab[i] in root.tabs : Rectangle {
+            x: i * (root.chip-width + root.chip-gap);
+            y: 0;
+            width: root.chip-width;
+            height: root.chip-height;
+            background: tab.active ? Theme.palette.tab-surface-active : Theme.palette.tab-idle-bg;
+            clip: true;
+
+            Rectangle {
+                x: 0;
+                y: parent.height - 2px;
+                width: parent.width;
+                height: 2px;
+                background: Theme.palette.tab-indicator;
+                visible: tab.active;
+            }
+
+            Text {
+                x: 12px;
+                y: 0;
+                width: parent.width - 44px;
+                height: parent.height;
+                text: tab.title;
+                font-size: 12px;
+                font-weight: tab.active ? 600 : 400;
+                color: tab.active ? Theme.palette.foreground : Theme.palette.tab-idle-foreground;
+                vertical-alignment: center;
+                horizontal-alignment: left;
+                overflow: elide;
+            }
+
+            // Selecting the tab (the close button owns its own area below).
+            TouchArea {
+                x: 0;
+                y: 0;
+                width: parent.width - 28px;
+                height: parent.height;
+                clicked => {
+                    root.tab-selected(tab.id);
+                }
+            }
+
+            Text {
+                x: parent.width - 28px;
+                y: 0;
+                width: 28px;
+                height: parent.height;
+                text: "×";
+                font-size: 12px;
+                color: Theme.palette.muted-foreground;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            // Closing the tab.
+            TouchArea {
+                x: parent.width - 28px;
+                y: 0;
+                width: 28px;
+                height: parent.height;
+                clicked => {
+                    root.tab-close(tab.id);
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        x: root.width - 44px;
+        y: 0;
+        width: 44px;
+        height: root.height;
+        background: Theme.palette.surface-sidebar;
+
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: 1px;
+            height: parent.height;
+            background: Theme.palette.border;
+        }
+
+        Text {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            text: "+";
+            font-size: 16px;
+            color: Theme.palette.foreground;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        // Opening another tab.
+        TouchArea {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            clicked => {
+                root.tab-new();
+            }
+        }
+    }
+}

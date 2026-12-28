@@ -24,8 +24,8 @@
 slint::slint! {
     import { Theme } from "../ui/theme.slint";
     import { AppShell } from "../ui/app-shell.slint";
-    import { FileEntry, TreeNode, ToastItem, MenuItem, PopupItem, DriveEntry, PersonalEntry, RemoteConnectionEntry, RemoteFileEntry, KnownHostRow, NetworkDriveRow, NetworkShareRow, RemoteRemoveFailureItem } from "../ui/models.slint";
-    export { AppShell, Theme, FileEntry, TreeNode, ToastItem, MenuItem, PopupItem, DriveEntry, PersonalEntry, RemoteConnectionEntry, RemoteFileEntry, KnownHostRow, NetworkDriveRow, NetworkShareRow, RemoteRemoveFailureItem }
+    import { FileEntry, TreeNode, ToastItem, MenuItem, PopupItem, DriveEntry, PersonalEntry, RemoteConnectionEntry, RemoteFileEntry, KnownHostRow, NetworkDriveRow, NetworkShareRow, RemoteRemoveFailureItem, ExtensionRow, ChangelogEntry, ArchiveRow } from "../ui/models.slint";
+    export { AppShell, Theme, FileEntry, TreeNode, ToastItem, MenuItem, PopupItem, DriveEntry, PersonalEntry, RemoteConnectionEntry, RemoteFileEntry, KnownHostRow, NetworkDriveRow, NetworkShareRow, RemoteRemoveFailureItem, ExtensionRow, ChangelogEntry, ArchiveRow }
 }
 
 use std::sync::{Arc, Mutex};
@@ -34,6 +34,26 @@ use std::sync::{Arc, Mutex};
 // Slint 没有内置对话框，而原生外壳没有 webview，Tauri 的 dialog 插件也用不上，
 // 所以这一块是 Windows shell 的 COM 选择器（`IFileOpenDialog`）。
 mod file_picker;
+
+/// One tab of the native shell tab strip (batch 189). The live fields of
+/// `NavState` always describe the active tab; the snapshots save the other
+/// tabs while they sit in the background.
+#[derive(Clone)]
+struct TabSnapshot {
+    id: i32,
+    directory: std::path::PathBuf,
+    back: Vec<std::path::PathBuf>,
+    forward: Vec<std::path::PathBuf>,
+}
+
+/// Batch 191: the archive the read only archive browser page shows, the inner
+/// folder it is in and the rows of that folder.
+#[derive(Clone)]
+struct ArchiveBrowse {
+    archive_path: String,
+    inner_path: String,
+    entries: Vec<ArchiveRow>,
+}
 
 /// Navigation state shared by the Slint callbacks: the directory the navigator
 /// page shows, the back / forward history and the current selection.
@@ -87,6 +107,20 @@ struct NavState {
     /// Interval between automatic index rebuilds in minutes (batch 132).
     /// Mirrors globalSearch.autoScanPeriodMinutes.
     auto_scan_period_minutes: i32,
+    /// Batch 186: the pending action of the shared name dialog (rename or
+    /// new folder on the local disk).
+    local_name_operation: Option<LocalNameOperation>,
+    /// Batch 186: the paths the delete confirmation is waiting for.
+    pending_delete: Vec<String>,
+    /// Batch 186: the local copy / cut clipboard of the shell.
+    file_clipboard: Option<FileClipboard>,
+    /// Batch 189: the open tabs of the navigator page; the active tab lives in
+    /// the live fields above and is synced into its snapshot on navigation.
+    tabs: Vec<TabSnapshot>,
+    active_tab: usize,
+    next_tab_id: i32,
+    /// Batch 191: the open archive of the read only archive browser page.
+    archive: Option<ArchiveBrowse>,
     /// What the shared path dialog is used for right now (batch 129).
     dialog_purpose: DialogPurpose,
 }
@@ -98,6 +132,21 @@ struct NavState {
 enum DialogPurpose {
     OpenPath,
     DefaultDirectory,
+}
+
+/// Batch 186: what the shared name dialog is about to do on the local disk.
+#[derive(Clone)]
+enum LocalNameOperation {
+    Rename { source: String },
+    NewFolder { parent: String },
+}
+
+/// Batch 186: the local clipboard of the native shell. `cut` decides whether
+/// a paste copies or moves the paths.
+#[derive(Clone)]
+struct FileClipboard {
+    paths: Vec<String>,
+    cut: bool,
 }
 
 /// The keyboard shortcuts of the native shell (batch 123). The settings page
@@ -164,6 +213,7 @@ const ACTIVE_PAGES: &[&str] = &[
     "navigator",
     "dashboard",
     "remote",
+    "search",
     "settings",
 ];
 const MAX_ENTRIES: usize = 1000;
@@ -1085,6 +1135,400 @@ fn dismiss_toast(ui: &AppShell, state: &Arc<Mutex<NavState>>, id: i32) {
     ui.set_toast_count(count);
 }
 
+/// Batch 186: resolves the local paths an action applies to. The target of the
+/// context menu wins when the menu was opened on a row; otherwise the current
+/// selection of the navigator is used (all visible rows for a select-all).
+fn action_targets(state: &Arc<Mutex<NavState>>, target: &str) -> Vec<(String, bool)> {
+    if !target.is_empty() {
+        let path = std::path::Path::new(target);
+        return vec![(target.to_string(), path.is_dir())];
+    }
+    let (directory, show_hidden, kinds, sort_mode, selected_index, selected_count) = {
+        let guard = state.lock().unwrap();
+        (
+            guard.directory.clone(),
+            guard.show_hidden,
+            guard.visible_kinds,
+            guard.sort_mode,
+            guard.selected_index,
+            guard.selected_count,
+        )
+    };
+    if selected_count <= 0 {
+        return Vec::new();
+    }
+    let (entries, _, _) = collect_entries(&directory, show_hidden, kinds, sort_mode);
+    if selected_index >= 0 {
+        entries
+            .into_iter()
+            .enumerate()
+            .find(|(index, _)| *index as i32 == selected_index)
+            .map(|(_, entry)| vec![(entry.path, entry.is_dir)])
+            .unwrap_or_default()
+    }
+    else {
+        entries
+            .into_iter()
+            .map(|entry| (entry.path, entry.is_dir))
+            .collect()
+    }
+}
+
+/// Batch 186: runs one of the local file operations of the context menu and
+/// the keyboard shortcuts (new folder, rename, delete, copy, cut, paste).
+fn execute_local_action(
+    ui: &AppShell,
+    state: &Arc<Mutex<NavState>>,
+    action: &str,
+    target: &str,
+) {
+    match action {
+        "new-folder" => {
+            let targets = action_targets(state, target);
+            let parent = if let Some((path, is_dir)) = targets.first() {
+                let candidate = std::path::PathBuf::from(path);
+                if *is_dir {
+                    candidate
+                }
+                else {
+                    candidate
+                        .parent()
+                        .map(|value| value.to_path_buf())
+                        .unwrap_or(candidate)
+                }
+            }
+            else {
+                state.lock().unwrap().directory.clone()
+            };
+            {
+                let mut guard = state.lock().unwrap();
+                guard.local_name_operation = Some(LocalNameOperation::NewFolder {
+                    parent: parent.display().to_string(),
+                });
+            }
+            ui.set_local_name_title(slint::SharedString::from("新建文件夹"));
+            ui.set_local_name_value(slint::SharedString::from(""));
+            ui.set_local_name_error(slint::SharedString::from(""));
+            ui.set_local_name_open(true);
+        }
+        "rename" => {
+            let targets = action_targets(state, target);
+            if targets.is_empty() {
+                push_toast(ui, state, "请先选择项目", "选中一个项目后再重命名", "info");
+                return;
+            }
+            if targets.len() > 1 {
+                push_toast(ui, state, "一次只能重命名一项", "请只选中一个项目", "info");
+                return;
+            }
+            let source = targets[0].0.clone();
+            let name = std::path::Path::new(&source)
+                .file_name()
+                .map(|value| value.to_string_lossy().to_string())
+                .unwrap_or_else(|| source.clone());
+            {
+                let mut guard = state.lock().unwrap();
+                guard.local_name_operation = Some(LocalNameOperation::Rename {
+                    source: source.clone(),
+                });
+            }
+            ui.set_local_name_title(slint::SharedString::from("重命名"));
+            ui.set_local_name_value(name.into());
+            ui.set_local_name_error(slint::SharedString::from(""));
+            ui.set_local_name_open(true);
+        }
+        "delete" => {
+            let targets = action_targets(state, target);
+            if targets.is_empty() {
+                push_toast(ui, state, "请先选择项目", "选中项目后再删除", "info");
+                return;
+            }
+            let paths: Vec<String> = targets.iter().map(|(path, _)| path.clone()).collect();
+            let (is_dir, name) = if paths.len() == 1 {
+                let name = std::path::Path::new(&paths[0])
+                    .file_name()
+                    .map(|value| value.to_string_lossy().to_string())
+                    .unwrap_or_else(|| paths[0].clone());
+                (targets[0].1, name)
+            }
+            else {
+                (false, format!("{} 个项目", paths.len()))
+            };
+            {
+                let mut guard = state.lock().unwrap();
+                guard.pending_delete = paths;
+            }
+            ui.set_local_delete_name(name.into());
+            ui.set_local_delete_is_dir(is_dir);
+            ui.set_local_delete_open(true);
+        }
+        "copy" | "cut" => {
+            let targets = action_targets(state, target);
+            if targets.is_empty() {
+                push_toast(ui, state, "请先选择项目", "选中项目后再复制或剪切", "info");
+                return;
+            }
+            let paths: Vec<String> = targets.iter().map(|(path, _)| path.clone()).collect();
+            let count = paths.len();
+            let cut = action == "cut";
+            {
+                let mut guard = state.lock().unwrap();
+                guard.file_clipboard = Some(FileClipboard { paths, cut });
+            }
+            if cut {
+                push_toast(ui, state, "已剪切", &format!("{count} 个项目"), "info");
+            }
+            else {
+                push_toast(ui, state, "已复制", &format!("{count} 个项目"), "info");
+            }
+        }
+        "paste" => {
+            paste_clipboard(ui, state);
+        }
+        _ => {}
+    }
+}
+
+/// Batch 186: pastes the local clipboard into the current directory. A cut
+/// clears the clipboard once the move succeeded; a copy keeps it.
+fn paste_clipboard(ui: &AppShell, state: &Arc<Mutex<NavState>>) {
+    let (clipboard, destination) = {
+        let guard = state.lock().unwrap();
+        (
+            guard.file_clipboard.clone(),
+            guard.directory.display().to_string(),
+        )
+    };
+    let Some(clipboard) = clipboard else {
+        push_toast(ui, state, "剪贴板为空", "先复制或剪切项目", "info");
+        return;
+    };
+    if clipboard.paths.is_empty() {
+        push_toast(ui, state, "剪贴板为空", "先复制或剪切项目", "info");
+        return;
+    }
+    let count = clipboard.paths.len() as u32;
+    let result = if clipboard.cut {
+        crate::file_operations::move_items(
+            clipboard.paths.clone(),
+            destination,
+            Some("auto-rename".to_string()),
+            None,
+        )
+    }
+    else {
+        crate::file_operations::copy_items(
+            clipboard.paths.clone(),
+            destination,
+            Some("auto-rename".to_string()),
+            None,
+        )
+    };
+    if result.success {
+        if clipboard.cut {
+            state.lock().unwrap().file_clipboard = None;
+        }
+        refresh_view(ui, state);
+        let copied = result.copied_count.unwrap_or(count);
+        if clipboard.cut {
+            push_toast(ui, state, "已粘贴", &format!("移动 {copied} 个项目"), "success");
+        }
+        else {
+            push_toast(ui, state, "已粘贴", &format!("复制 {copied} 个项目"), "success");
+        }
+    }
+    else {
+        let message = result.error.unwrap_or_else(|| "粘贴失败".to_string());
+        push_toast(ui, state, "粘贴失败", &message, "error");
+    }
+}
+
+/// Batch 186: applies the shared name dialog after the user confirmed it.
+fn confirm_local_name(ui: &AppShell, state: &Arc<Mutex<NavState>>) {
+    let value = ui.get_local_name_value().trim().to_string();
+    if value.is_empty() {
+        ui.set_local_name_error(slint::SharedString::from("名称不能为空。"));
+        return;
+    }
+    let operation = { state.lock().unwrap().local_name_operation.clone() };
+    let Some(operation) = operation else {
+        ui.set_local_name_open(false);
+        return;
+    };
+    let result = match &operation {
+        LocalNameOperation::NewFolder { parent } => {
+            crate::file_operations::create_item(parent.clone(), value.clone(), true)
+        }
+        LocalNameOperation::Rename { source } => {
+            crate::file_operations::rename_item(source.clone(), value.clone())
+        }
+    };
+    if result.success {
+        state.lock().unwrap().local_name_operation = None;
+        ui.set_local_name_open(false);
+        ui.set_local_name_error(slint::SharedString::from(""));
+        refresh_view(ui, state);
+        match operation {
+            LocalNameOperation::NewFolder { .. } => {
+                push_toast(ui, state, "已新建文件夹", &value, "success");
+            }
+            LocalNameOperation::Rename { .. } => {
+                push_toast(ui, state, "已重命名", &value, "success");
+            }
+        }
+    }
+    else {
+        let message = result.error.unwrap_or_else(|| "操作失败".to_string());
+        ui.set_local_name_error(message.into());
+    }
+}
+
+/// Batch 186: deletes the pending paths into the recycle bin.
+fn confirm_local_delete(ui: &AppShell, state: &Arc<Mutex<NavState>>) {
+    let paths = { std::mem::take(&mut state.lock().unwrap().pending_delete) };
+    ui.set_local_delete_open(false);
+    if paths.is_empty() {
+        return;
+    }
+    let count = paths.len();
+    let result = crate::file_operations::delete_items(paths, true);
+    if result.success {
+        refresh_view(ui, state);
+        push_toast(ui, state, "已移到回收站", &format!("{count} 个项目"), "success");
+    }
+    else {
+        let message = result.error.unwrap_or_else(|| "删除失败".to_string());
+        push_toast(ui, state, "删除失败", &message, "error");
+    }
+}
+
+/// Batch 186: runs a global search on a worker thread and fills the search
+/// page of the shell. An empty result of the index query falls back to the
+/// recursive directory search so a folder that was never indexed still works.
+fn run_global_search(ui: &AppShell, state: &Arc<Mutex<NavState>>, query: String) {
+    let trimmed = query.trim().to_string();
+    if trimmed.is_empty() {
+        ui.set_search_status(slint::SharedString::from("请输入搜索关键字"));
+        return;
+    }
+    if ui.get_search_running() {
+        return;
+    }
+    let (current_dir, base_dir, limit, depth) = {
+        let guard = state.lock().unwrap();
+        (
+            guard.directory.clone(),
+            app_data_base_directory(),
+            guard.result_limit.max(1) as usize,
+            guard.scan_depth.max(1) as u32,
+        )
+    };
+    ui.set_search_results(slint::ModelRc::new(slint::VecModel::<FileEntry>::from(
+        Vec::new(),
+    )));
+    ui.set_search_result_count(0);
+    ui.set_search_running(true);
+    ui.set_search_status(slint::SharedString::from("正在搜索…"));
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let mut results = match base_dir.clone() {
+            Some(base) => crate::global_search::global_search_query_blocking(
+                base,
+                trimmed.clone(),
+                crate::global_search::GlobalSearchQueryOptions {
+                    limit,
+                    include_files: true,
+                    include_directories: true,
+                    exact_match: false,
+                    typo_tolerance: true,
+                    min_score_threshold: None,
+                },
+            )
+            .unwrap_or_default(),
+            None => Vec::new(),
+        };
+        let mut error: Option<String> = None;
+        if results.is_empty() {
+            let base = base_dir.unwrap_or_else(|| current_dir.clone());
+            match crate::global_search::search_directory_recursive_blocking(
+                current_dir.display().to_string(),
+                trimmed.clone(),
+                depth,
+                limit as u32,
+                true,
+                base,
+            ) {
+                Ok(found) => results = found,
+                Err(message) => error = Some(message),
+            }
+        }
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let entries: Vec<FileEntry> = results
+                .iter()
+                .enumerate()
+                .map(|(index, entry)| FileEntry {
+                    name: entry.name.clone().into(),
+                    path: entry.path.clone().into(),
+                    is_dir: entry.is_dir,
+                    size: if entry.is_dir {
+                        String::new()
+                    }
+                    else {
+                        format_size(entry.size)
+                    }
+                    .into(),
+                    modified: slint::SharedString::from(""),
+                    ext: entry.ext.clone().unwrap_or_default().into(),
+                    variant: if entry.is_dir { "dir" } else { "other" }.into(),
+                    source_index: index as i32,
+                })
+                .collect();
+            let count = entries.len() as i32;
+            app.set_search_results(slint::ModelRc::new(slint::VecModel::<FileEntry>::from(
+                entries,
+            )));
+            app.set_search_result_count(count);
+            app.set_search_running(false);
+            let status = if let Some(message) = error {
+                format!("搜索失败：{message}")
+            }
+            else if count == 0 {
+                "未找到结果".to_string()
+            }
+            else {
+                format!("找到 {count} 个结果")
+            };
+            app.set_search_status(status.into());
+        });
+    });
+}
+
+/// Batch 186: opens the folder of a search result (or its parent folder for a
+/// file) in the navigator.
+fn activate_search_result(ui: &AppShell, state: &Arc<Mutex<NavState>>, path: &str) {
+    let target = std::path::PathBuf::from(path);
+    let directory = if target.is_dir() {
+        target.clone()
+    }
+    else {
+        match target.parent() {
+            Some(parent) => parent.to_path_buf(),
+            None => return,
+        }
+    };
+    navigate_to(ui, state, &directory);
+    ui.set_active_page(slint::SharedString::from("navigator"));
+    if target.is_dir() {
+        push_toast(ui, state, "已打开文件夹", path, "success");
+    }
+    else {
+        push_toast(ui, state, "已定位到文件", "已在文件所在文件夹中显示", "info");
+    }
+}
+
 /// The context menu of the native shell. The Vue build fills the menu from the
 /// action registry (src/core/actions/registry.ts); the native shell ships the
 /// subset the rewritten navigator can execute.
@@ -1098,18 +1542,54 @@ fn menu_items() -> Vec<MenuItem> {
         },
         MenuItem {
             id: 1,
+            label: "新建文件夹".into(),
+            action: "new-folder".into(),
+            enabled: true,
+        },
+        MenuItem {
+            id: 2,
+            label: "复制".into(),
+            action: "copy".into(),
+            enabled: true,
+        },
+        MenuItem {
+            id: 3,
+            label: "剪切".into(),
+            action: "cut".into(),
+            enabled: true,
+        },
+        MenuItem {
+            id: 4,
+            label: "粘贴".into(),
+            action: "paste".into(),
+            enabled: true,
+        },
+        MenuItem {
+            id: 5,
+            label: "重命名".into(),
+            action: "rename".into(),
+            enabled: true,
+        },
+        MenuItem {
+            id: 6,
+            label: "删除".into(),
+            action: "delete".into(),
+            enabled: true,
+        },
+        MenuItem {
+            id: 7,
             label: "复制路径".into(),
             action: "copy-path".into(),
             enabled: true,
         },
         MenuItem {
-            id: 2,
+            id: 8,
             label: "打开路径…".into(),
             action: "open-path".into(),
             enabled: true,
         },
         MenuItem {
-            id: 3,
+            id: 9,
             label: "刷新".into(),
             action: "refresh".into(),
             enabled: true,
@@ -1138,6 +1618,9 @@ fn handle_menu_action(
             else {
                 push_toast(ui, state, "打开失败", target, "error");
             }
+        }
+        "new-folder" | "copy" | "cut" | "paste" | "rename" | "delete" => {
+            execute_local_action(ui, state, action, target);
         }
         "copy-path" => {
             if copy_to_clipboard(target) {
@@ -1869,6 +2352,57 @@ fn save_default_directory(ui: &AppShell, state: &Arc<Mutex<NavState>>, input: &s
     push_toast(ui, state, "已保存默认目录", &normalized, "success");
 }
 
+/// Title of a tab (batch 189): the last segment of its directory, or the whole
+/// path for a drive root ("C:\") that has no file name.
+fn tab_title(directory: &std::path::Path) -> String {
+    directory
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| directory.display().to_string())
+}
+
+/// Builds the Slint tab model from the tab snapshots and the active index.
+fn tab_rows(tabs: &[TabSnapshot], active: usize) -> Vec<TabRow> {
+    tabs.iter()
+        .enumerate()
+        .map(|(index, tab)| TabRow {
+            id: tab.id,
+            title: tab_title(&tab.directory).into(),
+            active: index == active,
+        })
+        .collect()
+}
+
+/// Copies the live fields of `guard` into the snapshot of the active tab.
+fn sync_active_tab(guard: &mut NavState) {
+    let active = guard.active_tab;
+    if let Some(tab) = guard.tabs.get_mut(active) {
+        tab.directory = guard.directory.clone();
+        tab.back = guard.back.clone();
+        tab.forward = guard.forward.clone();
+    }
+}
+
+/// Result of closing a tab (batch 189): the new active index and whether the
+/// closed tab was the active one. `None` when the last tab would be closed or
+/// the indexes are out of range.
+fn tab_after_close(len: usize, active: usize, closing: usize) -> Option<(usize, bool)> {
+    if len <= 1 || closing >= len || active >= len {
+        return None;
+    }
+    let was_active = closing == active;
+    let new_len = len - 1;
+    let new_active = if closing < active {
+        active - 1
+    } else if closing == active {
+        active.min(new_len - 1)
+    } else {
+        active
+    };
+    Some((new_active, was_active))
+}
+
 /// Rebuilds the list view and the folder tree from the current directory and
 /// pushes the result into the Slint models. The selection is cleared because
 /// the row indexes no longer match.
@@ -1940,9 +2474,18 @@ fn refresh_view(ui: &AppShell, state: &Arc<Mutex<NavState>>) {
     ui.set_selected_count(0);
     ui.set_selected_text(String::new().into());
 
-    let mut guard = state.lock().unwrap();
-    guard.selected_index = -1;
-    guard.selected_count = 0;
+    let (rows, tab_count) = {
+        let mut guard = state.lock().unwrap();
+        guard.selected_index = -1;
+        guard.selected_count = 0;
+        sync_active_tab(&mut guard);
+        (
+            tab_rows(&guard.tabs, guard.active_tab),
+            guard.tabs.len() as i32,
+        )
+    };
+    ui.set_tabs(slint::ModelRc::new(slint::VecModel::<TabRow>::from(rows)));
+    ui.set_tab_count(tab_count);
 }
 
 /// Drops a pending path entry in the address bar and puts the directory the
@@ -2031,6 +2574,100 @@ fn go_up(ui: &AppShell, state: &Arc<Mutex<NavState>>) {
             return;
         }
         navigate_to(ui, state, &parent);
+    }
+}
+
+// ---- tabs (batch 189) ----
+
+/// Switches the navigator to the tab with `id`: the live fields are saved into
+/// the old tab's snapshot before the target snapshot is loaded.
+fn select_tab(ui: &AppShell, state: &Arc<Mutex<NavState>>, id: i32) {
+    let switched = {
+        let mut guard = state.lock().unwrap();
+        let Some(index) = guard.tabs.iter().position(|tab| tab.id == id) else {
+            return;
+        };
+        if index == guard.active_tab {
+            false
+        } else {
+            sync_active_tab(&mut guard);
+            let snapshot = guard.tabs[index].clone();
+            guard.active_tab = index;
+            guard.directory = snapshot.directory.clone();
+            guard.back = snapshot.back.clone();
+            guard.forward = snapshot.forward.clone();
+            guard.selected_index = -1;
+            guard.selected_count = 0;
+            for path in tree_chain(&snapshot.directory) {
+                guard.expanded.insert(path.to_string_lossy().to_string());
+            }
+            true
+        }
+    };
+    if switched {
+        refresh_view(ui, state);
+    }
+}
+
+/// Opens another tab at the directory the active tab shows and activates it.
+fn open_new_tab(ui: &AppShell, state: &Arc<Mutex<NavState>>) {
+    {
+        let mut guard = state.lock().unwrap();
+        sync_active_tab(&mut guard);
+        let snapshot = TabSnapshot {
+            id: guard.next_tab_id,
+            directory: guard.directory.clone(),
+            back: Vec::new(),
+            forward: Vec::new(),
+        };
+        guard.next_tab_id += 1;
+        guard.tabs.push(snapshot);
+        guard.active_tab = guard.tabs.len() - 1;
+    }
+    refresh_view(ui, state);
+}
+
+/// Closes the tab with `id`. The last remaining tab cannot be closed.
+fn close_tab(ui: &AppShell, state: &Arc<Mutex<NavState>>, id: i32) {
+    let active_changed = {
+        let mut guard = state.lock().unwrap();
+        let Some(index) = guard.tabs.iter().position(|tab| tab.id == id) else {
+            return;
+        };
+        let Some((new_active, was_active)) =
+            tab_after_close(guard.tabs.len(), guard.active_tab, index)
+        else {
+            return;
+        };
+        sync_active_tab(&mut guard);
+        guard.tabs.remove(index);
+        guard.active_tab = new_active;
+        if was_active {
+            let snapshot = guard.tabs[new_active].clone();
+            guard.directory = snapshot.directory.clone();
+            guard.back = snapshot.back.clone();
+            guard.forward = snapshot.forward.clone();
+            guard.selected_index = -1;
+            guard.selected_count = 0;
+            for path in tree_chain(&snapshot.directory) {
+                guard.expanded.insert(path.to_string_lossy().to_string());
+            }
+        }
+        was_active
+    };
+    if active_changed {
+        refresh_view(ui, state);
+    } else {
+        let (rows, count) = {
+            let mut guard = state.lock().unwrap();
+            sync_active_tab(&mut guard);
+            (
+                tab_rows(&guard.tabs, guard.active_tab),
+                guard.tabs.len() as i32,
+            )
+        };
+        ui.set_tabs(slint::ModelRc::new(slint::VecModel::<TabRow>::from(rows)));
+        ui.set_tab_count(count);
     }
 }
 
@@ -3512,6 +4149,144 @@ fn refresh_known_hosts(app: &AppShell) {
     app.set_known_host_count(count);
 }
 
+/// Batch 188: the extension registry (`user-extensions.json`) lives in the
+/// user data directory; the unpacked extensions sit in the `extensions` folder
+/// next to the user data directory.
+fn extensions_registry_file_path() -> Option<std::path::PathBuf> {
+    let directory = user_data_directory()?;
+    let file_name = crate::user_storage_files_config::user_storage_files_config()
+        .file_names
+        .extensions
+        .as_str();
+    Some(directory.join(file_name))
+}
+
+fn extensions_directory() -> Option<std::path::PathBuf> {
+    app_data_base_directory().map(|base| base.join("extensions"))
+}
+
+/// Batch 188: turns the `installedExtensions` object of the extension registry
+/// into the rows of the "拓展功能" card. The manifest name wins over the id; an
+/// entry whose manifest has no version still gets a row ("unknown"). The rows
+/// are sorted by name so the list stays stable between refreshes.
+fn extension_rows_from_registry(text: &str) -> Vec<ExtensionRow> {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
+        return Vec::new();
+    };
+    let Some(installed) = value.get("installedExtensions").and_then(|v| v.as_object()) else {
+        return Vec::new();
+    };
+    let mut rows = installed
+        .iter()
+        .map(|(id, entry)| {
+            let manifest = entry.get("manifest").and_then(|v| v.as_object());
+            let name = manifest
+                .and_then(|m| m.get("name"))
+                .and_then(|v| v.as_str())
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or(id.as_str())
+                .to_string();
+            let version = manifest
+                .and_then(|m| m.get("version"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("unknown")
+                .to_string();
+            let detail = manifest
+                .and_then(|m| m.get("description"))
+                .and_then(|v| v.as_str())
+                .or_else(|| entry.get("localSourcePath").and_then(|v| v.as_str()))
+                .unwrap_or("")
+                .to_string();
+            let enabled = entry
+                .get("enabled")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            ExtensionRow {
+                id: id.clone().into(),
+                name: name.into(),
+                version: version.into(),
+                detail: detail.into(),
+                enabled,
+            }
+        })
+        .collect::<Vec<ExtensionRow>>();
+    rows.sort_by(|left, right| {
+        left.name
+            .to_lowercase()
+            .cmp(&right.name.to_lowercase())
+            .then_with(|| left.id.cmp(&right.id))
+    });
+    rows
+}
+
+/// Batch 188: refreshes the "拓展功能" card from the extension registry.
+fn refresh_extensions(app: &AppShell) {
+    let rows = match extensions_registry_file_path() {
+        Some(path) => std::fs::read_to_string(&path)
+            .map(|text| extension_rows_from_registry(&text))
+            .unwrap_or_default(),
+        None => Vec::new(),
+    };
+    let count = rows.len() as i32;
+    app.set_extension_rows(slint::ModelRc::new(slint::VecModel::<ExtensionRow>::from(rows)));
+    app.set_extension_count(count);
+    let label = extensions_directory()
+        .map(|dir| dir.display().to_string())
+        .unwrap_or_default();
+    app.set_extensions_dir_label(slint::SharedString::from(label));
+}
+
+/// Batch 188: the read-only status of the "实验性" card. The native shell starts
+/// before the Tauri app exists, so the default file manager is detected with
+/// the handle-free probe and the MCP mode is read from the access file the
+/// main UI saves (`mcp-access.json`). The native shell never starts the MCP
+/// server; the card only mirrors what the main UI would use.
+fn refresh_experimental_status(app: &AppShell) {
+    #[cfg(windows)]
+    let available = crate::default_file_manager::default_file_manager_available();
+    #[cfg(not(windows))]
+    let available = false;
+    #[cfg(windows)]
+    let active = crate::default_file_manager::is_current_default_file_manager().unwrap_or(false);
+    #[cfg(not(windows))]
+    let active = false;
+    let mcp_mode = app_data_base_directory()
+        .map(|base| crate::mcp::auth::load_mode_in(&base))
+        .unwrap_or_default();
+    let label = match mcp_mode.as_str() {
+        "readOnly" => "只读",
+        "writable" => "可写",
+        "askEachTime" => "每次审批",
+        _ => "关闭",
+    };
+    app.set_default_file_manager_available(available);
+    app.set_default_file_manager_active(active);
+    app.set_mcp_mode_label(label.into());
+}
+
+/// Batch 188: the "打开扩展目录" button of the extensions card jumps to the
+/// navigator page at the extensions folder, like the about card does for the
+/// user data directory.
+fn open_extensions_directory(app: &AppShell, state: &Arc<Mutex<NavState>>) {
+    let Some(dir) = extensions_directory() else {
+        push_toast(app, state, "打开失败", "无法解析扩展目录", "error");
+        return;
+    };
+    if !dir.is_dir() {
+        push_toast(app, state, "打开失败", "扩展目录不存在", "error");
+        return;
+    }
+    app.set_active_page("navigator".into());
+    navigate_to(app, state, &dir);
+    push_toast(
+        app,
+        state,
+        "已打开扩展目录",
+        &dir.display().to_string(),
+        "success",
+    );
+}
+
 /// The user trusted an unknown host key: write the record, refresh the
 /// settings list and retry the listing that failed.
 fn confirm_remote_hostkey(
@@ -4782,6 +5557,12 @@ fn run_native_ui(
         );
     }
 
+    let initial_tab = TabSnapshot {
+        id: 0,
+        directory: directory.to_path_buf(),
+        back: Vec::new(),
+        forward: Vec::new(),
+    };
     let mut initial = NavState {
         directory: directory.to_path_buf(),
         back: Vec::new(),
@@ -4805,6 +5586,13 @@ fn run_native_ui(
         scan_depth: stored.scan_depth,
         result_limit: stored.result_limit,
         auto_scan_period_minutes: stored.auto_scan_period_minutes,
+        local_name_operation: None,
+        pending_delete: Vec::new(),
+        file_clipboard: None,
+        tabs: vec![initial_tab],
+        active_tab: 0,
+        next_tab_id: 1,
+        archive: None,
         dialog_purpose: DialogPurpose::OpenPath,
     };
     // The tree opens the chain of the starting folder so the folder is visible.
@@ -4847,6 +5635,8 @@ fn run_native_ui(
         refresh_remote_connection_models(&ui, &data_dir);
     }
     refresh_known_hosts(&ui);
+    refresh_extensions(&ui);
+    refresh_experimental_status(&ui);
     ui.set_remote_status("选一个连接来查看它的内容".into());
 
     // The display options popup carries a snapshot of the current state.
@@ -4978,6 +5768,14 @@ fn run_native_ui(
             if target.is_dir() {
                 navigate_to(&app, &state, &target);
             }
+            else if is_browsable_archive(&target) {
+                // Batch 191: double clicking an archive opens the read only
+                // archive browser page instead of asking the system to open it.
+                let archive_path = target.display().to_string().replace('\\', "/");
+                if open_archive_path(&app, &state, archive_path, String::new()) {
+                    app.set_active_page("archive".into());
+                }
+            }
         });
     }
     {
@@ -5065,6 +5863,36 @@ fn run_native_ui(
             if let Some(app) = weak.upgrade() {
                 cancel_combo_draft(&app, &state);
                 go_up(&app, &state);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_tab_selected(move |id| {
+            if let Some(app) = weak.upgrade() {
+                cancel_combo_draft(&app, &state);
+                select_tab(&app, &state, id);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_tab_new(move || {
+            if let Some(app) = weak.upgrade() {
+                cancel_combo_draft(&app, &state);
+                open_new_tab(&app, &state);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_tab_close(move |id| {
+            if let Some(app) = weak.upgrade() {
+                cancel_combo_draft(&app, &state);
+                close_tab(&app, &state, id);
             }
         });
     }
@@ -5819,6 +6647,18 @@ fn run_native_ui(
             let Some(app) = weak.upgrade() else {
                 return;
             };
+            if let Some(action) = match id.as_str() {
+                "new_folder" => Some("new-folder"),
+                "copy" => Some("copy"),
+                "cut" => Some("cut"),
+                "paste" => Some("paste"),
+                "rename" => Some("rename"),
+                "delete" => Some("delete"),
+                _ => None,
+            } {
+                execute_local_action(&app, &state, action, "");
+                return;
+            }
             // A switch that is off makes the key scope reject the key, but the
             // state is checked again so a stale key event cannot fire it.
             let active = {
@@ -5905,6 +6745,117 @@ fn run_native_ui(
             }
             else {
                 push_toast(&app, &state, "复制失败", "剪贴板不可用", "error");
+            }
+        });
+    }
+
+    // ---- changelog page (batch 190) ----
+    {
+        let weak = ui.as_weak();
+        ui.on_open_changelog(move || {
+            if let Some(app) = weak.upgrade() {
+                show_changelog_page(&app, 0);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_changelog_entry_selected(move |index| {
+            if let Some(app) = weak.upgrade() {
+                let entries = parse_changelog(BUNDLED_CHANGELOG);
+                let chosen = if index < 0 { 0usize } else { index as usize };
+                apply_changelog_entry(&app, &entries, chosen);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_changelog_back(move || {
+            if let Some(app) = weak.upgrade() {
+                app.set_active_page("settings".into());
+                app.set_settings_category("about".into());
+            }
+        });
+    }
+
+    // ---- archive browser page (batch 191) ----
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_archive_back(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            state.lock().unwrap().archive = None;
+            app.set_active_page("navigator".into());
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_archive_up(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let current = { state.lock().unwrap().archive.clone() };
+            let Some(current) = current else {
+                return;
+            };
+            if current.inner_path.is_empty() {
+                state.lock().unwrap().archive = None;
+                app.set_active_page("navigator".into());
+                return;
+            }
+            let parent = current
+                .inner_path
+                .rsplit_once('/')
+                .map(|(dir, _)| dir.to_string())
+                .unwrap_or_default();
+            open_archive_path(&app, &state, current.archive_path, parent);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_archive_entry_open(move |index| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let entry = {
+                let guard = state.lock().unwrap();
+                guard
+                    .archive
+                    .as_ref()
+                    .and_then(|browse| browse.entries.get(index as usize).cloned())
+            };
+            let Some(entry) = entry else {
+                return;
+            };
+            if !entry.is_dir {
+                push_toast(
+                    &app,
+                    &state,
+                    "暂不支持预览",
+                    "归档内文件暂不支持在原生界面中打开。",
+                    "info",
+                );
+                return;
+            }
+            let (archive_path, inner) = {
+                let guard = state.lock().unwrap();
+                match guard.archive.as_ref() {
+                    Some(browse) => (browse.archive_path.clone(), browse.inner_path.clone()),
+                    None => return,
+                }
+            };
+            let next = if inner.is_empty() {
+                entry.name.to_string()
+            }
+            else {
+                format!("{inner}/{}", entry.name)
+            };
+            if open_archive_path(&app, &state, archive_path, next) {
+                app.set_active_page("archive".into());
             }
         });
     }
@@ -6664,6 +7615,32 @@ fn run_native_ui(
             }
         });
     }
+    // ---- extensions and experimental settings cards (batch 188) ----
+    {
+        let weak = ui.as_weak();
+        ui.on_extensions_refresh(move || {
+            if let Some(app) = weak.upgrade() {
+                refresh_extensions(&app);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_open_extensions_dir(move || {
+            if let Some(app) = weak.upgrade() {
+                open_extensions_directory(&app, &state);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_experimental_status_refresh(move || {
+            if let Some(app) = weak.upgrade() {
+                refresh_experimental_status(&app);
+            }
+        });
+    }
 
     // ---- network drives (batch 165) ----
     {
@@ -6796,6 +7773,121 @@ fn run_native_ui(
             }
         });
     }
+    // ---- batch 186: toolbar callbacks, local file dialogs, global search ----
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_toolbar_share_clicked(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let directory = { state.lock().unwrap().directory.clone() };
+            let directory_text = directory.to_string_lossy().to_string();
+            if copy_to_clipboard(&directory_text) {
+                push_toast(&app, &state, "已复制当前路径", &directory_text, "success");
+            } else {
+                push_toast(&app, &state, "分享失败", "剪贴板不可用", "error");
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_toolbar_status_center_clicked(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let directory = { state.lock().unwrap().directory.clone() };
+            let description = format!(
+                "当前目录：{} · 共 {} 项 · 已选 {} 项",
+                directory.display(),
+                app.get_total_count(),
+                app.get_selected_count()
+            );
+            push_toast(&app, &state, "状态中心", &description, "info");
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_toolbar_search_clicked(move || {
+            if let Some(app) = weak.upgrade() {
+                app.set_active_page(slint::SharedString::from("search"));
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_local_name_confirmed(move || {
+            if let Some(app) = weak.upgrade() {
+                confirm_local_name(&app, &state);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_local_name_cancelled(move || {
+            if let Some(app) = weak.upgrade() {
+                state.lock().unwrap().local_name_operation = None;
+                app.set_local_name_error(slint::SharedString::new());
+                app.set_local_name_open(false);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_local_delete_confirmed(move || {
+            if let Some(app) = weak.upgrade() {
+                confirm_local_delete(&app, &state);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_local_delete_cancelled(move || {
+            if let Some(app) = weak.upgrade() {
+                state.lock().unwrap().pending_delete.clear();
+                app.set_local_delete_open(false);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_search_query_submitted(move |query| {
+            if let Some(app) = weak.upgrade() {
+                run_global_search(&app, &state, query.as_str().to_string());
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_search_result_activated(move |path| {
+            if let Some(app) = weak.upgrade() {
+                activate_search_result(&app, &state, path.as_str());
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_search_close_requested(move || {
+            if let Some(app) = weak.upgrade() {
+                app.set_active_page(slint::SharedString::from("navigator"));
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_search_cancel_requested(move || {
+            if let Some(app) = weak.upgrade() {
+                app.set_active_page(slint::SharedString::from("navigator"));
+            }
+        });
+    }
 
     // ---- drive connection detection (batch 127) ----
     // The drive roots are polled rather than listening for device
@@ -6873,9 +7965,213 @@ fn begin_window_drag() {
     // Window dragging on non-Windows targets is not wired up in this batch.
 }
 
+/// Batch 190: the changelog that ships with the application. The native
+/// changelog page shows it without a network request.
+const BUNDLED_CHANGELOG: &str = include_str!("../../public/changelog/ch/changelog.md");
+
+/// Batch 190: turns `## [version] - date` into `version · date`.
+fn format_changelog_title(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let (version, rest) = match trimmed.strip_prefix('[').and_then(|text| text.split_once(']')) {
+        Some((version, rest)) => (version.trim().to_string(), rest.trim()),
+        None => (trimmed.to_string(), ""),
+    };
+    let rest = rest.trim_start_matches('-').trim();
+    if rest.is_empty() {
+        version
+    }
+    else {
+        format!("{version} · {rest}")
+    }
+}
+
+/// Batch 190: strips the markdown decoration of the body so the Slint Text can
+/// show it as plain text, and drops the headings the page already shows.
+fn clean_changelog_body(lines: &[String]) -> String {
+    let mut out: Vec<String> = Vec::new();
+    for raw in lines {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            if out.last().map(|line| !line.is_empty()).unwrap_or(false) {
+                out.push(String::new());
+            }
+            continue;
+        }
+        if trimmed.starts_with("# 更新日志") || trimmed.starts_with("### 改了什么") {
+            continue;
+        }
+        let cleaned = trimmed
+            .replace("**摘要：**", "摘要：")
+            .replace("**摘要**:", "摘要：")
+            .replace("**新增**", "新增 · ")
+            .replace("**变更**", "变更 · ")
+            .replace("**修复**", "修复 · ")
+            .replace("**", "");
+        let cleaned = cleaned
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        if !cleaned.is_empty() {
+            out.push(cleaned);
+        }
+    }
+    while out.last().map(|line| line.is_empty()).unwrap_or(false) {
+        out.pop();
+    }
+    out.join("\n")
+}
+
+/// Batch 190: parses the bundled changelog markdown into one entry per version.
+fn parse_changelog(markdown: &str) -> Vec<ChangelogEntry> {
+    let mut entries: Vec<ChangelogEntry> = Vec::new();
+    let mut title: Option<String> = None;
+    let mut body_lines: Vec<String> = Vec::new();
+    for line in markdown.lines() {
+        if let Some(rest) = line.strip_prefix("## ") {
+            if let Some(current) = title.take() {
+                let body = clean_changelog_body(&body_lines);
+                entries.push(ChangelogEntry {
+                    title: current.into(),
+                    body: body.into(),
+                });
+            }
+            body_lines.clear();
+            title = Some(format_changelog_title(rest));
+        }
+        else if title.is_some() {
+            body_lines.push(line.to_string());
+        }
+    }
+    if let Some(current) = title.take() {
+        let body = clean_changelog_body(&body_lines);
+        entries.push(ChangelogEntry {
+            title: current.into(),
+            body: body.into(),
+        });
+    }
+    entries
+}
+
+/// Batch 190: shows the changelog entry `index` on the page.
+fn apply_changelog_entry(app: &AppShell, entries: &[ChangelogEntry], index: usize) {
+    if entries.is_empty() {
+        app.set_changelog_index(-1);
+        app.set_changelog_title("".into());
+        app.set_changelog_body("".into());
+        return;
+    }
+    let chosen = index.min(entries.len() - 1);
+    let entry = &entries[chosen];
+    app.set_changelog_index(chosen as i32);
+    app.set_changelog_title(entry.title.clone());
+    app.set_changelog_body(entry.body.clone());
+}
+
+/// Batch 190: parses the bundled changelog, fills the model and switches to the
+/// changelog page with the entry `index` selected.
+fn show_changelog_page(app: &AppShell, index: usize) {
+    let entries = parse_changelog(BUNDLED_CHANGELOG);
+    app.set_changelog_entries(slint::ModelRc::new(slint::VecModel::<ChangelogEntry>::from(
+        entries.clone(),
+    )));
+    apply_changelog_entry(app, &entries, index);
+    app.set_active_page("changelog".into());
+}
+
+/// Batch 191: whether the file name ends with a browsable archive suffix. The
+/// suffix has to leave something before it, `.zip` alone is not a name.
+fn archive_suffix_matches(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    crate::archive::browse::BROWSABLE_ARCHIVE_SUFFIXES
+        .iter()
+        .any(|suffix| lower.len() > suffix.len() && lower.ends_with(suffix))
+}
+
+/// Batch 191: whether `path` names a browsable archive file.
+fn is_browsable_archive(path: &std::path::Path) -> bool {
+    path.file_name()
+        .map(|name| archive_suffix_matches(&name.to_string_lossy()))
+        .unwrap_or(false)
+}
+
+/// Batch 191: builds the Slint rows of the archive browser from the entries of
+/// one archive folder. A folder shows its item count when the reader knows it,
+/// a file shows its size.
+fn archive_rows(entries: &[crate::dir_reader::types::DirEntry]) -> Vec<ArchiveRow> {
+    entries
+        .iter()
+        .map(|entry| ArchiveRow {
+            name: entry.name.clone().into(),
+            detail: if entry.is_dir {
+                match entry.item_count {
+                    Some(count) => format!("{count} 项"),
+                    None => "文件夹".to_string(),
+                }
+            }
+            else {
+                format_size(entry.size)
+            }
+            .into(),
+            is_dir: entry.is_dir,
+            path: entry.path.clone().into(),
+        })
+        .collect()
+}
+
+/// Batch 191: reads one folder of the archive and fills the archive browser.
+/// The root folder passes an empty inner path. Returns whether the read
+/// succeeded; a failed read keeps the current page and shows a toast.
+fn open_archive_path(
+    app: &AppShell,
+    state: &Arc<Mutex<NavState>>,
+    archive_path: String,
+    inner_path: String,
+) -> bool {
+    let full = if inner_path.is_empty() {
+        archive_path.clone()
+    }
+    else {
+        format!("{archive_path}/{inner_path}")
+    };
+    match crate::archive::browse::read_archive_dir(&full, false, true) {
+        Ok(contents) => {
+            let rows = archive_rows(&contents.entries);
+            let count = rows.len() as i32;
+            let name = std::path::Path::new(&archive_path)
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+                .unwrap_or_else(|| archive_path.clone());
+            let location = if inner_path.is_empty() {
+                "/".to_string()
+            }
+            else {
+                format!("/{inner_path}")
+            };
+            {
+                let mut guard = state.lock().unwrap();
+                guard.archive = Some(ArchiveBrowse {
+                    archive_path,
+                    inner_path,
+                    entries: rows.clone(),
+                });
+            }
+            app.set_archive_rows(slint::ModelRc::new(slint::VecModel::<ArchiveRow>::from(rows)));
+            app.set_archive_count(count);
+            app.set_archive_name(name.into());
+            app.set_archive_location(location.into());
+            true
+        }
+        Err(message) => {
+            push_toast(app, state, "无法打开归档", &message, "error");
+            false
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
     use std::path::PathBuf;
 
 
@@ -7767,5 +9063,172 @@ mod tests {
         assert_eq!(host_only.title, "\\\\192.168.1.21");
         assert_eq!(host_only.share, "");
         assert!(host_only.detail.contains("手动填写共享名"));
+    }
+
+    // Batch 188: the "拓展功能" card lists the installed extensions of the
+    // registry (`installedExtensions`), falling back to the id when the
+    // manifest has no name, and keeps the enabled flag of each entry.
+
+    #[test]
+    fn extension_rows_follow_the_installed_registry() {
+        let text = r#"{
+            "installedExtensions": {
+                "z.ext": { "enabled": true, "manifest": { "name": "Zeta", "version": "1.2.3", "description": "zeta desc" } },
+                "a.ext": { "enabled": false, "manifest": { "version": "0.1.0" }, "localSourcePath": "C:\\ext\\a" }
+            }
+        }"#;
+        let rows = extension_rows_from_registry(text);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].id.as_str(), "a.ext");
+        assert_eq!(rows[0].name.as_str(), "a.ext");
+        assert_eq!(rows[0].version.as_str(), "0.1.0");
+        assert_eq!(rows[0].detail.as_str(), "C:\\ext\\a");
+        assert!(!rows[0].enabled);
+        assert_eq!(rows[1].id.as_str(), "z.ext");
+        assert_eq!(rows[1].name.as_str(), "Zeta");
+        assert_eq!(rows[1].version.as_str(), "1.2.3");
+        assert_eq!(rows[1].detail.as_str(), "zeta desc");
+        assert!(rows[1].enabled);
+    }
+
+    #[test]
+    fn extension_rows_tolerate_an_empty_or_broken_registry() {
+        assert!(extension_rows_from_registry("{}").is_empty());
+        assert!(extension_rows_from_registry("not json").is_empty());
+    }
+
+    // Batch 189: the tab strip takes the last path segment as the chip title,
+    // falling back to the whole path for a drive or filesystem root.
+
+    #[test]
+    fn tab_title_uses_the_last_segment_and_falls_back_to_the_root_path() {
+        assert_eq!(tab_title(Path::new(r"C:\Users\demo\Documents")), "Documents");
+        assert_eq!(tab_title(Path::new(r"C:\")), r"C:\");
+        assert_eq!(tab_title(Path::new("/")), "/");
+    }
+
+    fn tab_snapshot(id: i32, directory: &Path) -> TabSnapshot {
+        TabSnapshot {
+            id,
+            directory: directory.to_path_buf(),
+            back: Vec::new(),
+            forward: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn tab_rows_mark_only_the_active_tab() {
+        let rows = tab_rows(
+            &[
+                tab_snapshot(0, Path::new(r"C:\work")),
+                tab_snapshot(7, Path::new(r"D:\media")),
+            ],
+            1,
+        );
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].id, 0);
+        assert_eq!(rows[0].title.as_str(), "work");
+        assert!(!rows[0].active);
+        assert_eq!(rows[1].id, 7);
+        assert_eq!(rows[1].title.as_str(), "media");
+        assert!(rows[1].active);
+    }
+
+    #[test]
+    fn tab_after_close_keeps_the_last_tab_and_picks_a_neighbour() {
+        assert_eq!(tab_after_close(1, 0, 0), None);
+        assert_eq!(tab_after_close(3, 1, 2), Some((1, false)));
+        assert_eq!(tab_after_close(3, 1, 0), Some((0, false)));
+        assert_eq!(tab_after_close(3, 2, 2), Some((1, true)));
+        assert_eq!(tab_after_close(3, 0, 1), Some((0, false)));
+    }
+
+    // Batch 190: the changelog parser turns the bundled markdown into one
+    // entry per version heading and removes the markdown decoration.
+
+    #[test]
+    fn parse_changelog_splits_versions_and_cleans_the_body() {
+        let text = "# 更新日志\n\n## [1.2.0] - 2026 年 12 月\n\n**摘要：** 新版本\n\n### 改了什么\n\n**新增** **标签栏** —— 多标签\n";
+        let entries = parse_changelog(text);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].title.as_str(), "1.2.0 · 2026 年 12 月");
+        let body = entries[0].body.as_str();
+        assert!(body.contains("摘要： 新版本"));
+        assert!(body.contains("新增 · 标签栏 —— 多标签"));
+        assert!(!body.contains('*'));
+        assert!(!body.contains("改了什么"));
+    }
+
+    #[test]
+    fn bundled_changelog_has_many_versions() {
+        let entries = parse_changelog(BUNDLED_CHANGELOG);
+        assert!(entries.len() > 10, "expected many versions, got {}", entries.len());
+        assert!(entries[0].title.as_str().contains('·'));
+    }
+
+    // Batch 191: the archive browser only accepts the archive suffixes and
+    // shows folder item counts and file sizes.
+
+    #[test]
+    fn browsable_archive_suffixes_are_recognised() {
+        assert!(is_browsable_archive(Path::new(r"C:\demo.zip")));
+        assert!(is_browsable_archive(Path::new(r"C:\demo.ZIP")));
+        assert!(is_browsable_archive(Path::new(r"C:\demo.tar.gz")));
+        assert!(!is_browsable_archive(Path::new(r"C:\demo.txt")));
+        assert!(!is_browsable_archive(Path::new(r"C:\.zip")));
+    }
+
+    #[test]
+    fn archive_rows_show_item_counts_and_file_sizes() {
+        let dir = crate::dir_reader::types::DirEntry {
+            name: "docs".to_string(),
+            ext: None,
+            path: "docs".to_string(),
+            size: 0,
+            item_count: Some(3),
+            modified_time: 0,
+            accessed_time: 0,
+            created_time: 0,
+            mime: None,
+            is_file: false,
+            is_dir: true,
+            is_symlink: false,
+            is_hidden: false,
+            link_type: None,
+            link_target: None,
+            link_status: None,
+            hard_link_count: None,
+            entry_id: None,
+            thumbnail_url: None,
+        };
+        let file = crate::dir_reader::types::DirEntry {
+            name: "readme.txt".to_string(),
+            ext: Some("txt".to_string()),
+            path: "readme.txt".to_string(),
+            size: 2048,
+            item_count: None,
+            modified_time: 0,
+            accessed_time: 0,
+            created_time: 0,
+            mime: None,
+            is_file: true,
+            is_dir: false,
+            is_symlink: false,
+            is_hidden: false,
+            link_type: None,
+            link_target: None,
+            link_status: None,
+            hard_link_count: None,
+            entry_id: None,
+            thumbnail_url: None,
+        };
+        let rows = archive_rows(&[dir, file]);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].name.as_str(), "docs");
+        assert_eq!(rows[0].detail.as_str(), "3 项");
+        assert!(rows[0].is_dir);
+        assert_eq!(rows[1].name.as_str(), "readme.txt");
+        assert_eq!(rows[1].detail.as_str(), "2.0 KB");
+        assert!(!rows[1].is_dir);
     }
 }

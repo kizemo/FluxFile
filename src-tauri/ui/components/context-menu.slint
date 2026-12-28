@@ -34,7 +34,7 @@ export component ContextMenu inherits Rectangle {
     Rectangle {
         // Keep the menu inside the window: 8px margin on every side.
         x: max(8px, min(root.menu-x, parent.width - 156px));
-        y: max(8px, min(root.menu-y, parent.height - 144px));
+        y: max(8px, min(root.menu-y, parent.height - 16px - root.item-count * root.item-height));
         width: root.menu-width;
         height: 8px + root.item-count * root.item-height;
         background: Theme.palette.overlay-surface;

@@ -36,7 +36,7 @@
 import { Theme } from "../theme.slint";
 import { ToggleSwitch } from "toggle-switch.slint";
 import { NumberStepper } from "number-stepper.slint";
-import { KnownHostRow, NetworkDriveRow } from "../models.slint";
+import { KnownHostRow, NetworkDriveRow, ExtensionRow } from "../models.slint";
 
 struct SettingsCategory {
     id: string,
@@ -171,6 +171,18 @@ export component SettingsPage inherits Rectangle {
     in property <[NetworkDriveRow]> network-drives;
     in property <int> network-drive-count: 0;
 
+    // Extensions card (batch 188): the installed extensions read from the
+    // extension registry (user-extensions.json), plus the registry folder.
+    in property <[ExtensionRow]> extension-rows;
+    in property <int> extension-count: 0;
+    in property <string> extensions-dir-label: "";
+    // Experimental card (batch 188): read-only status of the two entries the
+    // native shell can observe without the Tauri runtime (the shell starts
+    // before the Tauri app exists, so the switches stay in the main UI).
+    in property <bool> default-file-manager-available: false;
+    in property <bool> default-file-manager-active: false;
+    in property <string> mcp-mode-label: "";
+
     // Batch 165: the remote category holds two cards, the trusted hosts on
     // top and the network drives below, so both share the card area height.
     property <length> remote-card-height: (root.height - 101px - 12px) / 2;
@@ -192,6 +204,8 @@ export component SettingsPage inherits Rectangle {
     callback shortcut-toggled(string, bool);
     callback open-user-data();
     callback open-link(string);
+    // Batch 190: the changelog button opens the read only changelog page.
+    callback open-changelog();
     callback copy-version-info();
     callback focus-on-drive-toggled(bool);
     callback open-autoplay();
@@ -210,6 +224,10 @@ export component SettingsPage inherits Rectangle {
     callback network-drives-refresh();
     callback network-mount-open();
     callback network-drive-unmount(string, string);
+    // Extensions and experimental cards (batch 188).
+    callback extensions-refresh();
+    callback open-extensions-dir();
+    callback experimental-status-refresh();
 
     // ---- the commit of a pending keyboard entry (batch 136) ----
 
@@ -1201,7 +1219,7 @@ export component SettingsPage inherits Rectangle {
             button-label: "更新日志";
 
             pressed => {
-                root.open-link("https://github.com/kizemo/FluxFile/blob/main/CHANGELOG.md");
+                root.open-changelog();
             }
         }
 
@@ -1532,13 +1550,261 @@ export component SettingsPage inherits Rectangle {
         }
     }
 
+    // ---- extensions: installed extensions (batch 188) ----
+    // The rows come from user-extensions.json (installedExtensions) — the same
+    // registry the Vue extension list reads. The native shell has no extension
+    // runtime, so the card is read-only: it lists the installed extensions and
+    // can jump to the extensions folder instead of editing the registry.
+    Rectangle {
+        x: 224px;
+        y: 77px;
+        width: root.width - 248px;
+        height: root.height - 101px;
+        visible: root.category == "extensions";
+        border-radius: Theme.radius;
+        background: Theme.palette.surface-settings-card;
+        border-width: 1px;
+        border-color: Theme.palette.border-subtle;
+
+        Text {
+            x: 20px;
+            y: 16px;
+            text: "已安装的扩展";
+            font-size: 14px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 42px;
+            width: parent.width - 340px;
+            height: 18px;
+            text: "共 \{root.extension-count} 个扩展 · \{root.extensions-dir-label}";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+            overflow: elide;
+        }
+
+        ActionButton {
+            x: parent.width - 20px - 96px;
+            y: 16px;
+            width: 96px;
+            height: 30px;
+            button-label: "刷新";
+
+            pressed => {
+                root.extensions-refresh();
+            }
+        }
+
+        ActionButton {
+            x: parent.width - 20px - 96px - 8px - 112px;
+            y: 16px;
+            width: 112px;
+            height: 30px;
+            button-label: "打开扩展目录";
+
+            pressed => {
+                root.open-extensions-dir();
+            }
+        }
+
+        if root.extension-count == 0 : Text {
+            x: 20px;
+            y: 92px;
+            width: parent.width - 40px;
+            height: 20px;
+            text: "还没有安装任何扩展。可在 FluxFile 主界面的拓展功能中安装扩展。";
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+            overflow: elide;
+        }
+
+        Flickable {
+            x: 20px;
+            y: 82px;
+            width: parent.width - 40px;
+            height: parent.height - 102px;
+            viewport-width: parent.width - 40px;
+            viewport-height: root.extension-count * 72px;
+            interactive: root.extension-count * 72px > self.height;
+
+            for row[i] in root.extension-rows : Rectangle {
+                x: 0;
+                y: i * 72px;
+                width: parent.width;
+                height: 64px;
+                border-radius: Theme.radius-sm;
+                background: Theme.palette.surface-settings-nested;
+                border-width: 1px;
+                border-color: Theme.palette.border-subtle;
+
+                Text {
+                    x: 12px;
+                    y: 8px;
+                    width: parent.width - 108px;
+                    height: 18px;
+                    text: row.name;
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: Theme.palette.foreground;
+                    overflow: elide;
+                }
+
+                Text {
+                    x: 12px;
+                    y: 28px;
+                    width: parent.width - 24px;
+                    height: 16px;
+                    text: "\{row.id} · 版本 \{row.version}";
+                    font-size: 11px;
+                    color: Theme.palette.muted-foreground;
+                    overflow: elide;
+                }
+
+                Text {
+                    x: 12px;
+                    y: 44px;
+                    width: parent.width - 24px;
+                    height: 14px;
+                    text: row.detail;
+                    font-size: 10px;
+                    color: Theme.palette.muted-foreground;
+                    overflow: elide;
+                }
+
+                Rectangle {
+                    x: parent.width - 12px - 64px;
+                    y: 8px;
+                    width: 64px;
+                    height: 20px;
+                    border-radius: 10px;
+                    background: row.enabled
+                        ? Theme.palette.state-selected
+                        : Theme.palette.surface-panel;
+
+                    Text {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        text: row.enabled ? "已启用" : "已停用";
+                        font-size: 10px;
+                        font-weight: 500;
+                        color: Theme.palette.foreground;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- experimental: read-only status (batch 188) ----
+    Rectangle {
+        x: 224px;
+        y: 77px;
+        width: root.width - 248px;
+        height: 236px;
+        visible: root.category == "experimental";
+        border-radius: Theme.radius;
+        background: Theme.palette.surface-settings-card;
+        border-width: 1px;
+        border-color: Theme.palette.border-subtle;
+
+        Text {
+            x: 20px;
+            y: 16px;
+            text: "实验性功能";
+            font-size: 14px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 42px;
+            width: parent.width - 140px;
+            height: 18px;
+            text: "这两项会修改系统状态或开放本机接口；原生界面只显示当前状态，切换请到主界面（默认入口）的「设置 → 实验性」。";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+            overflow: elide;
+        }
+
+        ActionButton {
+            x: parent.width - 20px - 96px;
+            y: 16px;
+            width: 96px;
+            height: 30px;
+            button-label: "刷新";
+
+            pressed => {
+                root.experimental-status-refresh();
+            }
+        }
+
+        Text {
+            x: 20px;
+            y: 80px;
+            text: "将 FluxFile 设为默认文件管理器";
+            font-size: 13px;
+            font-weight: 500;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 102px;
+            width: parent.width - 40px;
+            height: 16px;
+            text: root.default-file-manager-available
+                ? (root.default-file-manager-active
+                    ? "当前状态：FluxFile 已是默认文件管理器"
+                    : "当前状态：FluxFile 不是默认文件管理器")
+                : "Microsoft Store 版本不可用";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+            overflow: elide;
+        }
+
+        Rectangle {
+            x: 20px;
+            y: 134px;
+            width: parent.width - 40px;
+            height: 1px;
+            background: Theme.palette.border-subtle;
+        }
+
+        Text {
+            x: 20px;
+            y: 148px;
+            text: "MCP 服务（AI 接入）";
+            font-size: 13px;
+            font-weight: 500;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 170px;
+            width: parent.width - 40px;
+            height: 16px;
+            text: "当前档位：\{root.mcp-mode-label}（原生界面不启动 MCP 服务，档位来自主界面保存的配置）";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+            overflow: elide;
+        }
+    }
+
     // ---- categories that are not wired yet ----
     Rectangle {
         x: 224px;
         y: 77px;
         width: root.width - 248px;
         height: 120px;
-        visible: root.category != "general" && root.category != "appearance" && root.category != "shortcuts" && root.category != "tabs" && root.category != "search" && root.category != "storage" && root.category != "stats" && root.category != "about" && root.category != "remote";
+        visible: root.category != "general" && root.category != "appearance" && root.category != "shortcuts" && root.category != "tabs" && root.category != "search" && root.category != "storage" && root.category != "stats" && root.category != "about" && root.category != "remote" && root.category != "extensions" && root.category != "experimental";
         border-radius: Theme.radius;
         background: Theme.palette.surface-settings-card;
         border-width: 1px;

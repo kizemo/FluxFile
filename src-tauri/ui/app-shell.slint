@@ -38,6 +38,9 @@ import { DrivesNavPanel } from "components/drives-nav-panel.slint";
 import { PersonalNavPanel } from "components/personal-nav-panel.slint";
 import { RemoteNavPanel } from "components/remote-nav-panel.slint";
 import { RemotePage } from "components/remote-page.slint";
+import { SearchPage } from "components/search-page.slint";
+import { ChangelogPage } from "components/changelog-page.slint";
+import { ArchivePage } from "components/archive-page.slint";
 import { RemoteConnectionForm } from "components/remote-connection-form.slint";
 import { RemoteDeleteConfirm } from "components/remote-delete-confirm.slint";
 import { RemoteNameDialog } from "components/remote-name-dialog.slint";
@@ -45,7 +48,7 @@ import { RemoteConflictDialog } from "components/remote-conflict-dialog.slint";
 import { RemoteHostkeyDialog } from "components/remote-hostkey-dialog.slint";
 import { RemoteRemoveFailuresDialog } from "components/remote-remove-failures-dialog.slint";
 import { NetworkMountDialog } from "components/network-mount-dialog.slint";
-import { FileEntry, TreeNode, ToastItem, MenuItem, PopupItem, DriveEntry, PersonalEntry, RemoteConnectionEntry, RemoteFileEntry, KnownHostRow, NetworkDriveRow, NetworkShareRow, RemoteRemoveFailureItem } from "models.slint";
+import { FileEntry, TreeNode, ToastItem, MenuItem, PopupItem, DriveEntry, PersonalEntry, RemoteConnectionEntry, RemoteFileEntry, KnownHostRow, NetworkDriveRow, NetworkShareRow, RemoteRemoveFailureItem, ExtensionRow, TabRow, ChangelogEntry, ArchiveRow } from "models.slint";
 
 export component AppShell inherits Window {
     title: "FluxFile";
@@ -85,6 +88,9 @@ export component AppShell inherits Window {
     // The space the dropdowns of the status bar need on the right hand side
     // of the summary of the status bar.
     in property <length> status-right-reserve: 456px;
+    // Batch 189: the open tabs of the navigator page and the active one.
+    in property <[TabRow]> tabs;
+    in property <int> tab-count: 0;
 
     // ---- overlay state (toast / context menu / modal dialog) ----
     // The counts are carried next to the models because Slint does not expose
@@ -296,6 +302,13 @@ export component AppShell inherits Window {
     // Batch 165: mapped network drives, the mount dialog and the share scan.
     in property <[NetworkDriveRow]> network-drives;
     in property <int> network-drive-count: 0;
+    // Batch 188: the "拓展功能" and "实验性" settings cards.
+    in property <[ExtensionRow]> extension-rows;
+    in property <int> extension-count: 0;
+    in property <string> extensions-dir-label: "";
+    in property <bool> default-file-manager-available: false;
+    in property <bool> default-file-manager-active: false;
+    in property <string> mcp-mode-label: "";
     in-out property <bool> network-mount-visible: false;
     in-out property <string> network-mount-host: "";
     in-out property <string> network-mount-share: "";
@@ -308,6 +321,29 @@ export component AppShell inherits Window {
     in property <string> network-scan-message: "";
     in property <[NetworkShareRow]> network-scan-entries;
     in property <int> network-scan-count: 0;
+    // Batch 190: the bundled changelog shown by the read only changelog page.
+    in property <[ChangelogEntry]> changelog-entries;
+    in property <int> changelog-index: -1;
+    in property <string> changelog-title: "";
+    in property <string> changelog-body: "";
+    // Batch 191: the read only archive browser.
+    in property <[ArchiveRow]> archive-rows;
+    in property <int> archive-count: 0;
+    in property <string> archive-name: "";
+    in property <string> archive-location: "/";
+    // Batch 186: the global search page and the local file dialogs.
+    in-out property <string> search-query: "";
+    in property <[FileEntry]> search-results;
+    in property <int> search-result-count: 0;
+    in property <string> search-status: "";
+    in property <bool> search-running: false;
+    in-out property <bool> local-name-open: false;
+    in-out property <string> local-name-value: "";
+    in property <string> local-name-title: "";
+    in property <string> local-name-error: "";
+    in-out property <bool> local-delete-open: false;
+    in property <string> local-delete-name: "";
+    in property <bool> local-delete-is-dir: false;
 
     animate sidebar-width {
         duration: Motion.sidebar-width;
@@ -329,6 +365,10 @@ export component AppShell inherits Window {
     callback info-panel-toggled(bool);
     // The folder tree chevron expands or collapses a node (batch 120).
     callback tree-node-toggled(string);
+    // The tab strip actions (batch 189).
+    callback tab-selected(int);
+    callback tab-new();
+    callback tab-close(int);
 
     // ---- overlay actions (handled by the Rust side) ----
     callback context-menu-requested(string, length, length);
@@ -365,6 +405,14 @@ export component AppShell inherits Window {
     // The stats and about cards of the settings page (batch 124).
     callback open-user-data();
     callback open-link(string);
+    // Batch 190: the read only changelog page.
+    callback open-changelog();
+    callback changelog-back();
+    callback changelog-entry-selected(int);
+    // Batch 191: the read only archive browser.
+    callback archive-back();
+    callback archive-up();
+    callback archive-entry-open(int);
     callback copy-version-info();
     // The storage card of the settings page (batch 127).
     callback focus-on-drive-toggled(bool);
@@ -435,11 +483,29 @@ export component AppShell inherits Window {
     // Batch 165: network drives.
     callback network-drives-refresh();
     callback network-drive-unmount(string, string);
+    // Batch 188: the extensions and experimental settings cards.
+    callback extensions-refresh();
+    callback open-extensions-dir();
+    callback experimental-status-refresh();
     callback network-mount-open();
     callback network-mount-save();
     callback network-mount-cancel();
     callback network-mount-scan-requested();
     callback network-share-picked(string, string);
+    // Batch 186: toolbar buttons #4 share, #5 status center and #6 search.
+    callback toolbar-share-clicked();
+    callback toolbar-status-center-clicked();
+    callback toolbar-search-clicked();
+    // Batch 186: the global search page.
+    callback search-query-submitted(string);
+    callback search-result-activated(string);
+    callback search-close-requested();
+    callback search-cancel-requested();
+    // Batch 186: local file operations.
+    callback local-name-confirmed();
+    callback local-name-cancelled();
+    callback local-delete-confirmed();
+    callback local-delete-cancelled();
 
     callback drag-window();
     callback minimize();
@@ -524,6 +590,8 @@ export component AppShell inherits Window {
                 info-panel-visible <=> root.info-panel-visible;
                 tree-visible <=> root.tree-visible;
                 status-right-reserve: root.status-right-reserve;
+                tabs: root.tabs;
+                tab-count: root.tab-count;
 
                 path-activated(path) => {
                     root.path-activated(path);
@@ -573,6 +641,15 @@ export component AppShell inherits Window {
                     // confirmed is dropped.
                     root.combo-cancel();
                 }
+                tab-selected(id) => {
+                    root.tab-selected(id);
+                }
+                tab-new() => {
+                    root.tab-new();
+                }
+                tab-close(id) => {
+                    root.tab-close(id);
+                }
             }
 
             // Settings page (batch 122).
@@ -608,6 +685,12 @@ export component AppShell inherits Window {
                 known-host-count: root.known-host-count;
                 network-drives: root.network-drives;
                 network-drive-count: root.network-drive-count;
+                extension-rows: root.extension-rows;
+                extension-count: root.extension-count;
+                extensions-dir-label: root.extensions-dir-label;
+                default-file-manager-available: root.default-file-manager-available;
+                default-file-manager-active: root.default-file-manager-active;
+                mcp-mode-label: root.mcp-mode-label;
 
                 category-selected(cat) => {
                     root.settings-category = cat;
@@ -620,6 +703,14 @@ export component AppShell inherits Window {
                         root.known-hosts-refresh();
                         root.network-drives-refresh();
                     }
+                    // Batch 188: the extensions list and the experimental
+                    // status are re-read when the category is opened.
+                    if (cat == "extensions") {
+                        root.extensions-refresh();
+                    }
+                    if (cat == "experimental") {
+                        root.experimental-status-refresh();
+                    }
                 }
                 hidden-toggled(value) => {
                     root.hidden-setting-toggled(value);
@@ -630,8 +721,20 @@ export component AppShell inherits Window {
                 open-user-data() => {
                     root.open-user-data();
                 }
+                extensions-refresh() => {
+                    root.extensions-refresh();
+                }
+                open-extensions-dir() => {
+                    root.open-extensions-dir();
+                }
+                experimental-status-refresh() => {
+                    root.experimental-status-refresh();
+                }
                 open-link(target) => {
                     root.open-link(target);
+                }
+                open-changelog() => {
+                    root.open-changelog();
                 }
                 copy-version-info() => {
                     root.copy-version-info();
@@ -750,6 +853,78 @@ export component AppShell inherits Window {
                 }
             }
 
+            // Batch 186: the global search page. It takes over the content
+            // area while the toolbar search button switched to "search".
+            SearchPage {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                visible: root.active-page == "search";
+                active: root.active-page == "search";
+                query-text <=> root.search-query;
+                results: root.search-results;
+                result-count: root.search-result-count;
+                status-text: root.search-status;
+                searching: root.search-running;
+
+                query-submitted(query) => {
+                    root.search-query-submitted(query);
+                }
+                result-activated(path) => {
+                    root.search-result-activated(path);
+                }
+                close-requested() => {
+                    root.search-close-requested();
+                }
+                cancel-requested() => {
+                    root.search-cancel-requested();
+                }
+            }
+
+            // Batch 190: the bundled changelog, read only.
+            ChangelogPage {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                visible: root.active-page == "changelog";
+                entries: root.changelog-entries;
+                selected-index: root.changelog-index;
+                entry-title: root.changelog-title;
+                entry-body: root.changelog-body;
+
+                back() => {
+                    root.changelog-back();
+                }
+                entry-selected(index) => {
+                    root.changelog-entry-selected(index);
+                }
+            }
+
+            // Batch 191: the read only archive browser.
+            ArchivePage {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                visible: root.active-page == "archive";
+                archive-name: root.archive-name;
+                archive-location: root.archive-location;
+                entries: root.archive-rows;
+                entry-count: root.archive-count;
+
+                back() => {
+                    root.archive-back();
+                }
+                up() => {
+                    root.archive-up();
+                }
+                entry-open(index) => {
+                    root.archive-entry-open(index);
+                }
+            }
+
             // placeholder for the pages that are not rewritten yet
             Rectangle {
                 x: 0;
@@ -760,9 +935,11 @@ export component AppShell inherits Window {
                 // page; it opens the hover panel next to the rail.
                 // Batch 153: the same for the profile item.
                 // Batch 154: the remote item has a page of its own now.
+                // Batch 186: the search page has a page of its own now.
                 visible: root.active-page != "navigator" && root.active-page != "settings"
                     && root.active-page != "drives" && root.active-page != "personal"
-                    && root.active-page != "remote";
+                    && root.active-page != "remote" && root.active-page != "search"
+                    && root.active-page != "changelog" && root.active-page != "archive";
                 background: Theme.palette.background-3;
 
                 Text {
@@ -786,6 +963,15 @@ export component AppShell inherits Window {
             width: parent.width - root.sidebar-width;
             height: Metrics.window-toolbar-height;
 
+            share-clicked() => {
+                root.toolbar-share-clicked();
+            }
+            status-center-clicked() => {
+                root.toolbar-status-center-clicked();
+            }
+            search-clicked() => {
+                root.toolbar-search-clicked();
+            }
             drag-window() => {
                 root.drag-window();
             }
@@ -1242,7 +1428,7 @@ export component AppShell inherits Window {
             trigger-x: root.sidebar-width
                 + (root.tree-visible ? Metrics.folder-tree-panel-width : 0px)
                 + 124px;
-            trigger-y: Metrics.window-toolbar-height + 8px;
+            trigger-y: Metrics.window-toolbar-height + Metrics.tab-height + 8px;
             trigger-width: parent.width
                 - root.sidebar-width
                 - (root.tree-visible ? Metrics.folder-tree-panel-width : 0px)
@@ -1455,6 +1641,50 @@ export component AppShell inherits Window {
             }
         }
 
+        // Batch 186: the shared name dialog for a new local folder or a
+        // rename, and the confirmation before a local delete.
+        RemoteNameDialog {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            visible: root.local-name-open;
+            open: root.local-name-open;
+            field-value <=> root.local-name-value;
+            panel-title: root.local-name-title;
+            error-text: root.local-name-error;
+
+            name-confirmed() => {
+                root.local-name-confirmed();
+            }
+            name-cancelled() => {
+                root.local-name-open = false;
+                root.local-name-cancelled();
+            }
+        }
+
+        RemoteDeleteConfirm {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            visible: root.local-delete-open;
+            target-name: root.local-delete-name;
+            panel-title: "删除项目";
+            question: root.local-delete-is-dir
+                ? "确定要把文件夹「" + root.local-delete-name + "」及其中全部内容移入回收站吗？"
+                : "确定要把「" + root.local-delete-name + "」移入回收站吗？";
+            confirm-label: "删除";
+
+            delete-confirmed() => {
+                root.local-delete-confirmed();
+            }
+            delete-cancelled() => {
+                root.local-delete-open = false;
+                root.local-delete-cancelled();
+            }
+        }
+
         // Batch 158: the conflict dialog of a running transfer. A click on
         // the scrim (or Escape) cancels the whole transfer.
         RemoteConflictDialog {
@@ -1574,6 +1804,18 @@ export component AppShell inherits Window {
             // remote connection before anything else.
             // Batch 156: the name dialog and the confirmation of the
             // deletion of an entry come before the ones of the connection.
+            // Batch 186: the local name dialog and the local delete
+            // confirmation close before everything else.
+            if (root.local-name-open && event.text == Key.Escape) {
+                root.local-name-open = false;
+                root.local-name-cancelled();
+                return accept;
+            }
+            if (root.local-delete-open && event.text == Key.Escape) {
+                root.local-delete-open = false;
+                root.local-delete-cancelled();
+                return accept;
+            }
             // Batch 165: Escape closes the network drive mount dialog first.
             if (root.network-mount-visible && event.text == Key.Escape) {
                 root.network-mount-visible = false;
@@ -1675,6 +1917,33 @@ export component AppShell inherits Window {
                 root.shortcut-triggered("select_all");
                 return accept;
             }
+            // Batch 186: local file operations. They are not gated by the
+            // navigator shortcut switches.
+            if (event.modifiers.control && (event.text == Key.C || event.text == "\u{3}")) {
+                root.shortcut-triggered("copy");
+                return accept;
+            }
+            if (event.modifiers.control && (event.text == Key.X || event.text == "\u{18}")) {
+                root.shortcut-triggered("cut");
+                return accept;
+            }
+            if (event.modifiers.control && (event.text == Key.V || event.text == "\u{16}")) {
+                root.shortcut-triggered("paste");
+                return accept;
+            }
+            if (event.modifiers.control && event.modifiers.shift
+                && (event.text == Key.N || event.text == "\u{14}")) {
+                root.shortcut-triggered("new_folder");
+                return accept;
+            }
+            if (event.text == Key.F2) {
+                root.shortcut-triggered("rename");
+                return accept;
+            }
+            if (event.text == Key.Delete) {
+                root.shortcut-triggered("delete");
+                return accept;
+            }
             return reject;
         }
     }
@@ -1728,6 +1997,16 @@ export component AppShell inherits Window {
     }
     changed remote-entry-delete-open => {
         if (root.remote-entry-delete-open) {
+            shortcut-scope.focus();
+        }
+    }
+    changed local-name-open => {
+        if (!root.local-name-open) {
+            shortcut-scope.focus();
+        }
+    }
+    changed local-delete-open => {
+        if (root.local-delete-open) {
             shortcut-scope.focus();
         }
     }

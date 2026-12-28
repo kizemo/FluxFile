@@ -62,6 +62,49 @@ export component FileBrowserListView inherits Rectangle {
     background: Theme.palette.background;
     clip: true;
 
+    // Double-click detection (batch 191). Slint's native `double-clicked`
+    // never fires for rows inside the Flickable: the delayed press forwarding
+    // resets the click state on every press. The view measures the two clicks
+    // itself — a second click on the same path inside 400ms activates the
+    // entry. The two timers alternate so every click restarts the window.
+    property <int> click-window: 0;
+    property <int> last-click-index: -1;
+    property <string> last-click-path: "";
+    click-window-a := Timer {
+        interval: 400ms;
+        running: root.click-window == 1;
+        triggered => {
+            if (root.click-window == 1) {
+                root.click-window = 0;
+                root.last-click-index = -1;
+                root.last-click-path = "";
+            }
+        }
+    }
+    click-window-b := Timer {
+        interval: 400ms;
+        running: root.click-window == 2;
+        triggered => {
+            if (root.click-window == 2) {
+                root.click-window = 0;
+                root.last-click-index = -1;
+                root.last-click-path = "";
+            }
+        }
+    }
+    function handle-row-click(index: int, path: string) {
+        if (root.click-window != 0 && root.last-click-index == index && root.last-click-path == path) {
+            root.click-window = 0;
+            root.last-click-index = -1;
+            root.last-click-path = "";
+            root.entry-activated(path);
+        } else {
+            root.last-click-index = index;
+            root.last-click-path = path;
+            root.click-window = root.click-window == 1 ? 2 : 1;
+        }
+    }
+
     // ---- sorting header (36px) ----
     Rectangle {
         x: 0;
@@ -212,9 +255,7 @@ export component FileBrowserListView inherits Rectangle {
                 mouse-cursor: pointer;
                 clicked => {
                     root.row-selected(i);
-                }
-                double-clicked => {
-                    root.entry-activated(entry.path);
+                    root.handle-row-click(i, entry.path);
                 }
                 pointer-event(pe) => {
                     if (pe.kind == PointerEventKind.down && pe.button == PointerEventButton.right) {
