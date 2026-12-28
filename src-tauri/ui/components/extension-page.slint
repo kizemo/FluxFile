@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Extension detail page (batch 192): a read only view of an installed
+// extension. The settings "拓展功能" card hands the extension id in, the Rust
+// side reads the manifest from user-extensions.json and formats the body; the
+// page owns no state and never edits the extension registry.
+
+import { Theme } from "../theme.slint";
+
+component PageButton inherits Rectangle {
+    in property <string> button-label: "";
+    callback pressed();
+
+    border-radius: Theme.radius-sm;
+    background: button-touch.has-hover
+        ? Theme.palette.state-hover
+        : Theme.palette.surface-panel;
+    border-width: 1px;
+    border-color: Theme.palette.border-subtle;
+
+    Text {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        text: root.button-label;
+        font-size: 12px;
+        font-weight: 500;
+        color: Theme.palette.foreground;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    button-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.pressed();
+        }
+    }
+}
+
+export component ExtensionPage inherits Rectangle {
+    in property <string> extension-name: "";
+    in property <string> extension-id: "";
+    in property <string> extension-version: "";
+    in property <bool> extension-enabled: false;
+    in property <string> extension-body: "";
+
+    callback back();
+
+    property <length> header-height: 48px;
+    property <length> body-left: 24px;
+    property <length> body-right: 24px;
+
+    background: Theme.palette.background-3;
+
+    // Top bar: back button, name + id/version, enabled badge.
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.header-height;
+        background: Theme.palette.surface-sidebar;
+
+        Rectangle {
+            x: 0;
+            y: parent.height - 1px;
+            width: parent.width;
+            height: 1px;
+            background: Theme.palette.border-subtle;
+        }
+
+        PageButton {
+            x: 16px;
+            y: 8px;
+            width: 72px;
+            height: 32px;
+            button-label: "返回";
+
+            pressed => {
+                root.back();
+            }
+        }
+
+        Text {
+            x: 16px + 72px + 16px;
+            y: 6px;
+            width: parent.width - 16px - 72px - 16px - 100px;
+            height: 20px;
+            text: root.extension-name;
+            font-size: 13px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+            overflow: elide;
+        }
+
+        Text {
+            x: 16px + 72px + 16px;
+            y: 26px;
+            width: parent.width - 16px - 72px - 16px - 100px;
+            height: 16px;
+            text: "\{root.extension-id} · 版本 \{root.extension-version}";
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+            overflow: elide;
+        }
+
+        Rectangle {
+            x: parent.width - 20px - 64px;
+            y: 12px;
+            width: 64px;
+            height: 24px;
+            border-radius: 12px;
+            background: root.extension-enabled
+                ? Theme.palette.state-selected
+                : Theme.palette.surface-panel;
+
+            Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: root.extension-enabled ? "已启用" : "已停用";
+                font-size: 10px;
+                font-weight: 500;
+                color: Theme.palette.foreground;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    // Body: the formatted extension details, read only and scrollable.
+    Rectangle {
+        x: 0;
+        y: root.header-height;
+        width: root.width;
+        height: root.height - root.header-height;
+        background: Theme.palette.background-3;
+        clip: true;
+
+        if root.extension-body == "" : Text {
+            x: root.body-left;
+            y: 24px;
+            width: parent.width - root.body-left - root.body-right;
+            height: 20px;
+            text: "没有可显示的扩展信息。";
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+            overflow: elide;
+        }
+
+        Flickable {
+            x: root.body-left;
+            y: 20px;
+            width: parent.width - root.body-left - root.body-right;
+            height: parent.height - 40px;
+            viewport-width: parent.width - root.body-left - root.body-right;
+            viewport-height: body-text.height;
+            interactive: body-text.height > self.height;
+
+            body-text := Text {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                text: root.extension-body;
+                font-size: 13px;
+                color: Theme.palette.foreground;
+                wrap: word-wrap;
+            }
+        }
+    }
+}

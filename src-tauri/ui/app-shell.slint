@@ -41,6 +41,7 @@ import { RemotePage } from "components/remote-page.slint";
 import { SearchPage } from "components/search-page.slint";
 import { ChangelogPage } from "components/changelog-page.slint";
 import { ArchivePage } from "components/archive-page.slint";
+import { ExtensionPage } from "components/extension-page.slint";
 import { RemoteConnectionForm } from "components/remote-connection-form.slint";
 import { RemoteDeleteConfirm } from "components/remote-delete-confirm.slint";
 import { RemoteNameDialog } from "components/remote-name-dialog.slint";
@@ -331,6 +332,12 @@ export component AppShell inherits Window {
     in property <int> archive-count: 0;
     in property <string> archive-name: "";
     in property <string> archive-location: "/";
+    // Batch 192: the read only extension detail page.
+    in property <string> extension-name: "";
+    in property <string> extension-id: "";
+    in property <string> extension-version: "";
+    in property <bool> extension-enabled: false;
+    in property <string> extension-body: "";
     // Batch 186: the global search page and the local file dialogs.
     in-out property <string> search-query: "";
     in property <[FileEntry]> search-results;
@@ -413,6 +420,9 @@ export component AppShell inherits Window {
     callback archive-back();
     callback archive-up();
     callback archive-entry-open(int);
+    // Batch 192: the read only extension detail page.
+    callback extension-selected(string);
+    callback extension-back();
     callback copy-version-info();
     // The storage card of the settings page (batch 127).
     callback focus-on-drive-toggled(bool);
@@ -727,6 +737,9 @@ export component AppShell inherits Window {
                 open-extensions-dir() => {
                     root.open-extensions-dir();
                 }
+                extension-selected(id) => {
+                    root.extension-selected(id);
+                }
                 experimental-status-refresh() => {
                     root.experimental-status-refresh();
                 }
@@ -925,6 +938,24 @@ export component AppShell inherits Window {
                 }
             }
 
+            // Batch 192: the read only extension detail page.
+            ExtensionPage {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                visible: root.active-page == "extension";
+                extension-name: root.extension-name;
+                extension-id: root.extension-id;
+                extension-version: root.extension-version;
+                extension-enabled: root.extension-enabled;
+                extension-body: root.extension-body;
+
+                back() => {
+                    root.extension-back();
+                }
+            }
+
             // placeholder for the pages that are not rewritten yet
             Rectangle {
                 x: 0;
@@ -939,7 +970,8 @@ export component AppShell inherits Window {
                 visible: root.active-page != "navigator" && root.active-page != "settings"
                     && root.active-page != "drives" && root.active-page != "personal"
                     && root.active-page != "remote" && root.active-page != "search"
-                    && root.active-page != "changelog" && root.active-page != "archive";
+                    && root.active-page != "changelog" && root.active-page != "archive"
+                    && root.active-page != "extension";
                 background: Theme.palette.background-3;
 
                 Text {

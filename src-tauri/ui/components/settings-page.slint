@@ -228,6 +228,8 @@ export component SettingsPage inherits Rectangle {
     callback extensions-refresh();
     callback open-extensions-dir();
     callback experimental-status-refresh();
+    // Batch 192: clicking an installed extension row opens the read only detail page.
+    callback extension-selected(string);
 
     // ---- the commit of a pending keyboard entry (batch 136) ----
 
@@ -1636,7 +1638,9 @@ export component SettingsPage inherits Rectangle {
                 width: parent.width;
                 height: 64px;
                 border-radius: Theme.radius-sm;
-                background: Theme.palette.surface-settings-nested;
+                background: row-touch.has-hover
+                    ? Theme.palette.state-hover
+                    : Theme.palette.surface-settings-nested;
                 border-width: 1px;
                 border-color: Theme.palette.border-subtle;
 
@@ -1695,6 +1699,18 @@ export component SettingsPage inherits Rectangle {
                         color: Theme.palette.foreground;
                         horizontal-alignment: center;
                         vertical-alignment: center;
+                    }
+                }
+
+                // Batch 192: the whole row opens the read only detail page.
+                row-touch := TouchArea {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.extension-selected(row.id);
                     }
                 }
             }

@@ -4219,6 +4219,221 @@ fn extension_rows_from_registry(text: &str) -> Vec<ExtensionRow> {
     rows
 }
 
+/// Batch 192: the read only detail of one installed extension, assembled from
+/// the same registry the "拓展功能" card lists. The native shell has no
+/// extension runtime and never writes user-extensions.json, so the page only
+/// formats the manifest metadata into one scrollable body of text.
+struct ExtensionDetail {
+    id: String,
+    name: String,
+    version: String,
+    enabled: bool,
+    body: String,
+}
+
+fn extension_manifest_field<'a>(
+    manifest: Option<&'a serde_json::Map<String, serde_json::Value>>,
+    key: &str,
+) -> Option<&'a serde_json::Value> {
+    manifest.and_then(|m| m.get(key))
+}
+
+fn extension_manifest_list(value: Option<&serde_json::Value>) -> Vec<String> {
+    value
+        .and_then(|v| v.as_array())
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| match item {
+                    serde_json::Value::String(text) => {
+                        let trimmed = text.trim();
+                        if trimmed.is_empty() {
+                            None
+                        } else {
+                            Some(trimmed.to_string())
+                        }
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default()
+}
+
+fn extension_detail_from_registry(text: &str, id: &str) -> Option<ExtensionDetail> {
+    let value = serde_json::from_str::<serde_json::Value>(text).ok()?;
+    let entry = value.get("installedExtensions")?.get(id)?;
+    let manifest = entry.get("manifest").and_then(|v| v.as_object());
+    let name = extension_manifest_field(manifest, "name")
+        .and_then(|v| v.as_str())
+        .map(|value| value.trim())
+        .filter(|value| !value.is_empty())
+        .unwrap_or(id)
+        .to_string();
+    let version = extension_manifest_field(manifest, "version")
+        .and_then(|v| v.as_str())
+        .unwrap_or("unknown")
+        .to_string();
+    let enabled = entry
+        .get("enabled")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let description = extension_manifest_field(manifest, "description")
+        .and_then(|v| v.as_str())
+        .map(|v| v.trim())
+        .filter(|v| !v.is_empty())
+        .unwrap_or("未提供描述")
+        .to_string();
+    let publisher = extension_manifest_field(manifest, "publisher")
+        .and_then(|v| match v {
+            serde_json::Value::String(text) => {
+                Some(text.trim().to_string()).filter(|v| !v.is_empty())
+            }
+            serde_json::Value::Object(map) => map
+                .get("name")
+                .and_then(|v| v.as_str())
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty()),
+            _ => None,
+        })
+        .unwrap_or_else(|| "未提供".to_string());
+    let license = extension_manifest_field(manifest, "license")
+        .and_then(|v| v.as_str())
+        .map(|v| v.trim())
+        .filter(|v| !v.is_empty())
+        .unwrap_or("未提供")
+        .to_string();
+    let categories = extension_manifest_list(extension_manifest_field(manifest, "categories"));
+    let categories = if categories.is_empty() {
+        "未声明".to_string()
+    } else {
+        categories.join("、")
+    };
+    let permissions = extension_manifest_list(extension_manifest_field(manifest, "permissions"));
+    let permissions = if permissions.is_empty() {
+        "未声明".to_string()
+    } else {
+        permissions.join("、")
+    };
+    let activation_events =
+        extension_manifest_list(extension_manifest_field(manifest, "activationEvents"));
+    let activation_events = if activation_events.is_empty() {
+        "未声明".to_string()
+    } else {
+        activation_events.join("、")
+    };
+    let commands = extension_manifest_field(manifest, "contributes")
+        .and_then(|v| v.get("commands"))
+        .and_then(|v| v.as_array())
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    let title = item
+                        .get("title")
+                        .and_then(|v| v.as_str())
+                        .map(|v| v.trim())
+                        .filter(|v| !v.is_empty());
+                    let command_id = item
+                        .get("id")
+                        .and_then(|v| v.as_str())
+                        .map(|v| v.trim())
+                        .filter(|v| !v.is_empty());
+                    match (title, command_id) {
+                        (Some(title), _) => Some(title.to_string()),
+                        (None, Some(command_id)) => Some(command_id.to_string()),
+                        _ => None,
+                    }
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    let commands = if commands.is_empty() {
+        "未声明".to_string()
+    } else {
+        format!("共 {} 条 — {}", commands.len(), commands.join("、"))
+    };
+    let repository = extension_manifest_field(manifest, "repository")
+        .and_then(|v| match v {
+            serde_json::Value::String(text) => {
+                Some(text.trim().to_string()).filter(|v| !v.is_empty())
+            }
+            serde_json::Value::Object(map) => map
+                .get("url")
+                .and_then(|v| v.as_str())
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty()),
+            _ => None,
+        })
+        .unwrap_or_else(|| "未提供".to_string());
+    let local_source = entry
+        .get("localSourcePath")
+        .and_then(|v| v.as_str())
+        .map(|v| v.trim())
+        .filter(|v| !v.is_empty())
+        .unwrap_or("无（非本地安装）")
+        .to_string();
+    let installed_at = entry
+        .get("installedAt")
+        .and_then(|v| v.as_u64())
+        .map(format_remote_time)
+        .unwrap_or_else(|| "未知".to_string());
+    let auto_update = if entry.get("autoUpdate").and_then(|v| v.as_bool()) == Some(true) {
+        "开启"
+    } else {
+        "关闭"
+    };
+    let body = format!(
+        "描述\n{}\n\n发布者\n{}\n\n许可证\n{}\n\n分类\n{}\n\n权限\n{}\n\n激活事件\n{}\n\n贡献命令\n{}\n\n仓库\n{}\n\n本地来源\n{}\n\n安装时间\n{}\n\n自动更新\n{}",
+        description,
+        publisher,
+        license,
+        categories,
+        permissions,
+        activation_events,
+        commands,
+        repository,
+        local_source,
+        installed_at,
+        auto_update
+    );
+    Some(ExtensionDetail {
+        id: id.to_string(),
+        name,
+        version,
+        enabled,
+        body,
+    })
+}
+
+/// Batch 192: opens the read only detail page of one installed extension. A
+/// registry that cannot be read or an id that is not installed keeps the
+/// current page and tells the user why.
+fn show_extension_page(app: &AppShell, state: &Arc<Mutex<NavState>>, id: &str) {
+    let text = extensions_registry_file_path()
+        .and_then(|path| std::fs::read_to_string(&path).ok());
+    let Some(text) = text else {
+        push_toast(app, state, "打开失败", "读不到扩展注册表", "error");
+        return;
+    };
+    let Some(detail) = extension_detail_from_registry(&text, id) else {
+        push_toast(
+            app,
+            state,
+            "找不到扩展",
+            &format!("扩展 {id} 不在已安装列表里"),
+            "error",
+        );
+        return;
+    };
+    app.set_extension_id(detail.id.into());
+    app.set_extension_name(detail.name.into());
+    app.set_extension_version(detail.version.into());
+    app.set_extension_enabled(detail.enabled);
+    app.set_extension_body(detail.body.into());
+    app.set_active_page("extension".into());
+}
+
 /// Batch 188: refreshes the "拓展功能" card from the extension registry.
 fn refresh_extensions(app: &AppShell) {
     let rows = match extensions_registry_file_path() {
@@ -7641,6 +7856,25 @@ fn run_native_ui(
             }
         });
     }
+    // ---- extension detail page (batch 192) ----
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_extension_selected(move |id| {
+            if let Some(app) = weak.upgrade() {
+                show_extension_page(&app, &state, id.as_str());
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_extension_back(move || {
+            if let Some(app) = weak.upgrade() {
+                app.set_active_page("settings".into());
+                app.set_settings_category("extensions".into());
+            }
+        });
+    }
 
     // ---- network drives (batch 165) ----
     {
@@ -9095,6 +9329,72 @@ mod tests {
     fn extension_rows_tolerate_an_empty_or_broken_registry() {
         assert!(extension_rows_from_registry("{}").is_empty());
         assert!(extension_rows_from_registry("not json").is_empty());
+    }
+
+    // Batch 192: the extension detail page reads one installed extension and
+    // formats its manifest metadata, with defaults for missing fields.
+
+    #[test]
+    fn extension_detail_formats_the_manifest_metadata() {
+        let text = r#"{
+            "installedExtensions": {
+                "demo.ext": {
+                    "enabled": true,
+                    "installedAt": 1793201129329,
+                    "autoUpdate": true,
+                    "localSourcePath": "C:\\ext\\demo",
+                    "manifest": {
+                        "name": "Demo Extension",
+                        "version": "2.0.0",
+                        "description": "demo desc",
+                        "publisher": { "name": "Kizemo" },
+                        "license": "MIT",
+                        "categories": ["Productivity", "Navigation"],
+                        "permissions": ["fs.read"],
+                        "activationEvents": ["onStartup"],
+                        "repository": { "url": "https://example.com/demo" },
+                        "contributes": { "commands": [
+                            { "id": "demo.run", "title": "Run Demo" },
+                            { "id": "demo.stop", "title": "Stop Demo" }
+                        ] }
+                    }
+                }
+            }
+        }"#;
+        let detail = extension_detail_from_registry(text, "demo.ext").expect("detail");
+        assert_eq!(detail.id, "demo.ext");
+        assert_eq!(detail.name, "Demo Extension");
+        assert_eq!(detail.version, "2.0.0");
+        assert!(detail.enabled);
+        assert!(detail.body.contains("demo desc"));
+        assert!(detail.body.contains("Kizemo"));
+        assert!(detail.body.contains("MIT"));
+        assert!(detail.body.contains("Productivity、Navigation"));
+        assert!(detail.body.contains("fs.read"));
+        assert!(detail.body.contains("onStartup"));
+        assert!(detail.body.contains("共 2 条 — Run Demo、Stop Demo"));
+        assert!(detail.body.contains("https://example.com/demo"));
+        assert!(detail.body.contains("C:\\ext\\demo"));
+        assert!(detail.body.contains("自动更新\n开启"));
+    }
+
+    #[test]
+    fn extension_detail_tolerates_missing_fields_and_unknown_ids() {
+        let text = r#"{
+            "installedExtensions": {
+                "bare.ext": { "manifest": { "version": "0.1.0" } }
+            }
+        }"#;
+        let detail = extension_detail_from_registry(text, "bare.ext").expect("detail");
+        assert_eq!(detail.name, "bare.ext");
+        assert!(!detail.enabled);
+        assert!(detail.body.contains("未提供描述"));
+        assert!(detail.body.contains("未声明"));
+        assert!(detail.body.contains("无（非本地安装）"));
+        assert!(detail.body.contains("自动更新\n关闭"));
+        assert!(extension_detail_from_registry(text, "missing.ext").is_none());
+        assert!(extension_detail_from_registry("{}", "bare.ext").is_none());
+        assert!(extension_detail_from_registry("not json", "bare.ext").is_none());
     }
 
     // Batch 189: the tab strip takes the last path segment as the chip title,

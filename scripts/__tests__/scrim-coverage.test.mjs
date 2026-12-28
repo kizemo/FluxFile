@@ -34,8 +34,8 @@ describe('scrim coverage gate', () => {
   it('agrees with the committed spec and the Slint sources', () => {
     const { errors, info } = runScrimChecks({ specSource, files });
     expect(errors).toEqual([]);
-    expect(info.files).toBe(39);
-    expect(info.touchareas).toBe(110);
+    expect(info.files).toBe(40);
+    expect(info.touchareas).toBe(112);
     expect(info.shellElements).toBe(13);
     expect(info.railWidth).toBe(54);
     expect(info.rightEdge).toBe(138);
@@ -109,6 +109,6 @@ describe('scrim coverage gate', () => {
 
   it('reports a missing machine inventory', () => {
     expect(parseInventory('no markers here')).toBeNull();
-    expect(parseInventory(specSource)?.size).toBe(39);
+    expect(parseInventory(specSource)?.size).toBe(40);
   });
 });
