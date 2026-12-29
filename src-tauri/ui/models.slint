@@ -193,3 +193,19 @@ export struct ArchiveRow {
     is-dir: bool,
     path: string,
 }
+
+// Batch 212: one favorite category of the quick access page. The id is the
+// `categoryId` of the Vue favorites store; the empty id means "all".
+export struct FavoriteCategoryRow {
+    id: string,
+    name: string,
+    count: int,
+    selected: bool,
+}
+
+// Batch 212: one favorite of the quick access page.
+export struct FavoriteRow {
+    name: string,
+    path: string,
+    is-dir: bool,
+}

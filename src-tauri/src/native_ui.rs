@@ -24,8 +24,8 @@
 slint::slint! {
     import { Theme } from "../ui/theme.slint";
     import { AppShell } from "../ui/app-shell.slint";
-    import { FileEntry, TreeNode, ToastItem, MenuItem, PopupItem, DriveEntry, PersonalEntry, RemoteConnectionEntry, RemoteFileEntry, KnownHostRow, NetworkDriveRow, NetworkShareRow, RemoteRemoveFailureItem, ExtensionRow, ChangelogEntry, ArchiveRow } from "../ui/models.slint";
-    export { AppShell, Theme, FileEntry, TreeNode, ToastItem, MenuItem, PopupItem, DriveEntry, PersonalEntry, RemoteConnectionEntry, RemoteFileEntry, KnownHostRow, NetworkDriveRow, NetworkShareRow, RemoteRemoveFailureItem, ExtensionRow, ChangelogEntry, ArchiveRow }
+    import { FileEntry, TreeNode, ToastItem, MenuItem, PopupItem, DriveEntry, PersonalEntry, RemoteConnectionEntry, RemoteFileEntry, KnownHostRow, NetworkDriveRow, NetworkShareRow, RemoteRemoveFailureItem, ExtensionRow, ChangelogEntry, ArchiveRow, FavoriteCategoryRow, FavoriteRow } from "../ui/models.slint";
+    export { AppShell, Theme, FileEntry, TreeNode, ToastItem, MenuItem, PopupItem, DriveEntry, PersonalEntry, RemoteConnectionEntry, RemoteFileEntry, KnownHostRow, NetworkDriveRow, NetworkShareRow, RemoteRemoveFailureItem, ExtensionRow, ChangelogEntry, ArchiveRow, FavoriteCategoryRow, FavoriteRow }
 }
 
 use std::sync::{Arc, Mutex};
@@ -3129,6 +3129,228 @@ fn refresh_drive_models(app: &AppShell) {
     app.set_network_drives(slint::ModelRc::new(slint::VecModel::<NetworkDriveRow>::from(network)));
 }
 
+/// Batch 212: one favorite of the Vue build (`user-stats.json`).
+struct FavoriteItem {
+    path: String,
+    name: String,
+    is_dir: bool,
+    category_id: String,
+}
+
+/// Batch 212: one favorite category of the Vue build.
+struct FavoriteCategory {
+    id: String,
+    name: String,
+}
+
+/// Batch 212: the id of the virtual "uncategorized" section of the quick
+/// access page. The Vue build uses the same key for its own virtual section
+/// (`__afm_uncategorized__`), so both builds name the same group.
+const UNCATEGORIZED_CATEGORY_ID: &str = "__afm_uncategorized__";
+
+/// Batch 212: the selection of the quick access page. The empty id means
+/// "all favorites".
+#[derive(Default)]
+struct DashboardState {
+    selected_category: String,
+}
+
+/// Batch 212: parses the favorites of `user-stats.json`. The file holds
+/// `favorites` (the entries) and `favoriteCategories` (their groups); the
+/// order of both arrays is the order the user arranged them in, so the arrays
+/// are kept as they are.
+///
+/// The folder icon of an entry needs to know whether the path is a folder, so
+/// this function touches the disk (`exists` / `is_dir`) and is therefore not
+/// a pure function: the same JSON gives different results when the paths
+/// behind it disappear.
+fn parse_favorites(raw: &str) -> (Vec<FavoriteCategory>, Vec<FavoriteItem>) {
+    let value: serde_json::Value = match serde_json::from_str(raw) {
+        Ok(value) => value,
+        Err(error) => {
+            eprintln!("[native-ui] favorites file malformed: {error}");
+            return (Vec::new(), Vec::new());
+        }
+    };
+
+    let categories = value
+        .get("favoriteCategories")
+        .and_then(serde_json::Value::as_array)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| {
+                    let id = row.get("id").and_then(serde_json::Value::as_str)?;
+                    let name = row
+                        .get("name")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or(id);
+                    Some(FavoriteCategory {
+                        id: id.to_string(),
+                        name: name.to_string(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let favorites = value
+        .get("favorites")
+        .and_then(serde_json::Value::as_array)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| {
+                    let path = row.get("path").and_then(serde_json::Value::as_str)?;
+                    // An empty alias means "no alias": the Vue build falls back
+                    // to the file name in that case, so an empty name must
+                    // never reach the list.
+                    let alias = row
+                        .get("alias")
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::trim)
+                        .filter(|alias| !alias.is_empty());
+                    let name = alias.map(str::to_string).unwrap_or_else(|| {
+                        std::path::Path::new(path)
+                            .file_name()
+                            .map(|name| name.to_string_lossy().to_string())
+                            .unwrap_or_else(|| path.to_string())
+                    });
+                    let candidate = std::path::Path::new(path);
+                    let is_file = row
+                        .get("isFile")
+                        .and_then(serde_json::Value::as_bool)
+                        .unwrap_or(false);
+                    let is_dir = if candidate.exists() {
+                        candidate.is_dir()
+                    }
+                    else {
+                        !is_file
+                    };
+                    let category_id = row
+                        .get("categoryId")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default()
+                        .to_string();
+                    Some(FavoriteItem {
+                        path: path.to_string(),
+                        name,
+                        is_dir,
+                        category_id,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    (categories, favorites)
+}
+
+/// Batch 212: reads the favorites of the quick access page from the user
+/// data directory.
+fn load_favorites(user_data_dir: &std::path::Path) -> (Vec<FavoriteCategory>, Vec<FavoriteItem>) {
+    let file_name = &crate::user_storage_files_config::user_storage_files_config()
+        .file_names
+        .user_stats;
+    let path = user_data_dir.join(file_name);
+    match std::fs::read_to_string(&path) {
+        Ok(raw) => parse_favorites(&raw),
+        Err(error) => {
+            eprintln!("[native-ui] favorites file unreadable: {error}");
+            (Vec::new(), Vec::new())
+        }
+    }
+}
+
+/// Batch 212: the rows of the left column of the quick access page. "全部"
+/// comes first, then the categories of the user in their own order.
+fn favorite_category_rows(
+    categories: &[FavoriteCategory],
+    favorites: &[FavoriteItem],
+    selected: &str,
+) -> Vec<FavoriteCategoryRow> {
+    let mut rows = Vec::with_capacity(categories.len() + 1);
+    rows.push(FavoriteCategoryRow {
+        id: String::new().into(),
+        name: "全部".to_string().into(),
+        count: favorites.len() as i32,
+        selected: selected.is_empty(),
+    });
+    for category in categories {
+        let count = favorites
+            .iter()
+            .filter(|item| item.category_id == category.id)
+            .count();
+        rows.push(FavoriteCategoryRow {
+            id: category.id.clone().into(),
+            name: category.name.clone().into(),
+            count: count as i32,
+            selected: selected == category.id,
+        });
+    }
+    // The Vue build has a virtual "uncategorized" section: it holds the
+    // favorites whose category was deleted (their `categoryId` became null).
+    // The section only shows up when there is something in it.
+    let uncategorized = favorites
+        .iter()
+        .filter(|item| item.category_id.is_empty())
+        .count();
+    if uncategorized > 0 {
+        rows.push(FavoriteCategoryRow {
+            id: UNCATEGORIZED_CATEGORY_ID.to_string().into(),
+            name: "未分类".to_string().into(),
+            count: uncategorized as i32,
+            selected: selected == UNCATEGORIZED_CATEGORY_ID,
+        });
+    }
+    rows
+}
+
+/// Batch 212: the rows of the right column of the quick access page: the
+/// favorites of the selected category ("全部" shows every one of them, the
+/// virtual "未分类" section shows the ones without a category).
+fn favorite_rows(favorites: &[FavoriteItem], selected: &str) -> Vec<FavoriteRow> {
+    favorites
+        .iter()
+        .filter(|item| {
+            if selected.is_empty() {
+                true
+            }
+            else if selected == UNCATEGORIZED_CATEGORY_ID {
+                item.category_id.is_empty()
+            }
+            else {
+                item.category_id == selected
+            }
+        })
+        .map(|item| FavoriteRow {
+            name: item.name.clone().into(),
+            path: item.path.clone().into(),
+            is_dir: item.is_dir,
+        })
+        .collect()
+}
+
+/// Batch 212: fills the models of the quick access page.
+fn refresh_favorite_models(app: &AppShell, dashboard_state: &Arc<Mutex<DashboardState>>) {
+    let (categories, favorites) = match user_data_directory() {
+        Some(user_data_dir) => load_favorites(&user_data_dir),
+        None => (Vec::new(), Vec::new()),
+    };
+    let selected = {
+        let guard = dashboard_state.lock().unwrap();
+        guard.selected_category.clone()
+    };
+    let category_rows = favorite_category_rows(&categories, &favorites, &selected);
+    let favorite_rows = favorite_rows(&favorites, &selected);
+    app.set_favorite_category_count(category_rows.len() as i32);
+    app.set_favorite_categories(slint::ModelRc::new(
+        slint::VecModel::<FavoriteCategoryRow>::from(category_rows),
+    ));
+    app.set_favorite_count(favorite_rows.len() as i32);
+    app.set_favorites(slint::ModelRc::new(slint::VecModel::<FavoriteRow>::from(
+        favorite_rows,
+    )));
+}
+
 /// Maps one scanned LAN share to the row of the mount dialog (batch 165). A
 /// host-only entry (no share listed) keeps the share empty so picking it
 /// fills the host and leaves the share name to the user.
@@ -6121,6 +6343,11 @@ fn run_native_ui(
             .collect::<Vec<PersonalEntry>>(),
     )));
 
+    // The quick access page (batch 212) shows the favorites of the Vue
+    // build. The list is read once at start-up; the page only renders it.
+    let dashboard_state = Arc::new(Mutex::new(DashboardState::default()));
+    refresh_favorite_models(&ui, &dashboard_state);
+
     // The remote hover panel and the remote page (batch 154) show the
     // saved remote connections: the net disks and the servers.
     let remote_state = Arc::new(Mutex::new(RemotePageState::default()));
@@ -7260,6 +7487,39 @@ fn run_native_ui(
                 return;
             }
             start_update_check(&app, &state);
+        });
+    }
+
+    // ---- quick access page (batch 212) ----
+    {
+        let weak = ui.as_weak();
+        let dashboard_state = dashboard_state.clone();
+        ui.on_favorite_category_selected(move |id| {
+            if let Some(app) = weak.upgrade() {
+                {
+                    let mut guard = dashboard_state.lock().unwrap();
+                    guard.selected_category = id.to_string();
+                }
+                refresh_favorite_models(&app, &dashboard_state);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_favorite_activated(move |path| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let target = std::path::PathBuf::from(path.to_string());
+            if target.is_dir() {
+                navigate_to(&app, &state, &target);
+                app.set_active_page("navigator".into());
+                push_toast(&app, &state, "已打开收藏", &path, "success");
+            }
+            else {
+                push_toast(&app, &state, "打开失败", &path, "error");
+            }
         });
     }
 
@@ -11565,6 +11825,124 @@ mod tests {
         let wrong = "密码不正确，请重新输入。";
         assert!(!wrong.chars().any(|letter| letter.is_ascii_alphabetic()));
         assert_eq!(archive_password_error_kind(wrong), None);
+    }
+
+    // Batch 212: the quick access page reads the favorites of the Vue build
+    // out of `user-stats.json`. These tests lock the parsing down: the
+    // categories keep the order of the file, the "全部" row comes first and
+    // the rows of the right column follow the selected category.
+
+    const FAVORITES_JSON: &str = r#"{
+        "favoriteCategories": [
+            { "createdAt": 1792066121800, "id": "cat-b", "name": "办公" },
+            { "createdAt": 1792058292552, "id": "cat-a", "name": "数据" }
+        ],
+        "favorites": [
+            { "addedAt": 1, "categoryId": "cat-a", "isFile": false, "path": "E:/data/one" },
+            { "addedAt": 2, "categoryId": "cat-b", "isFile": false, "path": "E:/work/two" },
+            { "addedAt": 3, "categoryId": "cat-a", "isFile": false, "path": "E:/data/three" }
+        ]
+    }"#;
+
+    #[test]
+    fn favorites_are_parsed_in_the_order_of_the_file() {
+        let (categories, favorites) = parse_favorites(FAVORITES_JSON);
+        assert_eq!(categories.len(), 2);
+        assert_eq!(categories[0].id, "cat-b");
+        assert_eq!(categories[0].name, "办公");
+        assert_eq!(categories[1].id, "cat-a");
+        assert_eq!(favorites.len(), 3);
+        assert_eq!(favorites[0].path, "E:/data/one");
+        assert_eq!(favorites[2].path, "E:/data/three");
+    }
+
+    #[test]
+    fn the_all_row_comes_first_and_carries_the_total_count() {
+        let (categories, favorites) = parse_favorites(FAVORITES_JSON);
+        let rows = favorite_category_rows(&categories, &favorites, "");
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].name, "全部");
+        assert_eq!(rows[0].id, "");
+        assert_eq!(rows[0].count, 3);
+        assert!(rows[0].selected);
+        assert_eq!(rows[1].count, 1);
+        assert_eq!(rows[2].count, 2);
+    }
+
+    #[test]
+    fn selecting_a_category_filters_the_rows_and_marks_the_row() {
+        let (categories, favorites) = parse_favorites(FAVORITES_JSON);
+        let rows = favorite_category_rows(&categories, &favorites, "cat-a");
+        assert!(!rows[0].selected);
+        assert!(rows[2].selected);
+
+        let visible = favorite_rows(&favorites, "cat-a");
+        assert_eq!(visible.len(), 2);
+        assert_eq!(visible[0].path, "E:/data/one");
+        assert_eq!(visible[1].path, "E:/data/three");
+
+        let all = favorite_rows(&favorites, "");
+        assert_eq!(all.len(), 3);
+    }
+
+    #[test]
+    fn an_empty_alias_falls_back_to_the_file_name() {
+        let (categories, favorites) = parse_favorites(
+            r#"{
+                "favoriteCategories": [],
+                "favorites": [
+                    { "addedAt": 1, "alias": "", "isFile": false, "path": "E:/data/named" },
+                    { "addedAt": 2, "alias": "   ", "isFile": false, "path": "E:/data/blank" },
+                    { "addedAt": 3, "alias": "我的别名", "isFile": false, "path": "E:/data/aliased" }
+                ]
+            }"#,
+        );
+        assert!(categories.is_empty());
+        assert_eq!(favorites.len(), 3);
+        assert_eq!(favorites[0].name, "named");
+        assert_eq!(favorites[1].name, "blank");
+        assert_eq!(favorites[2].name, "我的别名");
+    }
+
+    #[test]
+    fn favorites_without_a_category_get_their_own_row() {
+        let (categories, favorites) = parse_favorites(
+            r#"{
+                "favoriteCategories": [
+                    { "createdAt": 1, "id": "cat-a", "name": "数据" }
+                ],
+                "favorites": [
+                    { "addedAt": 1, "categoryId": "cat-a", "isFile": false, "path": "E:/data/one" },
+                    { "addedAt": 2, "isFile": false, "path": "E:/data/loose" },
+                    { "addedAt": 3, "categoryId": null, "isFile": false, "path": "E:/data/nullcat" }
+                ]
+            }"#,
+        );
+        let rows = favorite_category_rows(&categories, &favorites, "");
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].name, "全部");
+        assert_eq!(rows[0].count, 3);
+        assert_eq!(rows[1].id, "cat-a");
+        assert_eq!(rows[1].count, 1);
+        assert_eq!(rows[2].name, "未分类");
+        assert_eq!(rows[2].id, UNCATEGORIZED_CATEGORY_ID);
+        assert_eq!(rows[2].count, 2);
+
+        let visible = favorite_rows(&favorites, UNCATEGORIZED_CATEGORY_ID);
+        assert_eq!(visible.len(), 2);
+        assert_eq!(visible[0].path, "E:/data/loose");
+        assert_eq!(visible[1].path, "E:/data/nullcat");
+
+        let scoped = favorite_rows(&favorites, "cat-a");
+        assert_eq!(scoped.len(), 1);
+        assert_eq!(scoped[0].path, "E:/data/one");
+    }
+
+    #[test]
+    fn a_malformed_favorites_file_yields_no_rows_instead_of_panicking() {
+        let (categories, favorites) = parse_favorites("{ not json");
+        assert!(categories.is_empty());
+        assert!(favorites.is_empty());
     }
 
 }

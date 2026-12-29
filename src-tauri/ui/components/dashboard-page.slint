@@ -1,0 +1,232 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// License: GNU GPLv3 or later. See the license file in the project root for more information.
+// Copyright © 2021 - present Aleksey Hoffman. All rights reserved.
+//
+// Quick access page (batch 212). The page shows the favorites of the Vue
+// build (`user-stats.json` -> `favorites` + `favoriteCategories`): the
+// categories on the left, the favorites of the selected category on the
+// right. Activating a favorite navigates the navigator page to it.
+//
+// The page owns no state beyond the selection: the Rust side reads the
+// favorites, hands the rows in and applies the selection callback.
+
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Icon } from "./icon.slint";
+import { FavoriteCategoryRow, FavoriteRow } from "../models.slint";
+
+component CategoryButton inherits Rectangle {
+    in property <string> button-label: "";
+    in property <bool> active: false;
+    // The number of favorites filed under this category (-1 = no number).
+    in property <int> button-count: -1;
+    callback pressed();
+
+    border-radius: Theme.radius-sm;
+    background: root.active
+        ? Theme.palette.tab-surface-active
+        : button-touch.has-hover ? Theme.palette.state-hover : transparent;
+
+    Icon {
+        x: 12px;
+        y: (parent.height - 16px) / 2;
+        width: 16px;
+        height: 16px;
+        commands: Icons.bookmark;
+        icon-color: root.active ? Theme.palette.primary : Theme.palette.muted-foreground;
+        stroke-width: 1.25px;
+    }
+
+    Text {
+        x: 36px;
+        y: 0;
+        width: parent.width - 84px;
+        height: parent.height;
+        text: root.button-label;
+        font-size: 12px;
+        font-weight: root.active ? 600 : 400;
+        color: root.active ? Theme.palette.foreground : Theme.palette.muted-foreground;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    // The number of favorites of the category, right aligned.
+    Text {
+        x: parent.width - 40px;
+        y: 0;
+        width: 28px;
+        height: parent.height;
+        text: root.button-count < 0 ? "" : root.button-count;
+        font-size: 11px;
+        color: Theme.palette.muted-foreground;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+
+    button-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.pressed();
+        }
+    }
+}
+
+export component DashboardPage inherits Rectangle {
+    in property <[FavoriteCategoryRow]> categories;
+    in property <int> category-count: 0;
+    in property <[FavoriteRow]> favorites;
+    in property <int> favorite-count: 0;
+
+    callback category-selected(string);
+    callback favorite-activated(string);
+
+    property <length> header-height: 48px;
+    property <length> list-width: 220px;
+    property <length> row-height: 40px;
+
+    background: Theme.palette.background-3;
+
+    // Top bar with the page title.
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.header-height;
+        background: Theme.palette.surface-sidebar;
+
+        Rectangle {
+            x: 0;
+            y: parent.height - 1px;
+            width: parent.width;
+            height: 1px;
+            background: Theme.palette.border-subtle;
+        }
+
+        Text {
+            x: 20px;
+            y: 0;
+            width: parent.width - 40px;
+            height: parent.height;
+            text: "快速访问";
+            font-size: 14px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    // Left: the favorite categories.
+    Rectangle {
+        x: 0;
+        y: root.header-height;
+        width: root.list-width;
+        height: root.height - root.header-height;
+        background: Theme.palette.surface-sidebar;
+        clip: true;
+
+        Rectangle {
+            x: parent.width - 1px;
+            y: 0;
+            width: 1px;
+            height: parent.height;
+            background: Theme.palette.border-subtle;
+        }
+
+        Flickable {
+            x: 0;
+            y: 0;
+            width: parent.width - 1px;
+            height: parent.height;
+            viewport-width: parent.width - 1px;
+            viewport-height: root.category-count * root.row-height;
+            interactive: root.category-count * root.row-height > self.height;
+
+            for category[i] in root.categories : CategoryButton {
+                x: 0;
+                y: i * root.row-height;
+                width: parent.width - 1px;
+                height: root.row-height;
+                button-label: category.name;
+                button-count: category.count;
+                active: category.selected;
+
+                pressed => {
+                    root.category-selected(category.id);
+                }
+            }
+        }
+    }
+
+    // Right: the favorites of the selected category.
+    Rectangle {
+        x: root.list-width;
+        y: root.header-height;
+        width: root.width - root.list-width;
+        height: root.height - root.header-height;
+        background: Theme.palette.background-3;
+        clip: true;
+
+        Text {
+            x: 24px;
+            y: 18px;
+            width: parent.width - 48px;
+            height: 24px;
+            text: root.favorite-count == 0 ? "没有收藏项" : "共 " + root.favorite-count + " 项";
+            font-size: 13px;
+            color: Theme.palette.muted-foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Flickable {
+            x: 24px;
+            y: 56px;
+            width: parent.width - 48px;
+            height: parent.height - 80px;
+            viewport-width: parent.width - 48px;
+            viewport-height: root.favorite-count * root.row-height;
+            interactive: root.favorite-count * root.row-height > self.height;
+
+            for favorite[i] in root.favorites : Rectangle {
+                x: 0;
+                y: i * root.row-height;
+                width: parent.width;
+                height: root.row-height;
+
+                Icon {
+                    x: 0;
+                    y: (parent.height - 16px) / 2;
+                    width: 16px;
+                    height: 16px;
+                    commands: favorite.is-dir ? Icons.folder : Icons.file;
+                    icon-color: Theme.palette.muted-foreground;
+                    stroke-width: 1.25px;
+                }
+
+                Text {
+                    x: 28px;
+                    y: 0;
+                    width: parent.width - 28px;
+                    height: parent.height;
+                    text: favorite.name;
+                    font-size: 12px;
+                    color: Theme.palette.foreground;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                TouchArea {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.favorite-activated(favorite.path);
+                    }
+                }
+            }
+        }
+    }
+}

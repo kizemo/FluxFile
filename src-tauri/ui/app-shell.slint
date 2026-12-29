@@ -41,6 +41,7 @@ import { RemotePage } from "components/remote-page.slint";
 import { SearchPage } from "components/search-page.slint";
 import { ChangelogPage } from "components/changelog-page.slint";
 import { ArchivePage } from "components/archive-page.slint";
+import { DashboardPage } from "components/dashboard-page.slint";
 import { ArchivePasswordDialog } from "components/archive-password-dialog.slint";
 import { ExtensionPage } from "components/extension-page.slint";
 import { RemoteConnectionForm } from "components/remote-connection-form.slint";
@@ -50,7 +51,7 @@ import { RemoteConflictDialog } from "components/remote-conflict-dialog.slint";
 import { RemoteHostkeyDialog } from "components/remote-hostkey-dialog.slint";
 import { RemoteRemoveFailuresDialog } from "components/remote-remove-failures-dialog.slint";
 import { NetworkMountDialog } from "components/network-mount-dialog.slint";
-import { FileEntry, TreeNode, ToastItem, MenuItem, PopupItem, DriveEntry, PersonalEntry, RemoteConnectionEntry, RemoteFileEntry, KnownHostRow, NetworkDriveRow, NetworkShareRow, RemoteRemoveFailureItem, ExtensionRow, TabRow, ChangelogEntry, ArchiveRow } from "models.slint";
+import { FileEntry, TreeNode, ToastItem, MenuItem, PopupItem, DriveEntry, PersonalEntry, RemoteConnectionEntry, RemoteFileEntry, KnownHostRow, NetworkDriveRow, NetworkShareRow, RemoteRemoveFailureItem, ExtensionRow, TabRow, ChangelogEntry, ArchiveRow, FavoriteCategoryRow, FavoriteRow } from "models.slint";
 
 export component AppShell inherits Window {
     title: "FluxFile";
@@ -212,6 +213,14 @@ export component AppShell inherits Window {
     // Leaving the rail or the panel starts a short grace period: the pointer
     // has to cross the gap between the rail and the panel.
     property <bool> personal-close-pending: false;
+
+    // ---- quick access page (batch 212) ----
+    // The favorites of the Vue build (`user-stats.json`). The categories sit
+    // on the left, the favorites of the selected category on the right.
+    in property <[FavoriteCategoryRow]> favorite-categories;
+    in property <int> favorite-category-count: 0;
+    in property <[FavoriteRow]> favorites;
+    in property <int> favorite-count: 0;
 
     // ---- remote hover panel (batch 154) ----
     // The saved remote connections: the net disks (百度网盘 / 夸克网盘 /
@@ -561,6 +570,10 @@ export component AppShell inherits Window {
     callback toolbar-share-clicked();
     callback toolbar-status-center-clicked();
     callback toolbar-search-clicked();
+
+    // ---- quick access page (batch 212) ----
+    callback favorite-category-selected(string);
+    callback favorite-activated(string);
     // Batch 186: the global search page.
     callback search-query-submitted(string);
     callback search-result-activated(string);
@@ -632,6 +645,28 @@ export component AppShell inherits Window {
             height: parent.height - Metrics.window-toolbar-height;
             background: Theme.palette.background-3;
             clip: true;
+
+            // Batch 212: the quick access page. Before this batch the rail
+            // item "快速访问" (page "dashboard") had no page to show, so the
+            // content area went blank when it was clicked.
+            DashboardPage {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                visible: root.active-page == "dashboard";
+                categories: root.favorite-categories;
+                category-count: root.favorite-category-count;
+                favorites: root.favorites;
+                favorite-count: root.favorite-count;
+
+                category-selected(id) => {
+                    root.favorite-category-selected(id);
+                }
+                favorite-activated(path) => {
+                    root.favorite-activated(path);
+                }
+            }
 
             NavigatorPage {
                 x: 0;
@@ -1071,11 +1106,12 @@ export component AppShell inherits Window {
                 // Batch 153: the same for the profile item.
                 // Batch 154: the remote item has a page of its own now.
                 // Batch 186: the search page has a page of its own now.
+                // Batch 212: the quick access page (dashboard) has one too.
                 visible: root.active-page != "navigator" && root.active-page != "settings"
                     && root.active-page != "drives" && root.active-page != "personal"
                     && root.active-page != "remote" && root.active-page != "search"
                     && root.active-page != "changelog" && root.active-page != "archive"
-                    && root.active-page != "extension";
+                    && root.active-page != "extension" && root.active-page != "dashboard";
                 background: Theme.palette.background-3;
 
                 Text {
