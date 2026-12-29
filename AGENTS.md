@@ -1069,6 +1069,17 @@ AFM 确实不抢前台（聊天窗口还在前面），但**文件拖不进聊�
 3. **别用 `git add -A` / `git add .`**：工作区里混着别的工具的产物（本轮出现 `.workbuddy-ai/memory/*.md`）与一次性证据（`reports/`、`_acceptance/` 已被 `.gitignore` 覆盖，但新出现的工具目录不会自动被覆盖）⇒ 逐文件点名，并把这类工具目录补进 `.gitignore`。
 4. **交接文档默认不入库**：`.gitignore` 的 `/docs/**/handoff-*.md` 规则把 handoff 挡在版本库外（盘上回读：本仓 74 份 plan 文档已入库，handoff 只留了 1 份历史遗留）⇒ 提交时别顺手把 handoff 一起塞进去。
 
+### 2.32 正式发版的八个硬事实（批次 210 实测，2026-12-29）
+
+1. **`release/` 根目录里的安装包可能是上一批的旧包**：批次 183 打的 5.1.4 安装包在根目录躺了两天，而批次 193–208 又改了产品代码 ⇒ 直接发布它等于把不含新功能的旧包装成新版本。**发版第一件事是核对安装包哈希与当前构建产物的对应关系**，不是看文件名。
+2. **`publish-bundle-to-release.mjs` 遇到同名不同内容的包会改写 `release/local-builds/`**：这不影响选包（`latestInstaller()` 同时扫 `release/` 与 `local-builds/`、按 mtime 取最新），但会让「根目录 = 本次发布物」的不变量失效 ⇒ 发版前把新包复制回根目录、旧包留档。
+3. **`prepare --write-notes` 不能省**：它生成站点源目录里的 `_release-notes-v<版本>.md`，而 `github()` 只读不生成；漏掉**不会报错**，只会发一个正文为空的 release（2026-10-14 发 3.1.0 时踩过）。发完用 `gh release view <tag> --json body` 看正文长度确认。
+4. **公网回读必须带 cache-busting**：`version.json?_=<毫秒时间戳>`；站点在 Cloudflare 之后，不带参数可能读到边缘缓存里的旧清单。脚本内部已做，手查时别忘。
+5. **「源站一致、边缘未刷新」是第三种状态**：`CF-Cache-Status=MISS` 才是真上传成功；源站一致但边缘仍是旧包时脚本退出码 0 但会给警告窗口（`Cache-Control: max-age=7200`），期间用户可能下载到旧包而清单报新 sha256 ⇒ 应用本地校验不通过会直接删文件。
+6. **已装 exe 的哈希与构建 exe 的哈希不同是正常的**：NSIS 装包会给 exe 写 bundle type 元数据 ⇒ 比对「已装 exe 哈希」与「构建 exe 哈希」会误判成装错版本，要比**版本号 + 字节数**。
+7. **静默安装前先杀进程**：否则旧进程仍持有 exe，安装会失败或装完还是旧进程在跑。
+8. **发版脚本只碰三处**：`release/`、站点源目录（`E:\办公文件\L1网站\{fluxfile,alpha-file-manager}`）、GitHub release；用户真实数据目录不受影响（本轮实测安装前后 user-data 文件数不变）。
+
 ### 2.3 孤儿 WebView2 进程会让下一次启动直接 panic（exit 101）
 
 - **症状**：应用启动即退，退出码 **101**，应用日志只到 `run: builder built, entering .run()`；
