@@ -1245,6 +1245,250 @@ pub(crate) mod tests {
         archive
     }
 
+    /// 自造传统 ZipCrypto 加密 zip 夹具（真 zip 文件）。
+    pub(crate) fn build_zipcrypto_zip_fixture(
+        archive_path: &Path,
+        entries: &[(&str, &[u8])],
+        password: &str,
+    ) {
+        use zip::unstable::write::FileOptionsExt;
+
+        let mut writer = zip::ZipWriter::new(fs::File::create(archive_path).unwrap());
+        let options = zip::write::SimpleFileOptions::default()
+            .with_deprecated_encryption(password.as_bytes())
+            .unwrap();
+
+        for (name, content) in entries {
+            writer.start_file(*name, options).unwrap();
+            writer.write_all(content).unwrap();
+        }
+
+        writer.finish().unwrap();
+    }
+
+    /// 自造 AES 加密 7z 夹具（真 7z 文件）。
+    ///
+    /// `encrypt_header = true` 是「加密头」：没密码连目录都列不出来；
+    /// `false` 是「加密条目」：头明文可列目录，读内容才要密码。
+    pub(crate) fn build_7z_encrypted_fixture(
+        archive_path: &Path,
+        entries: &[(&str, &[u8])],
+        password: &str,
+        encrypt_header: bool,
+    ) {
+        use sevenz_rust2::encoder_options::{AesEncoderOptions, Lzma2Options};
+        use sevenz_rust2::Password;
+
+        let mut writer = sevenz_rust2::ArchiveWriter::create(archive_path).unwrap();
+        writer.set_content_methods(vec![
+            AesEncoderOptions::new(Password::new(password)).into(),
+            Lzma2Options::default().into(),
+        ]);
+        writer.set_encrypt_header(encrypt_header);
+
+        for (name, content) in entries {
+            writer
+                .push_archive_entry(sevenz_rust2::ArchiveEntry::new_file(name), Some(*content))
+                .unwrap();
+        }
+
+        writer.finish().unwrap();
+    }
+
+    /// RAR5 文件加密 extra 记录（类型 0x01）的 body：version + enc_flags +
+    /// kdf_count + salt + iv + check_data。`enc_flags` 只置 `0x0001`
+    /// （password check），不置 `0x0002`（use hash MAC），CRC32 直接对明文算。
+    fn build_rar5_encryption_extra(
+        password: &str,
+        salt: &[u8; 16],
+        iv: &[u8; 16],
+        kdf_count: u8,
+    ) -> (Vec<u8>, [u8; 32]) {
+        use sha2::{Digest, Sha256};
+
+        let material = unrar_rs::derive_rar5_material(password, salt, kdf_count).unwrap();
+        let key = material.key;
+        let psw_check = material.psw_check;
+        let check_digest = Sha256::digest(psw_check);
+
+        let mut body = Vec::new();
+        body.extend_from_slice(&encode_vint(0)); // version
+        body.extend_from_slice(&encode_vint(0x0001)); // enc_flags: PSWCHECK
+        body.push(kdf_count);
+        body.extend_from_slice(salt);
+        body.extend_from_slice(iv);
+        body.extend_from_slice(&psw_check);
+        body.extend_from_slice(&check_digest[..4]);
+
+        let type_bytes = encode_vint(0x01); // FILE_ENCRYPTION
+        let record_size = type_bytes.len() + body.len();
+
+        let mut extra = Vec::new();
+        extra.extend_from_slice(&encode_vint(record_size as u64));
+        extra.extend_from_slice(&type_bytes);
+        extra.extend_from_slice(&body);
+
+        (extra, key)
+    }
+
+    /// RAR5 加密成员文件头（type 2）：EXTRA_AREA + DATA_AREA，密文数据区跟在头后。
+    fn build_rar5_encrypted_file_header(
+        name: &str,
+        plaintext: &[u8],
+        password: &str,
+    ) -> (Vec<u8>, Vec<u8>) {
+        assert_eq!(
+            plaintext.len() % 16,
+            0,
+            "AES-CBC RAR5 fixture needs block-aligned plaintext"
+        );
+
+        let salt = [0x5Au8; 16];
+        let iv = [0xC3u8; 16];
+        let kdf_count = 8u8;
+
+        let (extra, key) = build_rar5_encryption_extra(password, &salt, &iv, kdf_count);
+        let ciphertext = unrar_rs::test_support::encrypt_aes256_cbc(&key, &iv, plaintext);
+
+        let mut type_fields = Vec::new();
+        type_fields.extend_from_slice(&encode_vint(0x0004)); // file_flags: CRC32_PRESENT
+        type_fields.extend_from_slice(&encode_vint(plaintext.len() as u64)); // unpacked_size
+        type_fields.extend_from_slice(&encode_vint(0x20)); // attributes: archive 位
+        type_fields.extend_from_slice(&crc32_ieee(plaintext).to_le_bytes());
+        type_fields.extend_from_slice(&encode_vint(0)); // compression info: store
+        type_fields.extend_from_slice(&encode_vint(0)); // host_os: Windows
+        type_fields.extend_from_slice(&encode_vint(name.len() as u64));
+        type_fields.extend_from_slice(name.as_bytes());
+
+        let mut body = Vec::new();
+        body.extend_from_slice(&encode_vint(2)); // header type = File
+        body.extend_from_slice(&encode_vint(0x0003)); // common flags: EXTRA_AREA | DATA_AREA
+        body.extend_from_slice(&encode_vint(extra.len() as u64));
+        body.extend_from_slice(&encode_vint(ciphertext.len() as u64));
+        body.extend_from_slice(&type_fields);
+        body.extend_from_slice(&extra);
+
+        let header_size_bytes = encode_vint(body.len() as u64);
+
+        let mut crc_input = Vec::new();
+        crc_input.extend_from_slice(&header_size_bytes);
+        crc_input.extend_from_slice(&body);
+
+        let mut header = Vec::new();
+        header.extend_from_slice(&crc32_ieee(&crc_input).to_le_bytes());
+        header.extend_from_slice(&header_size_bytes);
+        header.extend_from_slice(&body);
+
+        (header, ciphertext)
+    }
+
+    /// 自造 RAR5 成员加密夹具（真 RAR5 文件：头明文可列目录，读成员要密码）。
+    pub(crate) fn build_rar5_encrypted_fixture(
+        entries: &[(&str, &[u8])],
+        password: &str,
+    ) -> Vec<u8> {
+        let mut archive = Vec::new();
+
+        // RAR5 签名
+        archive.extend_from_slice(&[0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00]);
+        // 主头（type 1）：archive_flags = 0
+        archive.extend_from_slice(&build_rar5_header(1, 0, &encode_vint(0)));
+
+        for (name, plaintext) in entries {
+            let (header, ciphertext) = build_rar5_encrypted_file_header(name, plaintext, password);
+            archive.extend_from_slice(&header);
+            archive.extend_from_slice(&ciphertext);
+        }
+
+        // 结束头（type 5）：end_flags = 0
+        archive.extend_from_slice(&build_rar5_header(5, 0, &encode_vint(0)));
+
+        archive
+    }
+
+    /// 批次 202 真机验收夹具落盘：只有对应环境变量给了路径才写，正常单测运行是 no-op。
+    ///
+    /// 变量：`SFM_ZIPCRYPTO_FIXTURE_OUT` / `SFM_SEVENZ_HEADER_FIXTURE_OUT` /
+    /// `SFM_SEVENZ_DATA_FIXTURE_OUT` / `SFM_RAR_ENCRYPTED_FIXTURE_OUT`，
+    /// 密码统一由 `SFM_B202_FIXTURE_PASSWORD` 覆盖（默认 `fluxfile202`）。
+    #[test]
+    fn emit_b202_encrypted_fixtures_when_env_is_set() {
+        let password = std::env::var("SFM_B202_FIXTURE_PASSWORD")
+            .unwrap_or_else(|_| "fluxfile202".to_string());
+
+        if let Some(out) = std::env::var_os("SFM_ZIPCRYPTO_FIXTURE_OUT") {
+            let out_path = PathBuf::from(out);
+            build_zipcrypto_zip_fixture(
+                &out_path,
+                &[
+                    ("docs/readme.txt", b"zipcrypto readme 202\n"),
+                    ("top.txt", b"zipcrypto top 202\n"),
+                ],
+                &password,
+            );
+            assert!(out_path.exists());
+        }
+
+        if let Some(out) = std::env::var_os("SFM_SEVENZ_HEADER_FIXTURE_OUT") {
+            let out_path = PathBuf::from(out);
+            build_7z_encrypted_fixture(
+                &out_path,
+                &[
+                    ("docs/readme.txt", b"sevenz header readme 202\n"),
+                    ("top.txt", b"sevenz header top 202\n"),
+                ],
+                &password,
+                true,
+            );
+            assert!(out_path.exists());
+        }
+
+        if let Some(out) = std::env::var_os("SFM_SEVENZ_DATA_FIXTURE_OUT") {
+            let out_path = PathBuf::from(out);
+            build_7z_encrypted_fixture(
+                &out_path,
+                &[
+                    ("docs/readme.txt", b"sevenz data readme 202\n"),
+                    ("top.txt", b"sevenz data top 202\n"),
+                ],
+                &password,
+                false,
+            );
+            assert!(out_path.exists());
+        }
+
+        if let Some(out) = std::env::var_os("SFM_RAR_ENCRYPTED_FIXTURE_OUT") {
+            let out_path = PathBuf::from(out);
+            let bytes = build_rar5_encrypted_fixture(
+                &[
+                    ("docs/readme.txt", b"rar5 encrypted readme 202 lines\n"),
+                    ("top.txt", b"rar5 top 202 ok\n"),
+                ],
+                &password,
+            );
+            fs::write(&out_path, bytes).unwrap();
+            assert!(out_path.exists());
+        }
+    }
+
+    /// 把 RAR5 夹具写到盘上，给真机验收用（本机没装能写 rar 的工具）。
+    ///
+    /// 只在 `#[cfg(test)]` 下编译，不进产品二进制；触发方式：
+    /// `SFM_RAR_FIXTURE_OUT=<路径> cargo test --lib emit_rar_fixture -- --ignored`
+    #[test]
+    #[ignore = "fixture emitter for the real machine acceptance"]
+    fn emit_rar_fixture_for_acceptance() {
+        let out = std::env::var("SFM_RAR_FIXTURE_OUT")
+            .expect("SFM_RAR_FIXTURE_OUT must point at the target file");
+        let bytes = build_rar5_fixture(&[
+            ("docs/readme.txt", b"rar5 payload for the native shell\r\nsecond line\r\n"),
+            ("root.txt", b"root\r\n"),
+        ]);
+        let len = bytes.len();
+        std::fs::write(&out, bytes).expect("the fixture could not be written");
+        println!("RAR_FIXTURE_WRITTEN {} bytes={}", out, len);
+    }
+
     #[test]
     fn extracts_7z_into_destination() {
         let dir = temp_dir();

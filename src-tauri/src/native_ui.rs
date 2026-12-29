@@ -55,6 +55,46 @@ struct ArchiveBrowse {
     entries: Vec<ArchiveRow>,
 }
 
+/// Batch 196: an extraction of the archive page that waits for its target
+/// folder (or for the overwrite confirmation) before it runs.
+#[derive(Clone)]
+struct PendingExtract {
+    /// The archive on the disk.
+    archive_path: String,
+    /// The inner paths of the selection; an empty list means "the whole
+    /// archive".
+    inner_paths: Vec<String>,
+    /// The folder the files are written into.
+    destination: std::path::PathBuf,
+    /// Batch 201: the password of the encrypted archive, when one was
+    /// already entered. It stays in memory only.
+    password: Option<String>,
+}
+
+/// Batch 201: what the password dialog retries when the user confirms it.
+#[derive(Clone)]
+enum PendingPassword {
+    /// Open an archive folder whose listing needs a password (the encrypted
+    /// header of 7z / rar).
+    OpenArchive {
+        archive_path: String,
+        inner_path: String,
+    },
+    /// Preview a file inside an encrypted archive.
+    Preview(ArchiveRow),
+    /// Plan or run the extraction that is waiting in `pending_extract`.
+    Extract,
+}
+
+/// Batch 204: the entry of the archive page that waits for its delete
+/// confirmation.
+#[derive(Clone)]
+struct ArchivePendingDelete {
+    archive_path: String,
+    inner_path: String,
+    name: String,
+}
+
 /// Navigation state shared by the Slint callbacks: the directory the navigator
 /// page shows, the back / forward history and the current selection.
 struct NavState {
@@ -121,6 +161,20 @@ struct NavState {
     next_tab_id: i32,
     /// Batch 191: the open archive of the read only archive browser page.
     archive: Option<ArchiveBrowse>,
+    /// Batch 196: the inner path of the row the user selected in the archive
+    /// listing (`None` when nothing is selected).
+    archive_selected: Option<String>,
+    /// Batch 196: the extraction that waits for its target folder.
+    pending_extract: Option<PendingExtract>,
+    /// Batch 198: the decoded body of the archive preview. The pages are cut
+    /// out of it, so turning a page does not read the archive again.
+    archive_preview: Option<crate::archive::preview::PreviewContent>,
+    /// Batch 201: the password of the open archive (memory only).
+    archive_password: Option<String>,
+    /// Batch 201: what the password dialog retries when it is confirmed.
+    pending_password: Option<PendingPassword>,
+    /// Batch 204: the archive entry that waits for its delete confirmation.
+    archive_pending_delete: Option<ArchivePendingDelete>,
     /// What the shared path dialog is used for right now (batch 129).
     dialog_purpose: DialogPurpose,
 }
@@ -132,6 +186,9 @@ struct NavState {
 enum DialogPurpose {
     OpenPath,
     DefaultDirectory,
+    /// Batch 196: the shared path dialog picks the folder an archive is
+    /// extracted into.
+    ExtractTarget,
 }
 
 /// Batch 186: what the shared name dialog is about to do on the local disk.
@@ -139,6 +196,16 @@ enum DialogPurpose {
 enum LocalNameOperation {
     Rename { source: String },
     NewFolder { parent: String },
+    /// Batch 204: rename an entry inside the archive itself.
+    ArchiveRename {
+        archive_path: String,
+        inner_path: String,
+    },
+    /// Batch 205: create a new folder inside the archive itself.
+    ArchiveMkdir {
+        archive_path: String,
+        parent_inner: String,
+    },
 }
 
 /// Batch 186: the local clipboard of the native shell. `cut` decides whether
@@ -1094,6 +1161,131 @@ fn to_toast_item(row: &ToastRow) -> ToastItem {
 }
 
 /// Appends a toast to the stack and pushes the new model into the shell.
+/// 允许原生壳用系统默认浏览器打开的外部链接（批次 193）。
+///
+/// 白名单只有两处：自己的 GitHub 仓库 ＋ 自建站。
+///
+/// **站点必须按前缀放行**：版本清单里的 `release_url` 是
+/// `https://www.aiec.fun/fluxfile/`（带路径），只放行站点根地址会让
+/// 「查看发布页」点了没反应。
+///
+/// 两种写法都要带上结尾的斜杠判断，否则
+/// `https://www.aiec.fun.evil.example` 会被当成站内地址放行。
+fn is_allowed_external_url(url: &str) -> bool {
+    const GITHUB_REPO: &str = "https://github.com/kizemo/FluxFile";
+    const SITE: &str = "https://www.aiec.fun";
+    url == GITHUB_REPO
+        || url
+            .strip_prefix(GITHUB_REPO)
+            .is_some_and(|rest| rest.starts_with('/'))
+        || url == SITE
+        || url.strip_prefix(SITE).is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// 更新说明在关于卡里的预览长度（批次 193，按字符数算，不是字节数）。
+const UPDATE_NOTES_PREVIEW_CHARS: usize = 160;
+
+/// 取更新说明的预览文本（批次 193）。
+///
+/// 远端的 release notes 是英文 markdown，可能很长；关于卡里只放得下两行，
+/// 所以这里按**字符数**截断，避免把多字节字符切坏。
+fn update_notes_preview(notes: Option<&str>) -> String {
+    let text = notes.unwrap_or("").trim();
+    if text.is_empty() {
+        return String::new();
+    }
+    let mut preview: String = text.chars().take(UPDATE_NOTES_PREVIEW_CHARS).collect();
+    if text.chars().count() > UPDATE_NOTES_PREVIEW_CHARS {
+        preview.push('…');
+    }
+    preview
+}
+
+/// 检查结果的状态行文案（批次 193）。
+fn update_status_text(check: &crate::app_updater::UpdateCheckResult, current_version: &str) -> String {
+    if check.update_available {
+        format!("发现新版本 {}（来源 {}）", check.latest_version, check.source)
+    }
+    else {
+        format!("已是最新版本（{current_version}）")
+    }
+}
+
+/// 在后台线程里跑一次更新检查（批次 193）。
+///
+/// 原生壳在 Tauri 启动前接管进程：没有 `AppHandle`，也不能用
+/// `tauri::async_runtime`（`cargo test --lib` 会在加载期炸
+/// `STATUS_ENTRYPOINT_NOT_FOUND`）。所以这里自己起一个**当前线程**的
+/// tokio 运行时跑 `app_updater::check_for_updates`，结果再交给
+/// `slint::invoke_from_event_loop` 写回界面。
+fn run_update_check(current_version: &str) -> Result<crate::app_updater::UpdateCheckResult, String> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| format!("无法创建网络运行时：{error}"))?;
+    runtime.block_on(crate::app_updater::check_for_updates(current_version.to_string()))
+}
+
+/// 关于页「检查更新」的入口（批次 193）。
+///
+/// 铁律：**失败必须让用户看见** —— 出错时既写状态行也弹 error toast，
+/// 不允许静默失败（AGENTS.md §0.2「在线升级的失败必须让用户看见」）。
+fn start_update_check(app: &AppShell, state: &Arc<Mutex<NavState>>) {
+    app.set_update_checking(true);
+    app.set_update_available(false);
+    app.set_update_release_url("".into());
+    app.set_update_notes_label("".into());
+    app.set_update_status_label("正在检查更新…".into());
+
+    let weak = app.as_weak();
+    let state = state.clone();
+    let current_version = env!("CARGO_PKG_VERSION").to_string();
+
+    std::thread::spawn(move || {
+        let result = run_update_check(&current_version);
+        let version = current_version.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            app.set_update_checking(false);
+            match result {
+                Ok(check) => {
+                    app.set_update_status_label(update_status_text(&check, &version).into());
+                    app.set_update_available(check.update_available);
+                    if check.update_available {
+                        app.set_update_release_url(check.release_url.clone().into());
+                        let preview = update_notes_preview(check.notes.as_deref());
+                        if !preview.is_empty() {
+                            app.set_update_notes_label(format!("更新说明：{preview}").into());
+                        }
+                        push_toast(
+                            &app,
+                            &state,
+                            "发现新版本",
+                            &format!("{} · 来源 {}", check.latest_version, check.source),
+                            "success",
+                        );
+                    }
+                    else {
+                        push_toast(
+                            &app,
+                            &state,
+                            "已是最新版本",
+                            &format!("当前版本 {version}（来源 {}）", check.source),
+                            "success",
+                        );
+                    }
+                }
+                Err(message) => {
+                    app.set_update_status_label(format!("检查失败：{message}").into());
+                    push_toast(&app, &state, "检查更新失败", &message, "error");
+                }
+            }
+        });
+    });
+}
+
 fn push_toast(
     ui: &AppShell,
     state: &Arc<Mutex<NavState>>,
@@ -1355,6 +1547,80 @@ fn confirm_local_name(ui: &AppShell, state: &Arc<Mutex<NavState>>) {
         ui.set_local_name_open(false);
         return;
     };
+    // Batch 204: an archive entry is renamed inside the archive itself; the
+    // error of the archive writer is already a Chinese message.
+    if let LocalNameOperation::ArchiveRename {
+        archive_path,
+        inner_path,
+    } = &operation
+    {
+        if let Err(message) = crate::archive::write::rename_archive_entry(
+            std::path::Path::new(archive_path),
+            inner_path,
+            &value,
+        ) {
+            ui.set_local_name_error(message.into());
+            return;
+        }
+        let (current_inner, password) = {
+            let mut guard = state.lock().unwrap();
+            guard.local_name_operation = None;
+            guard.archive_pending_delete = None;
+            let current_inner = guard
+                .archive
+                .as_ref()
+                .filter(|browse| browse.archive_path.as_str() == archive_path.as_str())
+                .map(|browse| browse.inner_path.clone())
+                .unwrap_or_default();
+            (current_inner, guard.archive_password.clone())
+        };
+        ui.set_local_name_open(false);
+        ui.set_local_name_error(slint::SharedString::from(""));
+        // Batch 206: renaming the last entry of an implicit folder removes
+        // that folder from the archive, so the reload falls back to its parent.
+        if reopen_archive_after_write(ui, state, archive_path, &current_inner, password.as_deref()) {
+            ui.set_active_page("archive".into());
+        }
+        push_toast(ui, state, "已重命名", &value, "success");
+        return;
+    }
+    // Batch 205: a new folder inside the archive is created by the same
+    // archive writer as rename and delete; failures stay in the dialog.
+    if let LocalNameOperation::ArchiveMkdir {
+        archive_path,
+        parent_inner,
+    } = &operation
+    {
+        if let Err(message) = crate::archive::write::create_directory_in_archive(
+            std::path::Path::new(archive_path),
+            parent_inner,
+            &value,
+        ) {
+            ui.set_local_name_error(message.into());
+            return;
+        }
+        let (current_inner, password) = {
+            let mut guard = state.lock().unwrap();
+            guard.local_name_operation = None;
+            guard.archive_pending_delete = None;
+            let current_inner = guard
+                .archive
+                .as_ref()
+                .filter(|browse| browse.archive_path.as_str() == archive_path.as_str())
+                .map(|browse| browse.inner_path.clone())
+                .unwrap_or_default();
+            (current_inner, guard.archive_password.clone())
+        };
+        ui.set_local_name_open(false);
+        ui.set_local_name_error(slint::SharedString::from(""));
+        // Batch 206: the same reload helper as rename and delete; the folder
+        // of the new directory stays open whenever it exists.
+        if reopen_archive_after_write(ui, state, archive_path, &current_inner, password.as_deref()) {
+            ui.set_active_page("archive".into());
+        }
+        push_toast(ui, state, "已新建目录", &value, "success");
+        return;
+    }
     let result = match &operation {
         LocalNameOperation::NewFolder { parent } => {
             crate::file_operations::create_item(parent.clone(), value.clone(), true)
@@ -1362,6 +1628,8 @@ fn confirm_local_name(ui: &AppShell, state: &Arc<Mutex<NavState>>) {
         LocalNameOperation::Rename { source } => {
             crate::file_operations::rename_item(source.clone(), value.clone())
         }
+        LocalNameOperation::ArchiveRename { .. } => return,
+        LocalNameOperation::ArchiveMkdir { .. } => return,
     };
     if result.success {
         state.lock().unwrap().local_name_operation = None;
@@ -1375,6 +1643,8 @@ fn confirm_local_name(ui: &AppShell, state: &Arc<Mutex<NavState>>) {
             LocalNameOperation::Rename { .. } => {
                 push_toast(ui, state, "已重命名", &value, "success");
             }
+            LocalNameOperation::ArchiveRename { .. } => {}
+            LocalNameOperation::ArchiveMkdir { .. } => {}
         }
     }
     else {
@@ -5808,6 +6078,14 @@ fn run_native_ui(
         active_tab: 0,
         next_tab_id: 1,
         archive: None,
+        archive_selected: None,
+        pending_extract: None,
+        // Batch 198: no preview body is open yet.
+        archive_preview: None,
+        // Batch 201: no archive password and no password dialog yet.
+        archive_password: None,
+        pending_password: None,
+        archive_pending_delete: None,
         dialog_purpose: DialogPurpose::OpenPath,
     };
     // The tree opens the chain of the starting folder so the folder is visible.
@@ -5986,8 +6264,15 @@ fn run_native_ui(
             else if is_browsable_archive(&target) {
                 // Batch 191: double clicking an archive opens the read only
                 // archive browser page instead of asking the system to open it.
+                // Batch 201: the password of the previous archive does not
+                // belong to the archive that is opened now.
+                {
+                    let mut guard = state.lock().unwrap();
+                    guard.archive_password = None;
+                    guard.pending_password = None;
+                }
                 let archive_path = target.display().to_string().replace('\\', "/");
-                if open_archive_path(&app, &state, archive_path, String::new()) {
+                if open_archive_path(&app, &state, archive_path, String::new(), None) {
                     app.set_active_page("archive".into());
                 }
             }
@@ -6934,9 +7219,7 @@ fn run_native_ui(
                 return;
             };
             let url = target.as_str();
-            let allowed = url.starts_with("https://github.com/kizemo/FluxFile")
-                || url == "https://www.aiec.fun";
-            if !allowed {
+            if !is_allowed_external_url(url) {
                 return;
             }
             if open_with_default_app(std::path::Path::new(url)) {
@@ -6961,6 +7244,22 @@ fn run_native_ui(
             else {
                 push_toast(&app, &state, "复制失败", "剪贴板不可用", "error");
             }
+        });
+    }
+
+    // ---- online update check (batch 193) ----
+    {
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_check_for_update(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            // 已经有一个检查在跑时不再重复发起（避免两个线程同时回写状态）。
+            if app.get_update_checking() {
+                return;
+            }
+            start_update_check(&app, &state);
         });
     }
 
@@ -7001,7 +7300,23 @@ fn run_native_ui(
             let Some(app) = weak.upgrade() else {
                 return;
             };
-            state.lock().unwrap().archive = None;
+            {
+                let mut guard = state.lock().unwrap();
+                guard.archive = None;
+                // Batch 196: the selection and the pending extraction belong
+                // to the archive page that is closed.
+                guard.archive_selected = None;
+                guard.pending_extract = None;
+                // Batch 198: the preview body belongs to the closed page.
+                guard.archive_preview = None;
+                // Batch 201: so do the password and the pending password
+                // action of the archive.
+                guard.archive_password = None;
+                guard.pending_password = None;
+                guard.archive_pending_delete = None;
+            }
+            app.set_password_dialog_visible(false);
+            app.set_archive_selected_index(-1);
             app.set_active_page("navigator".into());
         });
     }
@@ -7017,7 +7332,21 @@ fn run_native_ui(
                 return;
             };
             if current.inner_path.is_empty() {
-                state.lock().unwrap().archive = None;
+                {
+                    let mut guard = state.lock().unwrap();
+                    guard.archive = None;
+                    // Batch 196: the selection belongs to the closed page.
+                    guard.archive_selected = None;
+                    guard.pending_extract = None;
+                    // Batch 198: the preview body belongs to the closed page.
+                    guard.archive_preview = None;
+                    // Batch 201: the password belongs to the closed page too.
+                    guard.archive_password = None;
+                    guard.pending_password = None;
+                    guard.archive_pending_delete = None;
+                }
+                app.set_password_dialog_visible(false);
+                app.set_archive_selected_index(-1);
                 app.set_active_page("navigator".into());
                 return;
             }
@@ -7026,12 +7355,21 @@ fn run_native_ui(
                 .rsplit_once('/')
                 .map(|(dir, _)| dir.to_string())
                 .unwrap_or_default();
-            open_archive_path(&app, &state, current.archive_path, parent);
+            let password = { state.lock().unwrap().archive_password.clone() };
+            open_archive_path(
+                &app,
+                &state,
+                current.archive_path,
+                parent,
+                password.as_deref(),
+            );
         });
     }
     {
         let weak = ui.as_weak();
         let state = state.clone();
+        // Batch 195: a double click opens the entry. A folder is entered, a
+        // file is shown in the read only preview panel.
         ui.on_archive_entry_open(move |index| {
             let Some(app) = weak.upgrade() else {
                 return;
@@ -7047,13 +7385,7 @@ fn run_native_ui(
                 return;
             };
             if !entry.is_dir {
-                push_toast(
-                    &app,
-                    &state,
-                    "暂不支持预览",
-                    "归档内文件暂不支持在原生界面中打开。",
-                    "info",
-                );
+                open_archive_preview(&app, &state, &entry);
                 return;
             }
             let (archive_path, inner) = {
@@ -7069,9 +7401,329 @@ fn run_native_ui(
             else {
                 format!("{inner}/{}", entry.name)
             };
-            if open_archive_path(&app, &state, archive_path, next) {
+            let password = { state.lock().unwrap().archive_password.clone() };
+            if open_archive_path(&app, &state, archive_path, next, password.as_deref()) {
                 app.set_active_page("archive".into());
             }
+        });
+    }
+    {
+        // Batch 195: the preview panel is closed; the listing stays as it is.
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_archive_preview_close(move || {
+            if let Some(app) = weak.upgrade() {
+                app.set_archive_preview_visible(false);
+                app.set_archive_preview_page(0);
+                app.set_archive_preview_page_count(1);
+                app.set_archive_preview_page_label("".into());
+            }
+            // Batch 198: the decoded body is dropped with the panel.
+            state.lock().unwrap().archive_preview = None;
+        });
+    }
+    {
+        // Batch 198: turn to another page of the preview body. The body was
+        // decoded once, so only the page is cut again.
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_archive_preview_page_set(move |page| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let content = { state.lock().unwrap().archive_preview.clone() };
+            let Some(content) = content else {
+                return;
+            };
+            let page = page.max(0) as usize;
+            let preview = crate::archive::preview::paginate(&content, page);
+            apply_archive_preview(&app, &preview);
+        });
+    }
+    {
+        // Batch 196: a single click selects a row of the archive listing; the
+        // selection is what the extraction writes.
+        let state = state.clone();
+        ui.on_archive_entry_select(move |index| {
+            let inner = {
+                let guard = state.lock().unwrap();
+                guard
+                    .archive
+                    .as_ref()
+                    .and_then(|browse| browse.entries.get(index as usize))
+                    .and_then(archive_row_inner_path)
+            };
+            state.lock().unwrap().archive_selected = inner;
+        });
+    }
+    {
+        // Batch 204: rename the selected entry inside the archive. The shared
+        // name dialog collects the new name; the write happens on confirm.
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_archive_entry_rename(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let target = {
+                let guard = state.lock().unwrap();
+                match guard.archive.as_ref() {
+                    Some(browse) => guard
+                        .archive_selected
+                        .clone()
+                        .map(|inner_path| (browse.archive_path.clone(), inner_path)),
+                    None => None,
+                }
+            };
+            let Some((archive_path, inner_path)) = target else {
+                push_toast(
+                    &app,
+                    &state,
+                    "未选择条目",
+                    "请先在列表中选中要重命名的条目。",
+                    "info",
+                );
+                return;
+            };
+            let leaf = inner_path
+                .rsplit('/')
+                .next()
+                .unwrap_or(inner_path.as_str())
+                .to_string();
+            state.lock().unwrap().local_name_operation =
+                Some(LocalNameOperation::ArchiveRename {
+                    archive_path,
+                    inner_path,
+                });
+            app.set_local_name_title("重命名归档条目".into());
+            app.set_local_name_value(leaf.into());
+            app.set_local_name_error("".into());
+            app.set_local_name_open(true);
+        });
+    }
+    {
+        // Batch 205: create a new folder inside the archive. The folder is
+        // created in the archive folder the page is showing (the archive root
+        // when the page is at the top); the write happens on confirm.
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_archive_entry_new_folder(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let target = {
+                let guard = state.lock().unwrap();
+                guard
+                    .archive
+                    .as_ref()
+                    .map(|browse| (browse.archive_path.clone(), browse.inner_path.clone()))
+            };
+            let Some((archive_path, parent_inner)) = target else {
+                push_toast(
+                    &app,
+                    &state,
+                    "未打开归档",
+                    "请先打开一个归档再新建目录。",
+                    "info",
+                );
+                return;
+            };
+            state.lock().unwrap().local_name_operation =
+                Some(LocalNameOperation::ArchiveMkdir {
+                    archive_path,
+                    parent_inner,
+                });
+            app.set_local_name_title("新建归档目录".into());
+            app.set_local_name_value("".into());
+            app.set_local_name_error("".into());
+            app.set_local_name_open(true);
+        });
+    }
+    {
+        // Batch 204: delete the selected entry inside the archive. The shared
+        // confirmation asks first; the write happens on confirm.
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_archive_entry_delete(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let target = {
+                let guard = state.lock().unwrap();
+                let archive_path = match guard.archive.as_ref() {
+                    Some(browse) => browse.archive_path.clone(),
+                    None => return,
+                };
+                let Some(inner_path) = guard.archive_selected.clone() else {
+                    return;
+                };
+                let row = guard.archive.as_ref().and_then(|browse| {
+                    browse
+                        .entries
+                        .iter()
+                        .find(|entry| {
+                            archive_row_inner_path(entry).as_deref()
+                                == Some(inner_path.as_str())
+                        })
+                        .map(|entry| (entry.name.to_string(), entry.is_dir))
+                });
+                row.map(|(name, is_dir)| (archive_path, inner_path, name, is_dir))
+            };
+            let Some((archive_path, inner_path, name, is_dir)) = target else {
+                push_toast(
+                    &app,
+                    &state,
+                    "未选择条目",
+                    "请先在列表中选中要删除的条目。",
+                    "info",
+                );
+                return;
+            };
+            state.lock().unwrap().archive_pending_delete = Some(ArchivePendingDelete {
+                archive_path,
+                inner_path,
+                name: name.clone(),
+            });
+            app.set_archive_delete_name(name.into());
+            app.set_archive_delete_is_dir(is_dir);
+            app.set_archive_delete_open(true);
+        });
+    }
+    {
+        // Batch 204: the delete confirmation of the archive page.
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_archive_delete_confirmed(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            app.set_archive_delete_open(false);
+            let pending = { state.lock().unwrap().archive_pending_delete.take() };
+            let Some(pending) = pending else {
+                return;
+            };
+            if let Err(message) = crate::archive::write::delete_archive_entry(
+                std::path::Path::new(&pending.archive_path),
+                &pending.inner_path,
+            ) {
+                push_toast(&app, &state, "删除失败", &message, "error");
+                return;
+            }
+            let (current_inner, password) = {
+                let mut guard = state.lock().unwrap();
+                let current_inner = guard
+                    .archive
+                    .as_ref()
+                    .filter(|browse| {
+                        browse.archive_path.as_str() == pending.archive_path.as_str()
+                    })
+                    .map(|browse| browse.inner_path.clone())
+                    .unwrap_or_default();
+                (current_inner, guard.archive_password.clone())
+            };
+            // Batch 206: deleting the last entry of an implicit folder
+            // removes the folder itself, so the reload falls back to the
+            // nearest existing parent instead of failing with a toast.
+            if reopen_archive_after_write(
+                &app,
+                &state,
+                &pending.archive_path,
+                &current_inner,
+                password.as_deref(),
+            ) {
+                app.set_active_page("archive".into());
+            }
+            push_toast(&app, &state, "已删除", &pending.name, "success");
+        });
+    }
+    {
+        // Batch 204: the delete confirmation is declined; nothing is written.
+        let state = state.clone();
+        ui.on_archive_delete_cancelled(move || {
+            state.lock().unwrap().archive_pending_delete = None;
+        });
+    }
+    {
+        // Batch 196: the "extract to..." button opens the shared path dialog.
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_archive_extract_to_dialog(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            open_archive_extract_target_dialog(&app, &state);
+        });
+    }
+    {
+        // Batch 196: the "extract into a folder with the same name" button.
+        // It always writes the whole archive.
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_archive_extract_same_folder(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let archive_path = {
+                let guard = state.lock().unwrap();
+                match guard.archive.as_ref() {
+                    Some(browse) => browse.archive_path.clone(),
+                    None => return,
+                }
+            };
+            let password = { state.lock().unwrap().archive_password.clone() };
+            let pending = PendingExtract {
+                destination: archive_same_name_dir(&archive_path),
+                archive_path,
+                inner_paths: Vec::new(),
+                password,
+            };
+            plan_archive_extract(&app, &state, pending);
+        });
+    }
+    {
+        // Batch 196: the overwrite confirmation of the archive page.
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_archive_extract_confirm_accept(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            app.set_archive_extract_confirm_visible(false);
+            run_archive_extract(&app, &state);
+        });
+    }
+    {
+        // Batch 196: the overwrite confirmation is declined; nothing is
+        // written.
+        let weak = ui.as_weak();
+        ui.on_archive_extract_confirm_cancel(move || {
+            if let Some(app) = weak.upgrade() {
+                app.set_archive_extract_confirm_visible(false);
+            }
+        });
+    }
+    {
+        // Batch 201: the password dialog of an encrypted archive.
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_password_dialog_confirm(move |password| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            confirm_archive_password(&app, &state, password.as_str());
+        });
+    }
+    {
+        // Batch 201: the password dialog is declined; nothing is retried.
+        let weak = ui.as_weak();
+        let state = state.clone();
+        ui.on_password_dialog_cancel(move || {
+            if let Some(app) = weak.upgrade() {
+                app.set_password_dialog_visible(false);
+                app.set_password_dialog_error("".into());
+                app.set_password_dialog_input("".into());
+            }
+            state.lock().unwrap().pending_password = None;
         });
     }
 
@@ -7975,8 +8627,14 @@ fn run_native_ui(
             let Some(app) = weak.upgrade() else {
                 return;
             };
-            app.set_dialog_visible(false);
             let purpose = { state.lock().unwrap().dialog_purpose };
+            if purpose == DialogPurpose::ExtractTarget {
+                // Batch 196: the archive extraction keeps the dialog open when
+                // the target folder cannot be used, so the path can be fixed.
+                confirm_archive_extract_target(&app, &state, path.as_str());
+                return;
+            }
+            app.set_dialog_visible(false);
             if purpose == DialogPurpose::DefaultDirectory {
                 save_default_directory(&app, &state, path.as_str());
                 return;
@@ -8352,54 +9010,774 @@ fn archive_rows(entries: &[crate::dir_reader::types::DirEntry]) -> Vec<ArchiveRo
         .collect()
 }
 
+/// Batch 199: turns a failure of the archive backend into a Chinese sentence.
+///
+/// The backend reports its failures in English, while the interface speaks
+/// Chinese. Every known backend sentence gets its own Chinese wording; the
+/// original text goes to the log, not to the screen.
+fn archive_error_message(raw: &str) -> String {
+    let lower = raw.to_ascii_lowercase();
+    if lower.contains("password") || lower.contains("encrypt") {
+        return "这个归档条目已加密，需要密码才能读取。".to_string();
+    }
+    if lower.starts_with("failed to read archive entry")
+        || lower.starts_with("failed to read entry")
+        || lower.starts_with("failed to read zip entry")
+        || lower.starts_with("failed to read tar entry")
+        || lower.starts_with("failed to read rar entry")
+    {
+        return "这个归档条目无法读取，可能已损坏。".to_string();
+    }
+    if lower.starts_with("failed to read archive metadata") {
+        return "这个归档文件的信息无法读取，可能已损坏。".to_string();
+    }
+    if lower.starts_with("failed to read archive")
+        || lower.starts_with("failed to read zip archive")
+        || lower.starts_with("failed to read tar archive")
+        || lower.starts_with("failed to read 7z archive")
+        || lower.starts_with("failed to read rar archive")
+    {
+        return "这个归档文件无法读取，可能已损坏或不是受支持的格式。".to_string();
+    }
+    ARCHIVE_ERROR_FALLBACK.to_string()
+}
+
+/// Batch 199: the wording of the generic fallback of the archive backend.
+const ARCHIVE_ERROR_FALLBACK: &str = "归档操作失败。";
+
+/// Batch 200: turns a failure of the extraction backend into a Chinese sentence.
+///
+/// The extraction chain puts the raw backend sentence into the description of
+/// the toast ("Failed to write '...'", "Unsafe archive entry path: ..."), while
+/// the interface speaks Chinese. Every known sentence gets its own Chinese
+/// wording; the original text goes to the log, not to the screen.
+fn archive_extract_error_message(raw: &str) -> String {
+    let lower = raw.to_ascii_lowercase();
+    if lower.contains("password") || lower.contains("encrypt") {
+        return "这个归档条目已加密，需要密码才能读取。".to_string();
+    }
+    if lower.starts_with("failed to write") {
+        return "文件写入目标文件夹失败，请检查权限或磁盘空间。".to_string();
+    }
+    if lower.starts_with("failed to create destination")
+        || lower.starts_with("failed to create folder")
+    {
+        return "目标文件夹无法创建，请检查路径或权限。".to_string();
+    }
+    if lower.starts_with("unsafe archive entry path")
+        || lower.starts_with("empty archive entry path")
+    {
+        return "这个归档包含无法安全写出的条目，已停止解压。".to_string();
+    }
+    if lower.starts_with("archive entry was truncated") {
+        return "这个归档条目不完整，可能已损坏。".to_string();
+    }
+    if lower.starts_with("archive file not found") {
+        return "找不到这个归档文件。".to_string();
+    }
+    if lower.starts_with("invalid archive path") {
+        return "这个归档条目的路径无效。".to_string();
+    }
+    if lower.starts_with("failed to open rar archive")
+        || lower.starts_with("failed to open archive")
+    {
+        return "这个归档文件无法读取，可能已损坏或不是受支持的格式。".to_string();
+    }
+    let mapped = archive_error_message(raw);
+    if mapped == ARCHIVE_ERROR_FALLBACK {
+        return "解压失败，请检查目标文件夹的权限和磁盘空间。".to_string();
+    }
+    mapped
+}
+
+/// Batch 201: whether an archive failure asks for a password, and which kind.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum PasswordErrorKind {
+    Required,
+    Wrong,
+}
+
+/// Batch 201: recognises the password failures of the archive backend.
+///
+/// The backend marks them with `__ARCHIVE_PASSWORD_REQUIRED__` /
+/// `__ARCHIVE_WRONG_PASSWORD__`; the English sentences of the crates stay as
+/// a fallback.
+fn archive_password_error_kind(raw: &str) -> Option<PasswordErrorKind> {
+    let lower = raw.to_ascii_lowercase();
+    if raw.contains("__ARCHIVE_WRONG_PASSWORD__")
+        || lower.contains("provided password is incorrect")
+        || lower.contains("invalid password")
+        || lower.contains("incorrect password")
+        || lower.contains("wrong password")
+        || lower.contains("maybe bad password")
+    {
+        return Some(PasswordErrorKind::Wrong);
+    }
+    if raw.contains("__ARCHIVE_PASSWORD_REQUIRED__")
+        || lower.contains("password required")
+        || lower.contains("password")
+        || lower.contains("encrypt")
+    {
+        return Some(PasswordErrorKind::Required);
+    }
+    None
+}
+
+/// Batch 201: shows the password dialog and remembers what to retry.
+fn prompt_archive_password(
+    app: &AppShell,
+    state: &Arc<Mutex<NavState>>,
+    action: PendingPassword,
+    message: &str,
+    wrong_password: bool,
+) {
+    state.lock().unwrap().pending_password = Some(action);
+    app.set_password_dialog_title("输入密码".into());
+    app.set_password_dialog_message(message.into());
+    app.set_password_dialog_error(
+        if wrong_password {
+            "密码不正确，请重新输入。"
+        }
+        else {
+            ""
+        }
+        .into(),
+    );
+    app.set_password_dialog_input("".into());
+    app.set_password_dialog_confirm_label("确定".into());
+    app.set_password_dialog_visible(true);
+}
+
+/// Batch 201: the archive protocol path of an inner folder (empty = root).
+fn archive_full_path(archive_path: &str, inner_path: &str) -> String {
+    if inner_path.is_empty() {
+        archive_path.to_string()
+    }
+    else {
+        format!("{archive_path}/{inner_path}")
+    }
+}
+
+/// Batch 201: the user confirmed the password dialog. The action that needed
+/// the password is retried with the typed text; a wrong password keeps the
+/// dialog open with the Chinese error line.
+fn confirm_archive_password(app: &AppShell, state: &Arc<Mutex<NavState>>, input: &str) {
+    let candidate = input.to_string();
+    if candidate.is_empty() {
+        app.set_password_dialog_error("请输入密码。".into());
+        app.set_password_dialog_input("".into());
+        return;
+    }
+    let action = { state.lock().unwrap().pending_password.clone() };
+    let Some(action) = action else {
+        app.set_password_dialog_visible(false);
+        return;
+    };
+
+    match action {
+        PendingPassword::OpenArchive { archive_path, inner_path } => {
+            let full = archive_full_path(&archive_path, &inner_path);
+            match crate::archive::browse::read_archive_dir_with_password(
+                &full,
+                false,
+                true,
+                Some(&candidate),
+            ) {
+                Ok(_) => {
+                    state.lock().unwrap().archive_password = Some(candidate.clone());
+                    app.set_password_dialog_visible(false);
+                    app.set_password_dialog_error("".into());
+                    app.set_password_dialog_input("".into());
+                    open_archive_path(app, state, archive_path, inner_path, Some(&candidate));
+                    app.set_active_page("archive".into());
+                }
+                Err(message) => {
+                    handle_password_retry_failure(app, state, &message, "无法打开归档")
+                }
+            }
+        }
+        PendingPassword::Preview(entry) => {
+            match crate::archive::preview::read_preview_content_with_password(
+                entry.path.as_str(),
+                Some(&candidate),
+            ) {
+                Ok(content) => {
+                    {
+                        let mut guard = state.lock().unwrap();
+                        guard.archive_password = Some(candidate.clone());
+                        guard.pending_password = None;
+                        guard.archive_preview = Some(content.clone());
+                    }
+                    app.set_password_dialog_visible(false);
+                    app.set_password_dialog_error("".into());
+                    app.set_password_dialog_input("".into());
+                    let preview = crate::archive::preview::paginate(&content, 0);
+                    apply_archive_preview(app, &preview);
+                }
+                Err(message) => handle_password_retry_failure(app, state, &message, "无法预览"),
+            }
+        }
+        PendingPassword::Extract => {
+            let pending = {
+                let mut guard = state.lock().unwrap();
+                guard.archive_password = Some(candidate.clone());
+                guard.pending_password = None;
+                if let Some(pending) = guard.pending_extract.as_mut() {
+                    pending.password = Some(candidate.clone());
+                }
+                guard.pending_extract.clone()
+            };
+            app.set_password_dialog_visible(false);
+            app.set_password_dialog_error("".into());
+            app.set_password_dialog_input("".into());
+            if let Some(pending) = pending {
+                plan_archive_extract(app, state, pending);
+            }
+        }
+    }
+}
+
+/// Batch 201: a retry of the password dialog failed. A password failure
+/// keeps the dialog open with the Chinese error line; any other failure
+/// closes the dialog and shows the usual toast.
+fn handle_password_retry_failure(
+    app: &AppShell,
+    state: &Arc<Mutex<NavState>>,
+    message: &str,
+    toast_title: &str,
+) {
+    if archive_password_error_kind(message).is_some() {
+        eprintln!("[native-ui] archive password retry failed: {message}");
+        app.set_password_dialog_error("密码不正确，请重新输入。".into());
+        app.set_password_dialog_input("".into());
+        app.set_password_dialog_visible(true);
+        return;
+    }
+    eprintln!("[native-ui] archive password retry failed: {message}");
+    app.set_password_dialog_visible(false);
+    app.set_password_dialog_error("".into());
+    app.set_password_dialog_input("".into());
+    state.lock().unwrap().pending_password = None;
+    push_toast(
+        app,
+        state,
+        toast_title,
+        &archive_error_message(message),
+        "error",
+    );
+}
+
 /// Batch 191: reads one folder of the archive and fills the archive browser.
 /// The root folder passes an empty inner path. Returns whether the read
 /// succeeded; a failed read keeps the current page and shows a toast.
+/// Batch 201: `password` is the password of an encrypted archive; a password
+/// failure opens the password dialog instead of the toast.
 fn open_archive_path(
     app: &AppShell,
     state: &Arc<Mutex<NavState>>,
     archive_path: String,
     inner_path: String,
+    password: Option<&str>,
 ) -> bool {
-    let full = if inner_path.is_empty() {
-        archive_path.clone()
-    }
-    else {
-        format!("{archive_path}/{inner_path}")
-    };
-    match crate::archive::browse::read_archive_dir(&full, false, true) {
-        Ok(contents) => {
-            let rows = archive_rows(&contents.entries);
-            let count = rows.len() as i32;
-            let name = std::path::Path::new(&archive_path)
-                .file_name()
-                .map(|name| name.to_string_lossy().to_string())
-                .unwrap_or_else(|| archive_path.clone());
-            let location = if inner_path.is_empty() {
-                "/".to_string()
-            }
-            else {
-                format!("/{inner_path}")
-            };
-            {
-                let mut guard = state.lock().unwrap();
-                guard.archive = Some(ArchiveBrowse {
-                    archive_path,
-                    inner_path,
-                    entries: rows.clone(),
-                });
-            }
-            app.set_archive_rows(slint::ModelRc::new(slint::VecModel::<ArchiveRow>::from(rows)));
-            app.set_archive_count(count);
-            app.set_archive_name(name.into());
-            app.set_archive_location(location.into());
-            true
-        }
+    match try_open_archive_path(app, state, &archive_path, &inner_path, password) {
+        Ok(()) => true,
         Err(message) => {
-            push_toast(app, state, "无法打开归档", &message, "error");
+            if let Some(kind) = archive_password_error_kind(&message) {
+                eprintln!("[native-ui] archive open needs password: {message}");
+                prompt_archive_password(
+                    app,
+                    state,
+                    PendingPassword::OpenArchive { archive_path, inner_path },
+                    "这个归档已加密，需要密码才能打开。",
+                    kind == PasswordErrorKind::Wrong,
+                );
+                return false;
+            }
+            eprintln!("[native-ui] archive open failed: {message}");
+            push_toast(
+                app,
+                state,
+                "无法打开归档",
+                &archive_error_message(&message),
+                "error",
+            );
             false
         }
     }
+}
+
+/// Batch 206: reads one folder of the archive and fills the archive browser.
+/// The backend message is handed back instead of turned into a toast, so a
+/// reload after a write can try the parent folder without a stray error.
+fn try_open_archive_path(
+    app: &AppShell,
+    state: &Arc<Mutex<NavState>>,
+    archive_path: &str,
+    inner_path: &str,
+    password: Option<&str>,
+) -> Result<(), String> {
+    let full = archive_full_path(archive_path, inner_path);
+    let contents =
+        crate::archive::browse::read_archive_dir_with_password(&full, false, true, password)?;
+    let rows = archive_rows(&contents.entries);
+    let count = rows.len() as i32;
+    let name = std::path::Path::new(archive_path)
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_else(|| archive_path.to_string());
+    let location = if inner_path.is_empty() {
+        "/".to_string()
+    }
+    else {
+        format!("/{inner_path}")
+    };
+    {
+        let mut guard = state.lock().unwrap();
+        guard.archive = Some(ArchiveBrowse {
+            archive_path: archive_path.to_string(),
+            inner_path: inner_path.to_string(),
+            entries: rows.clone(),
+        });
+        // Batch 196: the selection belongs to the listing that is
+        // replaced, so it is dropped here.
+        guard.archive_selected = None;
+        // Batch 198: the preview body belongs to the listing that is
+        // replaced, so it is dropped here too.
+        guard.archive_preview = None;
+        // Batch 201: the password that opened the listing is kept for
+        // its children and its entries.
+        guard.pending_password = None;
+        guard.archive_password = password.map(str::to_string);
+        // Batch 204: a pending delete confirmation belongs to the
+        // listing that is replaced.
+        guard.archive_pending_delete = None;
+    }
+    app.set_password_dialog_visible(false);
+    app.set_password_dialog_error("".into());
+    app.set_password_dialog_input("".into());
+    app.set_archive_rows(slint::ModelRc::new(slint::VecModel::<ArchiveRow>::from(rows)));
+    app.set_archive_count(count);
+    app.set_archive_name(name.into());
+    app.set_archive_location(location.into());
+    // Batch 195: a preview of the previous folder does not belong to
+    // the listing that replaces it.
+    app.set_archive_preview_visible(false);
+    // Batch 204: so does the selected row of the listing.
+    app.set_archive_selected_index(-1);
+    Ok(())
+}
+
+/// Batch 206: the folders to try when the open folder of an archive listing
+/// is reloaded, starting with itself. A folder that has no entry of its own
+/// disappears from the archive with its last entry, so the walk up to the
+/// archive root (the empty string) is the fall back.
+fn archive_inner_fallback_paths(current_inner: &str) -> Vec<String> {
+    let normalized = current_inner.trim_matches('/');
+    let mut paths = vec![normalized.to_string()];
+    let mut cursor = normalized;
+    while let Some(index) = cursor.rfind('/') {
+        cursor = &cursor[..index];
+        paths.push(cursor.to_string());
+    }
+    if !cursor.is_empty() {
+        paths.push(String::new());
+    }
+    paths
+}
+
+/// Batch 206: reloads the archive listing after a write (rename, delete,
+/// mkdir). When the open folder no longer exists in the archive, the nearest
+/// existing parent is opened, so deleting the last entry of an implicit
+/// folder ends on the parent listing with a single success toast instead of
+/// a stale listing plus "无法打开归档".
+fn reopen_archive_after_write(
+    app: &AppShell,
+    state: &Arc<Mutex<NavState>>,
+    archive_path: &str,
+    current_inner: &str,
+    password: Option<&str>,
+) -> bool {
+    for candidate in archive_inner_fallback_paths(current_inner) {
+        match try_open_archive_path(app, state, archive_path, &candidate, password) {
+            Ok(()) => return true,
+            Err(message) => {
+                // A password wall is not cured by a parent folder.
+                if archive_password_error_kind(&message).is_some() {
+                    return open_archive_path(
+                        app,
+                        state,
+                        archive_path.to_string(),
+                        candidate,
+                        password,
+                    );
+                }
+            }
+        }
+    }
+    open_archive_path(
+        app,
+        state,
+        archive_path.to_string(),
+        current_inner.to_string(),
+        password,
+    )
+}
+
+/// Batch 195: shows the read only preview of a file inside the archive.
+///
+/// The text is read straight out of the archive stream; nothing is written
+/// to the disk. A binary entry has no text and says so.
+/// Batch 201: an encrypted entry asks for the password first.
+fn open_archive_preview(app: &AppShell, state: &Arc<Mutex<NavState>>, entry: &ArchiveRow) {
+    let password = { state.lock().unwrap().archive_password.clone() };
+    match crate::archive::preview::read_preview_content_with_password(
+        entry.path.as_str(),
+        password.as_deref(),
+    ) {
+        Ok(content) => {
+            // Batch 198: the decoded body is kept, so the pages can be cut
+            // from it without reading the archive again.
+            state.lock().unwrap().archive_preview = Some(content.clone());
+            let preview = crate::archive::preview::paginate(&content, 0);
+            apply_archive_preview(app, &preview);
+        }
+        Err(message) => {
+            if let Some(kind) = archive_password_error_kind(&message) {
+                eprintln!("[native-ui] archive preview needs password: {message}");
+                prompt_archive_password(
+                    app,
+                    state,
+                    PendingPassword::Preview(entry.clone()),
+                    "这个归档条目已加密，需要密码才能预览。",
+                    kind == PasswordErrorKind::Wrong,
+                );
+                return;
+            }
+            eprintln!("[native-ui] archive preview failed: {message}");
+            push_toast(
+                app,
+                state,
+                "无法预览",
+                &archive_error_message(&message),
+                "error",
+            );
+        }
+    }
+}
+
+/// Batch 198: puts one page of the archive preview into the interface.
+///
+/// The title, the body, the note and the paging bar all come from the
+/// backend, so the label always matches what is really shown.
+fn apply_archive_preview(app: &AppShell, preview: &crate::archive::preview::ArchivePreview) {
+    let subtitle = if preview.encoding.is_empty() {
+        format_size(preview.size)
+    }
+    else {
+        format!("{} · {}", format_size(preview.size), preview.encoding)
+    };
+    let (body, note) = if preview.binary {
+        (String::new(), "这是二进制文件，无法预览文本内容。".to_string())
+    }
+    else if preview.text.is_empty() {
+        (String::new(), "这个文件是空的。".to_string())
+    }
+    else {
+        // Batch 197: the note is built by the backend, so it always
+        // matches the amount that is really shown.
+        (preview.text.clone(), preview.note.clone())
+    };
+    app.set_archive_preview_title(preview.name.clone().into());
+    app.set_archive_preview_subtitle(subtitle.into());
+    app.set_archive_preview_body(body.into());
+    app.set_archive_preview_note(note.into());
+    app.set_archive_preview_page(preview.page as i32);
+    app.set_archive_preview_page_count(preview.page_count as i32);
+    app.set_archive_preview_page_label(archive_preview_page_label(preview).into());
+    app.set_archive_preview_visible(true);
+}
+
+/// Batch 198: the label of the paging bar.
+///
+/// A body of one single line is counted in characters, otherwise the lines
+/// are the better measure.
+fn archive_preview_page_label(preview: &crate::archive::preview::ArchivePreview) -> String {
+    if preview.total_lines <= 1 {
+        format!(
+            "第 {}/{} 页 · 共 {} 字符",
+            preview.page + 1,
+            preview.page_count,
+            preview.total_chars
+        )
+    }
+    else {
+        format!(
+            "第 {}/{} 页 · 共 {} 行",
+            preview.page + 1,
+            preview.page_count,
+            preview.total_lines
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Batch 196: the write actions of the archive page.
+//
+// The archive page was read only until this batch. It now writes the content
+// of an archive into a folder on the disk. The rules:
+//
+//   * the target folder must exist; a wrong path is reported and the shared
+//     path dialog stays open, so the path can be corrected;
+//   * files that already exist in the target folder need a confirmation;
+//   * the extraction runs in a background thread and the result comes back
+//     as a toast.
+// ---------------------------------------------------------------------------
+
+/// Batch 196: the inner path of a row of the archive listing, relative to
+/// the archive root.
+fn archive_row_inner_path(entry: &ArchiveRow) -> Option<String> {
+    let parsed = crate::archive::browse::parse_archive_path(entry.path.as_str())?;
+    if parsed.inner_path.is_empty() {
+        return None;
+    }
+    Some(parsed.inner_path)
+}
+
+/// Batch 196: the folder that holds the archive file.
+fn archive_parent_dir(archive_path: &str) -> std::path::PathBuf {
+    std::path::Path::new(archive_path)
+        .parent()
+        .map(|parent| parent.to_path_buf())
+        .unwrap_or_default()
+}
+
+/// Batch 196: the folder of the "extract into a folder with the same name"
+/// action. It sits next to the archive.
+fn archive_same_name_dir(archive_path: &str) -> std::path::PathBuf {
+    let stem = std::path::Path::new(archive_path)
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().to_string())
+        .filter(|stem| !stem.is_empty())
+        .unwrap_or_else(|| "extracted".to_string());
+    archive_parent_dir(archive_path).join(stem)
+}
+
+/// Batch 196: opens the shared path dialog to pick the target folder of an
+/// extraction. The dialog is prefilled with the folder that holds the
+/// archive, which is the most likely target.
+fn open_archive_extract_target_dialog(app: &AppShell, state: &Arc<Mutex<NavState>>) {
+    let archive_path = {
+        let mut guard = state.lock().unwrap();
+        let archive_path = match guard.archive.as_ref() {
+            Some(browse) => browse.archive_path.clone(),
+            None => return,
+        };
+        let selection = guard
+            .archive_selected
+            .clone()
+            .into_iter()
+            .collect::<Vec<String>>();
+        guard.dialog_purpose = DialogPurpose::ExtractTarget;
+        let password = guard.archive_password.clone();
+        guard.pending_extract = Some(PendingExtract {
+            archive_path: archive_path.clone(),
+            inner_paths: selection,
+            destination: std::path::PathBuf::new(),
+            password,
+        });
+        archive_path
+    };
+
+    let parent = archive_parent_dir(&archive_path);
+    app.set_dialog_title(slint::SharedString::from("解压到"));
+    app.set_dialog_message(slint::SharedString::from(
+        "输入要解压到的文件夹路径，按 Enter 确认。",
+    ));
+    app.set_dialog_confirm_label(slint::SharedString::from("解压"));
+    app.set_dialog_path(parent.to_string_lossy().to_string().into());
+    app.set_dialog_visible(true);
+}
+
+/// Batch 196: the user confirmed the target folder in the shared path
+/// dialog. A folder that does not exist is reported and the dialog stays
+/// open, so the path can be corrected.
+fn confirm_archive_extract_target(
+    app: &AppShell,
+    state: &Arc<Mutex<NavState>>,
+    raw: &str,
+) {
+    let Some(mut pending) = state.lock().unwrap().pending_extract.clone() else {
+        return;
+    };
+
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        push_toast(app, state, "解压失败", "请选择目标文件夹", "error");
+        return;
+    }
+
+    let candidate = std::path::PathBuf::from(trimmed);
+    let target = if candidate.is_absolute() {
+        candidate
+    } else {
+        archive_parent_dir(&pending.archive_path).join(candidate)
+    };
+    if !target.is_dir() {
+        push_toast(app, state, "解压失败", "目标文件夹不存在", "error");
+        return;
+    }
+
+    app.set_dialog_visible(false);
+    pending.destination = target;
+    plan_archive_extract(app, state, pending);
+}
+
+/// Batch 196: writes the extraction into the target folder. Files that
+/// already exist there need a confirmation first.
+/// Batch 201: an encrypted archive asks for the password first.
+fn plan_archive_extract(app: &AppShell, state: &Arc<Mutex<NavState>>, pending: PendingExtract) {
+    let inner_paths = if pending.inner_paths.is_empty() {
+        match crate::archive::extract_selection::archive_file_inner_paths_with_password(
+            &pending.archive_path,
+            pending.password.as_deref(),
+        ) {
+            Ok(paths) => paths,
+            Err(message) => {
+                if let Some(kind) = archive_password_error_kind(&message) {
+                    eprintln!("[extract] password needed: {message}");
+                    state.lock().unwrap().pending_extract = Some(pending);
+                    prompt_archive_password(
+                        app,
+                        state,
+                        PendingPassword::Extract,
+                        "这个归档已加密，需要密码才能解压。",
+                        kind == PasswordErrorKind::Wrong,
+                    );
+                    return;
+                }
+                eprintln!("[extract] {}", message);
+                push_toast(
+                    app,
+                    state,
+                    "解压失败",
+                    &archive_extract_error_message(&message),
+                    "error",
+                );
+                return;
+            }
+        }
+    } else {
+        pending.inner_paths.clone()
+    };
+
+    let plan = match crate::archive::extract_selection::plan_archive_extraction_with_password(
+        &pending.archive_path,
+        &inner_paths,
+        &pending.destination,
+        pending.password.as_deref(),
+    ) {
+        Ok(plan) => plan,
+        Err(message) => {
+            if let Some(kind) = archive_password_error_kind(&message) {
+                eprintln!("[extract] password needed: {message}");
+                state.lock().unwrap().pending_extract = Some(pending);
+                prompt_archive_password(
+                    app,
+                    state,
+                    PendingPassword::Extract,
+                    "这个归档已加密，需要密码才能解压。",
+                    kind == PasswordErrorKind::Wrong,
+                );
+                return;
+            }
+            eprintln!("[extract] {}", message);
+            push_toast(
+                app,
+                state,
+                "解压失败",
+                &archive_extract_error_message(&message),
+                "error",
+            );
+            return;
+        }
+    };
+
+    let mut pending = pending;
+    pending.inner_paths = inner_paths;
+    state.lock().unwrap().pending_extract = Some(pending);
+
+    if plan.collisions.is_empty() {
+        run_archive_extract(app, state);
+        return;
+    }
+
+    let text = format!(
+        "目标文件夹已有 {} 个同名文件，覆盖它们？",
+        plan.collisions.len()
+    );
+    app.set_archive_extract_confirm_text(text.into());
+    app.set_archive_extract_confirm_visible(true);
+}
+
+/// Batch 196: runs the extraction in a background thread; the result comes
+/// back as a toast.
+/// Batch 201: the password of an encrypted archive travels with the pending
+/// extraction; a password failure comes back to the password dialog.
+fn run_archive_extract(app: &AppShell, state: &Arc<Mutex<NavState>>) {
+    let Some(pending) = state.lock().unwrap().pending_extract.clone() else {
+        return;
+    };
+
+    let weak = app.as_weak();
+    let state = state.clone();
+    std::thread::spawn(move || {
+        let result =
+            crate::archive::extract_selection::extract_archive_selection_to_directory_with_password(
+                &pending.archive_path,
+                &pending.inner_paths,
+                &pending.destination,
+                None,
+                pending.password.as_deref(),
+            );
+        let destination = pending.destination.to_string_lossy().to_string();
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            app.set_archive_extract_confirm_visible(false);
+            match result {
+                Ok(count) => {
+                    let message = format!("已解压 {count} 项到 {destination}");
+                    app.set_password_dialog_visible(false);
+                    app.set_password_dialog_error("".into());
+                    state.lock().unwrap().pending_password = None;
+                    push_toast(&app, &state, "解压完成", &message, "success");
+                }
+                Err(message) => {
+                    if let Some(kind) = archive_password_error_kind(&message) {
+                        eprintln!("[extract] password error: {message}");
+                        prompt_archive_password(
+                            &app,
+                            &state,
+                            PendingPassword::Extract,
+                            "这个归档已加密，需要密码才能解压。",
+                            kind == PasswordErrorKind::Wrong,
+                        );
+                    }
+                    else {
+                        eprintln!("[extract] {}", message);
+                        push_toast(
+                            &app,
+                            &state,
+                            "解压失败",
+                            &archive_extract_error_message(&message),
+                            "error",
+                        );
+                    }
+                }
+            }
+        });
+    });
 }
 
 #[cfg(test)]
@@ -8407,6 +9785,549 @@ mod tests {
     use super::*;
     use std::path::Path;
     use std::path::PathBuf;
+
+
+    // Batch 199: the archive backend speaks English, while the interface
+    // speaks Chinese. These tests lock the Chinese wording down, because the
+    // error toast showed the raw backend sentence in the acceptance round of
+    // batch 199.
+
+    #[test]
+    fn archive_error_message_speaks_chinese_for_every_known_backend_sentence() {
+        let sentences = [
+            "Failed to read archive: invalid Zip archive",
+            "Failed to read archive entry: boom",
+            "Failed to read entry: boom",
+            "Failed to read zip entry: boom",
+            "Failed to read tar entry: boom",
+            "Failed to read rar entry: boom",
+            "Failed to read archive metadata: boom",
+            "Failed to read 7z archive: boom",
+            "Failed to read rar archive: boom",
+            "Failed to read tar archive: boom",
+            "Failed to read entry: invalid password",
+            "something else entirely",
+        ];
+        for sentence in sentences {
+            let message = archive_error_message(sentence);
+            assert!(
+                !message.chars().any(|letter| letter.is_ascii_alphabetic()),
+                "the message still carries English letters: {message}"
+            );
+        }
+        assert_eq!(
+            archive_error_message("Failed to read archive: invalid Zip archive"),
+            "这个归档文件无法读取，可能已损坏或不是受支持的格式。"
+        );
+        assert_eq!(
+            archive_error_message("Failed to read entry: boom"),
+            "这个归档条目无法读取，可能已损坏。"
+        );
+        assert_eq!(
+            archive_error_message("Failed to read archive metadata: boom"),
+            "这个归档文件的信息无法读取，可能已损坏。"
+        );
+        assert_eq!(
+            archive_error_message("Failed to read entry: invalid password"),
+            "这个归档条目已加密，需要密码才能读取。"
+        );
+        assert_eq!(archive_error_message("something else entirely"), "归档操作失败。");
+    }
+
+    // Batch 206: the real machine round deleted the last entry of the
+    // implicit folder docs/nested2 of a zip. The folder vanished with that
+    // entry, so the reload of the open folder failed with "无法打开归档" and
+    // the listing stayed stale. The reload now walks up to the archive root.
+    #[test]
+    fn archive_inner_fallback_paths_walk_up_to_the_archive_root() {
+        assert_eq!(
+            archive_inner_fallback_paths("docs/nested2"),
+            vec![
+                "docs/nested2".to_string(),
+                "docs".to_string(),
+                String::new(),
+            ]
+        );
+        assert_eq!(
+            archive_inner_fallback_paths("docs"),
+            vec!["docs".to_string(), String::new()]
+        );
+        assert_eq!(archive_inner_fallback_paths(""), vec![String::new()]);
+        assert_eq!(
+            archive_inner_fallback_paths("/a/b/c/"),
+            vec![
+                "a/b/c".to_string(),
+                "a/b".to_string(),
+                "a".to_string(),
+                String::new(),
+            ]
+        );
+        assert_eq!(
+            archive_inner_fallback_paths("中文目录/子目录"),
+            vec![
+                "中文目录/子目录".to_string(),
+                "中文目录".to_string(),
+                String::new(),
+            ]
+        );
+    }
+
+    // Batch 207: the defect of batch 206 gets a regression test at the
+    // archive level. Deleting the last entry of a folder that has no
+    // directory header takes that folder away with the entry, so the reload
+    // of the open folder failed and the listing stayed stale. The test
+    // writes a real zip, deletes the only entry of an implicit inner folder
+    // and checks that the folder is gone with the entry while the reload
+    // candidate chain lands on the parent folder.
+    #[test]
+    fn deleting_the_last_entry_of_an_implicit_folder_falls_back_to_the_parent() {
+        use std::io::Write as _;
+
+        let temp = tempfile::tempdir().expect("temp dir");
+        let path = temp.path().join("implicit.zip");
+        {
+            // No directory header, the shape `Compress-Archive` and
+            // `ZipFile.CreateFromDirectory` produce on Windows.
+            let file = std::fs::File::create(&path).expect("zip file");
+            let mut writer = zip::ZipWriter::new(file);
+            let options = zip::write::SimpleFileOptions::default();
+            for (name, body) in [
+                ("docs/readme.txt", "readme body"),
+                ("docs/nested/inner.txt", "inner body"),
+                ("top.txt", "top body"),
+            ] {
+                writer.start_file(name, options).expect("entry");
+                writer.write_all(body.as_bytes()).expect("body");
+            }
+            writer.finish().expect("finish");
+        }
+        let archive_path = path.to_string_lossy().replace('\\', "/");
+
+        // The implicit inner folder is browsable before the delete.
+        let before = crate::archive::browse::read_archive_dir(
+            &archive_full_path(&archive_path, "docs/nested"),
+            false,
+            false,
+        )
+        .expect("inner folder before the delete");
+        let before_names: Vec<&str> =
+            before.entries.iter().map(|entry| entry.name.as_str()).collect();
+        assert_eq!(before_names, vec!["inner.txt"]);
+
+        // Delete the only entry of the implicit folder.
+        crate::archive::write::delete_archive_entry(&path, "docs/nested/inner.txt")
+            .expect("delete the last entry");
+
+        // The entry is really gone from the archive file, the other entries
+        // are kept.
+        {
+            let file = std::fs::File::open(&path).expect("zip file");
+            let mut archive = zip::ZipArchive::new(file).expect("zip archive");
+            let mut names = Vec::new();
+            for index in 0..archive.len() {
+                let entry = archive.by_index(index).expect("entry");
+                names.push(entry.name().to_string());
+            }
+            assert!(names.contains(&"docs/readme.txt".to_string()), "names={names:?}");
+            assert!(names.contains(&"top.txt".to_string()), "names={names:?}");
+            assert!(
+                !names.contains(&"docs/nested/inner.txt".to_string()),
+                "names={names:?}"
+            );
+        }
+
+        // The implicit folder disappears with its last entry ...
+        let gone = crate::archive::browse::read_archive_dir(
+            &archive_full_path(&archive_path, "docs/nested"),
+            false,
+            false,
+        )
+        .expect_err("the implicit folder must be gone");
+        assert!(
+            gone.contains("does not exist in archive"),
+            "message={gone}"
+        );
+
+        // ... while the parent folder keeps its other entry.
+        let parent = crate::archive::browse::read_archive_dir(
+            &archive_full_path(&archive_path, "docs"),
+            false,
+            false,
+        )
+        .expect("parent folder");
+        let parent_names: Vec<&str> =
+            parent.entries.iter().map(|entry| entry.name.as_str()).collect();
+        assert_eq!(parent_names, vec!["readme.txt"]);
+
+        // The reload after the write opens the first folder that still
+        // exists, so the listing ends on the parent instead of a folder that
+        // is no longer in the archive.
+        let candidates = archive_inner_fallback_paths("docs/nested");
+        let first_existing = candidates
+            .iter()
+            .find(|candidate| {
+                crate::archive::browse::read_archive_dir(
+                    &archive_full_path(&archive_path, candidate),
+                    false,
+                    false,
+                )
+                .is_ok()
+            })
+            .cloned();
+        assert_eq!(first_existing, Some("docs".to_string()));
+    }
+
+    // Batch 208: the shape of the batch 207 regression test, extended to the
+    // tar family (plain tar and gzip wrapped tar). The tar rewrite is a
+    // different code path than the zip one (the entries travel through a tar
+    // builder and a compressor instead of a raw zip copy), so the implicit
+    // folder has to be pinned there as well.
+    fn build_implicit_tar_bytes() -> Vec<u8> {
+        let mut builder = tar::Builder::new(Vec::new());
+        for (name, body) in [
+            ("docs/readme.txt", "readme body"),
+            ("docs/nested/inner.txt", "inner body"),
+            ("top.txt", "top body"),
+        ] {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(body.len() as u64);
+            header.set_mode(0o644);
+            header.set_entry_type(tar::EntryType::Regular);
+            header.set_path(name).expect("tar path");
+            builder.append_data(&mut header, name, body.as_bytes()).expect("tar entry");
+        }
+        builder.into_inner().expect("tar bytes")
+    }
+
+    fn write_implicit_tar_fixture(path: &std::path::Path) {
+        use std::io::Write as _;
+
+        let bytes = build_implicit_tar_bytes();
+        if path.to_string_lossy().ends_with(".tar.gz") {
+            let mut encoder =
+                flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+            encoder.write_all(&bytes).expect("gzip body");
+            std::fs::write(path, encoder.finish().expect("gzip finish")).expect("write fixture");
+        }
+        else {
+            std::fs::write(path, &bytes).expect("write fixture");
+        }
+    }
+
+    fn read_tar_entry_names(path: &std::path::Path) -> Vec<String> {
+        let file = std::fs::File::open(path).expect("tar file");
+        let reader: Box<dyn std::io::Read> = if path.to_string_lossy().ends_with(".tar.gz") {
+            Box::new(flate2::read::GzDecoder::new(file))
+        }
+        else {
+            Box::new(file)
+        };
+        let mut archive = tar::Archive::new(reader);
+        let mut names = Vec::new();
+        for entry in archive.entries().expect("tar entries") {
+            let entry = entry.expect("tar entry");
+            names.push(String::from_utf8_lossy(entry.path_bytes().as_ref()).into_owned());
+        }
+        names
+    }
+
+    #[test]
+    fn deleting_the_last_entry_of_an_implicit_folder_falls_back_to_the_parent_in_tar_archives() {
+        for suffix in [".tar", ".tar.gz"] {
+            let temp = tempfile::tempdir().expect("temp dir");
+            let path = temp.path().join(format!("implicit{suffix}"));
+            write_implicit_tar_fixture(&path);
+            let archive_path = path.to_string_lossy().replace('\\', "/");
+
+            // The implicit inner folder is browsable before the delete.
+            let before = crate::archive::browse::read_archive_dir(
+                &archive_full_path(&archive_path, "docs/nested"),
+                false,
+                false,
+            )
+            .expect("inner folder before the delete");
+            let before_names: Vec<&str> =
+                before.entries.iter().map(|entry| entry.name.as_str()).collect();
+            assert_eq!(before_names, vec!["inner.txt"], "suffix={suffix}");
+
+            // Delete the only entry of the implicit folder.
+            crate::archive::write::delete_archive_entry(&path, "docs/nested/inner.txt")
+                .expect("delete the last entry");
+
+            // The entry is really gone from the archive file, the other entries
+            // are kept.
+            let names = read_tar_entry_names(&path);
+            assert!(names.contains(&"docs/readme.txt".to_string()), "suffix={suffix} names={names:?}");
+            assert!(names.contains(&"top.txt".to_string()), "suffix={suffix} names={names:?}");
+            assert!(
+                !names.contains(&"docs/nested/inner.txt".to_string()),
+                "suffix={suffix} names={names:?}"
+            );
+
+            // The implicit folder disappears with its last entry ...
+            let gone = crate::archive::browse::read_archive_dir(
+                &archive_full_path(&archive_path, "docs/nested"),
+                false,
+                false,
+            )
+            .expect_err("the implicit folder must be gone");
+            assert!(
+                gone.contains("does not exist in archive"),
+                "suffix={suffix} message={gone}"
+            );
+
+            // ... while the parent folder keeps its other entry.
+            let parent = crate::archive::browse::read_archive_dir(
+                &archive_full_path(&archive_path, "docs"),
+                false,
+                false,
+            )
+            .expect("parent folder");
+            let parent_names: Vec<&str> =
+                parent.entries.iter().map(|entry| entry.name.as_str()).collect();
+            assert_eq!(parent_names, vec!["readme.txt"], "suffix={suffix}");
+
+            // The reload after the write opens the first folder that still
+            // exists, so the listing ends on the parent instead of a folder
+            // that is no longer in the archive.
+            let candidates = archive_inner_fallback_paths("docs/nested");
+            let first_existing = candidates
+                .iter()
+                .find(|candidate| {
+                    crate::archive::browse::read_archive_dir(
+                        &archive_full_path(&archive_path, candidate),
+                        false,
+                        false,
+                    )
+                    .is_ok()
+                })
+                .cloned();
+            assert_eq!(first_existing, Some("docs".to_string()), "suffix={suffix}");
+        }
+    }
+
+    // Batch 208: the neighbouring boundary of the batch 207 defect. Renaming
+    // the last entry of an implicit folder keeps the folder alive (the entry
+    // is still below it), so the reload must stay in the same folder instead
+    // of falling back to the parent. Without this test a fix that falls back
+    // to the parent on every write would look green.
+    #[test]
+    fn renaming_the_last_entry_of_an_implicit_folder_keeps_the_folder() {
+        use std::io::Write as _;
+
+        let temp = tempfile::tempdir().expect("temp dir");
+        let path = temp.path().join("implicit.zip");
+        {
+            let file = std::fs::File::create(&path).expect("zip file");
+            let mut writer = zip::ZipWriter::new(file);
+            let options = zip::write::SimpleFileOptions::default();
+            for (name, body) in [
+                ("docs/readme.txt", "readme body"),
+                ("docs/nested/inner.txt", "inner body"),
+                ("top.txt", "top body"),
+            ] {
+                writer.start_file(name, options).expect("entry");
+                writer.write_all(body.as_bytes()).expect("body");
+            }
+            writer.finish().expect("finish");
+        }
+        let archive_path = path.to_string_lossy().replace('\\', "/");
+
+        crate::archive::write::rename_archive_entry(&path, "docs/nested/inner.txt", "renamed.txt")
+            .expect("rename the last entry");
+
+        // The entry really moved, the other entries are kept.
+        {
+            let file = std::fs::File::open(&path).expect("zip file");
+            let mut archive = zip::ZipArchive::new(file).expect("zip archive");
+            let mut names = Vec::new();
+            for index in 0..archive.len() {
+                let entry = archive.by_index(index).expect("entry");
+                names.push(entry.name().to_string());
+            }
+            assert!(names.contains(&"docs/nested/renamed.txt".to_string()), "names={names:?}");
+            assert!(!names.contains(&"docs/nested/inner.txt".to_string()), "names={names:?}");
+            assert!(names.contains(&"docs/readme.txt".to_string()), "names={names:?}");
+            assert!(names.contains(&"top.txt".to_string()), "names={names:?}");
+        }
+
+        // The implicit folder is still there and lists the renamed entry.
+        let after = crate::archive::browse::read_archive_dir(
+            &archive_full_path(&archive_path, "docs/nested"),
+            false,
+            false,
+        )
+        .expect("inner folder after the rename");
+        let after_names: Vec<&str> = after.entries.iter().map(|entry| entry.name.as_str()).collect();
+        assert_eq!(after_names, vec!["renamed.txt"]);
+
+        // The reload stays in the same folder, no fallback to the parent.
+        let candidates = archive_inner_fallback_paths("docs/nested");
+        let first_existing = candidates
+            .iter()
+            .find(|candidate| {
+                crate::archive::browse::read_archive_dir(
+                    &archive_full_path(&archive_path, candidate),
+                    false,
+                    false,
+                )
+                .is_ok()
+            })
+            .cloned();
+        assert_eq!(first_existing, Some("docs/nested".to_string()));
+    }
+
+    // Batch 208: the third neighbouring boundary. Creating a folder inside an
+    // archive and deleting it right away must give the archive back exactly as
+    // it was, otherwise the empty folder leaves a ghost entry behind that the
+    // next listing would still show.
+    fn write_implicit_zip_fixture(path: &std::path::Path) {
+        use std::io::Write as _;
+
+        let file = std::fs::File::create(path).expect("zip file");
+        let mut writer = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default();
+        for (name, body) in [
+            ("docs/readme.txt", "readme body"),
+            ("docs/nested/inner.txt", "inner body"),
+            ("top.txt", "top body"),
+        ] {
+            writer.start_file(name, options).expect("entry");
+            writer.write_all(body.as_bytes()).expect("body");
+        }
+        writer.finish().expect("finish");
+    }
+
+    fn read_archive_entry_names(path: &std::path::Path) -> Vec<String> {
+        if path.to_string_lossy().ends_with(".zip") {
+            let file = std::fs::File::open(path).expect("zip file");
+            let mut archive = zip::ZipArchive::new(file).expect("zip archive");
+            let mut names = Vec::new();
+            for index in 0..archive.len() {
+                let entry = archive.by_index(index).expect("entry");
+                names.push(entry.name().to_string());
+            }
+            names
+        }
+        else {
+            read_tar_entry_names(path)
+        }
+    }
+
+    #[test]
+    fn creating_and_deleting_a_folder_leaves_the_archive_untouched() {
+        for suffix in [".zip", ".tar", ".tar.gz"] {
+            let temp = tempfile::tempdir().expect("temp dir");
+            let path = temp.path().join(format!("fixture{suffix}"));
+            if suffix == ".zip" {
+                write_implicit_zip_fixture(&path);
+            }
+            else {
+                write_implicit_tar_fixture(&path);
+            }
+            let archive_path = path.to_string_lossy().replace('\\', "/");
+            let before = read_archive_entry_names(&path);
+
+            // Create a folder inside the archive.
+            crate::archive::write::create_directory_in_archive(&path, "docs", "fresh")
+                .expect("create a folder");
+
+            let created = read_archive_entry_names(&path);
+            assert!(
+                created
+                    .iter()
+                    .any(|name| name.trim_end_matches('/') == "docs/fresh"),
+                "suffix={suffix} names={created:?}"
+            );
+
+            // The new folder shows up in the listing of its parent.
+            let parent = crate::archive::browse::read_archive_dir(
+                &archive_full_path(&archive_path, "docs"),
+                false,
+                false,
+            )
+            .expect("parent folder");
+            let parent_names: Vec<&str> =
+                parent.entries.iter().map(|entry| entry.name.as_str()).collect();
+            assert!(
+                parent_names.contains(&"fresh"),
+                "suffix={suffix} names={parent_names:?}"
+            );
+
+            // Delete the folder again.
+            crate::archive::write::delete_archive_entry(&path, "docs/fresh")
+                .expect("delete the folder");
+
+            // The archive holds exactly the entries it held before.
+            let after = read_archive_entry_names(&path);
+            assert_eq!(after, before, "suffix={suffix}");
+
+            // The parent folder lists the original children again.
+            let parent = crate::archive::browse::read_archive_dir(
+                &archive_full_path(&archive_path, "docs"),
+                false,
+                false,
+            )
+            .expect("parent folder after the delete");
+            let parent_names: Vec<&str> =
+                parent.entries.iter().map(|entry| entry.name.as_str()).collect();
+            assert_eq!(
+                parent_names,
+                vec!["nested", "readme.txt"],
+                "suffix={suffix} names={parent_names:?}"
+            );
+        }
+    }
+
+    // Batch 200: the extraction chain put the raw English sentence of the
+    // backend into the toast of a failed extraction. These tests lock the
+    // Chinese wording down.
+
+    #[test]
+    fn archive_extract_error_message_speaks_chinese_for_every_known_backend_sentence() {
+        let sentences = [
+            "Archive file not found: C:/tmp/sample.zip",
+            "Invalid archive path: C:/tmp/sample.zip/bad",
+            "Unsafe archive entry path: ../evil.txt",
+            "Empty archive entry path",
+            "Failed to create destination: Access denied",
+            "Failed to create folder: Access denied",
+            "Failed to write 'C:/tmp/out/notes.txt': Access denied",
+            "Archive entry was truncated while reading: payload/data/notes.txt",
+            "Failed to read zip entry: boom",
+            "Failed to read rar entry: boom",
+            "Failed to open rar archive: boom",
+            "Failed to read entry: invalid password",
+            "something else entirely",
+        ];
+        for sentence in sentences {
+            let message = archive_extract_error_message(sentence);
+            assert!(
+                !message.chars().any(|letter| letter.is_ascii_alphabetic()),
+                "the message still carries English letters: {message}"
+            );
+        }
+        assert_eq!(
+            archive_extract_error_message("Failed to write 'C:/tmp/out/notes.txt': boom"),
+            "文件写入目标文件夹失败，请检查权限或磁盘空间。"
+        );
+        assert_eq!(
+            archive_extract_error_message("Unsafe archive entry path: ../evil.txt"),
+            "这个归档包含无法安全写出的条目，已停止解压。"
+        );
+        assert_eq!(
+            archive_extract_error_message("Archive file not found: C:/tmp/sample.zip"),
+            "找不到这个归档文件。"
+        );
+        assert_eq!(
+            archive_extract_error_message("Failed to read rar entry: boom"),
+            "这个归档条目无法读取，可能已损坏。"
+        );
+        assert_eq!(
+            archive_extract_error_message("something else entirely"),
+            "解压失败，请检查目标文件夹的权限和磁盘空间。"
+        );
+    }
 
 
     // Batch 141: the address bar suggests the sub folders of the current
@@ -9531,4 +11452,100 @@ mod tests {
         assert_eq!(rows[1].detail.as_str(), "2.0 KB");
         assert!(!rows[1].is_dir);
     }
+
+    // Batch 193: the online update section of the about card.
+
+    #[test]
+    fn external_links_are_limited_to_the_project_own_sites() {
+        assert!(is_allowed_external_url("https://github.com/kizemo/FluxFile"));
+        assert!(is_allowed_external_url("https://github.com/kizemo/FluxFile/issues/"));
+        assert!(is_allowed_external_url(
+            "https://github.com/kizemo/FluxFile/releases/tag/v5.2.0"
+        ));
+        assert!(is_allowed_external_url("https://www.aiec.fun"));
+        // The release page of the version manifest carries a path.
+        assert!(is_allowed_external_url("https://www.aiec.fun/fluxfile/"));
+        assert!(!is_allowed_external_url("https://www.aiec.fun.evil.example/"));
+        assert!(!is_allowed_external_url("https://github.com/kizemo/FluxFileEvil"));
+        assert!(!is_allowed_external_url("http://github.com/kizemo/FluxFile"));
+        assert!(!is_allowed_external_url("https://example.com/"));
+    }
+
+    #[test]
+    fn update_status_text_reports_both_outcomes() {
+        let up_to_date = crate::app_updater::UpdateCheckResult {
+            update_available: false,
+            latest_version: "5.1.4".into(),
+            release_url: String::new(),
+            installer_download_url: None,
+            installer_file_name: None,
+            notes: None,
+            pub_date: None,
+            sha256: None,
+            source: "aiec.fun".into(),
+        };
+        assert_eq!(update_status_text(&up_to_date, "5.1.4"), "已是最新版本（5.1.4）");
+
+        let newer = crate::app_updater::UpdateCheckResult {
+            update_available: true,
+            latest_version: "5.2.0".into(),
+            release_url: "https://www.aiec.fun/fluxfile/".into(),
+            installer_download_url: Some("https://www.aiec.fun/fluxfile/FluxFile_5.2.0_x64-setup.exe".into()),
+            installer_file_name: Some("FluxFile_5.2.0_x64-setup.exe".into()),
+            notes: Some("**Summary:** something new".into()),
+            pub_date: Some("2026-12-28T00:00:00Z".into()),
+            sha256: Some("abc".into()),
+            source: "GitHub".into(),
+        };
+        assert_eq!(update_status_text(&newer, "5.1.4"), "发现新版本 5.2.0（来源 GitHub）");
+    }
+
+    #[test]
+    fn update_notes_preview_is_short_and_never_splits_a_character() {
+        assert_eq!(update_notes_preview(None), "");
+        assert_eq!(update_notes_preview(Some("   ")), "");
+        assert_eq!(update_notes_preview(Some("短说明")), "短说明");
+        let long = "字".repeat(UPDATE_NOTES_PREVIEW_CHARS + 50);
+        let preview = update_notes_preview(Some(long.as_str()));
+        assert_eq!(preview.chars().count(), UPDATE_NOTES_PREVIEW_CHARS + 1);
+        assert!(preview.ends_with('…'));
+    }
+
+    // Batch 201: the password dialog classifies the password failures of the
+    // archive backend and shows a Chinese sentence for the wrong password.
+
+    #[test]
+    fn archive_password_errors_are_classified_and_speak_chinese() {
+        assert_eq!(
+            archive_password_error_kind("__ARCHIVE_PASSWORD_REQUIRED__"),
+            Some(PasswordErrorKind::Required)
+        );
+        assert_eq!(
+            archive_password_error_kind("__ARCHIVE_WRONG_PASSWORD__"),
+            Some(PasswordErrorKind::Wrong)
+        );
+        assert_eq!(
+            archive_password_error_kind("Failed to read entry: provided password is incorrect"),
+            Some(PasswordErrorKind::Wrong)
+        );
+        assert_eq!(
+            archive_password_error_kind("maybe incorrect password"),
+            Some(PasswordErrorKind::Wrong)
+        );
+        assert_eq!(
+            archive_password_error_kind(
+                "Failed to read entry: unsupported Zip archive: Password required to decrypt file"
+            ),
+            Some(PasswordErrorKind::Required)
+        );
+        assert_eq!(
+            archive_password_error_kind("Failed to write 'x': denied"),
+            None
+        );
+
+        let wrong = "密码不正确，请重新输入。";
+        assert!(!wrong.chars().any(|letter| letter.is_ascii_alphabetic()));
+        assert_eq!(archive_password_error_kind(wrong), None);
+    }
+
 }

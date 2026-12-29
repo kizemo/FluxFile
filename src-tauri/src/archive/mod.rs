@@ -9,6 +9,8 @@ pub mod extract;
 pub mod extract_selection;
 pub mod formats;
 pub mod jobs;
+pub mod preview;
+pub mod write;
 
 pub use extract::{
     extract_zip_to_directory, is_safe_archive_relative_path, shared_root_directory,

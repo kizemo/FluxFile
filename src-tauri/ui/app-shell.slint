@@ -41,6 +41,7 @@ import { RemotePage } from "components/remote-page.slint";
 import { SearchPage } from "components/search-page.slint";
 import { ChangelogPage } from "components/changelog-page.slint";
 import { ArchivePage } from "components/archive-page.slint";
+import { ArchivePasswordDialog } from "components/archive-password-dialog.slint";
 import { ExtensionPage } from "components/extension-page.slint";
 import { RemoteConnectionForm } from "components/remote-connection-form.slint";
 import { RemoteDeleteConfirm } from "components/remote-delete-confirm.slint";
@@ -162,6 +163,12 @@ export component AppShell inherits Window {
     // ---- settings page: about and user data cards (batch 124) ----
     in property <string> app-version-label: "";
     in property <string> user-data-dir: "";
+    // ---- settings page: online update section (batch 193) ----
+    in property <string> update-status-label: "";
+    in property <string> update-notes-label: "";
+    in property <string> update-release-url: "";
+    in property <bool> update-available: false;
+    in property <bool> update-checking: false;
 
     // ---- settings page: storage card (batch 127) ----
     in-out property <bool> focus-on-drive-connected: true;
@@ -332,6 +339,32 @@ export component AppShell inherits Window {
     in property <int> archive-count: 0;
     in property <string> archive-name: "";
     in property <string> archive-location: "/";
+    // Batch 195: the read only text preview of a file inside the archive.
+    in property <bool> archive-preview-visible: false;
+    in property <string> archive-preview-title: "";
+    in property <string> archive-preview-subtitle: "";
+    in property <string> archive-preview-body: "";
+    in property <string> archive-preview-note: "";
+    // Batch 198: the paging of the archive preview body.
+    in property <int> archive-preview-page: 0;
+    in property <int> archive-preview-page-count: 1;
+    in property <string> archive-preview-page-label: "";
+    // Batch 196: the overwrite confirmation of the archive page.
+    in property <bool> archive-extract-confirm-visible: false;
+    in property <string> archive-extract-confirm-text: "";
+    // Batch 204: the selected archive row and the delete confirmation of the
+    // archive page.
+    in-out property <int> archive-selected-index: -1;
+    in-out property <bool> archive-delete-open: false;
+    in-out property <string> archive-delete-name: "";
+    in-out property <bool> archive-delete-is-dir: false;
+    // Batch 201: the password dialog of an encrypted archive.
+    in-out property <bool> password-dialog-visible: false;
+    in-out property <string> password-dialog-input: "";
+    in property <string> password-dialog-title: "输入密码";
+    in property <string> password-dialog-message: "";
+    in property <string> password-dialog-error: "";
+    in property <string> password-dialog-confirm-label: "确定";
     // Batch 192: the read only extension detail page.
     in property <string> extension-name: "";
     in property <string> extension-id: "";
@@ -420,10 +453,32 @@ export component AppShell inherits Window {
     callback archive-back();
     callback archive-up();
     callback archive-entry-open(int);
+    // Batch 195: the preview panel of the archive page was closed.
+    callback archive-preview-close();
+    // Batch 198: turn to another page of the preview body.
+    callback archive-preview-page-set(int);
+    // Batch 196: the write actions of the archive page.
+    callback archive-entry-select(int);
+    callback archive-extract-to-dialog();
+    callback archive-extract-same-folder();
+    callback archive-extract-confirm-accept();
+    callback archive-extract-confirm-cancel();
+    // Batch 204: the rename and delete actions of an archive entry.
+    callback archive-entry-rename();
+    callback archive-entry-delete();
+    // Batch 205: create a new folder inside the archive.
+    callback archive-entry-new-folder();
+    callback archive-delete-confirmed();
+    callback archive-delete-cancelled();
+    // Batch 201: the password dialog of an encrypted archive.
+    callback password-dialog-confirm(string);
+    callback password-dialog-cancel();
     // Batch 192: the read only extension detail page.
     callback extension-selected(string);
     callback extension-back();
     callback copy-version-info();
+    // Batch 193: the about card asks for an update check.
+    callback check-for-update();
     // The storage card of the settings page (batch 127).
     callback focus-on-drive-toggled(bool);
     callback open-autoplay();
@@ -683,6 +738,11 @@ export component AppShell inherits Window {
                 shortcut-clear-selection-enabled <=> root.kb-clear-selection-enabled;
                 app-version-label: root.app-version-label;
                 user-data-dir: root.user-data-dir;
+                update-status-label: root.update-status-label;
+                update-notes-label: root.update-notes-label;
+                update-release-url: root.update-release-url;
+                update-available: root.update-available;
+                update-checking: root.update-checking;
                 focus-on-drive-connected <=> root.focus-on-drive-connected;
                 thumbnail-cache-label: root.thumbnail-cache-label;
                 default-directory-label: root.default-directory-label;
@@ -751,6 +811,9 @@ export component AppShell inherits Window {
                 }
                 copy-version-info() => {
                     root.copy-version-info();
+                }
+                check-for-update() => {
+                    root.check-for-update();
                 }
                 focus-on-drive-toggled(value) => {
                     root.focus-on-drive-toggled(value);
@@ -926,6 +989,17 @@ export component AppShell inherits Window {
                 archive-location: root.archive-location;
                 entries: root.archive-rows;
                 entry-count: root.archive-count;
+                preview-visible: root.archive-preview-visible;
+                preview-title: root.archive-preview-title;
+                preview-subtitle: root.archive-preview-subtitle;
+                preview-body: root.archive-preview-body;
+                preview-note: root.archive-preview-note;
+                preview-page: root.archive-preview-page;
+                preview-page-count: root.archive-preview-page-count;
+                preview-page-label: root.archive-preview-page-label;
+                extract-confirm-visible: root.archive-extract-confirm-visible;
+                extract-confirm-text: root.archive-extract-confirm-text;
+                selected-index <=> root.archive-selected-index;
 
                 back() => {
                     root.archive-back();
@@ -935,6 +1009,36 @@ export component AppShell inherits Window {
                 }
                 entry-open(index) => {
                     root.archive-entry-open(index);
+                }
+                preview-close() => {
+                    root.archive-preview-close();
+                }
+                preview-page-set(page) => {
+                    root.archive-preview-page-set(page);
+                }
+                entry-select(index) => {
+                    root.archive-entry-select(index);
+                }
+                extract-to-dialog() => {
+                    root.archive-extract-to-dialog();
+                }
+                extract-same-folder() => {
+                    root.archive-extract-same-folder();
+                }
+                extract-confirm-accept() => {
+                    root.archive-extract-confirm-accept();
+                }
+                extract-confirm-cancel() => {
+                    root.archive-extract-confirm-cancel();
+                }
+                entry-rename() => {
+                    root.archive-entry-rename();
+                }
+                entry-delete() => {
+                    root.archive-entry-delete();
+                }
+                entry-new-folder() => {
+                    root.archive-entry-new-folder();
                 }
             }
 
@@ -1575,6 +1679,28 @@ export component AppShell inherits Window {
             }
         }
 
+        // Batch 201: the password dialog of an encrypted archive.
+        ArchivePasswordDialog {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            visible: root.password-dialog-visible;
+            password-text <=> root.password-dialog-input;
+            dialog-title: root.password-dialog-title;
+            dialog-message: root.password-dialog-message;
+            error-text: root.password-dialog-error;
+            confirm-label: root.password-dialog-confirm-label;
+
+            dialog-confirm(password) => {
+                root.password-dialog-confirm(password);
+            }
+            dialog-cancel() => {
+                root.password-dialog-visible = false;
+                root.password-dialog-cancel();
+            }
+        }
+
         // Batch 155: the form of a remote connection. It lives in the window
         // layer, like the modal dialog, so its scrim covers the whole window
         // and the panel floats above it.
@@ -1717,6 +1843,30 @@ export component AppShell inherits Window {
             }
         }
 
+        // Batch 204: the confirmation before an entry is deleted from the
+        // archive itself.
+        RemoteDeleteConfirm {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            visible: root.archive-delete-open;
+            target-name: root.archive-delete-name;
+            panel-title: "删除归档条目";
+            question: root.archive-delete-is-dir
+                ? "确定要删除文件夹「" + root.archive-delete-name + "」及其中全部内容吗？删除后无法恢复。"
+                : "确定要删除「" + root.archive-delete-name + "」吗？删除后无法恢复。";
+            confirm-label: "删除";
+
+            delete-confirmed() => {
+                root.archive-delete-confirmed();
+            }
+            delete-cancelled() => {
+                root.archive-delete-open = false;
+                root.archive-delete-cancelled();
+            }
+        }
+
         // Batch 158: the conflict dialog of a running transfer. A click on
         // the scrim (or Escape) cancels the whole transfer.
         RemoteConflictDialog {
@@ -1846,6 +1996,12 @@ export component AppShell inherits Window {
             if (root.local-delete-open && event.text == Key.Escape) {
                 root.local-delete-open = false;
                 root.local-delete-cancelled();
+                return accept;
+            }
+            // Batch 204: Escape closes the archive entry delete confirmation.
+            if (root.archive-delete-open && event.text == Key.Escape) {
+                root.archive-delete-open = false;
+                root.archive-delete-cancelled();
                 return accept;
             }
             // Batch 165: Escape closes the network drive mount dialog first.
@@ -1992,6 +2148,13 @@ export component AppShell inherits Window {
             shortcut-scope.focus();
         }
     }
+    // Batch 201: the password dialog owns the keyboard focus while it is
+    // open; hand it back to the shortcut scope once it closes.
+    changed password-dialog-visible => {
+        if (!root.password-dialog-visible) {
+            shortcut-scope.focus();
+        }
+    }
     changed remote-form-open => {
         if (!root.remote-form-open) {
             shortcut-scope.focus();
@@ -2039,6 +2202,11 @@ export component AppShell inherits Window {
     }
     changed local-delete-open => {
         if (root.local-delete-open) {
+            shortcut-scope.focus();
+        }
+    }
+    changed archive-delete-open => {
+        if (root.archive-delete-open) {
             shortcut-scope.focus();
         }
     }

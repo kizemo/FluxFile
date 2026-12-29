@@ -20,8 +20,8 @@ use std::path::{Path, PathBuf};
 use crate::utils::normalize_path;
 
 use super::browse::{
-    build_archive_path, collect_archive_descendants, parse_archive_path,
-    read_archive_entry_bytes, stat_archive_entry,
+    build_archive_path, collect_archive_descendants_with_password, parse_archive_path,
+    read_archive_entry_bytes_with_password, stat_archive_entry_with_password,
 };
 use super::jobs::ProgressSink;
 
@@ -55,6 +55,7 @@ fn safe_relative_path(inner: &str) -> Result<PathBuf, String> {
 fn collect_selection_files(
     archive_path: &str,
     inner_paths: &[String],
+    password: Option<&str>,
 ) -> Result<Vec<(String, u64)>, String> {
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut files: Vec<(String, u64)> = Vec::new();
@@ -71,13 +72,14 @@ fn collect_selection_files(
             continue;
         }
 
-        let stat = stat_archive_entry(&built)?;
+        let stat = stat_archive_entry_with_password(&built, password)?;
 
         if stat.is_dir {
-            let hits = collect_archive_descendants(
+            let hits = collect_archive_descendants_with_password(
                 &built,
                 MAX_DESCENDANT_DEPTH,
                 MAX_DESCENDANT_ENTRIES,
+                password,
             )?;
             for hit in hits {
                 if !hit.is_file {
@@ -105,6 +107,24 @@ pub fn extract_archive_selection_to_directory(
     destination_dir: &Path,
     sink: Option<&ProgressSink>,
 ) -> Result<usize, String> {
+    extract_archive_selection_to_directory_with_password(
+        archive_path,
+        inner_paths,
+        destination_dir,
+        sink,
+        None,
+    )
+}
+
+/// Batch 201: `extract_archive_selection_to_directory` with the password of
+/// an encrypted zip / 7z / rar archive.
+pub fn extract_archive_selection_to_directory_with_password(
+    archive_path: &str,
+    inner_paths: &[String],
+    destination_dir: &Path,
+    sink: Option<&ProgressSink>,
+    password: Option<&str>,
+) -> Result<usize, String> {
     let archive = normalize_path(archive_path.trim())
         .trim_end_matches('/')
         .to_string();
@@ -113,7 +133,7 @@ pub fn extract_archive_selection_to_directory(
         return Err(format!("Archive file not found: {}", archive));
     }
 
-    let files = collect_selection_files(&archive, inner_paths)?;
+    let files = collect_selection_files(&archive, inner_paths, password)?;
     let total = files.len();
 
     fs::create_dir_all(destination_dir)
@@ -127,7 +147,7 @@ pub fn extract_archive_selection_to_directory(
         let relative = safe_relative_path(inner)?;
         let output_path = destination_dir.join(&relative);
         let entry_protocol_path = build_archive_path(&archive, inner);
-        let data = read_archive_entry_bytes(&entry_protocol_path, None)?;
+        let data = read_archive_entry_bytes_with_password(&entry_protocol_path, None, password)?;
 
         if data.truncated {
             return Err(format!("Archive entry was truncated while reading: {}", inner));
@@ -148,6 +168,99 @@ pub fn extract_archive_selection_to_directory(
     }
 
     Ok(total)
+}
+
+/// Batch 196: what an extraction would write into the target folder.
+///
+/// The plan is computed **before** anything is written, so the shell can ask
+/// the user whether the files that already exist may be overwritten.
+#[derive(Clone, Debug, Default)]
+pub struct ExtractionPlan {
+    /// The inner paths of the files the extraction writes.
+    pub files: Vec<String>,
+    /// The inner paths whose target file already exists in the destination.
+    pub collisions: Vec<String>,
+}
+
+/// Batch 196: the files of a whole archive as inner paths (relative to the
+/// archive root). The listing is format independent: it goes through the same
+/// reader as the archive browser, so zip / tar / 7z / rar all work.
+pub fn archive_file_inner_paths(archive_path: &str) -> Result<Vec<String>, String> {
+    archive_file_inner_paths_with_password(archive_path, None)
+}
+
+/// Batch 201: `archive_file_inner_paths` with the password of an encrypted
+/// header archive (7z / rar).
+pub fn archive_file_inner_paths_with_password(
+    archive_path: &str,
+    password: Option<&str>,
+) -> Result<Vec<String>, String> {
+    let archive = normalize_path(archive_path.trim())
+        .trim_end_matches('/')
+        .to_string();
+
+    if !Path::new(&archive).is_file() {
+        return Err(format!("Archive file not found: {}", archive));
+    }
+
+    let hits = collect_archive_descendants_with_password(
+        &archive,
+        MAX_DESCENDANT_DEPTH,
+        MAX_DESCENDANT_ENTRIES,
+        password,
+    )?;
+
+    let mut files: Vec<String> = Vec::new();
+    for hit in hits {
+        if !hit.is_file {
+            continue;
+        }
+        let Some(parsed) = parse_archive_path(&hit.path) else {
+            continue;
+        };
+        if parsed.inner_path.is_empty() {
+            continue;
+        }
+        if !files.contains(&parsed.inner_path) {
+            files.push(parsed.inner_path);
+        }
+    }
+    files.sort();
+
+    Ok(files)
+}
+
+/// Batch 196: works out which files an extraction would write and which of
+/// them already exist in the target folder. Nothing is written here.
+pub fn plan_archive_extraction(
+    archive_path: &str,
+    inner_paths: &[String],
+    destination_dir: &Path,
+) -> Result<ExtractionPlan, String> {
+    plan_archive_extraction_with_password(archive_path, inner_paths, destination_dir, None)
+}
+
+/// Batch 201: `plan_archive_extraction` with the password of an encrypted
+/// header archive (7z / rar).
+pub fn plan_archive_extraction_with_password(
+    archive_path: &str,
+    inner_paths: &[String],
+    destination_dir: &Path,
+    password: Option<&str>,
+) -> Result<ExtractionPlan, String> {
+    let files = collect_selection_files(archive_path, inner_paths, password)?;
+    let mut plan = ExtractionPlan::default();
+
+    for (inner, _size) in files {
+        let relative = safe_relative_path(&inner)?;
+        let target = destination_dir.join(&relative);
+        if target.exists() {
+            plan.collisions.push(inner.clone());
+        }
+        plan.files.push(inner);
+    }
+
+    Ok(plan)
 }
 
 #[cfg(test)]
@@ -214,5 +327,195 @@ mod tests {
             safe_relative_path("docs/readme.txt").unwrap(),
             PathBuf::from("docs").join("readme.txt")
         );
+    }
+
+    // Batch 196: the plan tells the shell which files an extraction writes
+    // and which of them would overwrite an existing file.
+
+    #[test]
+    fn lists_the_files_of_a_whole_archive() {
+        let dir = tempfile::tempdir().unwrap();
+        let zip_path = build_fixture_zip(&dir);
+
+        let files = archive_file_inner_paths(&zip_path).unwrap();
+
+        assert_eq!(
+            files,
+            vec![
+                "docs/inner/guide.txt".to_string(),
+                "docs/readme.txt".to_string(),
+                "root.txt".to_string(),
+                "skip.txt".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn plans_the_files_and_the_collisions() {
+        let dir = tempfile::tempdir().unwrap();
+        let zip_path = build_fixture_zip(&dir);
+        let destination = dir.path().join("out");
+
+        let selection = vec!["docs".to_string(), "root.txt".to_string()];
+        let plan = plan_archive_extraction(&zip_path, &selection, &destination).unwrap();
+        assert_eq!(plan.files.len(), 3);
+        assert!(plan.collisions.is_empty());
+
+        extract_archive_selection_to_directory(&zip_path, &selection, &destination, None).unwrap();
+
+        let plan = plan_archive_extraction(&zip_path, &selection, &destination).unwrap();
+        assert_eq!(plan.files.len(), 3);
+        assert_eq!(plan.collisions.len(), 3);
+    }
+
+    // Batch 203: extraction of the four encrypted archive kinds the password
+    // chain covers. The right password writes the member files; a missing or
+    // wrong password writes nothing and fails.
+
+    fn assert_password_extraction(
+        archive: &str,
+        destination: &Path,
+        expected: &[(&str, &[u8])],
+    ) {
+        let files = archive_file_inner_paths_with_password(archive, Some("fluxfile202"))
+            .unwrap();
+        let mut expected_names: Vec<String> = expected
+            .iter()
+            .map(|(name, _)| (*name).to_string())
+            .collect();
+        expected_names.sort();
+        assert_eq!(files, expected_names);
+
+        assert!(extract_archive_selection_to_directory_with_password(
+            archive, &files, destination, None, None
+        )
+        .is_err());
+        assert!(extract_archive_selection_to_directory_with_password(
+            archive,
+            &files,
+            destination,
+            None,
+            Some("wrongpass")
+        )
+        .is_err());
+        for (name, _) in expected {
+            assert!(!destination.join(name).exists(), "written without password: {name}");
+        }
+
+        let count = extract_archive_selection_to_directory_with_password(
+            archive,
+            &files,
+            destination,
+            None,
+            Some("fluxfile202"),
+        )
+        .unwrap();
+        assert_eq!(count, expected.len());
+        for (name, content) in expected {
+            assert_eq!(fs::read(destination.join(name)).unwrap(), *content, "file: {name}");
+        }
+
+        let plan = plan_archive_extraction_with_password(
+            archive,
+            &files,
+            destination,
+            Some("fluxfile202"),
+        )
+        .unwrap();
+        assert_eq!(plan.files, expected_names);
+        assert_eq!(plan.collisions.len(), expected.len());
+    }
+
+    #[test]
+    fn extracts_zipcrypto_archive_with_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let archive_path = dir.path().join("zipcrypto.zip");
+        let expected: &[(&str, &[u8])] = &[
+            ("docs/readme.txt", b"zipcrypto readme 203\n"),
+            ("top.txt", b"zipcrypto top 203\n"),
+        ];
+        crate::archive::formats::tests::build_zipcrypto_zip_fixture(
+            &archive_path,
+            &[("docs/readme.txt", expected[0].1), ("top.txt", expected[1].1)],
+            "fluxfile202",
+        );
+        let archive = archive_path.to_string_lossy().replace('\\', "/");
+
+        // Plaintext headers: the listing needs no password.
+        assert_eq!(
+            archive_file_inner_paths_with_password(&archive, None).unwrap(),
+            vec!["docs/readme.txt".to_string(), "top.txt".to_string()]
+        );
+
+        assert_password_extraction(&archive, &dir.path().join("out"), expected);
+    }
+
+    #[test]
+    fn extracts_sevenz_encrypted_header_archive_with_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let archive_path = dir.path().join("header-locked.7z");
+        let expected: &[(&str, &[u8])] = &[
+            ("docs/readme.txt", b"sevenz header readme 203\n"),
+            ("top.txt", b"sevenz header top 203\n"),
+        ];
+        crate::archive::formats::tests::build_7z_encrypted_fixture(
+            &archive_path,
+            &[("docs/readme.txt", expected[0].1), ("top.txt", expected[1].1)],
+            "fluxfile202",
+            true,
+        );
+        let archive = archive_path.to_string_lossy().replace('\\', "/");
+
+        // Encrypted header: even the listing needs the password.
+        assert!(archive_file_inner_paths_with_password(&archive, None).is_err());
+
+        assert_password_extraction(&archive, &dir.path().join("out"), expected);
+    }
+
+    #[test]
+    fn extracts_sevenz_encrypted_data_archive_with_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let archive_path = dir.path().join("data-locked.7z");
+        let expected: &[(&str, &[u8])] = &[
+            ("docs/readme.txt", b"sevenz data readme 203\n"),
+            ("top.txt", b"sevenz data top 203\n"),
+        ];
+        crate::archive::formats::tests::build_7z_encrypted_fixture(
+            &archive_path,
+            &[("docs/readme.txt", expected[0].1), ("top.txt", expected[1].1)],
+            "fluxfile202",
+            false,
+        );
+        let archive = archive_path.to_string_lossy().replace('\\', "/");
+
+        assert_eq!(
+            archive_file_inner_paths_with_password(&archive, None).unwrap(),
+            vec!["docs/readme.txt".to_string(), "top.txt".to_string()]
+        );
+
+        assert_password_extraction(&archive, &dir.path().join("out"), expected);
+    }
+
+    #[test]
+    fn extracts_rar5_encrypted_member_archive_with_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let archive_path = dir.path().join("member-locked.rar");
+        let expected: &[(&str, &[u8])] = &[
+            ("docs/readme.txt", b"rar5 encrypted readme 203 lines\n"),
+            ("top.txt", b"rar5 top 203 ok\n"),
+        ];
+        let bytes = crate::archive::formats::tests::build_rar5_encrypted_fixture(
+            &[("docs/readme.txt", expected[0].1), ("top.txt", expected[1].1)],
+            "fluxfile202",
+        );
+        fs::write(&archive_path, bytes).unwrap();
+        let archive = archive_path.to_string_lossy().replace('\\', "/");
+
+        assert_eq!(
+            archive_file_inner_paths_with_password(&archive, None).unwrap(),
+            vec!["docs/readme.txt".to_string(), "top.txt".to_string()]
+        );
+
+        assert_password_extraction(&archive, &dir.path().join("out"), expected);
     }
 }

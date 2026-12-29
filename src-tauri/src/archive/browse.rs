@@ -52,6 +52,13 @@ pub use super::formats::BROWSABLE_ARCHIVE_SUFFIXES;
 const ARCHIVE_ERROR_BROWSE_UNSUPPORTED: &str =
     "__ARCHIVE_BROWSE_UNSUPPORTED__";
 
+/// Batch 201: marker the shell matches to know that the archive needs a
+/// password (the encrypted header of 7z / rar, or an encrypted entry of a
+/// zip). The English backend wording never reaches the screen.
+pub const ARCHIVE_ERROR_PASSWORD_REQUIRED: &str = "__ARCHIVE_PASSWORD_REQUIRED__";
+
+use super::jobs::ARCHIVE_ERROR_WRONG_PASSWORD;
+
 /// 解析后的归档路径。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArchivePath {
@@ -161,7 +168,8 @@ pub fn is_archive_location_path(path: &str) -> bool {
 }
 
 /// 把内部路径归一并切成安全段；遇到 `.` / `..` / 非法段返回 `None`。
-fn split_inner_segments(inner_path: &str) -> Option<Vec<String>> {
+/// Batch 204: 归档写操作（`archive::write`）复用同一套段规则。
+pub(crate) fn split_inner_segments(inner_path: &str) -> Option<Vec<String>> {
     let normalized = inner_path.replace('\\', "/");
     let mut segments = Vec::new();
 
@@ -306,7 +314,8 @@ struct DecodedZipEntry {
     modified_ms: u64,
 }
 
-fn decode_entry_name(raw: &[u8], detected_encoding: Option<&str>) -> Option<String> {
+/// Batch 204: 归档写操作（`archive::write`）复用同一套文件名解码。
+pub(crate) fn decode_entry_name(raw: &[u8], detected_encoding: Option<&str>) -> Option<String> {
     if let Ok(utf8) = std::str::from_utf8(raw) {
         return Some(utf8.to_string());
     }
@@ -392,7 +401,11 @@ fn collect_zip_entries(archive_path: &Path) -> Result<Vec<ListedEntry>, String> 
     let mut non_utf8_samples: Vec<Vec<u8>> = Vec::new();
 
     for index in 0..archive.len() {
-        let entry = match archive.by_index(index) {
+        // Batch 201: the listing reads only the metadata of the central
+        // directory. `by_index` refuses an encrypted entry with
+        // PASSWORD_REQUIRED, while the names of a zip are never encrypted,
+        // so `by_index_raw` keeps an AES zip browsable without a password.
+        let entry = match archive.by_index_raw(index) {
             Ok(entry) => entry,
             Err(error) => {
                 return Err(format!("Failed to read entry: {}", error));
@@ -457,13 +470,89 @@ fn open_archive_file(archive_path: &Path) -> Result<fs::File, String> {
         .map_err(|error| format!("Failed to open archive: {}: {}", archive_path.display(), error))
 }
 
+/// Batch 201: 把 7z 的密码相关错误变成可识别的标记（其余原样返回）。
+fn sevenz_password_marker(
+    error: &sevenz_rust2::Error,
+    has_password: bool,
+) -> Option<&'static str> {
+    use sevenz_rust2::Error;
+    match error {
+        Error::PasswordRequired => Some(ARCHIVE_ERROR_PASSWORD_REQUIRED),
+        Error::MaybeBadPassword(_) => Some(ARCHIVE_ERROR_WRONG_PASSWORD),
+        other => {
+            let text = other.to_string().to_ascii_lowercase();
+            if text.contains("password") {
+                if has_password {
+                    Some(ARCHIVE_ERROR_WRONG_PASSWORD)
+                } else {
+                    Some(ARCHIVE_ERROR_PASSWORD_REQUIRED)
+                }
+            } else if has_password
+                && (text.contains("failed to skip 7z entry")
+                    || text.contains("failed to read archive entry"))
+            {
+                // Batch 202: a 7z archive whose header is plaintext and whose
+                // data is encrypted only checks the password while the entry
+                // stream is decoded. A wrong key turns the compressed bytes
+                // into garbage and the decoder fails with an IO error instead
+                // of MaybeBadPassword, so the caller sees it as a wrong key.
+                Some(ARCHIVE_ERROR_WRONG_PASSWORD)
+            } else {
+                None
+            }
+        }
+    }
+}
+
+/// Batch 201: 把 rar 的密码相关错误变成可识别的标记。
+fn rar_password_marker(error: &unrar_rs::RarError, has_password: bool) -> Option<&'static str> {
+    use unrar_rs::RarError;
+    match error {
+        RarError::InvalidPassword | RarError::WrongPassword { .. } => {
+            Some(ARCHIVE_ERROR_WRONG_PASSWORD)
+        }
+        RarError::EncryptedArchive | RarError::EncryptedMember { .. } => {
+            if has_password {
+                Some(ARCHIVE_ERROR_WRONG_PASSWORD)
+            } else {
+                Some(ARCHIVE_ERROR_PASSWORD_REQUIRED)
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Batch 201: 把 zip 的密码相关错误变成可识别的标记。
+fn zip_password_marker(error: &zip::result::ZipError) -> Option<&'static str> {
+    use zip::result::ZipError;
+    match error {
+        ZipError::UnsupportedArchive(message) if message.contains("Password required") => {
+            Some(ARCHIVE_ERROR_PASSWORD_REQUIRED)
+        }
+        ZipError::InvalidPassword => Some(ARCHIVE_ERROR_WRONG_PASSWORD),
+        _ => None,
+    }
+}
+
 /// 7z 只读元数据：`ArchiveReader::open` 解析头信息，`archive().files` 直接给出条目表，
 /// 不解压数据流。加密头（无密码无法读取文件表）会在这里报错。
-fn collect_sevenz_entries(archive_path: &Path) -> Result<Vec<ListedEntry>, String> {
+fn collect_sevenz_entries(
+    archive_path: &Path,
+    password: Option<&str>,
+) -> Result<Vec<ListedEntry>, String> {
     use sevenz_rust2::{ArchiveReader, Password};
 
-    let reader = ArchiveReader::open(archive_path, Password::empty())
-        .map_err(|error| format!("Failed to open 7z archive: {}", error))?;
+    let reader_password = match password {
+        Some(text) => Password::from(text),
+        None => Password::empty(),
+    };
+    let reader = ArchiveReader::open(archive_path, reader_password).map_err(|error| {
+        if let Some(marker) = sevenz_password_marker(&error, password.is_some()) {
+            marker.to_string()
+        } else {
+            format!("Failed to open 7z archive: {}", error)
+        }
+    })?;
 
     Ok(reader
         .archive()
@@ -484,12 +573,24 @@ fn collect_sevenz_entries(archive_path: &Path) -> Result<Vec<ListedEntry>, Strin
 
 /// rar 只读元数据：`RarArchive::open` 走 header-only 解析，`indexed_member_infos`
 /// 给出文件名 / 原始大小 / 时间。加密头会在这里报错。
-fn collect_rar_entries(archive_path: &Path) -> Result<Vec<ListedEntry>, String> {
+fn collect_rar_entries(
+    archive_path: &Path,
+    password: Option<&str>,
+) -> Result<Vec<ListedEntry>, String> {
     use unrar_rs::RarArchive;
 
     let file = open_archive_file(archive_path)?;
-    let archive = RarArchive::open(file)
-        .map_err(|error| format!("Failed to open rar archive: {}", error))?;
+    let archive = match password {
+        Some(text) => RarArchive::open_with_password(file, text),
+        None => RarArchive::open(file),
+    }
+    .map_err(|error| {
+        if let Some(marker) = rar_password_marker(&error, password.is_some()) {
+            marker.to_string()
+        } else {
+            format!("Failed to open rar archive: {}", error)
+        }
+    })?;
 
     Ok(archive
         .indexed_member_infos()
@@ -515,7 +616,10 @@ fn archive_browse_unsupported_error(archive_path: &Path) -> String {
     )
 }
 
-fn build_archive_tree(archive_path: &Path) -> Result<(TreeDir, fs::Metadata), String> {
+fn build_archive_tree(
+    archive_path: &Path,
+    password: Option<&str>,
+) -> Result<(TreeDir, fs::Metadata), String> {
     let format = ArchiveFormat::detect_from_path(archive_path);
     if !is_browsable_format(format.as_ref()) {
         return Err(archive_browse_unsupported_error(archive_path));
@@ -544,8 +648,8 @@ fn build_archive_tree(archive_path: &Path) -> Result<(TreeDir, fs::Metadata), St
             let decoder = xz2::read::XzDecoder::new(open_archive_file(archive_path)?);
             collect_tar_entries(decoder)?
         }
-        Some(ArchiveFormat::SevenZ) => collect_sevenz_entries(archive_path)?,
-        Some(ArchiveFormat::Rar) => collect_rar_entries(archive_path)?,
+        Some(ArchiveFormat::SevenZ) => collect_sevenz_entries(archive_path, password)?,
+        Some(ArchiveFormat::Rar) => collect_rar_entries(archive_path, password)?,
         _ => unreachable!("non-browsable formats are rejected above"),
     };
 
@@ -623,6 +727,7 @@ fn read_zip_entry(
     archive_path: &Path,
     inner_path: &str,
     max_bytes: Option<usize>,
+    password: Option<&str>,
 ) -> Result<ArchiveEntryBytes, String> {
     let file = fs::File::open(archive_path)
         .map_err(|error| format!("Failed to open archive: {}", error))?;
@@ -633,8 +738,11 @@ fn read_zip_entry(
     let mut non_utf8_samples: Vec<Vec<u8>> = Vec::new();
 
     for index in 0..archive.len() {
+        // Batch 201: the entry table needs only the central directory
+        // metadata; `by_index` would refuse an encrypted entry before the
+        // password is known.
         let entry = archive
-            .by_index(index)
+            .by_index_raw(index)
             .map_err(|error| format!("Failed to read entry: {}", error))?;
         let raw_name = entry.name_raw().to_vec();
         if std::str::from_utf8(&raw_name).is_err() {
@@ -670,10 +778,29 @@ fn read_zip_entry(
         ));
     };
 
-    let mut entry = archive
-        .by_index(index)
-        .map_err(|error| format!("Failed to read entry: {}", error))?;
-    read_limited_bytes(&mut entry, max_bytes)
+    // Batch 201: an encrypted entry is opened with the password the shell
+    // collected; without one the zip layer reports PASSWORD_REQUIRED.
+    let mut entry = match password {
+        Some(password) => archive.by_index_decrypt(index, password.as_bytes()),
+        None => archive.by_index(index),
+    }
+    .map_err(|error| {
+        if let Some(marker) = zip_password_marker(&error) {
+            marker.to_string()
+        } else {
+            format!("Failed to read entry: {}", error)
+        }
+    })?;
+    read_limited_bytes(&mut entry, max_bytes).map_err(|message| {
+        // The AES password check happens when the reader is built; the
+        // ZipCrypto check can surface later as a read failure.
+        let lower = message.to_ascii_lowercase();
+        if lower.contains("password is incorrect") || lower.contains("invalid checksum") {
+            ARCHIVE_ERROR_WRONG_PASSWORD.to_string()
+        } else {
+            message
+        }
+    })
 }
 
 fn read_tar_entry<R: Read>(
@@ -706,11 +833,21 @@ fn read_sevenz_entry(
     archive_path: &Path,
     inner_path: &str,
     max_bytes: Option<usize>,
+    password: Option<&str>,
 ) -> Result<ArchiveEntryBytes, String> {
     use sevenz_rust2::{ArchiveReader, Password};
 
-    let mut reader = ArchiveReader::open(archive_path, Password::empty())
-        .map_err(|error| format!("Failed to open 7z archive: {}", error))?;
+    let reader_password = match password {
+        Some(text) => Password::from(text),
+        None => Password::empty(),
+    };
+    let mut reader = ArchiveReader::open(archive_path, reader_password).map_err(|error| {
+        if let Some(marker) = sevenz_password_marker(&error, password.is_some()) {
+            marker.to_string()
+        } else {
+            format!("Failed to open 7z archive: {}", error)
+        }
+    })?;
 
     let mut found: Option<ArchiveEntryBytes> = None;
 
@@ -734,7 +871,13 @@ fn read_sevenz_entry(
             found = Some(bytes);
             Ok(false)
         })
-        .map_err(|error| format!("Failed to read 7z archive: {}", error))?;
+        .map_err(|error| {
+            if let Some(marker) = sevenz_password_marker(&error, password.is_some()) {
+                marker.to_string()
+            } else {
+                format!("Failed to read 7z archive: {}", error)
+            }
+        })?;
 
     found.ok_or_else(|| {
         format!(
@@ -748,12 +891,22 @@ fn read_rar_entry(
     archive_path: &Path,
     inner_path: &str,
     max_bytes: Option<usize>,
+    password: Option<&str>,
 ) -> Result<ArchiveEntryBytes, String> {
     use unrar_rs::{ExtractOptions, RarArchive};
 
     let file = open_archive_file(archive_path)?;
-    let mut archive = RarArchive::open(file)
-        .map_err(|error| format!("Failed to open rar archive: {}", error))?;
+    let mut archive = match password {
+        Some(text) => RarArchive::open_with_password(file, text),
+        None => RarArchive::open(file),
+    }
+    .map_err(|error| {
+        if let Some(marker) = rar_password_marker(&error, password.is_some()) {
+            marker.to_string()
+        } else {
+            format!("Failed to open rar archive: {}", error)
+        }
+    })?;
 
     let mut target_index = None;
     let member_count = archive.member_names().len();
@@ -776,10 +929,17 @@ fn read_rar_entry(
         ));
     };
 
-    let options = ExtractOptions::default();
+    let mut options = ExtractOptions::default();
+    options.password = password.map(|text| text.to_string());
     let member = archive
         .extract_member(index, &options, None)
-        .map_err(|error| format!("Failed to read rar archive: {}", error))?;
+        .map_err(|error| {
+            if let Some(marker) = rar_password_marker(&error, password.is_some()) {
+                marker.to_string()
+            } else {
+                format!("Failed to read rar archive: {}", error)
+            }
+        })?;
     let mut bytes = member
         .into_bytes()
         .map_err(|error| format!("Failed to read rar entry: {}", error))?;
@@ -810,6 +970,16 @@ pub fn read_archive_entry_bytes(
     path: &str,
     max_bytes: Option<usize>,
 ) -> Result<ArchiveEntryBytes, String> {
+    read_archive_entry_bytes_with_password(path, max_bytes, None)
+}
+
+/// Batch 201: `read_archive_entry_bytes` with the password of an encrypted
+/// zip / 7z / rar archive. `password = None` keeps the old behaviour.
+pub fn read_archive_entry_bytes_with_password(
+    path: &str,
+    max_bytes: Option<usize>,
+    password: Option<&str>,
+) -> Result<ArchiveEntryBytes, String> {
     let parsed = parse_archive_read_target(path)
         .ok_or_else(|| format!("Invalid archive path: {}", path))?;
 
@@ -827,7 +997,7 @@ pub fn read_archive_entry_bytes(
     let not_found = || format!("Path does not exist in archive: {}", path);
 
     match format {
-        Some(ArchiveFormat::Zip) => read_zip_entry(archive_path, inner_path, max_bytes),
+        Some(ArchiveFormat::Zip) => read_zip_entry(archive_path, inner_path, max_bytes, password),
         Some(ArchiveFormat::Tar) => {
             let file = open_archive_file(archive_path)?;
             read_tar_entry(file, path, inner_path, max_bytes)
@@ -844,8 +1014,10 @@ pub fn read_archive_entry_bytes(
             let decoder = xz2::read::XzDecoder::new(open_archive_file(archive_path)?);
             read_tar_entry(decoder, path, inner_path, max_bytes)
         }
-        Some(ArchiveFormat::SevenZ) => read_sevenz_entry(archive_path, inner_path, max_bytes),
-        Some(ArchiveFormat::Rar) => read_rar_entry(archive_path, inner_path, max_bytes),
+        Some(ArchiveFormat::SevenZ) => {
+            read_sevenz_entry(archive_path, inner_path, max_bytes, password)
+        }
+        Some(ArchiveFormat::Rar) => read_rar_entry(archive_path, inner_path, max_bytes, password),
         _ => Err(not_found()),
     }
 }
@@ -1191,10 +1363,21 @@ pub fn read_archive_dir(
     include_hidden: bool,
     include_item_counts: bool,
 ) -> Result<DirContents, String> {
+    read_archive_dir_with_password(path, include_hidden, include_item_counts, None)
+}
+
+/// Batch 201: `read_archive_dir` with the password of an encrypted header
+/// archive (7z / rar).
+pub fn read_archive_dir_with_password(
+    path: &str,
+    include_hidden: bool,
+    include_item_counts: bool,
+    password: Option<&str>,
+) -> Result<DirContents, String> {
     let parsed = parse_archive_read_target(path)
         .ok_or_else(|| format!("Invalid archive path: {}", path))?;
     let archive_path = Path::new(&parsed.archive_path);
-    let (root, metadata) = build_archive_tree(archive_path)?;
+    let (root, metadata) = build_archive_tree(archive_path, password)?;
 
     let segments = split_inner_segments(&parsed.inner_path)
         .ok_or_else(|| format!("Invalid archive path: {}", path))?;
@@ -1331,9 +1514,20 @@ pub fn collect_archive_descendants(
     max_depth: u32,
     cap: usize,
 ) -> Result<Vec<ArchiveSearchHit>, String> {
+    collect_archive_descendants_with_password(path, max_depth, cap, None)
+}
+
+/// Batch 201: `collect_archive_descendants` with the password of an
+/// encrypted header archive (7z / rar).
+pub fn collect_archive_descendants_with_password(
+    path: &str,
+    max_depth: u32,
+    cap: usize,
+    password: Option<&str>,
+) -> Result<Vec<ArchiveSearchHit>, String> {
     let parsed = parse_archive_read_target(path)
         .ok_or_else(|| format!("Invalid archive path: {}", path))?;
-    let (root, metadata) = build_archive_tree(Path::new(&parsed.archive_path))?;
+    let (root, metadata) = build_archive_tree(Path::new(&parsed.archive_path), password)?;
     let segments = split_inner_segments(&parsed.inner_path)
         .ok_or_else(|| format!("Invalid archive path: {}", path))?;
     let directory = find_dir(&root, &segments)
@@ -1375,7 +1569,7 @@ fn accumulate_archive_dir_size(dir: &TreeDir, size: &mut u64, file_count: &mut u
 pub fn calculate_archive_dir_size(path: &str) -> Result<(u64, u64, u64), String> {
     let parsed = parse_archive_read_target(path)
         .ok_or_else(|| format!("Invalid archive path: {}", path))?;
-    let (root, _metadata) = build_archive_tree(Path::new(&parsed.archive_path))?;
+    let (root, _metadata) = build_archive_tree(Path::new(&parsed.archive_path), None)?;
     let segments = split_inner_segments(&parsed.inner_path)
         .ok_or_else(|| format!("Invalid archive path: {}", path))?;
     let directory = find_dir(&root, &segments)
@@ -1390,10 +1584,19 @@ pub fn calculate_archive_dir_size(path: &str) -> Result<(u64, u64, u64), String>
 
 /// 取归档路径对应条目的 `DirEntry`（根是归档文件本身的目录视图）。
 pub fn stat_archive_entry(path: &str) -> Result<DirEntry, String> {
+    stat_archive_entry_with_password(path, None)
+}
+
+/// Batch 201: `stat_archive_entry` with the password of an encrypted header
+/// archive (7z / rar).
+pub fn stat_archive_entry_with_password(
+    path: &str,
+    password: Option<&str>,
+) -> Result<DirEntry, String> {
     let parsed = parse_archive_read_target(path)
         .ok_or_else(|| format!("Invalid archive path: {}", path))?;
     let archive_path = Path::new(&parsed.archive_path);
-    let (root, metadata) = build_archive_tree(archive_path)?;
+    let (root, metadata) = build_archive_tree(archive_path, password)?;
 
     if parsed.inner_path.is_empty() {
         return Ok(archive_entry_from_metadata(&parsed.archive_path, &metadata));
@@ -2048,5 +2251,213 @@ mod tests {
         assert!(!stale.exists());
         assert!(kept.exists());
         assert!(loose_file.exists());
+    }
+
+    // Batch 201: an AES zip is listed without a password, asks for one when
+    // an entry is read, rejects a wrong one and opens with the right one.
+
+    #[test]
+    fn encrypted_zip_lists_without_password_and_reads_with_the_right_one() {
+        let temp = tempfile::tempdir().unwrap();
+        let zip_path = temp.path().join("locked.zip");
+        let mut writer = ZipWriter::new(fs::File::create(&zip_path).unwrap());
+        let options = SimpleFileOptions::default()
+            .with_aes_encryption(zip::AesMode::Aes256, "secret-201");
+        writer.start_file("secret.txt", options).unwrap();
+        writer.write_all(b"top secret").unwrap();
+        writer.finish().unwrap();
+
+        let normalized = zip_path.to_string_lossy().replace('\\', "/");
+        let root = build_archive_path(&normalized, "");
+        let contents = read_archive_dir(&root, true, true).unwrap();
+        let names: Vec<&str> = contents.entries.iter().map(|entry| entry.name.as_str()).collect();
+        assert!(names.contains(&"secret.txt"), "listing: {names:?}");
+
+        let entry = build_archive_path(&normalized, "secret.txt");
+        assert_eq!(
+            read_archive_entry_bytes(&entry, None).unwrap_err(),
+            ARCHIVE_ERROR_PASSWORD_REQUIRED
+        );
+        assert_eq!(
+            read_archive_entry_bytes_with_password(&entry, None, Some("wrong")).unwrap_err(),
+            ARCHIVE_ERROR_WRONG_PASSWORD
+        );
+        let bytes = read_archive_entry_bytes_with_password(&entry, None, Some("secret-201")).unwrap();
+        assert_eq!(bytes.bytes, b"top secret");
+    }
+
+    // Batch 201: writes the AES-256 zip fixture of the acceptance rounds when
+    // SFM_AES_ZIP_FIXTURE_OUT names the output file. Without the variable the
+    // test is a no-op, so the normal run stays untouched.
+    #[test]
+    fn emit_aes_zip_fixture_when_env_is_set() {
+        let Some(out) = std::env::var_os("SFM_AES_ZIP_FIXTURE_OUT") else {
+            return;
+        };
+        let out_path = PathBuf::from(out);
+        let password =
+            std::env::var("SFM_AES_ZIP_FIXTURE_PASSWORD").unwrap_or_else(|_| "fluxfile201".to_string());
+        let mut writer = ZipWriter::new(fs::File::create(&out_path).unwrap());
+        let make_options =
+            || SimpleFileOptions::default().with_aes_encryption(zip::AesMode::Aes256, password.as_str());
+        writer.add_directory("docs/", make_options()).unwrap();
+        writer.start_file("docs/readme.txt", make_options()).unwrap();
+        writer.write_all(b"encrypted readme 201\n").unwrap();
+        writer.start_file("top.txt", make_options()).unwrap();
+        writer.write_all(b"top secret 201\n").unwrap();
+        writer.finish().unwrap();
+        assert!(out_path.exists());
+    }
+
+    // Batch 202: legacy ZipCrypto zip — listing needs no password, reading
+    // asks for one, rejects a wrong one and opens with the right one.
+
+    #[test]
+    fn zipcrypto_zip_lists_without_password_and_reads_with_the_right_one() {
+        let temp = tempfile::tempdir().unwrap();
+        let zip_path = temp.path().join("zipcrypto.zip");
+        crate::archive::formats::tests::build_zipcrypto_zip_fixture(
+            &zip_path,
+            &[
+                ("docs/readme.txt", b"zipcrypto readme 202\n"),
+                ("top.txt", b"zipcrypto top 202\n"),
+            ],
+            "fluxfile202",
+        );
+
+        let normalized = zip_path.to_string_lossy().replace('\\', "/");
+        let root = build_archive_path(&normalized, "");
+        let contents = read_archive_dir(&root, true, true).unwrap();
+        let names: Vec<&str> = contents.entries.iter().map(|entry| entry.name.as_str()).collect();
+        assert!(names.contains(&"docs"), "listing: {names:?}");
+        assert!(names.contains(&"top.txt"), "listing: {names:?}");
+
+        let entry = build_archive_path(&normalized, "top.txt");
+        assert_eq!(
+            read_archive_entry_bytes(&entry, None).unwrap_err(),
+            ARCHIVE_ERROR_PASSWORD_REQUIRED
+        );
+        assert_eq!(
+            read_archive_entry_bytes_with_password(&entry, None, Some("wrong")).unwrap_err(),
+            ARCHIVE_ERROR_WRONG_PASSWORD
+        );
+        let bytes =
+            read_archive_entry_bytes_with_password(&entry, None, Some("fluxfile202")).unwrap();
+        assert_eq!(bytes.bytes, b"zipcrypto top 202\n");
+    }
+
+    // Batch 202: 7z with an encrypted header — even the listing asks for a
+    // password, rejects a wrong one and lists/reads with the right one.
+
+    #[test]
+    fn encrypted_header_sevenz_requires_password_to_list_and_reads_with_the_right_one() {
+        let temp = tempfile::tempdir().unwrap();
+        let archive_path = temp.path().join("header-locked.7z");
+        crate::archive::formats::tests::build_7z_encrypted_fixture(
+            &archive_path,
+            &[
+                ("docs/readme.txt", b"sevenz header readme 202\n"),
+                ("top.txt", b"sevenz header top 202\n"),
+            ],
+            "fluxfile202",
+            true,
+        );
+
+        let normalized = archive_path.to_string_lossy().replace('\\', "/");
+        let root = build_archive_path(&normalized, "");
+        assert_eq!(
+            read_archive_dir(&root, true, true).unwrap_err(),
+            ARCHIVE_ERROR_PASSWORD_REQUIRED
+        );
+        assert_eq!(
+            read_archive_dir_with_password(&root, true, true, Some("wrong")).unwrap_err(),
+            ARCHIVE_ERROR_WRONG_PASSWORD
+        );
+
+        let contents =
+            read_archive_dir_with_password(&root, true, true, Some("fluxfile202")).unwrap();
+        let names: Vec<&str> = contents.entries.iter().map(|entry| entry.name.as_str()).collect();
+        assert!(names.contains(&"docs"), "listing: {names:?}");
+        assert!(names.contains(&"top.txt"), "listing: {names:?}");
+
+        let entry = build_archive_path(&normalized, "top.txt");
+        let bytes =
+            read_archive_entry_bytes_with_password(&entry, None, Some("fluxfile202")).unwrap();
+        assert_eq!(bytes.bytes, b"sevenz header top 202\n");
+    }
+
+    // Batch 202: 7z with plaintext header and encrypted data — listing works
+    // without a password, reading asks for one and checks it.
+
+    #[test]
+    fn encrypted_data_sevenz_lists_without_password_and_reads_with_the_right_one() {
+        let temp = tempfile::tempdir().unwrap();
+        let archive_path = temp.path().join("data-locked.7z");
+        crate::archive::formats::tests::build_7z_encrypted_fixture(
+            &archive_path,
+            &[
+                ("docs/readme.txt", b"sevenz data readme 202\n"),
+                ("top.txt", b"sevenz data top 202\n"),
+            ],
+            "fluxfile202",
+            false,
+        );
+
+        let normalized = archive_path.to_string_lossy().replace('\\', "/");
+        let root = build_archive_path(&normalized, "");
+        let contents = read_archive_dir(&root, true, true).unwrap();
+        let names: Vec<&str> = contents.entries.iter().map(|entry| entry.name.as_str()).collect();
+        assert!(names.contains(&"docs"), "listing: {names:?}");
+        assert!(names.contains(&"top.txt"), "listing: {names:?}");
+
+        let entry = build_archive_path(&normalized, "top.txt");
+        assert_eq!(
+            read_archive_entry_bytes(&entry, None).unwrap_err(),
+            ARCHIVE_ERROR_PASSWORD_REQUIRED
+        );
+        assert_eq!(
+            read_archive_entry_bytes_with_password(&entry, None, Some("wrong")).unwrap_err(),
+            ARCHIVE_ERROR_WRONG_PASSWORD
+        );
+        let bytes =
+            read_archive_entry_bytes_with_password(&entry, None, Some("fluxfile202")).unwrap();
+        assert_eq!(bytes.bytes, b"sevenz data top 202\n");
+    }
+
+    // Batch 202: RAR5 with member-level encryption — listing works without a
+    // password, reading asks for one, rejects a wrong one and opens the right one.
+
+    #[test]
+    fn encrypted_member_rar_lists_without_password_and_reads_with_the_right_one() {
+        let temp = tempfile::tempdir().unwrap();
+        let archive_path = temp.path().join("member-locked.rar");
+        let bytes = crate::archive::formats::tests::build_rar5_encrypted_fixture(
+            &[
+                ("docs/readme.txt", b"rar5 encrypted readme 202 lines\n"),
+                ("top.txt", b"rar5 top 202 ok\n"),
+            ],
+            "fluxfile202",
+        );
+        fs::write(&archive_path, bytes).unwrap();
+
+        let normalized = archive_path.to_string_lossy().replace('\\', "/");
+        let root = build_archive_path(&normalized, "");
+        let contents = read_archive_dir(&root, true, true).unwrap();
+        let names: Vec<&str> = contents.entries.iter().map(|entry| entry.name.as_str()).collect();
+        assert!(names.contains(&"docs"), "listing: {names:?}");
+        assert!(names.contains(&"top.txt"), "listing: {names:?}");
+
+        let entry = build_archive_path(&normalized, "top.txt");
+        assert_eq!(
+            read_archive_entry_bytes(&entry, None).unwrap_err(),
+            ARCHIVE_ERROR_PASSWORD_REQUIRED
+        );
+        assert_eq!(
+            read_archive_entry_bytes_with_password(&entry, None, Some("wrong")).unwrap_err(),
+            ARCHIVE_ERROR_WRONG_PASSWORD
+        );
+        let bytes =
+            read_archive_entry_bytes_with_password(&entry, None, Some("fluxfile202")).unwrap();
+        assert_eq!(bytes.bytes, b"rar5 top 202 ok\n");
     }
 }

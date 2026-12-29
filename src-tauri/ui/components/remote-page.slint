@@ -90,6 +90,48 @@ export component RemotePage inherits Rectangle {
     // a line at the bottom of the card.
     property <int> visible-rows: 8;
 
+    // Batch 194: double click detection. The native shell measures the two
+    // clicks itself instead of relying on the Slint `double-clicked`
+    // signal: a second click on the same row inside 400ms activates the
+    // entry. The two timers alternate so every click restarts the window.
+    property <int> click-window: 0;
+    property <int> last-click-index: -1;
+    property <string> last-click-path: "";
+    click-window-a := Timer {
+        interval: 400ms;
+        running: root.click-window == 1;
+        triggered => {
+            if (root.click-window == 1) {
+                root.click-window = 0;
+                root.last-click-index = -1;
+                root.last-click-path = "";
+            }
+        }
+    }
+    click-window-b := Timer {
+        interval: 400ms;
+        running: root.click-window == 2;
+        triggered => {
+            if (root.click-window == 2) {
+                root.click-window = 0;
+                root.last-click-index = -1;
+                root.last-click-path = "";
+            }
+        }
+    }
+    function handle-row-click(index: int, path: string) {
+        if (root.click-window != 0 && root.last-click-index == index && root.last-click-path == path) {
+            root.click-window = 0;
+            root.last-click-index = -1;
+            root.last-click-path = "";
+            root.entry-activated(path);
+        } else {
+            root.last-click-index = index;
+            root.last-click-path = path;
+            root.click-window = root.click-window == 1 ? 2 : 1;
+        }
+    }
+
     property <length> connections-card-height: root.card-padding * 2 + root.card-title-height
         + (root.connection-count > 0
             ? root.connection-count * root.row-height + (root.connection-count - 1) * root.row-gap
@@ -530,10 +572,11 @@ export component RemotePage inherits Rectangle {
             file-area := TouchArea {
                 mouse-cursor: pointer;
                 clicked => {
+                    // Batch 194: the selection is reported first, then the
+                    // click window decides whether this click is the second
+                    // half of a double click.
                     root.entry-selected(file.path);
-                }
-                double-clicked => {
-                    root.entry-activated(file.path);
+                    root.handle-row-click(i, file.path);
                 }
             }
         }

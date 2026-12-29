@@ -140,6 +140,14 @@ export component SettingsPage inherits Rectangle {
     // and the user data directory and passes them in as text.
     in property <string> app-version-label: "";
     in property <string> user-data-dir: "";
+    // Batch 193: the online update section of the about card. The shell owns
+    // the state (it runs the check); the page only renders the result and
+    // reports the request.
+    in property <string> update-status-label: "";
+    in property <string> update-notes-label: "";
+    in property <string> update-release-url: "";
+    in property <bool> update-available: false;
+    in property <bool> update-checking: false;
     // Storage card (batch 127): the shell owns the switch state.
     in-out property <bool> focus-on-drive-connected: true;
     // Storage card (batch 128): thumbnail cache totals shown as text.
@@ -207,6 +215,8 @@ export component SettingsPage inherits Rectangle {
     // Batch 190: the changelog button opens the read only changelog page.
     callback open-changelog();
     callback copy-version-info();
+    // Batch 193: the about card asks the shell to run an update check.
+    callback check-for-update();
     callback focus-on-drive-toggled(bool);
     callback open-autoplay();
     callback clear-thumbnail-cache();
@@ -1152,7 +1162,7 @@ export component SettingsPage inherits Rectangle {
         x: 224px;
         y: 77px;
         width: root.width - 248px;
-        height: 304px;
+        height: 452px;
         visible: root.category == "about";
         border-radius: Theme.radius;
         background: Theme.palette.surface-settings-card;
@@ -1272,6 +1282,89 @@ export component SettingsPage inherits Rectangle {
             pressed => {
                 root.copy-version-info();
             }
+        }
+
+        // ---- about: online update (batch 193) ----
+        // The shell runs the check in a background thread and writes the
+        // result back into the four properties below. The status line always
+        // carries the outcome (idle / running / up to date / found / failed),
+        // so the user never clicks into a dead end.
+        Rectangle {
+            x: 20px;
+            y: 300px;
+            width: parent.width - 40px;
+            height: 1px;
+            background: Theme.palette.border-subtle;
+        }
+
+        Text {
+            x: 20px;
+            y: 312px;
+            text: "在线更新";
+            font-size: 13px;
+            font-weight: 500;
+            color: Theme.palette.foreground;
+        }
+
+        Text {
+            x: 20px;
+            y: 336px;
+            width: parent.width - 40px;
+            height: 16px;
+            text: root.update-status-label;
+            font-size: 12px;
+            color: Theme.palette.muted-foreground;
+            overflow: elide;
+        }
+
+        ActionButton {
+            x: 20px;
+            y: 360px;
+            width: 132px;
+            height: 32px;
+            button-label: root.update-checking ? "检查中…" : "检查更新";
+
+            pressed => {
+                root.check-for-update();
+            }
+        }
+
+        ActionButton {
+            x: 164px;
+            y: 360px;
+            width: 132px;
+            height: 32px;
+            button-label: "查看发布页";
+            visible: root.update-available;
+
+            pressed => {
+                root.open-link(root.update-release-url);
+            }
+        }
+
+        ActionButton {
+            x: 308px;
+            y: 360px;
+            width: 132px;
+            height: 32px;
+            button-label: "查看更新说明";
+            visible: root.update-available;
+
+            pressed => {
+                root.open-changelog();
+            }
+        }
+
+        Text {
+            x: 20px;
+            y: 404px;
+            width: parent.width - 40px;
+            height: 40px;
+            text: root.update-notes-label;
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+            wrap: word-wrap;
+            visible: root.update-notes-label != "";
         }
     }
 

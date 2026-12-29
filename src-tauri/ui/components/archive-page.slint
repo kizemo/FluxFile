@@ -4,14 +4,26 @@
 //
 // Archive browser page (batch 191): a read only listing of the entries inside
 // an archive. The archive name, the inner location and the badge sit on the
-// top bar; the list below opens folders and reports files. The page owns no
-// state; the Rust side reads the archive.
+// top bar; the list below opens folders and reports files.
+//
+// Batch 195: the rows follow the "single click selects, double click opens"
+// rule of the remote page, and a double click on a file opens the read only
+// text preview panel on the right hand side.
+//
+// Batch 204: the selected entry can be renamed or deleted inside the archive
+// itself (zip and tar family). The top bar exposes both actions.
+//
+// Batch 205: a new folder can be created in the archive folder being shown;
+// the top bar adds "新建目录" in front of rename and delete.
 
 import { Theme } from "../theme.slint";
 import { ArchiveRow } from "../models.slint";
 
 component PageButton inherits Rectangle {
     in property <string> button-label: "";
+    // Batch 198: a button that cannot be used right now (the first page has
+    // no previous one).
+    in property <bool> button-enabled: true;
     callback pressed();
 
     border-radius: Theme.radius-sm;
@@ -29,15 +41,17 @@ component PageButton inherits Rectangle {
         text: root.button-label;
         font-size: 12px;
         font-weight: 500;
-        color: Theme.palette.foreground;
+        color: root.button-enabled ? Theme.palette.foreground : Theme.palette.muted-foreground;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
 
     button-touch := TouchArea {
-        mouse-cursor: pointer;
+        mouse-cursor: root.button-enabled ? pointer : default;
         clicked => {
-            root.pressed();
+            if (root.button-enabled) {
+                root.pressed();
+            }
         }
     }
 }
@@ -48,19 +62,105 @@ export component ArchivePage inherits Rectangle {
     in property <[ArchiveRow]> entries;
     in property <int> entry-count: 0;
 
+    // Batch 195: the row that is selected. A single click only selects, the
+    // double click opens the entry.
+    in-out property <int> selected-index: -1;
+
+    // Batch 195: the read only text preview of a file inside the archive.
+    in property <bool> preview-visible: false;
+    in property <string> preview-title: "";
+    in property <string> preview-subtitle: "";
+    in property <string> preview-body: "";
+    in property <string> preview-note: "";
+
+    // Batch 198: the paging of the preview body.
+    in property <int> preview-page: 0;
+    in property <int> preview-page-count: 1;
+    in property <string> preview-page-label: "";
+
+    // Batch 196: the confirmation that asks whether files with the same name
+    // may be overwritten in the target folder.
+    in property <bool> extract-confirm-visible: false;
+    in property <string> extract-confirm-text: "";
+
     callback back();
     callback up();
     callback entry-open(int);
+    callback preview-close();
+    // Batch 198: turn to another page of the preview body.
+    callback preview-page-set(int);
+    // Batch 196: the write actions of the page.
+    callback entry-select(int);
+    callback extract-to-dialog();
+    callback extract-same-folder();
+    callback extract-confirm-accept();
+    callback extract-confirm-cancel();
+    // Batch 204: rename and delete the selected entry inside the archive.
+    callback entry-rename();
+    callback entry-delete();
+    // Batch 205: create a new folder in the archive folder being shown.
+    callback entry-new-folder();
 
     property <length> row-height: 44px;
     property <length> header-height: 48px;
     property <length> button-width: 72px;
     property <length> button-height: 32px;
+    property <length> preview-width: root.width * 0.62 > 640px ? 640px : root.width * 0.62;
+    // Batch 198: the height of the paging bar of the preview body. It is zero
+    // when there is only one page, so the body keeps its place.
+    property <length> preview-page-bar-height: root.preview-page-count > 1 ? 36px : 0px;
+
+    // Batch 195: double click detection. The native shell measures the two
+    // clicks itself instead of relying on the Slint `double-clicked` signal:
+    // a second click on the same row inside 400ms activates the entry. The
+    // two timers alternate so every click restarts the window.
+    property <int> click-window: 0;
+    property <int> last-click-index: -1;
+    property <string> last-click-path: "";
+    click-window-a := Timer {
+        interval: 400ms;
+        running: root.click-window == 1;
+        triggered => {
+            if (root.click-window == 1) {
+                root.click-window = 0;
+                root.last-click-index = -1;
+                root.last-click-path = "";
+            }
+        }
+    }
+    click-window-b := Timer {
+        interval: 400ms;
+        running: root.click-window == 2;
+        triggered => {
+            if (root.click-window == 2) {
+                root.click-window = 0;
+                root.last-click-index = -1;
+                root.last-click-path = "";
+            }
+        }
+    }
+    function handle-row-click(index: int, path: string, is-dir: bool) {
+        if (root.click-window != 0 && root.last-click-index == index && root.last-click-path == path) {
+            root.click-window = 0;
+            root.last-click-index = -1;
+            root.last-click-path = "";
+            // Leaving the row of a folder drops the selection, the listing
+            // below changes anyway.
+            if (is-dir) {
+                root.selected-index = -1;
+            }
+            root.entry-open(index);
+        } else {
+            root.last-click-index = index;
+            root.last-click-path = path;
+            root.click-window = root.click-window == 1 ? 2 : 1;
+        }
+    }
 
     background: Theme.palette.background-3;
 
-    // Top bar: back / up buttons, archive name, inner location and the read
-    // only badge.
+    // Top bar: back / up buttons, archive name, inner location and the
+    // archive badge.
     Rectangle {
         x: 0;
         y: 0;
@@ -103,7 +203,7 @@ export component ArchivePage inherits Rectangle {
         Text {
             x: 16px + root.button-width * 2 + 24px;
             y: 6px;
-            width: parent.width - 16px - root.button-width * 2 - 24px - 100px;
+            width: parent.width - 16px - root.button-width * 2 - 24px - 548px;
             height: 20px;
             text: root.archive-name;
             font-size: 13px;
@@ -116,13 +216,79 @@ export component ArchivePage inherits Rectangle {
         Text {
             x: 16px + root.button-width * 2 + 24px;
             y: 26px;
-            width: parent.width - 16px - root.button-width * 2 - 24px - 100px;
+            width: parent.width - 16px - root.button-width * 2 - 24px - 548px;
             height: 16px;
             text: root.archive-location;
             font-size: 11px;
             color: Theme.palette.muted-foreground;
             vertical-alignment: center;
             overflow: elide;
+        }
+
+        // Batch 196: the two write actions of the page. They sit on the right
+        // of the top bar, in front of the archive badge.
+        // Batch 204: rename and delete act on the selected row.
+        // Batch 205: create a folder in the archive folder being shown.
+        PageButton {
+            x: parent.width - 532px;
+            y: 8px;
+            width: 80px;
+            height: root.button-height;
+            button-label: "新建目录";
+
+            pressed => {
+                root.entry-new-folder();
+            }
+        }
+
+        PageButton {
+            x: parent.width - 444px;
+            y: 8px;
+            width: 64px;
+            height: root.button-height;
+            button-label: "重命名";
+            button-enabled: root.selected-index >= 0;
+
+            pressed => {
+                root.entry-rename();
+            }
+        }
+
+        PageButton {
+            x: parent.width - 372px;
+            y: 8px;
+            width: 64px;
+            height: root.button-height;
+            button-label: "删除";
+            button-enabled: root.selected-index >= 0;
+
+            pressed => {
+                root.entry-delete();
+            }
+        }
+
+        PageButton {
+            x: parent.width - 300px;
+            y: 8px;
+            width: 112px;
+            height: root.button-height;
+            button-label: "解压到同名文件夹";
+
+            pressed => {
+                root.extract-same-folder();
+            }
+        }
+
+        PageButton {
+            x: parent.width - 180px;
+            y: 8px;
+            width: 88px;
+            height: root.button-height;
+            button-label: "解压到…";
+
+            pressed => {
+                root.extract-to-dialog();
+            }
         }
 
         Rectangle {
@@ -140,7 +306,7 @@ export component ArchivePage inherits Rectangle {
                 y: 0;
                 width: parent.width;
                 height: parent.height;
-                text: "只读";
+                text: "归档";
                 font-size: 11px;
                 font-weight: 500;
                 color: Theme.palette.muted-foreground;
@@ -167,7 +333,7 @@ export component ArchivePage inherits Rectangle {
             height: root.row-height;
             background: row-touch.has-hover
                 ? Theme.palette.state-hover
-                : transparent;
+                : (i == root.selected-index ? Theme.palette.state-selected : transparent);
 
             Rectangle {
                 x: 16px;
@@ -210,7 +376,9 @@ export component ArchivePage inherits Rectangle {
                 height: parent.height;
                 mouse-cursor: pointer;
                 clicked => {
-                    root.entry-open(i);
+                    root.selected-index = i;
+                    root.entry-select(i);
+                    root.handle-row-click(i, row.path, row.is-dir);
                 }
             }
         }
@@ -233,6 +401,205 @@ export component ArchivePage inherits Rectangle {
             color: Theme.palette.muted-foreground;
             horizontal-alignment: center;
             vertical-alignment: center;
+        }
+    }
+
+    // Batch 195: the read only preview of the selected file. It covers the
+    // right hand side of the listing; the listing stays visible on the left.
+    if root.preview-visible : Rectangle {
+        x: root.width - root.preview-width;
+        y: root.header-height;
+        width: root.preview-width;
+        height: root.height - root.header-height;
+        background: Theme.palette.surface-panel;
+
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: 1px;
+            height: parent.height;
+            background: Theme.palette.border-subtle;
+        }
+
+        Text {
+            x: 16px;
+            y: 10px;
+            width: parent.width - 16px - root.button-width - 24px;
+            height: 20px;
+            text: root.preview-title;
+            font-size: 13px;
+            font-weight: 600;
+            color: Theme.palette.foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Text {
+            x: 16px;
+            y: 30px;
+            width: parent.width - 16px - root.button-width - 24px;
+            height: 16px;
+            text: root.preview-subtitle;
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        PageButton {
+            x: parent.width - 16px - root.button-width;
+            y: 10px;
+            width: root.button-width;
+            height: root.button-height;
+            button-label: "关闭";
+
+            pressed => {
+                root.preview-close();
+            }
+        }
+
+        // Batch 198: the paging bar of the preview body. It sits right
+        // below the title, because the bottom of the drawer may fall into the
+        // area the window cuts off.
+        if root.preview-page-count > 1 : Rectangle {
+            x: 0;
+            y: root.header-height;
+            width: parent.width;
+            height: root.preview-page-bar-height;
+            background: Theme.palette.surface-panel;
+
+            Rectangle {
+                x: 0;
+                y: parent.height - 1px;
+                width: parent.width;
+                height: 1px;
+                background: Theme.palette.border-subtle;
+            }
+
+            PageButton {
+                x: 16px;
+                y: 4px;
+                width: root.button-width;
+                height: 28px;
+                button-label: "上一页";
+                button-enabled: root.preview-page > 0;
+
+                pressed => {
+                    root.preview-page-set(root.preview-page - 1);
+                }
+            }
+
+            PageButton {
+                x: parent.width - 16px - root.button-width;
+                y: 4px;
+                width: root.button-width;
+                height: 28px;
+                button-label: "下一页";
+                button-enabled: root.preview-page < root.preview-page-count - 1;
+
+                pressed => {
+                    root.preview-page-set(root.preview-page + 1);
+                }
+            }
+
+            Text {
+                x: 100px;
+                y: 0;
+                width: parent.width - 200px;
+                height: parent.height;
+                text: root.preview-page-label;
+                font-size: 11px;
+                color: Theme.palette.muted-foreground;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        Flickable {
+            x: 0;
+            y: root.header-height + root.preview-page-bar-height;
+            width: parent.width;
+            height: parent.height - root.header-height - 32px - root.preview-page-bar-height;
+            viewport-width: parent.width;
+            viewport-height: body-text.height;
+            interactive: body-text.height > self.height;
+
+            body-text := Text {
+                x: 16px;
+                y: 0;
+                width: parent.width - 32px;
+                text: root.preview-body;
+                font-size: 12px;
+                color: Theme.palette.foreground;
+                wrap: word-wrap;
+            }
+        }
+
+        Text {
+            x: 16px;
+            y: parent.height - 28px;
+            width: parent.width - 32px;
+            height: 18px;
+            text: root.preview-note;
+            font-size: 11px;
+            color: Theme.palette.muted-foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    // Batch 196: the overwrite confirmation. It sits at the bottom of the
+    // page and asks before files with the same name are replaced.
+    if root.extract-confirm-visible : Rectangle {
+        x: 0;
+        y: root.height - 56px;
+        width: root.width;
+        height: 56px;
+        background: Theme.palette.surface-panel;
+
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: 1px;
+            background: Theme.palette.border-subtle;
+        }
+
+        Text {
+            x: 16px;
+            y: 0;
+            width: parent.width - 16px - 88px - 88px - 24px;
+            height: parent.height;
+            text: root.extract-confirm-text;
+            font-size: 12px;
+            color: Theme.palette.foreground;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        PageButton {
+            x: parent.width - 16px - 88px - 8px - 88px;
+            y: 12px;
+            width: 88px;
+            height: root.button-height;
+            button-label: "取消";
+
+            pressed => {
+                root.extract-confirm-cancel();
+            }
+        }
+
+        PageButton {
+            x: parent.width - 16px - 88px;
+            y: 12px;
+            width: 88px;
+            height: root.button-height;
+            button-label: "覆盖";
+
+            pressed => {
+                root.extract-confirm-accept();
+            }
         }
     }
 }
