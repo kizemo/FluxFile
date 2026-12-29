@@ -17,7 +17,8 @@
 | 3.9.0 | 尚未提交 | 清单**已备好**（`manifests/.../3.9.0/`）；2026-11-01 实际提上去的是 **3.9.1**，这一版跳过 |
 | 3.9.1 | 已作废 | **清单已从 #467381 分支撤下**（2026-11-26）：版本号落后三个多月，改提 3.23.0 |
 | 3.14.0 | 尚未提交 | 清单**已备好**（`manifests/.../3.14.0/`，本地自检全绿）；**#467381 合并后直接提这一版** |
-| 3.23.0 | https://github.com/microsoft/winget-pkgs/pull/467381 | **仍 OPEN**（2026-11-26 复查）—— 校验流水线已过（`Azure-Pipeline-Passed` / `Validation-Completed`），**只差版主审批**；清单已由 3.9.1 换成 3.23.0（安装包 `Alpha_File_Manager_3.23.0_x64-setup.exe`，46,118,501 B，sha256 `35B221B3…FFA3840`） |
+| 3.23.0 | https://github.com/microsoft/winget-pkgs/pull/467381 | **已关闭（2026-12-29）** —— 该 PR 的清单早已换成 4.0.5 的**旧品牌**安装包，2026-11 起一直挂在 `Needs-Author-Feedback`；项目已更名 FluxFile，改由 5.1.4 的新包 ID 提交，本 PR 以「被新 PR 取代」为由关闭并留言说明 |
+| 5.1.4 | https://github.com/microsoft/winget-pkgs/pull/520486 | **已提交（2026-12-29）** —— 当前品牌 `kizemo.FluxFile` 的**首次**提交（上游此前没有 `manifests/k/kizemo/` 目录）；清单四文件：`kizemo.FluxFile.yaml` / `.installer.yaml` / `.locale.en-US.yaml` / `.locale.zh-CN.yaml`；`InstallerSha256` = `CA89E615EEF24D071C174F8536F3122CAAE43F7931F11799782E2820AFD89D4A`（52,450,940 B，与 GitHub release 资产、站点 `version.json`、本地安装包四方一致）；安装包未签名，已在 PR 正文如实写明 |
 
 目录结构与上游仓库一致：
 

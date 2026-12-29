@@ -10003,11 +10003,23 @@ mod tests {
         use std::io::Write as _;
 
         let bytes = build_implicit_tar_bytes();
-        if path.to_string_lossy().ends_with(".tar.gz") {
+        let name = path.to_string_lossy().to_string();
+        if name.ends_with(".tar.gz") {
             let mut encoder =
                 flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
             encoder.write_all(&bytes).expect("gzip body");
             std::fs::write(path, encoder.finish().expect("gzip finish")).expect("write fixture");
+        }
+        else if name.ends_with(".tar.bz2") {
+            let mut encoder =
+                bzip2::write::BzEncoder::new(Vec::new(), bzip2::Compression::default());
+            encoder.write_all(&bytes).expect("bzip2 body");
+            std::fs::write(path, encoder.finish().expect("bzip2 finish")).expect("write fixture");
+        }
+        else if name.ends_with(".tar.xz") {
+            let mut encoder = xz2::write::XzEncoder::new(Vec::new(), 6);
+            encoder.write_all(&bytes).expect("xz body");
+            std::fs::write(path, encoder.finish().expect("xz finish")).expect("write fixture");
         }
         else {
             std::fs::write(path, &bytes).expect("write fixture");
@@ -10016,8 +10028,15 @@ mod tests {
 
     fn read_tar_entry_names(path: &std::path::Path) -> Vec<String> {
         let file = std::fs::File::open(path).expect("tar file");
-        let reader: Box<dyn std::io::Read> = if path.to_string_lossy().ends_with(".tar.gz") {
+        let name = path.to_string_lossy().to_string();
+        let reader: Box<dyn std::io::Read> = if name.ends_with(".tar.gz") {
             Box::new(flate2::read::GzDecoder::new(file))
+        }
+        else if name.ends_with(".tar.bz2") {
+            Box::new(bzip2::read::BzDecoder::new(file))
+        }
+        else if name.ends_with(".tar.xz") {
+            Box::new(xz2::read::XzDecoder::new(file))
         }
         else {
             Box::new(file)
@@ -10033,7 +10052,7 @@ mod tests {
 
     #[test]
     fn deleting_the_last_entry_of_an_implicit_folder_falls_back_to_the_parent_in_tar_archives() {
-        for suffix in [".tar", ".tar.gz"] {
+        for suffix in [".tar", ".tar.gz", ".tar.bz2", ".tar.xz"] {
             let temp = tempfile::tempdir().expect("temp dir");
             let path = temp.path().join(format!("implicit{suffix}"));
             write_implicit_tar_fixture(&path);
@@ -10216,7 +10235,7 @@ mod tests {
 
     #[test]
     fn creating_and_deleting_a_folder_leaves_the_archive_untouched() {
-        for suffix in [".zip", ".tar", ".tar.gz"] {
+        for suffix in [".zip", ".tar", ".tar.gz", ".tar.bz2", ".tar.xz"] {
             let temp = tempfile::tempdir().expect("temp dir");
             let path = temp.path().join(format!("fixture{suffix}"));
             if suffix == ".zip" {
