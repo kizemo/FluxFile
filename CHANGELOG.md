@@ -1,5 +1,25 @@
 # Changelog
 
+## [5.1.4] - December 2026
+
+**Summary:** A feature release that adds browsable archives, a configurable accent colour and a new default theme, lighter background memory use, and a native interface built with Slint. ZIP, TAR, 7Z and RAR archives open as read-only folders with previews and open-with; the appearance settings gained a layout editor and an accent-colour picker; the main webview is suspended while hidden to the tray and the global search no longer rebuilds its index on every launch; and the native interface brings a navigator, settings, remote connections with host-key trust, and SMB network drives.
+
+### What changed
+
+**Added** **Browse ZIP, TAR, 7Z and RAR archives as read-only folders** - Archives now open like folders in the navigator. Entries can be previewed through the info panel and the quick-view strip (including image thumbnails), opened with the system default app or through "Open with", and the context menu stays read-only so nothing inside an archive is renamed or deleted. Recursive search and directory sizes work inside archives as well, archive paths are handled by the backend and core navigation, and entries can be extracted to a chosen folder. Archive errors are localized.
+
+**Added** **A native interface built with Slint** - A native window is available from the Start Menu ("FluxFile native interface", launched with `--native-ui`) beside the existing interface. It carries the navigator page with list and grid views, the address bar with path suggestions, the folder tree, the status bar, context menus, modal dialogs, toasts, tooltips, popup lists, view/density/sort pickers, hover panels for drives and remote locations, and settings pages (appearance, keyboard shortcuts, search, storage, tabs, statistics, about) whose values persist to `user-settings.json`. Number steppers accept keyboard input and commit once per press-and-hold.
+
+**Added** **Remote management in the native interface** - Saved FTP, FTPS (explicit and implicit) and SFTP connections can be added, edited and removed, with passwords stored as Windows DPAPI ciphertext. Remote folders can be browsed, and entries created, renamed and deleted; recursive directory removal reports every entry that stayed behind in a scrollable dialog. Upload and download show a progress row and can be cancelled, and a name collision opens a conflict dialog with skip, overwrite and overwrite-all choices. Unknown hosts ask for confirmation of the SSH or X.509 fingerprint, a host-key change refuses the connection with both fingerprints shown, and trusted hosts can be managed from settings. SMB network drives can be mounted and unmounted from the settings card.
+
+**Added** **Accent colour, layout editor and refreshed icons** - A new soft-light theme is the default (warm paper background, frosted light sidebar, muted accent capsule), the accent colour can be picked (theme, orange, blue, green, purple, pink, amber) and applies across the whole interface, the folder and app icons were refreshed, and the sidebar logo follows the brightness of its surface. The appearance settings gained a layout editor, and layouts persist across restarts.
+
+**Changed** **Performance and memory** - The main webview is suspended while the window is hidden to the tray and resumes when the window is shown. Global search no longer rebuilds the index on every launch; an expired index is refreshed by the idle reindex (default period every 24 hours) and the writer memory cap is 24 MB. The thumbnail disk cache budget is 96 MB (800 entries) with two decode workers.
+
+**Changed** **Extensions and localization** - The extensions API namespace was renamed and the extension runtime is now supervised. Locale packs were refreshed for the new strings, and the Flatpak app id and distribution metadata were updated.
+
+**Fixed** **Dialog focus and keyboard behaviour** - The default-directory dialog focuses and selects the path input when it opens, and Esc closes every dialog that holds a text input. Unconfirmed address-bar drafts are dropped on a blank click without blocking row clicks, window action buttons stay clickable while the suggestion bubble is open, and path suggestions are limited to sub folders. The cancel-all control matches what can actually be cancelled.
+
 ## [5.1.3] - December 2026
 
 **Summary:** A feature release that makes everyday work faster. A folder holding a quarter of a million files is now removed through the Windows shell engine in a single submission instead of being walked entry by entry, so a deletion that took minutes takes about as long as it does in Windows Explorer. The global search understands the operators Everything uses - extension, size, date, type and location - and a search that cannot be carried out says why instead of leaving an empty window. Copying a folder hands its small files to a small pool of workers, and several items copied together now share that pool. The search syntax help is now translated into the fifteen other interface languages.

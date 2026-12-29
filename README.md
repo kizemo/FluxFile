@@ -41,7 +41,7 @@ sync, batch rename, and a long list of day-to-day fixes. **If you have been look
 
 | | Platform | What you get | Where |
 |---|---|---|---|
-| 🪟 | **Windows 10 / 11 (64-bit)** | `FluxFile_5.1.3_x64-setup.exe` — one installer, per-user, never asks for administrator rights | [release 5.1.3](https://github.com/kizemo/FluxFile/releases/latest) |
+| 🪟 | **Windows 10 / 11 (64-bit)** | `FluxFile_5.1.4_x64-setup.exe` — one installer, per-user, never asks for administrator rights | [release 5.1.4](https://github.com/kizemo/FluxFile/releases/latest) |
 | 🐧 | **Linux** | `.deb` and `.AppImage`, built from source | [build from source](#-build-from-source) |
 
 **Not sure which one?** Most PCs are x64, and every Windows machine gets the same
@@ -279,6 +279,17 @@ Adding a netdisk in FluxFile has none of that:
 |---|---|
 | ![Dashboard quick access](docs/screenshots/afm-dashboard-hero-light-en.png) | **Quick Access** — favourites grouped by category, with thumbnails, sizes and relative times |
 | ![Dashboard cards](docs/screenshots/afm-dashboard-card-enrichment-en.png) | **Dashboard cards** — name, size and path on top, type and item count below, with drag, reorder and edit shortcuts on every card |
+
+### What changed in 5.1.4
+
+| | |
+|---|---|
+| 🗜️ | **Browse ZIP, TAR, 7Z and RAR archives as read-only folders** — archives open like folders in the navigator, with previews in the info panel and quick-view strip, open-with support, recursive search, directory sizes and extraction to a chosen folder; the context menu stays read-only so nothing inside an archive is renamed or deleted |
+| 🪟 | **A native interface built with Slint** — a native window available from the Start Menu (`--native-ui`) beside the existing interface: navigator with list and grid views, address bar with path suggestions, folder tree, status bar, context menus, modal dialogs, toasts, tooltips and popup lists, plus settings pages persisted to `user-settings.json` |
+| 🌐 | **Remote management in the native interface** — FTP, FTPS (explicit and implicit) and SFTP connections with DPAPI-protected passwords; browse remote folders, create / rename / delete entries, recursive delete with a full failure-list dialog, upload and download with progress, cancel and overwrite-conflict prompts; SSH / X.509 host-key trust with a trusted-hosts list; SMB network drive mounting and unmounting |
+| 🎨 | **Accent colour, the new soft-light default theme and refreshed icons** — a new soft-light theme as default, a selectable accent colour applied across the whole interface, refreshed app and folder icons, a sidebar logo that follows surface brightness, and a layout editor in appearance settings |
+| ⚡ | **Lighter background memory use** — the main webview is suspended while the window is hidden to the tray; global search no longer rebuilds its index on every launch (idle reindex every 24 hours by default, writer memory capped at 24 MB); thumbnail cache budget 96 MB with two decode workers |
+| 🩹 | **Dialog focus and keyboard behaviour** — the default-directory dialog focuses and selects the path input on open, Esc closes every text-input dialog, unconfirmed address-bar drafts are dropped on a blank click, window action buttons stay clickable while the suggestion bubble is open, and path suggestions are limited to sub folders |
 
 ### What changed in 5.1.3
 
@@ -547,7 +558,7 @@ Adding a netdisk in FluxFile has none of that:
 
 **Primary download:** [**www.aiec.fun/fluxfile**](https://www.aiec.fun/fluxfile/)
 — this is the update channel the app itself checks. The current release is
-**5.1.3**.
+**5.1.4**.
 
 | | Platform | How |
 |---|---|---|
@@ -557,7 +568,7 @@ Adding a netdisk in FluxFile has none of that:
 
 GitHub releases carry the same installer and act as a fallback mirror:
 [releases/latest](https://github.com/kizemo/FluxFile/releases/latest) —
-5.1.3 is there as well.
+5.1.4 is there as well.
 
 > **Windows builds are unsigned**, so SmartScreen reports *"Unknown publisher"* —
 > click **More info → Run anyway**. Upgrading in place keeps your settings,
