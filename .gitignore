@@ -103,6 +103,10 @@ docs/relay/.relay.lock.stale.*
 # diff artifacts only; the committed baselines are the <id>.png files.
 e2e-webdriver/test/baselines/*.current.png
 
+# Another assistant tool's scratch memory (work logs, plans) - not product
+# documentation and not ours to publish.
+.workbuddy-ai/
+
 # --- AI collaboration artifacts (added 2026-12-22) ---
 # Handoff/prompt/eval notes and relay runtime notes are kept locally for the
 # project's own session continuity, but they are not product documentation and

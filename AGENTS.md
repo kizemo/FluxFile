@@ -1053,6 +1053,21 @@ AFM 确实不抢前台（聊天窗口还在前面），但**文件拖不进聊�
   `git -C <repo> -c http.proxy= -c https.proxy= -c http.version=HTTP/1.1 push origin main`（空值 `-c` 覆盖 config 里的代理键，不改用户全局配置）。实测直连可 `ls-remote --heads` / `push`（`bb3b2d53..ca326378 main -> main`）。
 - 推送 tag 前先对比：`git tag -l` 与 `git ls-remote --tags origin`（去掉 `^{}` peels 与 `refs/tags/` 前缀）——本机 87 vs 远端 86，只缺 `b178-snapshot` ⇒ 只推这一个（`git push origin refs/tags/b178-snapshot`），不要盲跑 `git push --tags`。
 
+### 2.30 原生壳对话框输入与沙箱夹具的四个硬事实（批次 187 实测，2026-12-27）
+
+1. **`icacls <dir> /deny "<user>:(OI)(CI)(W)"` 会让该目录对当前用户枚举也为空**：原生壳打开它显示 0 项、宿主 `Get-ChildItem` 被拒 ⇒ 不能用它构造「可进入但不可写」的粘贴失败靶子；要验粘贴失败改走「复制 → 删除源 → 粘贴」（`file_operations.rs` 返回 `Source path does not exist: …`，toast 标题「粘贴失败」）。
+2. **探针 `utext`（`Type-Text`）打不出 `"."`**：合成 `WM_KEYDOWN` 走 winit 的 `ToUnicodeEx`，字母/数字可以、OEM 句点键不出字符 ⇒ 验重命名用无扩展名（如 `delta`）；`hkey:ctrl+a` 在 Slint `TextInput` 有效（能全选）。
+3. **`remote-name-dialog.slint` 打开即全选**（批次 187）：`focus-timer` `triggered` 里 `name-input.focus(); name-input.select-all();`（同 `modal-dialog.slint` 批次 148 写法）⇒ 重命名直接键入即整段替换旧名。
+4. **bash 命令里不要 `Set-Location`**（工作目录切换后写目标校验会被安全策略拦截），工作区内 `Remove-Item` 有时也会被拦（提示用回收站）⇒ 要干净夹具时换新输出目录（`_acceptance/b187-...-d` / `-e`），不要删旧目录。
+5. **拒绝 ACL 目录验完必须撤掉**：`icacls <dir> /remove:d <user>`；否则 `npm run check` 的 eslint 扫到该目录报 `EPERM: operation not permitted, scandir`（`lint:eslint:check` 退出 2，整条门禁退出码 1）。
+
+### 2.31 累积改动提交推送前后的四个硬事实（批次 209 实测，2026-12-29）
+
+1. **`git ls-remote origin refs/heads/main` 才是「远端到底在哪」的真相**：`git branch -vv` 的 `[origin/main: ahead 2]` 只反映上一次 fetch 的快照。批次 209 实测：本地 `main` = `5c1b1cdc`、远端 `refs/heads/main` = `c276f0e6`（批次 181 那次推送）⇒ 批次 182–208 的累积改动**从未推送**（24 个已跟踪文件改动 + 3 个新增源文件 + 17 份计划文档压在本地）。
+2. **升版 ≠ 发版**：批次 183 已把版本升到 5.1.4 并本机安装，但 `gh release list` 盘上回读最新 release 仍是 `v5.1.3`、本地 tag 也只到 `v5.1.3` ⇒ 仓库 `README.md` 里写着「release 5.1.4」而 `releases/latest` 仍指向 v5.1.3，这个时间差要等真正发版才闭合。**推送代码不等于发版**，两者别混。
+3. **别用 `git add -A` / `git add .`**：工作区里混着别的工具的产物（本轮出现 `.workbuddy-ai/memory/*.md`）与一次性证据（`reports/`、`_acceptance/` 已被 `.gitignore` 覆盖，但新出现的工具目录不会自动被覆盖）⇒ 逐文件点名，并把这类工具目录补进 `.gitignore`。
+4. **交接文档默认不入库**：`.gitignore` 的 `/docs/**/handoff-*.md` 规则把 handoff 挡在版本库外（盘上回读：本仓 74 份 plan 文档已入库，handoff 只留了 1 份历史遗留）⇒ 提交时别顺手把 handoff 一起塞进去。
+
 ### 2.3 孤儿 WebView2 进程会让下一次启动直接 panic（exit 101）
 
 - **症状**：应用启动即退，退出码 **101**，应用日志只到 `run: builder built, entering .run()`；
