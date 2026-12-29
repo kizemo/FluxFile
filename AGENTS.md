@@ -1052,6 +1052,7 @@ AFM 确实不抢前台（聊天窗口还在前面），但**文件拖不进聊�
 - 判连通性用 `curl.exe -sS -I --max-time 12 https://api.github.com` 直连测；直连恢复后**绕过代理**推送：
   `git -C <repo> -c http.proxy= -c https.proxy= -c http.version=HTTP/1.1 push origin main`（空值 `-c` 覆盖 config 里的代理键，不改用户全局配置）。实测直连可 `ls-remote --heads` / `push`（`bb3b2d53..ca326378 main -> main`）。
 - 推送 tag 前先对比：`git tag -l` 与 `git ls-remote --tags origin`（去掉 `^{}` peels 与 `refs/tags/` 前缀）——本机 87 vs 远端 86，只缺 `b178-snapshot` ⇒ 只推这一个（`git push origin refs/tags/b178-snapshot`），不要盲跑 `git push --tags`。
+- **推送到 GitHub 可能报 `Recv failure: Connection was reset`**（批次 209 实测）：同一时刻 `git ls-remote` 读取正常，只有 `git push` 的写入被对端重置 ⇒ **不要**为此改用 SSH 或换远端，按同一条直连口径（`-c http.proxy= -c https.proxy= -c http.version=HTTP/1.1 -c http.postBuffer=524288000`）**重试一次通常就成功**；连续失败再拆成逐个 commit 快进推（`git push origin <sha>:refs/heads/main`，每次都必须是快进）。另外别给 `http.lowSpeedLimit/lowSpeedTime` 放宽到几百秒 —— 网络劣化时会挂住而不是快速失败。
 
 ### 2.30 原生壳对话框输入与沙箱夹具的四个硬事实（批次 187 实测，2026-12-27）
 
